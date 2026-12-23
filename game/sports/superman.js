@@ -1,6 +1,6 @@
 // Free flight: point the camera, hold W, and go. Shift is very fast, and eases off by itself as the ground comes up.
 import * as THREE from 'three';
-import { UP, fwd, right, damp, clamp, wrap, groundUnder, normalOf, frameQuat, axesQuat, lerpAngle, resetVis, deflect } from './common.js';
+import { fwd, right, damp, clamp, wrap, groundUnder, normalOf, frameQuat, axesQuat, lerpAngle, resetVis, deflect } from './common.js';
 
 const CRUISE = 58, FAST = 230;
 const wish = new THREE.Vector3(), tmp = new THREE.Vector3(), front = new THREE.Vector3(), q2 = new THREE.Quaternion(), r = new THREE.Vector3();

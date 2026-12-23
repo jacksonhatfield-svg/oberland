@@ -2,7 +2,7 @@
 // towards the heading, so linked turns are as fast as a straight line and clean ones pay a little back. The rider leaves
 // the snow only when flying the current velocity forward gives a jump worth having, which keeps small bumps quiet.
 import * as THREE from 'three';
-import { G, UP, damp, clamp, wrap, groundUnder, normalOf, fallTime, peak, frameQuat, lerpAngle, resetVis, crash, tumble, strike, deflect, want } from './common.js';
+import { G, UP, damp, clamp, wrap, groundUnder, normalOf, fallTime, peak, frameQuat, lerpAngle, resetVis, crash, tumble, strike, want } from './common.js';
 import { startAir, airTricks, scoreAir } from './tricks.js';
 
 const PI = Math.PI, DEG = PI / 180, STEP_BACK = 1.5;

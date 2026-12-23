@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { G, UP, fwd, right, damp, clamp, groundUnder, normalOf, fallTime, walkStep, axesQuat, frameQuat, resetVis, crash, tumble, strike } from './common.js';
 
-const DEG = Math.PI / 180, NEUTRAL = -17 * DEG, DIVE = -60 * DEG, CLIMB = 30 * DEG, ROLL = 1.15, SKIM = 25;
+const DEG = Math.PI / 180, NEUTRAL = -17 * DEG, DIVE = -60 * DEG, CLIMB = 30 * DEG, ROLL = 1.15, SKIM = 25, RINGS = [5, 11, 18, SKIM];
 const V_NEUTRAL = 45, K0 = 0.00036, KI = 3 * K0 * V_NEUTRAL ** 4, K_DIVE = 0.00085, K_FLARE = 0.0004;
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null };
 const b = new THREE.Vector3(), u = new THREE.Vector3(), r0 = new THREE.Vector3(), tmp = new THREE.Vector3();
@@ -15,7 +15,7 @@ function rockDistance(world, pos) {
   T.normal(x, z, tmp, 4); best = Math.min(best, (y - T.height(x, z)) * Math.max(0.15, tmp.y));
   for (let i = 0; i < 8; i++) {
     const dx = Math.sin(i * 0.7854), dz = Math.cos(i * 0.7854); let last = y - T.height(x, z), at = 0;
-    for (const r of [5, 11, 18, SKIM]) { if (at >= best) break; const c = y - T.height(x + dx * r, z + dz * r); if (c < 0) { best = Math.min(best, at + ((r - at) * last) / (last - c)); break; } last = c; at = r; }
+    for (let j = 0; j < 4 && at < best; j++) { const r = RINGS[j], c = y - T.height(x + dx * r, z + dz * r); if (c < 0) { best = Math.min(best, at + ((r - at) * last) / (last - c)); break; } last = c; at = r; }
   }
   return Math.max(0, best);
 }
@@ -42,7 +42,7 @@ function fly(p, inp, dt, world) {
   const dive = Math.max(0, p.stick), flare = Math.max(0, -p.stick), bank = Math.abs(p.roll) / ROLL, boost = world.flow.boost(inp.boost, 20, dt);
 
   const settled = Math.min(1, p.flyTime / 5), load = (p.gload < 1 ? Math.max(0.2, p.gload * p.gload) : 1) + 0.4 * bank * bank, // unloading the wing in a dive sheds drag
-    drag = (K0 + K_DIVE * dive + K_FLARE * flare) * V * V + ((KI * load) / (V * V)) * (1 - 0.6 * dive + 0.7 * flare) * Math.min(1, (V / 26) ** 4) * (0.35 + 0.65 * settled);
+    drag = (K0 + K_DIVE * dive + K_FLARE * flare) * V * V + ((KI * load) / (V * V)) * (1 - 0.6 * dive + 0.35 * flare) * Math.min(1, (V / 26) ** 4) * (0.35 + 0.65 * settled);
   // the wing can only hold a path its speed supports: slow down and the nose drops to where gravity balances the drag
   const hold = -Math.max(Math.asin(clamp((drag / G) * 1.04, 0, 0.94)), 1.45 * (1 - V / 30)), able = clamp((V - 28) / 12, 0, 1);
   const rest = NEUTRAL + clamp((V - V_NEUTRAL) * 0.025, -0.75, 0.25) - 0.4 * (1 - settled); // hands off, the suit settles at its best speed; fresh off an edge it dives to find it
