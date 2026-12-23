@@ -11,6 +11,6 @@
 .choice.dyes input:checked + span::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px #fff; }
 .dyes .locked { cursor: default; } .dyes .locked input { cursor: default; }
 .dyes .locked span::before { content: ''; position: absolute; inset: 0; z-index: 1; background: repeating-linear-gradient(135deg, transparent 0 5px, rgb(250 248 241 / 0.82) 5px 10px); }
-.shop .earn { color: var(--soft); font-size: var(--t-s); margin-bottom: calc(16px * var(--u)); } .shop .earn span { display: block; }
+.shop .earn { color: var(--soft); font-size: var(--t-s); margin-bottom: calc(16px * var(--u)); }
 .small .shop .side { width: 46%; padding: 12px 16px; gap: 6px; } .small .shop header p, .small .shop .earn { display: none; } .small .dye-row { padding: 3px 0 5px; } .small .dye-row > .dyes { margin-top: 2px; }
-@media (max-height: 640px) { .shop header p { display: none; } }
+@media (max-height: 640px) { .shop header p { display: none; } .dye-row { padding: 2px 0 4px; } .dye-row > .dyes { margin-top: 1px; } .shop footer { padding: 6px 0 12px; } .shop .earn { margin-bottom: 6px; } }

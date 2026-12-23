@@ -62,10 +62,10 @@ export function lampAt(lamps, x, y, z, nx, ny, nz, out, lean) {
 export function poolMesh(pos, lit, idx) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aLit', new THREE.Float32BufferAttribute(lit, 3)); g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...glow, uSnowLine: shared.uSnowLine, uFbm: shared.uFbm, uNoise: shared.uNoise },
+    transparent: true, premultipliedAlpha: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...glow, uSnowLine: shared.uSnowLine, uFbm: shared.uFbm, uNoise: shared.uNoise },
     vertexShader: `attribute vec3 aLit; varying vec3 vLit, vP; uniform float uSnowLine;
-      void main(){ vLit = vec3( aLit.xy, aLit.z < 0.99 ? aLit.z : mix( 0.22, 0.86, smoothstep( uSnowLine - 160.0, uSnowLine + 40.0, position.y ) ) ); vP = position;
-        vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); gl_Position = projectionMatrix * viewMatrix * vec4( position + d / l * min( 0.05 + l * 0.005, l * 0.3 ), 1.0 ); }`,
+      void main(){ vLit = vec3( aLit.xy, aLit.z < 0.99 ? aLit.z : mix( 0.09, 0.6, smoothstep( uSnowLine - 160.0, uSnowLine + 40.0, position.y ) ) ); vP = position;
+        vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); gl_Position = projectionMatrix * viewMatrix * vec4( position + d / l * min( 0.12 + l * 0.02, l * 0.3 ), 1.0 ); }`,
     fragmentShader: `varying vec3 vLit, vP; uniform float uGlow, uFire; ${NOISE_GLSL}
       void main(){ gl_FragColor = vec4( ( ${BULB} * max( vLit.x, 0.0 ) + ${FIRE} * max( vLit.y, 0.0 ) * uFire ) * vLit.z * uGlow * ( 0.8 + 0.4 * fbm( vP.xz * 1.3 ) ), 0.0 ); }`,
   }));

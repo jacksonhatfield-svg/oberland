@@ -40,7 +40,7 @@ export function terrace(T) {
   // the balcony table: a long board along the rail, with one bench so that everybody faces the mountains
   const seat = (x, z, yaw, tableZ) => { const p = s.world(x, F + 0.46, z), q = s.world(x, F, z - 0.62); seats.push({ x: p[0], y: p[1], z: p[2], yaw: WALL.bar[3] + yaw, out: q }); };
   table(s, 1.5, 9.92, 5.0, 0.62, { y: F }); bench(s, 1.5, 9.18, 5.0, { y: F, fleeces: [-2.0, -0.95, 0.05, 1.25, 2.05] }); seat(1.55, 9.2, 0.16);
-  beer(s, 0.62, F + 0.76, 9.8, 0.8); beer(s, 2.78, F + 0.76, 9.85, 0.55); mug(s, 3.45, F + 0.76, 9.8, RED); lantern(s, 2.15, F + 0.76, 10.02, 0.16); lantern(s, -0.35, F + 0.76, 10.0);
+  beer(s, 0.62, F + 0.76, 9.8, 0.8); beer(s, 2.78, F + 0.76, 9.85, 0.55); mug(s, 3.45, F + 0.76, 9.8, RED); lantern(s, 2.15, F + 0.76, 10.02, 0.16); lantern(s, 0.02, F + 0.76, 10.02, 0.16);
   s.person(0.55, F + 0.46, 9.2, 0.1, 'cheers', 'beer', 'balcony').person(2.75, F + 0.46, 9.2, 0.25, 'sit', 'beer', 'balcony').person(3.55, F + 0.46, 9.2, -0.2, 'sit', null, 'balcony');
   table(s, -5.2, 8.22, 4.2, 0.6, { y: F }); bench(s, -5.2, 7.5, 4.2, { y: F, fleeces: [-1.5, -0.4, 0.75, 1.5] }); seat(-4.45, 7.52, 0.3); lantern(s, -5.0, F + 0.76, 8.3, 0.14); beer(s, -5.55, F + 0.76, 8.1, 0.5); mug(s, -6.7, F + 0.76, 8.12, GREEN); s.person(-5.6, F + 0.46, 7.52, 0.15, 'cheers', 'beer', 'corner').person(-6.7, F + 0.46, 7.52, 0.35, 'sit', null, 'corner');
   // a big table for two families, along the house side of the deck
@@ -57,7 +57,7 @@ export function terrace(T) {
   // outside: skis left in the snow by the step, lanterns along the way in
   const out = (x, z) => { const [px, , pz] = s.world(x, 0, z); return T.height(px, pz) - WALL.bar[1]; };
   SHOP_SKIS.forEach(([a, b], i) => { const x = -10.6 - i * 0.42 + 0.1 * Math.sin(i * 5), z = 5.0 + 0.28 * Math.sin(i * 2.3); skis(s, x, out(x, z) - 0.28, z, PI * 0.5 + 0.7 * Math.sin(i * 3.1), 0.12 * Math.sin(i * 1.9), a, b); }); board(s, -9.7, out(-9.7, 5.4) - 0.3, 5.4, 0.5, -0.12, 0x5a3a63, OCHRE);
-  for (const [x, z] of [[-8.75, 1.15], [-8.75, 5.1], [-11.6, 1.5]]) lantern(s, x, out(x, z) - 0.02, z, z < 2 && x > -9 ? 0.22 : 0, 1.3); heap(s, -9.4, 6.8, 1.5, 0.9, 0.7, out(-9.4, 6.8), 1); heap(s, 9.2, 1.5, 1.1, 1.7, 0.8, out(9.2, 1.5), 3); loaf(k, [-7.7, F, Z - 0.12], [-2.8, F, Z - 0.12], 0.22, 0.09, 2); loaf(k, [7.7, F, 1.2], [7.75, F, 3.4], 0.4, 0.14, 5);
+  for (const [x, z] of [[-8.75, 1.15], [-8.75, 5.1], [-11.6, 1.5]]) lantern(s, x, out(x, z) - 0.02, z, 0, 1.3); heap(s, -9.4, 6.8, 1.5, 0.9, 0.7, out(-9.4, 6.8), 1); heap(s, 9.2, 1.5, 1.1, 1.7, 0.8, out(9.2, 1.5), 3); loaf(k, [-7.7, F, Z - 0.12], [-2.8, F, Z - 0.12], 0.22, 0.09, 2); loaf(k, [7.7, F, 1.2], [7.75, F, 3.4], 0.4, 0.14, 5);
   const bar = { x: s.world(1.55, 0, 9.2)[0], z: s.world(1.55, 0, 9.2)[2], y: WALL.bar[1] + F }, music = s.world(-0.7, 1.9, 1.4);
   s.at(0, 0, 0, 0); { const [x, z, h] = [3582.3, 5475.0, 12], y = T.height(x, z); for (let i = 0; i < 74; i++) { const t = 0.1 + 0.86 * (1 - (1 - i / 74) ** 1.35), a = i * 1.32, r = 0.158 * h * (1 - t) ** 0.8 * Math.min(1, 0.55 + t * 2.2) * 0.98, p = [x + Math.cos(a) * r, y + t * h, z + Math.sin(a) * r]; k.mat(BULBS, CREAM, { snow: false }).box(...p, 0.045, 0.045, 0.045); s.glow(HALO, ...p, 0.3, 0.9); } } // little lights on the spruce beside the terrace
   return { site: s, seats, spots: [{ id: 'bar', name: NAMES.bar, ...bar }], sources: [{ kind: 'bar', x: music[0], y: music[1], z: music[2] }], wall: [[...WALL.bar, 5.9, 6.4]] };
@@ -74,7 +74,7 @@ export function lane(T) {
 
   // ---- the stall in the crook of the lane, and light strung between the houses
   const G = (x, z) => T.height(x, z), hx = 3559.2, hz = 5466.6, hy = G(hx, hz); s.at(hx, hy + 0.02, hz, 0.86); hut(s);
-  for (const [x, z] of [[-1.7, 3.0], [1.9, 2.8]]) { const [px, , pz] = s.world(x, 0, z), y = G(px, pz) - hy - 0.02; barrel(s, x, z, y); mug(s, x - 0.1, y + 1, z, CREAM); mug(s, x + 0.14, y + 1, z + 0.08, RED); lantern(s, x, y + 1, z - 0.16); }
+  for (const [x, z] of [[-1.7, 3.0], [1.9, 2.8]]) { const [px, , pz] = s.world(x, 0, z), y = G(px, pz) - hy - 0.02; barrel(s, x, z, y); mug(s, x - 0.1, y + 1, z, CREAM); mug(s, x + 0.14, y + 1, z + 0.08, RED); lantern(s, x, y + 1, z - 0.16, 0.2); } s.lamp(0, 1.75, 1.75, 1.3);
   for (const [x, z, yaw, pose, prop] of [[-2.35, 3.2, 1.7, 'cheers', 'beer'], [-1.3, 3.65, 3.6, 'stand', 'beer'], [2.5, 3.1, -2.0, 'cheers', 'beer'], [0.3, 2.0, PI, 'stand', null]]) { const [px, , pz] = s.world(x, 0, z); s.person(x, G(px, pz) - hy - 0.02, z, yaw, pose, prop, 'stall'); } s.person(0.2, 0, 0.1, 0, 'stand', null, 'staff');
   const stall = s.world(0, 1, 0);
   s.at(0, 0, 0, 0); const A = [3574.6, 1655.9 + 4.7, 5478.1], B = [3557.4, 1655.8 + 5.2, 5476.0], C = [hx + 1.1, hy + 3.1, hz + 1.3], D = [3578.6, 1655.9 + 4.3, 5464.4], E = [3566.4, 1655.9 + 5.0, 5480.4];

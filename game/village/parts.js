@@ -53,7 +53,7 @@ export function planks(s, x0, x1, z0, z1, y, step = 0.15) {
 }
 
 // half widths of one carved board, floor to rail: next to its neighbour the cut-outs read as hearts over tulips
-const BOARD = [[0, 0.082], [0.1, 0.082], [0.17, 0.05], [0.25, 0.034], [0.33, 0.05], [0.4, 0.08], [0.45, 0.082], [0.5, 0.056], [0.56, 0.04], [0.61, 0.052], [0.65, 0.08], [0.74, 0.082]];
+const BOARD = [[0, 0.082], [0.1, 0.082], [0.18, 0.045], [0.26, 0.034], [0.4, 0.081], [0.46, 0.081], [0.55, 0.04], [0.65, 0.08], [0.74, 0.082]];
 /** A chalet railing along the points [x, z]: carved boards between two rails, snow on top, posts at every corner. */
 export function railing(s, y, pts, { gaps = [], posts = 0.98 } = {}) {
   const k = s.k; pts.forEach(([x, z], i) => { k.mat(TIMBER, DARK, { rough: 0.8 }); k.box(x, y + posts / 2, z, 0.13, posts, 0.13); k.mat(TIMBER, LARCH, { rough: 0.8 }); k.box(x, y + posts + 0.03, z, 0.18, 0.06, 0.18); ball(k.mat(PAINT, SNOW, { rough: 1, snow: false }), x, y + posts + 0.06, z, 0.09, 0.07, 0.09, 0.5, 1, 8, 3);

@@ -26,7 +26,7 @@ export class Seats {
     return false;
   }
   _take(s, player) {
-    this.at = s; this.t = 0; this.moveT = 0; this.from.copy(player.pos); this.fromYaw = player.yaw; this.sips = 0; this.level = 0; this._do('pour', POUR); this.world.riding = this.riding; this.world.onRoof = true; this.settled = false; this.game.events.emit('board', { kind: 'seat', name: NAMES.bar });
+    this.at = s; this.t = 0; this.moveT = 0; this.from.copy(player.pos); this.fromYaw = player.yaw; this.sips = 0; this.level = 0; this.touched = false; this._do('pour', POUR); this.world.riding = this.riding; this.world.onRoof = true; this.settled = false; this.game.events.emit('board', { kind: 'seat', name: NAMES.bar });
   }
   _do(what, seconds) { this.busy = what; this.busyT = 0; this.busyFor = seconds; }
 
@@ -47,7 +47,7 @@ export class Seats {
     v.pose = 'drink'; v.anchor = 'feet'; v.gear = null; v.anim = null; v.sip = sip; v.clink = clink; v.level = Math.max(0, this.level);
     this._wait(inp, dt);
     this.prompt = this.busy || this.t < SIT ? null : this.sips === SIPS ? MORE : this.touched ? SIPPING : CHEERS; if (this.prompt) this.prompt.note = this.wait ? 'Space to stand up' : NOTE[this._next()];
-    this.moveT = Math.abs(inp.moveX) + Math.abs(inp.moveY) > 0.5 ? this.moveT + dt : 0; if (this.t > SIT && (inp.pressed.has('jump') || this.moveT > 0.18)) { player.pos.set(s.out[0], s.out[1], s.out[2]); this.touched = false; this.leave(); }
+    this.moveT = Math.abs(inp.moveX) + Math.abs(inp.moveY) > 0.5 ? this.moveT + dt : 0; if (this.t > SIT && (inp.pressed.has('jump') || this.moveT > 0.18)) { player.pos.set(s.out[0], s.out[1], s.out[2]); this.leave(); }
   }
   /** The next kind of light worth waiting for from here. */
   _next() { const h = this.game.sky.hour; return h > 9 && h < GOLD - 0.35 ? 'gold' : h >= GOLD - 0.35 && h < LIGHTS - 0.3 ? 'lights' : 'none'; }
