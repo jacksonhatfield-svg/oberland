@@ -30,6 +30,7 @@ export class Hud {
     on('trick', (t) => { if (t.name) this.did(t.name, t.points); });
     on('land', (l) => { if (l.chute) this.toast(l.clean === false ? 'Hard landing' : 'Down safely'); });
     on('link', () => this.did('Sport linked', this._newest()));
+    on('exit', () => this._teach('wingsuit', RIDE_KEYS.wingsuit, 5.5));
     on('near', (n) => { if (n.kind !== 'rock' && this.trickT < 0.8) this.did('Near miss', this._newest()); });
     on('bank', (b) => { if (b.points > 0) this.did('Kept', b.points, true); });
     on('boost', (b) => flag(this.flowCell, 'spending', b.on)); on('setting', () => this.settings()); this.settings();
@@ -51,7 +52,7 @@ export class Hud {
     const s = SPORTS.find((q) => q.id === id); this.id = id; this.rock.reset(); this.lipT = 0; if (!s) return;
     flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id));
     SPORTS.forEach((q, i) => flag(this.switch.children[i + 1], 'is', q === s)); if (playing) this.switchT = 1.2;
-    this._teach(id, RIDE_KEYS[id], 5.5);
+    if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], 5.5); // on a cliff edge the only thing to know is how to jump
   }
   _teach(id, keys, seconds) {
     if (!keys || (this.known[id] || 0) >= TIMES) return; this.known[id] = (this.known[id] || 0) + 1; this.keysT = seconds;
@@ -86,7 +87,7 @@ export class Hud {
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt);
 
-    this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 5) - dt : 5; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
+    this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 0.4) - dt : 0.4; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 2.2); } if (p.onGround) this.aired = false;
     if (pad !== this._pad) { this._pad = pad; labelKeys(this.root, pad); }
     this._say(this._wanted(p, dt), dt);
