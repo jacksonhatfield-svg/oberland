@@ -23,6 +23,10 @@ import { SPORTS, sportById, initWorld, afterStep, rewind } from './sports/index.
 import { Fx } from './fx.js';
 import { groundAt, keepInside } from './sports/common.js';
 import { PLACES, nearestPlace } from './places.js';
+import { Explore } from './explore.js';
+import { Transit } from './transit.js';
+import { Life } from './life.js';
+import { Weather } from './weather.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
 const QUALITY = {
@@ -100,6 +104,8 @@ function run(host, params, game, data, character) {
   initWorld(world, data);
   const fx = new Fx(scene, world, data);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
+  const transit = (game.transit = new Transit(scene, world, data, game)), life = new Life(scene, world, data, game), weather = (game.weather = new Weather(scene, world, sky, game));
+  const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();
   const clock = new FixedClock(player, view);
@@ -163,7 +169,7 @@ function run(host, params, game, data, character) {
   };
   game.setQuality = (name) => {
     if (!QUALITY[name]) return; game.qualityName = name; quality = QUALITY[name]; save('quality', name);
-    sky.setQuality(quality); trees.setQuality(quality); post.setQuality(quality);
+    for (const s of [sky, trees, post, transit, life, weather]) s.setQuality(quality);
     resolution.setLimits(quality.ratio, window.devicePixelRatio || 1); applySize();
   };
 
@@ -251,7 +257,8 @@ function run(host, params, game, data, character) {
   // --- physics
   const step = (inp, dt) => {
     player.vis.sole = undefined; player.vis.squash = 1; world.carve = 0; sinceSpawn += dt;
-    game.sport.update(player, inp, dt, world); afterStep(player, world, dt);
+    if (!transit.step(player, inp, dt)) { game.sport.update(player, inp, dt, world); afterStep(player, world, dt); }
+    explore.step(player, dt);
     if (wanted) { const id = wanted; wanted = null; game.setSport(id); }
     if (keepInside(world, player) && edgeT <= 0) { edgeT = 4; hud.toast('Edge of the map'); }
   };
@@ -279,7 +286,7 @@ function run(host, params, game, data, character) {
   const followCamera = (dt, look) => {
     const cam = game.sport.camera, v = player.vel, hs = Math.hypot(v.x, v.z), auto = cam.follow && hs > 4;
     for (const k in hints) hints[k] = undefined;
-    Object.assign(hints, cam);
+    Object.assign(hints, cam, world.riding?.camera);
     hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
     chase.update(dt, view, look, hints, world); views.glide(dt, view.pos);
   };
@@ -308,9 +315,9 @@ function run(host, params, game, data, character) {
 
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time);
+    terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
     particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time, world.collision);
-    if (running) { audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
+    if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
     if (!hud.covers && (state !== 'paused' || frame % 4 === 0)) { renderer.info.reset(); post.render(dt); }
