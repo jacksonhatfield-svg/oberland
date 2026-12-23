@@ -194,7 +194,7 @@ export class Buildings {
       if (pk < Math.max(l, r) + 0.15) { up = W / 2; pk = (l + r) / 2; }
       l = Math.round(l * 10) / 10; up = Math.min(W - 0.05, Math.max(0.05, up));
       const i0 = w.i[0], ax = P[i0 * 3] - (U[0] - u0) * tx, az = P[i0 * 3 + 2] - (U[0] - u0) * tz, gl = T.height(ax, az) - datum, gr = T.height(ax + tx * W, az + tz * W) - datum;
-      const shop = w === street && Math.min(gl, gr) > -1 && Math.max(gl, gr) < 0.5 && Math.min(l, r) > 2.7 ? SHOP : 0, seen = new Map(), nrm = [w.nx * 127, 0, w.nz * 127, 0], top = [l, pk, r, up], gnd = [gl, gr, hgt];
+      const shop = w === street && Math.min(gl, gr) > -0.5 && Math.max(gl, gr) < 0.5 && Math.min(l, r) > 2.7 ? SHOP : 0, seen = new Map(), nrm = [w.nx * 127, 0, w.nz * 127, 0], top = [l, pk, r, up], gnd = [gl, gr, hgt];
       w.i.forEach((i, j) => { const k = Math.round((U[j] - u0) * 50) * 65536 + Math.round(Y[j] * 50); if (!seen.has(k)) seen.set(k, cell.wall.vert(v3(i), nrm, [U[j] - u0, Y[j], sort + shop + seed, W], top, gnd)); cell.wall.idx.push(seen.get(k)); });
       if (W > 3) this.walls.push({ b, x: ax, z: az, tx, tz, nx: w.nx, nz: w.nz, W, l, r, pk, up, gl, gr, hgt, sort, seed, datum }); if (shop) this.shops.push(this.walls[this.walls.length - 1]);
     }

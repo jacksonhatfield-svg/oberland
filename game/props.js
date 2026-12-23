@@ -70,9 +70,10 @@ function shopFronts(B, signs) {
       k.small.at(x, y, z, yaw).mat(STEEL, 0x3a3d3f, { snow: false }); for (const e of [-1, 1]) k.small.beam([c + e * (each / 2 - 0.2), 1.75, 0.05], [c + e * (each / 2 - 0.2), 1.98, 1.13], 0.025);
     }
     k.small.at(x, y, z, yaw).mat(STEEL, 0x26282a, { snow: false }); for (const e of [-0.34, 0.34]) { k.small.beam([e * wide, 2.9, 0.02], [e * wide, 2.98, 0.42], 0.03).mat(LAMP, 0xf6ead2, { snow: false }).box(e * wide, 2.93, 0.42, 0.16, 0.07, 0.12).mat(STEEL, 0x26282a, { snow: false }); }
+    const foot = (u, d) => B.terrain.height(x + t[0] * u + n[0] * d, z + t[1] * u + n[1] * d) - y;
     // a board with the day's offer, and tubs of box trees either side
-    if (h(5) < 0.55) { const a = (h(6) - 0.5) * (wide - 2); k.small.mat(TIMBER, 0x4a3320, { snow: false }); for (const e of [-1, 1]) k.small.beam([a, 0.0, 1.55 + e * 0.24], [a, 0.98, 1.55], 0.62, 0.03); k.small.mat(PAINT, 0x1b1f1d, { rough: 0.9, snow: false }).beam([a, 0.12, 1.55 + 0.232], [a, 0.90, 1.55 + 0.04], 0.5, 0.03); }
-    for (const e of [-1, 1]) if (h(7 + e) < 0.7) { const a = e * (wide / 2 - 0.1); k.small.mat(TIMBER, 0x6a4a2c).box(a, 0.24, 0.42, 0.46, 0.5, 0.46).mat(ROCK, 0x2c4a22, { rough: 0.95 }).tube([a, 0.46, 0.42], [a, 1.15, 0.42], 0.24, 0.10, 7); }
+    if (h(5) < 0.55) { const a = (h(6) - 0.5) * (wide - 2); k.small.at(x, y + foot(a, 1.55), z, yaw).mat(TIMBER, 0x4a3320, { snow: false }); for (const e of [-1, 1]) k.small.beam([a, 0.0, 1.55 + e * 0.24], [a, 0.98, 1.55], 0.62, 0.03); k.small.mat(PAINT, 0x1b1f1d, { rough: 0.9, snow: false }).beam([a, 0.12, 1.55 + 0.232], [a, 0.90, 1.55 + 0.04], 0.5, 0.03); }
+    for (const e of [-1, 1]) if (h(7 + e) < 0.7) { const a = e * (wide / 2 - 0.1); k.small.at(x, y + foot(a, 0.42), z, yaw).mat(TIMBER, 0x6a4a2c).box(a, 0.24, 0.42, 0.46, 0.5, 0.46).mat(ROCK, 0x2c4a22, { rough: 0.95 }).tube([a, 0.46, 0.42], [a, 1.15, 0.42], 0.24, 0.10, 7); }
   });
 }
 

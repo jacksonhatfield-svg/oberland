@@ -235,9 +235,9 @@ export class Trees {
           vFade = step(lv > 0 ? at(uReach[max(lv - 1, 0)], own) : -1.0, fd) * ${key === 'far' ? '1.0' : '(1.0 - smoothstep(at(uTo, own), at(uTo, own) + 3.0 + uTo * 0.004, fd))'}${near ? ' * aFade' : ''};
           ${key === 'far' ? 'if (lv == 3) transformed *= 1.0 - smoothstep(uTo * 0.84, uTo, fd); else vFade *= step(fd, at(uTo, own));' : ''}
           ${load ? 'if (ip.y + position.y * tall_ < uSnowLine - 150.0) vFade = 0.0;' : ''}
-          float bend = position.y * position.y * tall_ * (0.4 + uWind.z * 0.13), gust = 0.55 + 0.45 * sin(uTime * 0.7 - dot(ip.xz, uWind.xy) * 0.03);
+          float bend = position.y * position.y * tall_ * (0.4 + uWind.z * 0.13), gust = 0.55 + 0.45 * sin(uTime * 0.7 - (ip.x + ip.z) * 0.025);
           vec2 sway = uWind.xy * gust * 0.010 + vec2(sin(uTime * 1.1 + ip.x * 0.21 + ip.z * 0.17), cos(uTime * 1.3 + ip.z * 0.23)) * 0.006;
-          ${near ? 'transformed.y += sin(uTime * (2.1 + uWind.z * 0.08) + ip.x + position.x * 40.0 + position.z * 30.0) * (0.010 + 0.0016 * min(uWind.z, 14.0)) * dot(position.xz, position.xz) / max(length(position.xz), 0.01);' : ''}
+          ${near ? 'transformed.y += sin(uTime * 2.4 + ip.x + position.x * 40.0 + position.z * 30.0) * (0.010 + 0.0016 * min(uWind.z, 14.0)) * dot(position.xz, position.xz) / max(length(position.xz), 0.01);' : ''}
           transformed = ip + turn_ * (transformed * size_); transformed.xz += sway * bend;
           objectNormal = normalize(turn_ * (objectNormal / size_)); transformedNormal = normalMatrix * objectNormal; vNormal = normalize(transformedNormal);
           if (vLeaf.y < ${SOLID.toFixed(4)} || vLeaf.x > 0.75) { float v = 1.0 + r2_ * 0.80, larch = !leafy_ && r_ > 0.86 ? 1.0 : 0.0; // one conifer in seven is a larch in its fresh spring green
@@ -249,18 +249,18 @@ export class Trees {
           float n = fbm(vWPos.xz * 1.3 + vWPos.y * 0.9), up = gl_FrontFacing ? 1.0 : ${near ? '0.40' : '0.7'}, height = smoothstep(uSnowLine - 170.0, uSnowLine + 130.0, vWPos.y + (n - 0.5) * 160.0);
           float sn = height * smoothstep(${cut ? '0.05, 0.75' : '-0.35, 0.95'}, vWNrm.y + (n - 0.5) * 0.9) * up;
           ${load ? /* glsl */ `
-          float pad = texture2D(uFoliage, vLeaf, 3.0).a * 0.8 + texture2D(uFoliage, vLeaf).a * 0.3 + (n - 0.5) * 0.7 - 0.45 * vLeaf.y * vLeaf.y; if (height * pad < 0.56) discard;
-          diffuseColor.rgb = vec3(0.86, 0.89, 0.93) * (0.86 + 0.14 * smoothstep(0.56, 0.9, height * pad)) * (gl_FrontFacing ? 1.0 : 0.55);` : cut ? /* glsl */ `
+          float lump = fbm(vWPos.xz * 6.5 + vWPos.y * 3.0), pad = 0.86 - abs(vLeaf.x - 0.25) * 5.2 + (texture2D(uFoliage, vLeaf, 1.0).a - 0.6) * 0.9 + (lump - 0.5) * 1.9; if (height * pad < 0.46) discard; // clumps along the bough, torn by the twigs, needles showing between
+          diffuseColor.rgb = vec3(0.86, 0.89, 0.93) * (0.66 + 0.34 * smoothstep(0.46, 1.1, height * pad)) * (0.86 + 0.28 * lump) * (gl_FrontFacing ? 1.0 : 0.55);` : cut ? /* glsl */ `
           // needles thin out in the small mip levels; scale them back up so a tree keeps its weight with distance
           vec4 spray = texture2D(uFoliage, vLeaf); vec2 tx = dFdx(vLeaf) * vec2(1024.0, 512.0), ty = dFdy(vLeaf) * vec2(1024.0, 512.0); float lod = clamp(0.5 * log2(max(max(dot(tx, tx), dot(ty, ty)), 1e-6)), 0.0, 7.0);
           float solid = step(${SOLID.toFixed(4)}, vLeaf.y), alpha = spray.a * (1.0 + ${near ? '0.03' : '0.12'} * lod);
           // snow lies as a pad along the middle of a bough and bridges its gaps; only the needle tips stay green
-          float pad = height > 0.01 ? sn * smoothstep(0.55, 0.85, texture2D(uFoliage, vLeaf, 3.2).a + (n - 0.5) * 0.6) : 0.0;
-          if (solid < 0.5 && max(alpha, pad) < 0.45) discard;
+          float pad = height > 0.01 ? sn * smoothstep(0.55, 0.85, texture2D(uFoliage, vLeaf, 3.2).a + (n - 0.5) * 0.9 - abs(vLeaf.x - 0.25) * ${near ? '2.6' : '0.8'}) : 0.0;
+          if (solid < 0.5 && ${near ? 'alpha' : 'max(alpha, pad)'} < 0.45) discard;
           if (solid > 0.5) { // bark in long plates, or the shade in the heart of the crown
             float turnA = atan(vWNrm.z, vWNrm.x) * 5.0; diffuseColor.rgb *= vLeaf.x > 0.75 ? 0.5 + n : 0.35 + 1.5 * fbm(vec2(turnA * 1.6, vWPos.y * 0.8)) * (0.6 + 0.8 * fbm(vec2(turnA * 5.0, vWPos.y * 3.1))); }
           else diffuseColor.rgb *= mix(0.10 + 1.75 * spray.r * spray.r + 0.35 * spray.r, 0.8, ${near ? '0.04' : '0.13'} * lod) * (0.50 + 0.85 * n);
-          sn = solid > 0.5 ? (vLeaf.x > 0.75 ? sn * 0.75 : 0.0) : max(pad, sn * 0.62 * smoothstep(0.30, 0.62, spray.r)) * (0.80 + 0.30 * spray.r);` : 'diffuseColor.rgb *= 0.62 + 0.76 * n; sn *= 0.48;'}
+          sn = solid > 0.5 ? (vLeaf.x > 0.75 ? sn * ${near ? '0.22' : '0.55'} : 0.0) : max(pad, sn * ${near ? '0.40' : '0.62'} * smoothstep(0.30, 0.62, spray.r)) * (0.80 + 0.30 * spray.r);` : 'diffuseColor.rgb *= 0.62 + 0.76 * n; sn *= 0.48;'}
           ${load ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.7, 1.0, up), vec3(0.84, 0.87, 0.91), min(sn, 1.0));'} }`,
       // foliage is lit as a volume, so the back of a branch is not flipped, only eased towards the viewer: seen exactly from behind it would mirror the sky
       fragmentNormal: '{ vec3 eye = unit(vViewPosition); normal = unit(vNormal); normal = unit(normal + eye * max(0.35 - dot(normal, eye), 0.0)); }',
