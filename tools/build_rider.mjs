@@ -109,8 +109,11 @@ grid(36, 9, (u, w) => { const th = u * TAU, c = Math.cos(th), y = mix(mix(1.5, 1
   const rx = mix(0.071, 0.081, up), rz = c > 0 ? mix(0.084, 0.136, step(0.3, 0.8, up)) : 0.078, zc = 0.012, fold = 0.0022 * Math.sin(w * 19 + Math.sin(th * 2) * 1.5) * (1 - up * 0.4);
   return { p: new V(Math.sin(th) * (rx + fold), y - 0.004 * Math.cos(th * 3) * up, zc + c * (rz + fold)), uv: [1030 + u * 500, 900 + w * 118] }; }, PART.tube, { [B.Neck]: 0.45, [B.Head]: 0.55 }, verts, tris, true);
 for (const q of verts) if (q.part === PART.tube && q.uv[0] > 1024) { const t = step(1.52, 1.6, q.p.y); q.w = { [B.Neck]: 1 - t, [B.Head]: t }; }
+// a dark plug closes the tube and the helmet opening, so nobody can look through a hollow head
+grid(20, 1, (u, w) => { const th = u * TAU; return { p: new V(Math.sin(th) * 0.09 * w, 1.6 + 0.012 * (1 - w), 0.02 + Math.cos(th) * (Math.cos(th) > 0 ? 0.09 : 0.075) * w), uv: [1440 + Math.sin(th) * w * 12, 410 + Math.cos(th) * w * 12], w: HEAD }; }, PART.frame);
+grid(24, 1, (u, w) => { const th = -u * TAU; return { p: new V(Math.sin(th) * 0.095 * w, 1.655, -0.005 + Math.cos(th) * 0.115 * w), uv: [1480 + Math.sin(th) * w * 12, 410 + Math.cos(th) * w * 12] }; }, PART.frame);
 // drop skin hidden by the helmet, goggles and tube
-const hidden = (q) => { const { p } = verts[q], th = Math.atan2(p.x, p.z - HC.z), a = Math.abs(th); return p.y > brim(th) + 0.012 || (a > 1.05 && p.y > 1.63) || (a < 1.0 && p.y > 1.668 && p.y < 1.725) || p.y < 1.585; };
+const hidden = (q) => { const { p } = verts[q], th = Math.atan2(p.x, p.z - HC.z), a = Math.abs(th); return p.y > brim(th) + 0.012 || (a > 1.05 && p.y > 1.63) || (a < 1.0 && p.y > 1.668 && p.y < 1.725) || p.y < 1.575; };
 tris = tris.filter((t) => verts[t[0]].part !== PART.face || !t.every(hidden));
 for (const q of verts) if (q.part === PART.face && q.p.y < 1.62) q.p.addScaledVector(q.n, -0.006 * step(1.62, 1.6, q.p.y));
 
@@ -141,7 +144,7 @@ let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 21474836
 const lat = Float32Array.from({ length: 4096 }, rnd);
 const noise = (x, y, z) => { const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), f = [x - xi, y - yi, z - zi].map((t) => t * t * (3 - 2 * t)); let r = 0; for (let i = 0; i < 8; i++) { const a = i & 1, b = (i >> 1) & 1, c = i >> 2; r += lat[(((xi + a) * 73) ^ ((yi + b) * 179) ^ ((zi + c) * 283)) & 4095] * (a ? f[0] : 1 - f[0]) * (b ? f[1] : 1 - f[1]) * (c ? f[2] : 1 - f[2]); } return r; };
 
-const SAFFRON = [198, 45, 32], INK = [31, 37, 47], BONE = [231, 224, 207], SLATE = [58, 67, 80], TAN = [176, 122, 70], BLACK = [20, 22, 25], RUST = [196, 66, 34];
+const RED = [198, 45, 32], INK = [31, 37, 47], BONE = [231, 224, 207], SLATE = [58, 67, 80], TAN = [176, 122, 70], BLACK = [20, 22, 25];
 const c = { r: 0, g: 0, b: 0, rough: 0.7, h: 0 };
 const over = (col, a, rough, h) => { if (a <= 0) return; c.r = mix(c.r, col[0], a); c.g = mix(c.g, col[1], a); c.b = mix(c.b, col[2], a); if (rough !== undefined) c.rough = mix(c.rough, rough, a); if (h !== undefined) c.h = mix(c.h, h, a); };
 const line = (d, w, soft = 0.0012) => 1 - step(w - soft, w + soft, Math.abs(d));
@@ -155,13 +158,13 @@ const yokeLine = (ax) => 1.352 + Math.min(ax, 0.2) * 0.2;
 const PAINT = {
   jacket(p, n) {
     const ax = Math.abs(p.x), front = n.z > 0;
-    c.rough = 0.62; over(SAFFRON, 1);
+    c.rough = 0.62; over(RED, 1);
     over(INK, step(0.147, 0.151, ax + (p.y - 1.2) * 0.12) * step(1.36, 1.35, p.y), 0.7); // side stretch panels
     const yoke = p.y - yokeLine(ax); over(INK, step(-0.001, 0.001, yoke), 0.72); over(BONE, line(yoke + 0.004, 0.0035), 0.6); 
     if (!front) seam(p.x); seam(p.y - 1.17);
     over(INK, step(0.905, 0.9, p.y), 0.75, 0.0012);
     if (front) {
-      over(mix(0, 1, step(-0.02, 0.02, yoke)) > 0.5 ? INK : SAFFRON, line(p.x, 0.021), undefined, 0.0025); zip(p.x, Math.hypot(p.x, p.y - 1.44));
+      over(mix(0, 1, step(-0.02, 0.02, yoke)) > 0.5 ? INK : RED, line(p.x, 0.021), undefined, 0.0025); zip(p.x, Math.hypot(p.x, p.y - 1.44));
       const s = seg(ax, p.y, 0.125, 1.0, 0.142, 1.13); zip(s, Math.hypot(ax - 0.142, p.y - 1.13)); // hand pockets
       if (p.x < 0) zip(seg(ax, p.y, 0.058, 1.345, 0.062, 1.24), Math.hypot(ax - 0.058, p.y - 1.342)); else over(INK, mark(p.x - 0.082, p.y - 1.305, 0.026));
     }
@@ -173,7 +176,7 @@ const PAINT = {
   },
   sleeve(p, n) {
     const s = Math.sign(p.x), q = v.set(Math.abs(p.x), p.y, p.z).sub(ARM_A), t = q.dot(ARM_D) / ARM_L, out = (n.x * s * 0.7 + n.y * 0.7);
-    c.rough = 0.62; over(SAFFRON, 1);
+    c.rough = 0.62; over(RED, 1);
     const yoke = p.y - yokeLine(Math.abs(p.x)); over(INK, step(-0.001, 0.001, yoke), 0.72); over(BONE, line(yoke + 0.004, 0.0035), 0.6);
     const cut = t - 0.62 + p.z * 0.9; seam(cut); over(INK, step(0, 0.006, cut) * step(-0.05, -0.02, -out), 0.72);
     over(BLACK, step(0.955, 0.96, t), 0.8, 0.0015); over(BONE, line(t - 0.945, 0.004, 0.002), 0.6);
@@ -184,24 +187,24 @@ const PAINT = {
     c.rough = 0.74; over(INK, 1);
     over(SLATE, step(0.40, 0.41, p.y) * step(0.62, 0.61, p.y + n.z * 0) * step(0.1, 0.35, n.z), 0.8); // knee panels
     seam(p.y - 0.405); seam(p.y - 0.62);
-    if (out > 0.3) { const d = p.z + 0.012 - (p.y - 0.5) * 0.02; const vent = line(d, 0.0085) * step(0.32, 0.33, p.y); over(SAFFRON, vent, 0.6, 0.001); if (p.y > 0.32) zip(Math.abs(d) < 0.004 ? d : 1, Math.hypot(d, p.y - 0.8)); }
+    if (out > 0.3) { const d = p.z + 0.012 - (p.y - 0.5) * 0.02; const vent = line(d, 0.0085) * step(0.32, 0.33, p.y); over(RED, vent, 0.6, 0.001); if (p.y > 0.32) zip(Math.abs(d) < 0.004 ? d : 1, Math.hypot(d, p.y - 0.8)); }
     if (n.z > 0.1 && ax > 0.05) { const e = Math.max(Math.abs(p.y - 0.735) - 0.07, 0) + Math.max(Math.abs(ax - 0.125) - 0.05, 0); if (e < 0.004) seam(Math.max(Math.abs(p.y - 0.735) - 0.07, Math.abs(ax - 0.125) - 0.05)); over(BLACK, line(p.y - 0.795, 0.011) * step(0.05, 0.045, Math.abs(ax - 0.125)), 0.8, 0.0015); }
     over(BLACK, step(0.27, 0.262, p.y - Math.max(0, -out) * 0.05), 0.55); // scuff guard
-    over(SAFFRON, line(p.y - 0.265 - Math.max(0, -out) * 0.05, 0.003), 0.6);
+    over(RED, line(p.y - 0.265 - Math.max(0, -out) * 0.05, 0.003), 0.6);
   },
-  glove(p, n) { const s = Math.sign(p.x), back = n.x * s; c.rough = 0.66; over(BLACK, 1); over(TAN, step(0.05, 0.25, back + n.y * 0.3), 0.6); const t = v.set(Math.abs(p.x), p.y, p.z).sub(ARM_A).dot(ARM_D) / ARM_L; over(BLACK, step(1.05, 1.04, t), 0.8); over(SAFFRON, line(t - 1.045, 0.006, 0.002), 0.6); },
-  boot(p) { c.rough = 0.58; over(BLACK, 1); over(SLATE, step(0.03, 0.034, p.y) * step(0.075, 0.07, p.y), 0.55); over(BONE, line(p.y - 0.03, 0.0035, 0.0015), 0.5); over(SAFFRON, line(p.y - 0.098, 0.005), 0.6); },
+  glove(p, n) { const s = Math.sign(p.x), back = n.x * s; c.rough = 0.66; over(BLACK, 1); over(TAN, step(0.05, 0.25, back + n.y * 0.3), 0.6); const t = v.set(Math.abs(p.x), p.y, p.z).sub(ARM_A).dot(ARM_D) / ARM_L; over(BLACK, step(1.05, 1.04, t), 0.8); over(RED, line(t - 1.045, 0.006, 0.002), 0.6); },
+  boot(p) { c.rough = 0.58; over(BLACK, 1); over(SLATE, step(0.03, 0.034, p.y) * step(0.075, 0.07, p.y), 0.55); over(BONE, line(p.y - 0.03, 0.0035, 0.0015), 0.5); over(RED, line(p.y - 0.098, 0.005), 0.6); },
   tube(p, n) { c.rough = 0.92; over(INK, 1); if (p.y > 1.48) { over(BONE, line(p.y - 1.6 - n.z * 0.012, 0.0026) * 0.9); c.h += 0.0006 * Math.sin(p.y * 900 + p.x * 200); } },
   hood(p, n) { c.rough = 0.72; over(INK, 1); seam(p.x); over(BONE, line(Math.abs(p.x) - 0.03, 0.002) * step(0, 0.2, n.y), 0.6); },
   helmet(p, n) {
     const ax = Math.abs(p.x), th = Math.atan2(p.x, p.z - HC.z), lo = brim(th);
     c.rough = 0.5; over(BONE, 1); over(INK, step(-0.002, 0.002, 1.698 + p.z * 0.06 - p.y), 0.72); // darker lower shell and ear pads
-    over(INK, line(p.x, 0.017) * step(1.78, 1.79, p.y), 0.6); over(SAFFRON, line(ax - 0.0205, 0.0022) * step(1.78, 1.79, p.y), 0.5);
+    over(INK, line(p.x, 0.017) * step(1.78, 1.79, p.y), 0.6); over(RED, line(ax - 0.0205, 0.0022) * step(1.78, 1.79, p.y), 0.5);
     if (p.y > 1.78) for (const [x, z, l] of [[0.045, 0.045, 0.026], [0.046, -0.03, 0.03], [0.074, 0.01, 0.024]]) { const d = Math.hypot(ax - x, Math.max(0, Math.abs(p.z - z) - l)); over(BLACK, step(0.0085, 0.0065, d), 0.9, -0.006); c.h -= 0.0015 * step(0.013, 0.009, d) * step(0.0065, 0.0085, d); }
     over(BLACK, step(0.007, 0.004, p.y - lo), 0.8); if (n.y < -0.35 || p.y < lo) over(BLACK, 1, 0.95);
   },
   frame() { c.rough = 0.45; over(BLACK, 1); },
-  strap(p) { c.rough = 0.85; over(INK, 1); const m = Math.abs(p.y - 1.712 - Math.cos(Math.atan2(p.x, p.z)) * 0.004); over(SAFFRON, line(m - 0.011, 0.0018), 0.8); c.h = 0.002; },
+  strap(p) { c.rough = 0.85; over(INK, 1); const m = Math.abs(p.y - 1.712 - Math.cos(Math.atan2(p.x, p.z)) * 0.004); over(RED, line(m - 0.011, 0.0018), 0.8); c.h = 0.002; },
 };
 const w2 = W * SS, h2 = H * SS, N = w2 * h2, col = new Float32Array(N * 3), rough = new Float32Array(N), hgt = new Float32Array(N), nrm = new Float32Array(N * 2), scale = new Float32Array(N), part = new Uint8Array(N).fill(255);
 const s3 = [0, 0, 0], P = new V(), NN = new V();

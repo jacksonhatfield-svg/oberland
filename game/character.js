@@ -104,7 +104,7 @@ export class Character {
     toward('air', flying ? 1 : 0, flying ? 9 : 16); const left = (vis.predictedAir ?? air + 9) - air; toward('reach', flying && left < 0.32 ? 1 : 0, 12); s.pop = flying && air < 0.35 ? 1 : 0;
     if (!flying && this.ground < 0) this.dipV += Math.min(9, 2.5 - this.ground * 5); this.ground = flying ? -Math.min(air, 1.2) : 1; // landing: throw the body into its suspension
     this.dipV += (-140 * this.dip - 17 * this.dipV) * Math.min(dt, 0.03); this.dip = clamp(this.dip + this.dipV * Math.min(dt, 0.03), -0.25, 1); s.dip = Math.max(0, this.dip);
-    toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max(p.crouch ?? 0.3, s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
+    toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max((p.crouch ?? 0.3) + (vis.pose === 'ski' || vis.pose === 'board' ? 0.2 * clamp(s.speed / 16, 0, 1) : 0), s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
     toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0;
 
     // the snow in the rider's frame, with the hockey-stop turn of the whole body taken out
@@ -215,9 +215,9 @@ export class Character {
       if (s.air < 0.5 && this.source === 'pose') g.board.position.y = Math.min(g.board.position.y, BOARD_STAND + 0.02); }
     if (g.pogo.visible) { local(this.sole.Left, _a); local(this.sole.Right, _b); g.pogo.position.addVectors(_a, _b).multiplyScalar(0.5); g.pogo.rotation.x = 0.1; const ext = Math.max(0.09, g.pogo.position.y / Math.cos(0.1)); g.pogoRod.scale.y = Math.max(0.01, ext - 0.03); g.pogoCoil.position.y = -0.05; g.pogoCoil.scale.y = Math.max(0.05, ext - 0.12); g.pogoTip.position.y = -ext; }
     if (suit) { for (const n in this.joints) local(this.bones[n], this.joints[n]); this.back.set(0, 0, -1).applyQuaternion(this.rot.Spine1); const fly = vis.pose === 'wing'; this.inflate = this.inflate + ((fly ? 0.35 + 0.65 * s.spread : 0.06) - this.inflate) * damp(3, dt); g.wing.update(this.joints, this.back, this.inflate, fly ? s.speed : 3, s.time); }
-    const under = kind === 'chute'; this.open = under ? Math.min(1, this.open + dt / 1.25) : 0; g.chute.visible = under;
+    const under = kind === 'chute'; this.open = under ? Math.min(1, this.open + dt / 1.9) : 0; g.chute.visible = under;
     if (under) { // snivel, then cells fill from the middle out with a surge at the end
-      const o = this.open, e = 1 - (1 - o) ** 3, wide = clamp(e * 1.12 - 0.12, 0, 1), w = 0.1 + 0.9 * wide * wide * (3 - 2 * wide) + Math.sin(o * 9) * 0.05 * (1 - o), y = 0.35 + 0.65 * Math.min(1, o * 3.2); g.chute.scale.set(Math.max(0.05, w), y, 0.22 + 0.78 * wide);
+      const o = this.open, e = 1 - (1 - o) ** 2, wide = clamp((o - 0.18) / 0.72, 0, 1), w = 0.1 + 0.9 * wide * wide * (3 - 2 * wide) + Math.sin(o * 9) * 0.05 * (1 - o), y = 0.35 + 0.65 * Math.min(1, o * 3.2); g.chute.scale.set(Math.max(0.05, w), y, 0.22 + 0.78 * wide);
       g.chute.rotation.set(-0.06 * s.flare + (1 - e) * -0.5 + Math.sin(s.time * 1.1) * 0.012, 0, s.lean * 0.3 + Math.sin(s.time * 0.83) * 0.015); g.canopy.scale.setScalar(1 + 0.006 * Math.sin(s.time * 11)); }
     if (jet) { const flying = vis.pose === 'superman' || vis.pose === 'hover'; this.fold += ((flying ? 0 : 1) - this.fold) * damp(flying ? 6 : 3.5, dt); const a = this.fold * 1.72, roll = s.lean * 0.05; g.jetL.rotation.y = a + roll; g.jetR.rotation.y = -a + roll;
       this.power += ((vis.pose === 'hover' ? 0.45 : vis.pose === 'superman' ? 0.55 + 0.45 * Math.max(s.boost, clamp((s.speed - 60) / 90, 0, 1)) : 0) - this.power) * damp(5, dt); g.jetFlame.visible = this.power > 0.02; const u = g.jetFlame.material.uniforms; u.uPower.value = this.power; u.uTime.value = s.time; }
