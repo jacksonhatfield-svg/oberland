@@ -132,6 +132,17 @@ export class Trees {
     return gone;
   }
 
+  /** Drop trees that stand in the surveyed river, hide the lip of a waterfall or reach into the path of a cable. Call before anything reads the records. */
+  clearFor(water, lifts) {
+    const near = new Map(), key = (x, z) => (z >> 4) * 1024 + (x >> 4), p = this._p, size = this.terrain.size, total = this.offsets.at(-1) + this.counts.at(-1);
+    for (const l of lifts.lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 6) { lane.at(s, p); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const k = key(p.x + i * 16, p.z + j * 16); if (!near.has(k)) near.set(k, []); near.get(k).push(p.x, p.y, p.z); } }
+    for (let i = 0; i < total; i++) {
+      const o = i * 6, h = this.records.getUint8(o + 4) / 4; if (!h) continue; const x = this.records.getUint16(o, true) / 65535 * size, z = this.records.getUint16(o + 2, true) / 65535 * size, cable = near.get(key(x, z)); let gone = water.inRiver(x, z) || water.falls.some((f) => Math.hypot(f.lip.x - x, f.lip.z - z) < 16);
+      if (cable && !gone) { const top = this.terrain.height(x, z) + h * 1.08; for (let c = 0; c < cable.length && !gone; c += 3) gone = Math.hypot(cable[c] - x, cable[c + 2] - z) < 6 && top > cable[c + 1] - 7; }
+      if (gone) { this.records.setUint8(o + 4, 0); this.cleared++; }
+    }
+  }
+
   _material(level) {
     const near = level === NEAR;
     return patchLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: near ? THREE.DoubleSide : THREE.FrontSide }), {

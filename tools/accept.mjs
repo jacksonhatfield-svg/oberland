@@ -98,7 +98,7 @@ const TESTS = {
     ok('no wall can be passed at up to 790 km/h', n > 300 && through === 0, `${n} approaches, ${through} through, ${crashes} crashes, ${slides} glancing slides`);
     // roofs hold a rider falling at any speed
     let rn = 0, miss = 0; const R = world.collision.roofTri;
-    for (let o = 0; o < R.length; o += 9 * 331) { const x = (R[o] + R[o + 2] + R[o + 4]) / 3, z = (R[o + 1] + R[o + 3] + R[o + 5]) / 3, y = world.collision.roof(x, z, Infinity); if (y < terrain.height(x, z) + 1 || Math.min(x, z) < 90 || Math.max(x, z) > 8100 || Math.hypot(R[o + 6], R[o + 7]) > 1.2) continue; for (const vy of [10, 85]) { const s = G(); s.at(x, z, 0, y + vy * 0.2); s.set('walk'); s.p.vel.set(0, -vy, 0); s.p.onGround = false; let fell = false; s.run(0.35, {}, 120, () => { if (Math.hypot(s.p.pos.x - x, s.p.pos.z - z) < 1 && s.p.pos.y < y - 1.5) fell = true; }); rn++; if (fell) miss++; } }
+    for (let o = 0; o < R.length; o += 10 * 331) { const x = (R[o] + R[o + 2] + R[o + 4]) / 3, z = (R[o + 1] + R[o + 3] + R[o + 5]) / 3, y = world.collision.roof(x, z, Infinity); if (y < terrain.height(x, z) + 1 || Math.min(x, z) < 90 || Math.max(x, z) > 8100 || Math.hypot(R[o + 6], R[o + 7]) > 1.2) continue; for (const vy of [10, 85]) { const s = G(); s.at(x, z, 0, y + vy * 0.2); s.set('walk'); s.p.vel.set(0, -vy, 0); s.p.onGround = false; let fell = false; s.run(0.35, {}, 120, () => { if (Math.hypot(s.p.pos.x - x, s.p.pos.z - z) < 1 && s.p.pos.y < y - 1.5) fell = true; }); rn++; if (fell) miss++; } }
     ok('roofs hold at 10 and 85 m/s', rn > 200 && miss === 0, `${rn} falls, ${miss} fell through`);
     // the camera probe
     const a = v3.set(3299, 0, 5783).clone(), b = new THREE.Vector3(); let sum = 0; const t0 = performance.now(), N = 20000;
@@ -196,7 +196,7 @@ if (isMainThread) {
   const { name, data: D } = workerData, { Terrain } = await import('../game/terrain.js'), { sportById, initWorld, afterStep, rewind } = await import('../game/sports/index.js'), C = await import('../game/sports/common.js'), { PLACES } = await import('../game/places.js');
   const terrain = Object.assign(Object.create(Terrain.prototype), { n: D.meta.n, cell: D.meta.cell, size: D.meta.size, h: D.h, snowLine: 1560 });
   const data = { meta: D.meta, buildings: { count: D.nv, position: D.position, info: D.info }, trees: { counts: D.counts, records: new DataView(D.records.buffer), chunks: D.meta.treeChunks } };
-  const base = { terrain, buildings: null, events: { emit() {} } }; initWorld(base, data);
+  const base = { terrain, buildings: null, events: { emit() {}, on() {} } }; initWorld(base, data);
   const NOOP = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false }, NONE = new Set();
   const { Flow } = await import('../game/flow.js'), { Rewind } = await import('../game/rewind.js');
   /** A game without a renderer. `ground(x, z)` swaps the valley for an analytic surface with nothing on it. */

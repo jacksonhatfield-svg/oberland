@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
   await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
   const run = async (label, js) => console.log(label.padEnd(34), JSON.stringify(await page.evaluate(js)));
   const g = 'const g = window.__game; g.paused = true;';
-  await run('ski: start', `${g} g.travel('allmendhubel'); [g.world.buildings.obbs.filter(o => Math.hypot(o[0]-g.player.pos.x, o[1]-g.player.pos.z) < 40).length, g.sim(0.5, {})]`);
+  await run('ski: start', `${g} g.travel('below-birg'); [g.world.buildings.obbs.filter(o => Math.hypot(o[0]-g.player.pos.x, o[1]-g.player.pos.z) < 40).length, g.sim(0.5, {})]`);
   await run('ski: straight-line 20 s', `${g} g.sim(20, {})`);
   await run('ski: +10 s tucked', `${g} g.sim(10, { boost: true })`);
   await run('ski: carve right 3 s', `${g} g.sim(3, { moveX: 1 })`);

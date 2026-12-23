@@ -4,7 +4,10 @@ import { patchLit } from './lighting.js';
 import { Kit, kitMaterial, STONE, TIMBER } from './kit.js';
 import { addVillageProps } from './props.js';
 
-const STOREY = 2.75, ROOF = 0.24, BASE_CELL = 1024, DETAIL_CELL = 256, DETAIL_RANGE = 560;
+export const ROOF = 0.24, SLAB = 0.42; // thickness of a roof, and of the snow on it
+/** Share of the full snow slab that a roof of upward normal `ny` holds; it lies from 190 m below the snow line, whole from 60 m above. */
+export const roofSnow = (ny, seed) => THREE.MathUtils.smoothstep(ny, 0.5, 0.8) * (0.7 + 0.3 * fract(seed * 7.7));
+const STOREY = 2.75, BASE_CELL = 1024, DETAIL_CELL = 256, DETAIL_RANGE = 560;
 const TILES = 0, FASCIA = 1, SOFFIT = 2, SNOW_EDGE = 3;
 const fract = (x) => x - Math.floor(x);
 
@@ -194,7 +197,7 @@ export class Buildings {
   /** Roof planes raised to the top of the roof build-up, then eaves, fascia, soffit and the edge of the snow all the way round. */
   _roof(o, roofs, sort, seed, hgt, out, cell) {
     const ids = new Map(), key = (p) => { const k = (Math.round((p[0] - o[0]) * 20) + 8192) * 268435456 + (Math.round((p[1] - o[6]) * 20) + 2048) * 16384 + Math.round((p[2] - o[1]) * 20) + 8192; let i = ids.get(k); if (i === undefined) ids.set(k, (i = ids.size)); return i; }, edges = new Map(), sd = Math.round(seed * 255), trim = cell.trim;
-    const weight = (n) => Math.round(255 * THREE.MathUtils.smoothstep(n[1], 0.5, 0.8) * (0.7 + 0.3 * fract(seed * 7.7))), small = o[4] * o[5] < 5 ? 0.45 : 1; let area = 0, best = null;
+    const weight = (n) => Math.round(255 * roofSnow(n[1], seed)), small = o[4] * o[5] < 5 ? 0.45 : 1; let area = 0, best = null;
     for (const t of roofs) {
       const n8 = t.n.map((c) => c * 127), info = [weight(t.n), TILES, sort, sd]; n8.push(0); let at = 0;
       for (const p of t.v) { out.idx.push(out.vert([p[0], p[1] + ROOF, p[2]], n8, info)); this.roofTris.set(p, this.nRoof * 9 + at); at += 3; }
@@ -241,7 +244,7 @@ export class Buildings {
     });
     const roof = patchLit(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), {
       key: 'roof', vertexPars: 'attribute vec4 aRoof; varying vec4 vRoof; varying float vDeep; uniform float uSnowLine;',
-      vertex: 'vRoof = aRoof; vDeep = aRoof.x / 255.0 * 0.42 * smoothstep( uSnowLine - 190.0, uSnowLine + 60.0, position.y ); transformed.y += vDeep;',
+      vertex: `vRoof = aRoof; vDeep = aRoof.x / 255.0 * ${SLAB} * smoothstep( uSnowLine - 190.0, uSnowLine + 60.0, position.y ); transformed.y += vDeep;`,
       fragmentPars: `varying vec4 vRoof; varying float vDeep; float bRough;\n${COMMON}`, fragmentColor: ROOF_FRAG, fragmentRough: 'roughnessFactor = bRough;',
     });
     const add = (geo, mat, parent) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; parent.add(m); return m; };
@@ -306,5 +309,3 @@ export class Buildings {
     return roof;
   }
 }
-
-export { Lifts } from './lifts.js';

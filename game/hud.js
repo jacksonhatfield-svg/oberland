@@ -58,7 +58,7 @@ export class Hud {
             <button class="primary close-btn" type="button">Back to the valley</button>
             <h3>Travel to</h3><div class="places"></div>
             <h3>Conditions</h3>
-            <label>Time of day <output class="time-out"></output><input class="time-in" type="range" min="5.5" max="19.25" step="0.25"></label>
+            <label>Time of day <output class="time-out"></output><input class="time-in" type="range" min="5" max="22" step="0.25"></label>
             <label>Snow line <output class="snow-out"></output><input class="snow-in" type="range" min="700" max="2600" step="20"></label>
             <label>Graphics <select class="quality-in"><option value="low">Low: older laptops</option><option value="medium">Medium: MacBook Air</option><option value="high">High: fast graphics card</option></select></label>
             <p class="credit">Terrain, buildings and imagery © swisstopo. Streams, roads and lifts © OpenStreetMap contributors via Overture Maps.</p>

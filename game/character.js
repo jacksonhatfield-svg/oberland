@@ -2,7 +2,8 @@
 // Every bone of the model has an identity rest rotation (see tools/build_rider.mjs), so a bone's rotation is simply how far it has turned from standing.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { patchLit, shared } from './lighting.js';
+import { patchLit } from './lighting.js';
+import { assetUrl } from './data.js';
 import { buildGear, BOARD_STAND } from './gear.js';
 import { POSES, K, SIZE, OMEGA, poleAxis } from './poses.js';
 import { Ragdoll } from './ragdoll.js';
@@ -21,7 +22,7 @@ function aim(out, dir, pole) {
   _z.normalize(); _x.crossVectors(_y, _z); return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 }
 
-export async function loadCharacter(baseUrl = '') { return new Character(await new GLTFLoader().loadAsync(baseUrl + '/models/rider.glb')); }
+export async function loadCharacter() { return new Character(await new GLTFLoader().loadAsync(assetUrl('/models/rider.glb'))); }
 
 export class Character {
   constructor(gltf) {
@@ -42,7 +43,7 @@ export class Character {
     this.clips = {}; for (const c of gltf.animations) this.clips[c.name] = { dur: c.duration, tracks: c.tracks.map((k) => { const [bone, prop] = k.name.split('.'); return { bone, hip: prop === 'position', at: k.createInterpolant() }; }) };
     this.weights = { idle: 1, walk: 0, run: 0 }; this.phase = 0; this.idleTime = 0;
     this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, airTime: 0, fixL: new V(), fixR: new V(), fix: 0 };
-    this.normal = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.dip = 0; this.dipV = 0; this.turn = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.side = 1; this.fold = 1; this.power = 0;
+    this.normal = new V(0, 1, 0); this.snow = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.dip = 0; this.dipV = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.fold = 1; this.power = 0;
     this.LEG = LEG; this.ARM = ARM; this.ragdoll = new Ragdoll(this); this._mount(); link.rider = this;
   }
 
@@ -77,18 +78,17 @@ export class Character {
       }
       if (source === 'pose') this.fresh = true; if (crash) { this.ragdoll.start(vis, crash); this._release(vis.gear); } else if (this.source === 'ragdoll') this._recall(); this.source = source;
     }
-    if (source === 'ragdoll') { this.model.rotation.y = 0; this.ragdoll.step(dt, vis, link.world); this.ragdoll.pose(); }
+    if (source === 'ragdoll') { this.ragdoll.step(dt, vis, link.world); this.ragdoll.pose(); }
     else if (source === 'pose') this._pose(dt, vis); else this._clip(dt, vis);
 
     // character-space rotations -> bone-local, blended with the frozen pose while a change of motion fades in
     for (const n of this.names) { const p = this.parent[n]; this.loc[n].copy(this.rot[n]); if (p) this.loc[n].premultiply(_q.copy(this.rot[p]).invert()); }
     const hip = _p.copy(this.hip), hipQ = _u.copy(this.rot.Hips), k = this.blend > 0 ? this.blend * this.blend * (3 - 2 * this.blend) : 0; this.blend = Math.max(0, this.blend - dt / this.blendTime);
-    const turn = _q.setFromAxisAngle(UP, this.model.rotation.y);
     if (k > 0) { // the frozen hips are stored in world space, relative to the root position
-      const inv = _r.multiply(turn).invert(); hip.lerp(_a.copy(this.oldHip).applyQuaternion(inv), k); hipQ.slerp(inv.multiply(this.oldHipQ), k); for (const n of this.names) if (n !== 'Hips') this.loc[n].slerp(this.old[n], k);
+      const inv = rootQ.invert(); hip.lerp(_a.copy(this.oldHip).applyQuaternion(inv), k); hipQ.slerp(inv.multiply(this.oldHipQ), k); for (const n of this.names) if (n !== 'Hips') this.loc[n].slerp(this.old[n], k);
     }
     const B = this.bones; B.Hips.position.copy(hip); B.Hips.quaternion.copy(hipQ); for (const n of this.names) if (n !== 'Hips') B[n].quaternion.copy(this.loc[n]);
-    rootQ.copy(this.root.quaternion).multiply(turn.setFromAxisAngle(UP, this.model.rotation.y)); this.worldHip.copy(hip).applyQuaternion(rootQ); this.worldHipQ.copy(rootQ).multiply(hipQ);
+    rootQ.copy(this.root.quaternion); this.worldHip.copy(hip).applyQuaternion(rootQ); this.worldHipQ.copy(rootQ).multiply(hipQ);
     const sq = vis.squash ?? 1; this.model.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
     this.root.updateMatrixWorld(true); this._gear(dt, vis);
   }
@@ -107,14 +107,14 @@ export class Character {
     toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max((p.crouch ?? 0.3) + (vis.pose === 'ski' || vis.pose === 'board' ? 0.2 * clamp(s.speed / 16, 0, 1) : 0), s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
     toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0;
 
-    // the snow in the rider's frame, with the hockey-stop turn of the whole body taken out
-    const slide = vis.pose === 'ski' || vis.pose === 'board', want = slide && !flying ? s.brake * (1 - 0.8 * clamp(vis.slip ?? 0, 0, 1)) * 1.15 * this.side : 0; this.turn += (want - this.turn) * k(9); this.model.rotation.y = this.turn;
-    this.normal.lerp(vis.normal || UP, k(22)); if (this.normal.lengthSq() < 0.01) this.normal.set(0, 1, 0); this.normal.normalize(); inv.multiply(_u.setFromAxisAngle(UP, this.turn)).normalize(); inv.copy(root.quaternion).multiply(_u).invert();
-    const n = _a.copy(vis.normal ? this.normal : _b.set(0, 1, 0).applyQuaternion(root.quaternion)).applyQuaternion(inv), ny = Math.max(0.3, n.y); s.nx = clamp(n.x / ny, -1.2, 1.2); s.nz = clamp(n.z / ny, -1.2, 1.2);
+    // the snow in the rider's frame
+    const slide = vis.pose === 'ski' || vis.pose === 'board';
+    this.normal.lerp(vis.normal || UP, k(22)); if (this.normal.lengthSq() < 0.01) this.normal.set(0, 1, 0); this.normal.normalize(); this.snow.lerp(vis.snow || this.normal, k(22)); if (this.snow.lengthSq() < 0.01) this.snow.copy(this.normal); this.snow.normalize();
+    const n = _a.copy(vis.normal ? this.snow : _b.set(0, 1, 0).applyQuaternion(root.quaternion)).applyQuaternion(inv), ny = Math.max(0.3, n.y); s.nx = clamp(n.x / ny, -1.2, 1.2); s.nz = clamp(n.z / ny, -1.2, 1.2);
     // lean: the sport may roll the whole rider, or only report an edge angle; work out how much the pose still has to add
-    const edge = clamp(vis.edge ?? -(p.lean ?? 0) / 0.6, -1, 1), total = edge * 0.72 - Math.abs(this.turn) * 0.32 * Math.sign(this.turn || 1), neutral = _b.copy(vis.normal ? this.normal : UP).lerp(UP, 0.35).normalize().applyQuaternion(inv), carried = vis.pose === 'board' ? Math.atan2(-neutral.z, neutral.y) : Math.atan2(neutral.x, neutral.y);
+    const edge = clamp(vis.edge ?? -(p.lean ?? 0) / 0.6, -1, 1), total = edge * 0.72, neutral = _b.copy(vis.normal ? this.normal : UP).lerp(UP, 0.35).normalize().applyQuaternion(inv), carried = vis.pose === 'board' ? Math.atan2(-neutral.z, neutral.y) : Math.atan2(neutral.x, neutral.y);
     toward('lean', total, 12); toward('extra', vis.edge === undefined || flying ? 0 : clamp(total - carried, -0.7, 0.7), 12); toward('edge', slide ? clamp(total * 0.95, -0.8, 0.8) : 0, 14);
-    if (Math.abs(edge) > 0.25 && slide && s.brake < 0.1) this.side = -Math.sign(edge); toward('look', clamp(-edge, -1, 1), 4);
+    toward('look', clamp(-edge, -1, 1), 4);
     // some boards are carried at a constant angle to the line of travel: learn it slowly and turn the board (not the rider) onto the line
     if (vis.pose === 'board' && !flying && this.vel.lengthSq() > 9 && s.brake < 0.1) { _c.copy(this.vel).applyQuaternion(inv); toward('track', clamp(Math.atan2(-_c.z * Math.sign(_c.x || 1), Math.abs(_c.x) + 1e-3), -0.3, 0.3), 1.2); }
     // pole plant on the change of edge

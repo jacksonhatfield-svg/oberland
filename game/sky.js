@@ -47,9 +47,10 @@ const DOME_FRAG = /* glsl */ `
     }
     gl_FragColor = vec4(col, 1.0);
   }`;
+// Ambient light: clouds and the far valley side whiten and fill what would otherwise be deep blue shade.
 const ENV_FRAG = /* glsl */ `
   varying vec3 vDir; uniform vec3 uGround; ${SKY_GLSL}
-  void main(){ vec3 d = normalize(vDir); vec3 s = skyColor(d); s = mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, 0.74); gl_FragColor = vec4(mix(uGround, s, smoothstep(-0.12, 0.10, d.y)), 1.0); }`;
+  void main(){ vec3 d = normalize(vDir); vec3 s = skyColor(d); s = mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, 0.55) * 1.25; gl_FragColor = vec4(mix(uGround, s, smoothstep(-0.12, 0.10, d.y)), 1.0); }`;
 
 export class SkySystem {
   constructor(scene, renderer, terrain) {
@@ -151,13 +152,14 @@ export class SkySystem {
     const step = Math.abs(this.hour - prev); this.terrain.bakeLight(this.lightDir, Math.min(step, 24 - step) > 0.25);
   }
 
-  update(dt, focus, time) {
+  /** `solid`: the collision world, to tell whether a house or a tree stands between the rider and the light. */
+  update(dt, focus, time, solid) {
     this.uniforms.uTime.value = time; shared.uFocus.value.copy(focus);
     // the eye opens up in the shade of a wall or on dark grass, and closes down on sunlit snow
     const jumped = this._last.distanceToSquared(focus) > 1e4; this._last.copy(focus);
     if (jumped || this._tick++ % 12 === 0) {
-      const t = this.terrain, y = t.height(focus.x, focus.z), low = 1 - smoothstep(focus.y - y, 60, 500), sun = t.lit(focus, this.lightDir), snow = t.snowAt(focus.x, focus.z, y);
-      this._target = lerp(1, lerp(1.7, 1, sun), low) * lerp(lerp(1, 0.93, low), lerp(0.90, 0.66, sun), snow);
+      const t = this.terrain, y = t.height(focus.x, focus.z), low = 1 - smoothstep(focus.y - y, 60, 500), head = this._x.copy(focus).setY(focus.y + 1.8), shade = solid && focus.y - y < 40 ? 1 - solid.segment(head, this._y.copy(head).addScaledVector(this.lightDir, 70), 0.1) : 0, sun = t.lit(focus, this.lightDir) * (shade > 0 ? 0.25 : 1), snow = t.snowAt(focus.x, focus.z, y);
+      this._target = lerp(1, lerp(1.7, 1, sun), low) * lerp(lerp(1, 0.93, low), lerp(0.92, 0.68, sun), snow);
     }
     this.adapt += (this._target - this.adapt) * (jumped ? 1 : 1 - Math.exp(-dt * 1.3));
     // keep the shadow box around the player, moving in whole texels across the light's own plane so edges do not crawl

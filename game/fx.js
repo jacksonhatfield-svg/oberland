@@ -1,6 +1,6 @@
 // Effects tied to the rider: carved tracks that stay in the snow, spray off the loaded edge, powder bursts, contact shadow, wing-tip trails and air streaks.
 import * as THREE from 'three';
-import { shared } from './lighting.js';
+import { shared, LIGHT_GLSL } from './lighting.js';
 import { link } from './character.js';
 import { snowLight } from './particles.js';
 
@@ -22,16 +22,16 @@ class Track {
       uniforms: { ...uniforms, uHead: this.uHead, uMax: { value: max } },
       vertexShader: 'attribute vec3 aLat; attribute vec4 aDat; uniform float uHead, uMax; varying vec4 vD; varying vec3 vL, vW; void main(){ vD = aDat; float age = uHead - aDat.z; vD.y *= ( 1.0 - smoothstep( uMax * 0.8, uMax - 3.0, age ) ) * step( age, uMax - 2.0 ); vL = aLat; vW = position; vec3 e = cameraPosition - position; float d = max( length( e ), 0.1 ); gl_Position = projectionMatrix * viewMatrix * vec4( position + e / d * min( 0.1 + 0.02 * d, d * 0.3 ), 1.0 ); }',
       fragmentShader: /* glsl */ `
-        uniform vec3 uSun, uAmb, uSunDir; uniform sampler2D uLightmap, uNoise; uniform float uWorldSize; varying vec4 vD; varying vec3 vL, vW;
+        uniform vec3 uSun, uAmb, uLightDir; uniform sampler2D uNoise; varying vec4 vD; varying vec3 vL, vW; ${LIGHT_GLSL}
         void main() {
           if ( vD.y < 0.01 ) discard; float n1 = texture2D( uNoise, vW.xz * 0.11 ).r - 0.5, n2 = texture2D( uNoise, vW.xz * 0.9 ).g - 0.5, x = vD.x + n1 * 0.14 + n2 * 0.06, ax = abs( x ), blur = clamp( fwidth( x ), 0.0, 1.0 ), keep = 1.0 - blur;
           float trough = 1.0 - smoothstep( 0.50 - blur * 0.4, 0.66 + blur * 0.3, ax );
           // cross-section: down into the trough, then up and over the thrown-out edge
           float slope = ( smoothstep( 0.34, 0.54, ax ) * ( 1.0 - smoothstep( 0.58, 0.72, ax ) ) - 0.8 * smoothstep( 0.74, 0.84, ax ) * ( 1.0 - smoothstep( 0.86, 1.0, ax ) ) ) * sign( x ) + n2 * trough * 0.5;
           vec3 L = vL / max( length( vL ), 1e-4 ), N0 = cross( dFdx( vW ), dFdy( vW ) ); N0 *= sign( N0.y + 1e-9 ) / max( length( N0 ), 1e-9 ); vec3 N = N0 - L * slope * keep * ( 0.8 + 0.8 * vD.w ); N /= max( length( N ), 1e-4 );
-          float sun = texture2D( uLightmap, clamp( vW.xz / uWorldSize, 0.0, 1.0 ) ).r; vec3 key = uSun * sun; float open = 1.0 - 0.16 * trough * keep;
-          vec3 ratio = ( uAmb * open + key * max( dot( N, uSunDir ), 0.0 ) ) / max( uAmb + key * max( dot( N0, uSunDir ), 0.0 ), vec3( 1e-3 ) ); ratio = mix( ratio, ratio * vec3( 0.80, 0.875, 0.955 ), trough );
-          gl_FragColor = vec4( mix( vec3( 1.0 ), clamp( ratio, 0.35, 1.6 ), clamp( vD.y, 0.0, 1.0 ) * ( 1.0 - smoothstep( 0.92, 1.0, abs( vD.x ) ) ) ), 1.0 );
+          vec2 lit = terrainLight( vW ); vec3 key = uSun * lit.x, amb = uAmb * lit.y; float open = 1.0 - 0.16 * trough * keep;
+          vec3 ratio = ( amb * open + key * max( dot( N, uLightDir ), 0.0 ) ) / max( amb + key * max( dot( N0, uLightDir ), 0.0 ), vec3( 1e-3 ) ); ratio = mix( ratio, ratio * vec3( 0.80, 0.875, 0.955 ), trough );
+          gl_FragColor = vec4( mix( vec3( 1.0 ), clamp( ratio, vec3( 0.52, 0.64, 0.79 ), vec3( 1.6 ) ), clamp( vD.y, 0.0, 1.0 ) * ( 1.0 - smoothstep( 0.92, 1.0, abs( vD.x ) ) ) ), 1.0 );
         }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
@@ -60,7 +60,7 @@ class Trails {
     for (let r = 0; r < 2; r++) for (let i = 0; i < n - 1; i++) { const a = (r * n + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms,
       vertexShader: 'attribute vec3 aTan; attribute vec2 aDat; varying vec2 vD; void main(){ vec3 e = position - cameraPosition, s = cross( aTan, e ); s /= max( length( s ), 1e-4 ); float w = 0.008 + 0.035 * ( 1.0 - aDat.y ); vD = vec2( aDat.x, aDat.y * smoothstep( 3.0, 9.0, length( e ) ) ); gl_Position = projectionMatrix * viewMatrix * vec4( position + s * w * aDat.x, 1.0 ); }',
-      fragmentShader: 'uniform vec3 uSun, uAmb; varying vec2 vD; void main(){ float a = ( 1.0 - vD.x * vD.x ) * vD.y * 0.42; gl_FragColor = vec4( uAmb + uSun * 0.7, clamp( a, 0.0, 1.0 ) ); }' }));
+      fragmentShader: 'uniform vec3 uSun, uAmb; varying vec2 vD; void main(){ float a = ( 1.0 - vD.x * vD.x ) * vD.y * 0.2; gl_FragColor = vec4( uAmb + uSun * 0.7, clamp( a, 0.0, 1.0 ) ); }' }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.visible = false;
   }
   update(dt, tips, strength) {
@@ -74,12 +74,12 @@ class Trails {
 export class Fx {
   constructor(scene, world) {
     this.scene = scene; this.world = world; link.world = world; this.time = 0; this.carry = [0, 0, 0]; this.air = 0; this.burst = null; this.fallen = 0; this.pos = new V(); this.vel = new V(); this.fresh = true; this.tips = [new V(), new V()]; this.from = [new V(), new V()];
-    const light = (this.light = { uSun: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uSunDir: shared.uSunDir, uLightmap: shared.uLightmap, uNoise: shared.uNoise, uWorldSize: shared.uWorldSize });
+    const light = (this.light = { uSun: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uLightDir: shared.uLightDir, uLightmap: shared.uLightmap, uNoise: shared.uNoise, uWorldSize: shared.uWorldSize });
     this.tracks = [new Track(light), new Track(light)]; for (const t of this.tracks) scene.add(t.mesh); this.trails = new Trails(light); scene.add(this.trails.mesh);
 
     // contact shadow: the darkness right under the rider that a shadow map is too coarse for
-    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uA: { value: 0 } },
-      vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; vec4 p = modelViewMatrix * vec4( position, 1.0 ); p.xyz *= 1.0 - min( 0.12 / max( length( p.xyz ), 0.4 ), 0.3 ); gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform float uA; varying vec2 vP; void main(){ float r = clamp( 1.0 - dot( vP, vP ), 0.0, 1.0 ); gl_FragColor = vec4( 0.03, 0.05, 0.10, r * r * uA ); }' }));
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, uniforms: { uA: { value: 0 }, uAmb: light.uAmb },
+      vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; vec4 p = modelViewMatrix * vec4( position, 1.0 ); p.xyz *= 1.0 - min( 0.12 / max( length( p.xyz ), 0.4 ), 0.3 ); gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform float uA; uniform vec3 uAmb; varying vec2 vP; void main(){ float r = clamp( 1.0 - dot( vP, vP ), 0.0, 1.0 ); gl_FragColor = vec4( uAmb * 0.06, r * r * uA ); }' }));
     this.blob.renderOrder = 2; scene.add(this.blob);
 
     // streaks: drifting specks fixed in the air around the camera, drawn as short lines along the rider's velocity
@@ -89,7 +89,7 @@ export class Fx {
       vertexShader: 'attribute float aEnd; uniform vec3 uVel; varying float vA; const float B = 26.0; void main(){ vec3 q = ( fract( position - cameraPosition / B ) - 0.5 ) * B; float d = length( q ); vA = smoothstep( 3.0, 7.0, d ) * ( 1.0 - smoothstep( 9.0, 13.0, d ) ) * ( 1.0 - step( 0.01, aEnd ) ); gl_Position = projectionMatrix * viewMatrix * vec4( cameraPosition + q - uVel * 0.028 * aEnd, 1.0 ); }',
       fragmentShader: 'uniform vec3 uAmb; uniform float uA; varying float vA; void main(){ gl_FragColor = vec4( uAmb * 1.15, clamp( vA * uA, 0.0, 1.0 ) ); }' }));
     this.streaks.frustumCulled = false; this.streaks.renderOrder = 6; this.streaks.visible = false; scene.add(this.streaks);
-    const on = (k, fn) => world.events?.on(k, fn); this.off = [on('land', (l) => this._queue(clamp((l.impact ?? 4) / 11, 0.25, 1.5))), on('crash', () => { this._queue(0.9); this.fallen = 1.1; }), on('bounce', (b) => this._queue(0.35 + b.power * 0.5))].filter(Boolean);
+    const on = (k, fn) => world.events?.on(k, fn); this.off = [on('land', (l) => this._queue(clamp((l.impact ?? 4) / 11, 0.25, 1.5))), on('crash', () => { this._queue(0.9); this.fallen = 1.1; }), on('bounce', (b) => this._queue(0.35 + b.power * 0.5)), on('spawn', () => { this.fresh = true; }), on('rewind', () => { this.fresh = true; })].filter(Boolean);
   }
   _queue(power) { this.burst = Math.max(this.burst || 0, power); }
   _snow(x, z, y) { return this.world.onRoof ? 0 : this.world.terrain.snowAt(x, z, y); }
@@ -131,7 +131,7 @@ export class Fx {
       // spray: a sheet thrown to the outside of the turn, thicker as the edge loads up and tears sideways
       const from = this.from[i]; if (touching && moving && !this.cut && speed > 3) {
         const side = s.edge !== 0 ? Math.sign(s.edge) : 1, work = clamp(edge * 1.35 * load * 0.75 + sharp * 1.1, 0, 1.6) * clamp((speed - 3) / 13, 0, 1.25), wisp = clamp((speed - 9) / 25, 0, 1) * 0.16, outside = board ? 1 : side > 0 === (i === 0) ? 1 : 0.35, amount = work * outside + wisp;
-        _n.copy(rider.normal); _s.set(-this.vel.z, 0, this.vel.x); if (_s.lengthSq() > 1e-4) _s.normalize(); _s.multiplyScalar(-side); if (s.brake > 0.4 || slip > 0.5) _s.multiplyScalar(0.5).addScaledVector(this.vel, 0.5 / Math.max(speed, 1)); // skidding ploughs the snow ahead of the edge
+        _n.copy(rider.normal); _s.set(-this.vel.z, 0, this.vel.x); if (_s.lengthSq() > 1e-4) _s.normalize(); _s.multiplyScalar(vis.switch ? side : -side); if (s.brake > 0.4 || slip > 0.5) _s.multiplyScalar(0.5).addScaledVector(this.vel, 0.5 / Math.max(speed, 1)); // skidding ploughs the snow ahead of the edge
         this.carry[i] += amount * dt * (board ? 560 : 400); const out = 1.4 + speed * (0.1 + 0.13 * work), up = 0.7 + work * (1.2 + speed * 0.055);
         while (this.carry[i] > 1) { this.carry[i]--; const t = Math.random(), along = (Math.random() - 0.62) * (board ? 1.0 : 1.3), x = from.x + (_a.x - from.x) * t + _b.x * along + _s.x * 0.07, z = from.z + (_a.z - from.z) * t + _b.z * along + _s.z * 0.07, y = T.height(x, z) + 0.03, e = 0.55 + Math.random() * 0.9, f = 0.34 + Math.random() * 0.3;
           const vx = this.vel.x * f + _s.x * out * e + _n.x * up * 0.4 + rnd() * 0.8, vz = this.vel.z * f + _s.z * out * e + _n.z * up * 0.4 + rnd() * 0.8, vy = this.vel.y * f + up * e; P.spawn(x, y, z, vx, vy, vz, (0.12 + 0.26 * Math.random()) * (0.6 + 0.8 * work), 0.4 + Math.random() * 0.6, 0.32 + 0.33 * Math.min(1, work));

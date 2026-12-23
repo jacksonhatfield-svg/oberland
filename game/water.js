@@ -26,7 +26,16 @@ export class Water {
     this.falls.sort((a, b) => b.drop - a.drop); this.falls = this.falls.slice(0, BIG_FALLS);
     this._addRibbon(ribbon); this._addRocks(rocks); this._addVeils(veil); this._addWetRock(); this._addSpray(); this._addPonds(data.features.water);
   }
-  setSky() {}
+
+  /** True inside the outline of a surveyed river or stream. */
+  inRiver(x, z) {
+    for (const { p, box } of this.outlines) {
+      if (x < box.min.x || x > box.max.x || z < box.min.y || z > box.max.y) continue; let inside = false;
+      for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
+      if (inside) return true;
+    }
+    return false;
+  }
 
   /** Half-width of the surveyed river at (x, z), measured across the flow; null where there is no outline. */
   _banks(x, z, nx, nz) {
@@ -199,7 +208,7 @@ export class Water {
           diffuseColor = vec4( vec3( 0.88, 0.915, 0.94 ), clamp( alpha * ragged, 0.0, 0.96 ) * smoothstep( 0.6, 6.0, distance( vWPos, cameraPosition ) ) * smoothstep( 0.0, 1.5, down ) * ( 1.0 - smoothstep( vFall.w + 1.0, vFall.w + 8.0, down ) ) );
           diffuseColor.rgb *= 1.0 + vBow * 0.9 * lmSun * ( 1.0 - uNight ); }`,
       // spray scatters light every way: light it as if it always faced the sun and the sky
-      fragmentNormal: 'normal = normalize( mat3( viewMatrix ) * ( uSunDir * 0.7 + vec3( 0.0, 0.75, 0.0 ) ) );',
+      fragmentNormal: 'normal = normalize( mat3( viewMatrix ) * ( uLightDir * 0.7 + vec3( 0.0, 0.75, 0.0 ) ) );',
     });
     const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; this.group.add(mesh);
   }
@@ -261,7 +270,7 @@ export class Water {
         { float r = length( vQuad ), n = 1.0; if ( vPuff.z > 0.5 ) n = smoothstep( 0.25, 0.8, vnoise( vQuad * 2.2 + vPuff.y - vec2( 0.0, uTime * 0.25 ) ) * 0.65 + vnoise( vQuad * 5.0 + vPuff.y * 2.0 - vec2( 0.0, uTime * 0.5 ) ) * 0.35 );
           diffuseColor = vec4( vec3( 0.88, 0.915, 0.94 ), vPuff.x * n * ( 1.0 - smoothstep( 0.15, 1.0, r ) ) * mix( 1.0, vPuff.w, vPuff.z ) );
           diffuseColor.rgb *= 1.0 + bow( normalize( vWPos - cameraPosition ) ) * 1.3 * lmSun * ( 1.0 - uNight ) * vPuff.z; }`,
-      fragmentNormal: 'normal = normalize( mat3( viewMatrix ) * ( uSunDir * 0.7 + vec3( 0.0, 0.75, 0.0 ) ) );',
+      fragmentNormal: 'normal = normalize( mat3( viewMatrix ) * ( uLightDir * 0.7 + vec3( 0.0, 0.75, 0.0 ) ) );',
     });
     const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.matrixAutoUpdate = false; this.group.add(mesh);
   }

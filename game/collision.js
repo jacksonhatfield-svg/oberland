@@ -1,6 +1,9 @@
 // Solid things: walls, roofs, tree trunks. Shared by every sport and by the camera.
 // Walls and roofs come from the building mesh itself, trunks from the tree records, each in a flat grid.
-const TREE_CELL = 8, HOUSE_CELL = 16, PAD = 2.6; // PAD: the widest horizontal query that need not look in neighbouring cells
+import { MathUtils } from 'three';
+import { ROOF, SLAB, roofSnow } from './buildings.js';
+
+const { smoothstep } = MathUtils, TREE_CELL = 8, HOUSE_CELL = 16, PAD = 2.6; // PAD: the widest horizontal query that need not look in neighbouring cells
 
 /** Compact grid: items of cell c are `item[start[c] .. start[c + 1]]`. `box(i)` fills b = [x0, z0, x1, z1]. */
 class Grid {
@@ -23,9 +26,11 @@ export class Collision {
   }
 
   _trees(trees) {
-    const rec = trees.records, k = this.size / 65535; let count = 0; for (const c of trees.counts) count += c;
-    this.tree = new Float32Array(count * 3); // x, z, height (negative for broadleaf)
-    for (let i = 0, o = 0; i < count; i++, o += 6) { this.tree[i * 3] = rec.getUint16(o, true) * k; this.tree[i * 3 + 1] = rec.getUint16(o + 2, true) * k; this.tree[i * 3 + 2] = (rec.getUint8(o + 4) / 4) * (rec.getUint8(o + 5) ? -1 : 1); }
+    const rec = trees.records, k = this.size / 65535; let total = 0, count = 0; for (const c of trees.counts) total += c;
+    this.tree = new Float32Array(total * 3); // x, z, height (negative for broadleaf)
+    for (let i = 0, o = 0; i < total; i++, o += 6) { // height 0: cleared by the forest, nothing is drawn there
+      const h = rec.getUint8(o + 4) / 4; if (!h) continue; const t = count++ * 3; this.tree[t] = rec.getUint16(o, true) * k; this.tree[t + 1] = rec.getUint16(o + 2, true) * k; this.tree[t + 2] = h * (rec.getUint8(o + 5) ? -1 : 1);
+    }
     this.trees = new Grid(this.size, TREE_CELL, count, (i, b) => { const x = this.tree[i * 3], z = this.tree[i * 3 + 1]; b[0] = x - PAD; b[1] = z - PAD; b[2] = x + PAD; b[3] = z + PAD; });
   }
 
@@ -37,7 +42,7 @@ export class Collision {
       if (kind % 4 >= 2) {
         const d = (x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0); if (Math.abs(d) < 0.02) continue;
         const A = ((y1 - y0) * (z2 - z0) - (y2 - y0) * (z1 - z0)) / d, B = ((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)) / d;
-        roofs.push(x0, z0, x1, z1, x2, z2, A, B, y0 - A * x0 - B * z0);
+        roofs.push(x0, z0, x1, z1, x2, z2, A, B, y0 - A * x0 - B * z0 + ROOF, SLAB * roofSnow(1 / Math.hypot(A, 1, B), (I[t * 12 + 2] + 1e-3) % 1 - 1e-3));
       } else if (kind < 8) {
         // a wall triangle seen from above is a line: keep its longest side
         const a = (x1 - x0) ** 2 + (z1 - z0) ** 2, c = (x2 - x1) ** 2 + (z2 - z1) ** 2, e = (x0 - x2) ** 2 + (z0 - z2) ** 2, m = Math.max(a, c, e); if (m < 0.04) continue;
@@ -49,14 +54,14 @@ export class Collision {
     }
     const W = (this.wall = new Float32Array(walls)), R = (this.roofTri = new Float32Array(roofs));
     this.walls = new Grid(this.size, HOUSE_CELL, W.length / 6, (i, q) => { const o = i * 6; q[0] = Math.min(W[o], W[o + 2]) - PAD; q[1] = Math.min(W[o + 1], W[o + 3]) - PAD; q[2] = Math.max(W[o], W[o + 2]) + PAD; q[3] = Math.max(W[o + 1], W[o + 3]) + PAD; });
-    this.roofs = new Grid(this.size, HOUSE_CELL, R.length / 9, (i, q) => { const o = i * 9; q[0] = Math.min(R[o], R[o + 2], R[o + 4]); q[1] = Math.min(R[o + 1], R[o + 3], R[o + 5]); q[2] = Math.max(R[o], R[o + 2], R[o + 4]); q[3] = Math.max(R[o + 1], R[o + 3], R[o + 5]); });
+    this.roofs = new Grid(this.size, HOUSE_CELL, R.length / 10, (i, q) => { const o = i * 10; q[0] = Math.min(R[o], R[o + 2], R[o + 4]); q[1] = Math.min(R[o + 1], R[o + 3], R[o + 5]); q[2] = Math.max(R[o], R[o + 2], R[o + 4]); q[3] = Math.max(R[o + 1], R[o + 3], R[o + 5]); });
   }
 
-  /** Highest roof over (x, z) that is not above yMax, or -Infinity. `out` receives the roof's slope as sx, sz. */
+  /** Highest roof over (x, z), with the snow on it, that is not above yMax, or -Infinity. `out` receives the roof's slope as sx, sz. */
   roof(x, z, yMax, out) {
-    const g = this.roofs, R = this.roofTri, c = g.at(z) * g.n + g.at(x); let best = -Infinity;
+    const g = this.roofs, R = this.roofTri, c = g.at(z) * g.n + g.at(x), snow = this.terrain.snowLine; let best = -Infinity;
     for (let k = g.start[c]; k < g.start[c + 1]; k++) {
-      const o = g.item[k] * 9, h = R[o + 6] * x + R[o + 7] * z + R[o + 8]; if (h <= best || h > yMax || !inTri(R, o, x, z)) continue;
+      const o = g.item[k] * 10; let h = R[o + 6] * x + R[o + 7] * z + R[o + 8]; h += R[o + 9] * smoothstep(h, snow - 190, snow + 60); if (h <= best || h > yMax || !inTri(R, o, x, z)) continue;
       best = h; if (out) { out.sx = R[o + 6]; out.sz = R[o + 7]; }
     }
     return best;
@@ -140,7 +145,7 @@ export class Collision {
       prev = c;
     }
     const xa = Math.min(a.x, b.x), xb = Math.max(a.x, b.x), za = Math.min(a.z, b.z), zb = Math.max(a.z, b.z), f2 = flat * flat;
-    let g = this.trees;
+    const g = this.trees;
     for (let cz = g.at(za - 3); cz <= g.at(zb + 3); cz++) for (let cx = g.at(xa - 3); cx <= g.at(xb + 3); cx++) {
       const c = cz * g.n + cx;
       for (let k = g.start[c]; k < g.start[c + 1]; k++) {
@@ -152,7 +157,13 @@ export class Collision {
         best = Math.min(best, Math.max(0, t - Math.sqrt((R * R - d2) / Math.max(f2, 1e-6))));
       }
     }
-    g = this.walls; const W = this.wall;
+    return this.built(a, b, radius, best);
+  }
+
+  /** The same for walls and roofs alone; `best` is a fraction already known to be the limit. */
+  built(a, b, radius = 0.3, best = 1) {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, xa = Math.min(a.x, b.x), xb = Math.max(a.x, b.x), za = Math.min(a.z, b.z), zb = Math.max(a.z, b.z);
+    let g = this.walls; const W = this.wall;
     for (let cz = g.at(za); cz <= g.at(zb); cz++) for (let cx = g.at(xa); cx <= g.at(xb); cx++) {
       const c = cz * g.n + cx;
       for (let k = g.start[c]; k < g.start[c + 1]; k++) {
@@ -167,7 +178,7 @@ export class Collision {
     for (let cz = g.at(za); cz <= g.at(zb); cz++) for (let cx = g.at(xa); cx <= g.at(xb); cx++) {
       const c = cz * g.n + cx;
       for (let k = g.start[c]; k < g.start[c + 1]; k++) {
-        const o = g.item[k] * 9, p = a.y - R[o + 6] * a.x - R[o + 7] * a.z - R[o + 8], q = b.y - R[o + 6] * b.x - R[o + 7] * b.z - R[o + 8], s = p < 0 ? -1 : 1;
+        const o = g.item[k] * 10, p = a.y - R[o + 6] * a.x - R[o + 7] * a.z - R[o + 8], q = b.y - R[o + 6] * b.x - R[o + 7] * b.z - R[o + 8], s = p < 0 ? -1 : 1;
         if (s * q >= radius) continue;
         const t = s * p <= radius ? 0 : (s * p - radius) / (s * p - s * q); if (t >= best || s * q >= s * p) continue;
         if (inTri(R, o, a.x + dx * t, a.z + dz * t)) best = t;

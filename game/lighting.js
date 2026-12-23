@@ -54,8 +54,16 @@ export function makeNoiseTexture(size = 256) {
 
 export const NOISE_GLSL = /* glsl */ `
 uniform sampler2D uNoise, uFbm;
+float vnoise(vec2 p){ return texture2D(uNoise, p / 256.0).r; } // one random value per unit, smoothed
 float fbm(vec2 p){ return texture2D(uFbm, p / 64.0).r; }
 vec3 unit(vec3 v){ return v * inversesqrt(max(dot(v, v), 1e-12)); } // normalize() that survives a zero vector
+`;
+
+/** Terrain light at a world position for hand-written shaders: x = direct sun or moon past the mountains (0..1), y = share of open sky. */
+export const LIGHT_GLSL = /* glsl */ `
+uniform sampler2D uLightmap; uniform float uWorldSize;
+vec2 terrainLight(vec3 p){ vec4 lm = texture2D(uLightmap, clamp(p.xz / uWorldSize, 0.0, 1.0)); float soft = max(lm.g, 0.5);
+  return vec2(smoothstep(-soft, soft, p.y - ${LM_BASE.toFixed(1)} + 1.2 - lm.r), 0.25 + 0.75 * lm.b); }
 `;
 
 /**

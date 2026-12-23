@@ -165,7 +165,7 @@ function makeSlide(cfg) {
     frameQuat(p.quat, p.yaw, p.upV, roll, flip - 0.22 * p.stop, spin + p.stopYaw + cfg.stanceYaw + (p.switch ? PI : 0));
     q.crouch = p.crouch; q.lean = -p.lean * 0.6;
     v.pose = cfg.pose; v.anchor = 'feet'; v.anim = null; v.gear = cfg.gear;
-    v.pivot = p.turnAbout; v.edge = clamp(p.lean, -1, 1) * (p.switch ? -1 : 1); v.load = air ? 0 : clamp(p.force, 0, 1.5); v.slip = p.slip;
+    v.pivot = p.turnAbout; v.edge = clamp(p.lean + 0.6 * p.stop * p.stopSide, -1, 1) * (p.switch ? -1 : 1); v.load = air ? 0 : clamp(p.force, 0, 1.5); v.slip = p.slip;
     v.airTime = air ? p.air : 0; v.predictedAir = air ? p.air + Math.max(0, p.landIn) : 0; v.grab = air ? p.grab : 0; v.switch = p.switch;
     v.brake = p.stop; v.tuck = p.tuck; v.boost = world.flow.boosting && !air ? 1 : 0;
   }

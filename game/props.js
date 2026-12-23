@@ -103,8 +103,8 @@ function addSigns(B) {
   const face = (o, r, n, y, u0, u1, h, row) => { // a text plate from u0 to u1 along r, facing n
     const b = pos.length / 3; for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const u = u0 + (u1 - u0) * s; pos.push(o[0] + r[0] * u + n[0] * 0.022, y + (t - 0.5) * h, o[2] + r[1] * u + n[1] * 0.022); nrm.push(n[0], 0, n[1]); uv.push(s, row, t); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
-  for (const p of spots) {
-    let x = p.x + 3.5, z = p.z + 1.5; for (let i = 0; i < 40 && B.occupied(x, z, 1); i++) { const a = i * 2.4, r = 3 + i * 0.5; x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; }
+  for (const p of spots) { // ahead of an arriving rider, a little to the right
+    let x = p.x - Math.cos(p.yaw) * 4.5 + Math.sin(p.yaw) * 4, z = p.z + Math.sin(p.yaw) * 4.5 + Math.cos(p.yaw) * 4; for (let i = 0; i < 40 && B.occupied(x, z, 1); i++) { const a = i * 2.4, r = 3 + i * 0.5; x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; }
     const y = T.height(x, z), k = B.detailAt(x, z).kit, o = [x, y, z], near = spots.filter((q) => q !== p).map((q) => ({ q, d: Math.hypot(q.x - x, q.z - z) })).filter((e) => e.d > 250).sort((a, b) => a.d - b.d).slice(0, 4);
     k.at(x, y, z).mat(STEEL, 0x8b9196, { rough: 0.5 }).tube([0, -0.5, 0], [0, 2.95, 0], 0.035, 0.035, 8);
     const face0 = Math.atan2(-Math.sin(p.yaw), -Math.cos(p.yaw)), plate = text(p.name, `${Math.round(y)} m`, '#f4f2ea'), fr = [Math.cos(face0), -Math.sin(face0)], fn = [Math.sin(face0), Math.cos(face0)];

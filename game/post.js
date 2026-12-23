@@ -59,7 +59,8 @@ class Grade extends Effect {
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = pow(max(c * mix(uShadow, uLight, smoothstep(0.0, 0.8, l)), vec3(0.0)), vec3(uContrast));
         l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSat), vec3(0.0));
-        c = clamp(FROM2020 * pow(max(OUT * c, vec3(0.0)), vec3(2.2)) * 1.05, 0.0, 1.0);
+        c = max(FROM2020 * pow(max(OUT * c, vec3(0.0)), vec3(2.2)) * 1.05, vec3(0.0));
+        c = min(c * (1.0 + 0.2 * smoothstep(0.32, 0.75, dot(c, vec3(0.2126, 0.7152, 0.0722)))), vec3(1.0)); // the film curve alone leaves sunlit snow grey: open up the top
         vec2 q = (uv - 0.5) * vec2(1.0, 0.85); c *= 1.0 - smoothstep(0.12, 0.62, dot(q, q)) * 0.42;
         float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
         outputColor = vec4(max(c + n * (0.3 + sqrt(c)) / 200.0, 0.0), inputColor.a);

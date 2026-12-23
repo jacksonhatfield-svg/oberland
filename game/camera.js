@@ -70,7 +70,7 @@ export class ChaseCamera {
     const look = this._look.set(focus.x + this.lx.x, focus.y + this.ly.x, focus.z + this.lz.x); if (look.distanceToSquared(pos) < 0.5) look.copy(focus);
 
     // --- horizon: a few degrees into a carve, more with the wing, always eased
-    const edge = clamp(vis.edge ?? -(vis.params?.lean ?? 0) / 0.6, -1, 1), bank = slide && !flying ? edge * 0.1 * clamp(speed / 16, 0, 1) : wing ? clamp(vis.edge ?? player.roll ?? 0, -1, 1) * 0.26 : jet ? clamp(vis.edge ?? -(player.bank ?? 0), -1, 1) * 0.2 : chute ? clamp(vis.edge ?? player.roll ?? 0, -1, 1) * 0.08 : 0;
+    const edge = clamp(vis.edge ?? 0, -1, 1) * (vis.switch ? -1 : 1), bank = slide && !flying ? edge * 0.1 * clamp(speed / 16, 0, 1) : wing ? edge * 0.26 : jet ? edge * 0.2 : chute ? edge * 0.08 : 0;
     spring(this.roll, (bank + clamp(side * 0.002, -0.03, 0.03)) * calm * (1 - this.crash), 3.6, dt);
     c.up.set(0, 1, 0); c.lookAt(look); if (Math.abs(this.roll.x) > 1e-4) c.rotateZ(-this.roll.x);
     if (this.shake > 0.002) { const a = this.shake * 0.05 * calm, t = this.time; c.rotateX(a * (Math.sin(t * 61) + 0.5 * Math.sin(t * 97 + 1))); c.rotateY(a * 0.7 * (Math.sin(t * 53 + 2) + 0.5 * Math.sin(t * 89))); this.shake *= Math.exp(-7 * dt); }
@@ -79,10 +79,10 @@ export class ChaseCamera {
     if (link.rider) link.rider.root.visible = pos.distanceToSquared(focus) > 0.8; // pressed right against a wall: look past the rider, not from inside it
   }
 
-  /** Fraction of the boom that is clear. A slope only lifts the camera (see floor); a cliff or a roof edge in the way shortens the boom. */
+  /** Fraction of the boom that is clear. A slope only lifts the camera (see floor); a cliff, a wall or a roof in the way shortens the boom. */
   _probe(from, dir, dist, world) {
     let f = 1; const T = this.terrain; for (let i = 1; i <= 8; i++) { const d = dist * i / 8, x = from.x + dir.x * d, z = from.z + dir.z * d; if (from.y + dir.y * d < T.height(x, z) - 3) { f = (i - 1) / 8; break; } }
-    if (world?.collision) f = Math.min(f, world.collision.segment(from, this._d.copy(from).addScaledVector(dir, dist), 0.45));
+    f = world.collision.built(from, this._d.copy(from).addScaledVector(dir, dist), 0.45, f); // trees need no avoiding: crowns dissolve around the lens
     return clamp(f * dist < 1 ? 1 / dist : f, 0.08, 1);
   }
 }

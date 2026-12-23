@@ -6,7 +6,8 @@ import { SkySystem } from './sky.js';
 import { Post } from './post.js';
 import { shared, makeNoiseTexture } from './lighting.js';
 import { Trees } from './trees.js';
-import { Buildings, Lifts } from './buildings.js';
+import { Buildings } from './buildings.js';
+import { Lifts } from './lifts.js';
 import { Water } from './water.js';
 import { loadCharacter } from './character.js';
 import { Input, blankStep } from './input.js';
@@ -29,7 +30,7 @@ const QUALITY = {
   medium: { ratio: { min: 0.8, start: 1.25, max: 1.5 }, shadow: 2048, shadowExtent: 90, treeFar: 2600, treeHi: 260, ao: null, smaa: true },
   high: { ratio: { min: 1.1, start: 1.75, max: 2 }, shadow: 4096, shadowExtent: 120, treeFar: 3800, treeHi: 380, ao: 'Medium', smaa: true },
 };
-const DAWN = 5.5, DUSK = 19.25, NOON = 10.75, HOLD_TO_RESPAWN = 0.6;
+const DAWN = 5, DUSK = 22, NOON = 10.75, HOLD_TO_RESPAWN = 0.6;
 const clamp = THREE.MathUtils.clamp;
 
 class Emitter {
@@ -77,17 +78,18 @@ function run(host, params, game, data, character) {
 
   const terrain = (game.terrain = new Terrain(data, renderer)); scene.add(terrain.group);
   terrain.snowLine = shared.uSnowLine.value = number(params.get('snow') ?? load('snow'), 700, 2600, terrain.snowLine);
-  const trees = new Trees(data, terrain, quality); scene.add(trees.group); terrain.uniforms.uTreeFar.value = quality.treeFar;
+  const trees = new Trees(data, terrain, quality); scene.add(trees.group);
   const buildings = new Buildings(data, terrain); scene.add(buildings.group);
   const lifts = new Lifts(data, terrain); scene.add(lifts.group);
   const water = (game.water = new Water(data, terrain)); scene.add(water.group);
+  trees.clearFor(water, lifts); // before the collision grids are built from the same records
   const particles = new Particles(); scene.add(particles.points);
-  const sky = (game.sky = new SkySystem(scene, renderer, terrain)); sky.setShadowQuality(quality.shadow, quality.shadowExtent);
-  let post = new Post(renderer, scene, camera, quality);
+  const sky = (game.sky = new SkySystem(scene, renderer, terrain)); sky.setQuality(quality);
+  const post = new Post(renderer, scene, camera, quality);
   scene.add(character.root);
   hud.buildMapImage(data, terrain);
 
-  const world = (game.world = { terrain, buildings, particles, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
+  const world = (game.world = { terrain, buildings, lifts, particles, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
   initWorld(world, data);
   const fx = new Fx(scene, world, data);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
@@ -98,7 +100,7 @@ function run(host, params, game, data, character) {
   const audio = (game.audio = new GameAudio(load('mute') === '1')); hud.setMuted(audio.muted);
 
   // --- game state: loading → title → playing ⇄ paused / map / photo
-  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, snapPicture = false;
+  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, snapPicture = false, wanted = null;
   Object.defineProperty(game, 'paused', { get: () => frozen || game.state !== 'playing', set: (v) => { frozen = !!v; } }); // scripts freeze the physics with game.paused = true
   const go = (state) => {
     const from = game.state; if (from === state || lost) return;
@@ -141,19 +143,16 @@ function run(host, params, game, data, character) {
 
   // --- settings, applied live
   game.setHour = (h) => { wantHour = number(h, 0, 24, sky.hour); }; // applied once per frame, because every change re-bakes the light
-  const applyHour = (h) => { sky.setHour(h); post.setSky(sky); water.setSky(sky); };
+  const applyHour = (h) => { sky.setHour(h); post.setSky(sky); };
   game.setSnowLine = (m) => { terrain.snowLine = shared.uSnowLine.value = m; mapStale = 0.2; };
   const applySize = () => {
     const w = host.clientWidth, h = Math.max(1, host.clientHeight); renderer.setPixelRatio(resolution.ratio); renderer.setSize(w, h); post.setSize(w, h);
     camera.aspect = w / h; camera.updateProjectionMatrix();
   };
-  const rebuildPost = (discard = true) => { if (discard) { if (post.dispose) post.dispose(); else post.composer.dispose(); } post = new Post(renderer, scene, camera, quality); post.setSky(sky); };
   game.setQuality = (name) => {
     if (!QUALITY[name]) return; game.qualityName = name; quality = QUALITY[name]; save('quality', name);
-    sky.setShadowQuality(quality.shadow, quality.shadowExtent);
-    if (trees.setQuality) trees.setQuality(quality); else { trees.far = trees.uniforms.uTreeFar.value = quality.treeFar; trees.hiDist = trees.uniforms.uHiDist.value = quality.treeHi; }
-    terrain.uniforms.uTreeFar.value = quality.treeFar;
-    resolution.setLimits(quality.ratio, window.devicePixelRatio || 1); rebuildPost(); applySize();
+    sky.setQuality(quality); trees.setQuality(quality); post.setQuality(quality);
+    resolution.setLimits(quality.ratio, window.devicePixelRatio || 1); applySize();
   };
 
   // --- moving the player around
@@ -200,10 +199,7 @@ function run(host, params, game, data, character) {
   // --- events → feedback. This bus is also the hook for achievements, scoring or networking later.
   const snowHere = () => terrain.snowAt(player.pos.x, player.pos.z, player.pos.y);
   events.on('trick', (t) => {
-    const bits = []; if (t.name) bits.push(t.name);
-    if (t.height) bits.push(`${Math.round(t.height)} m bounce`); else if (t.air) bits.push(`${t.air.toFixed(1)} s air`);
-    if (!t.name) { if (t.spin >= 180) bits.push(`${t.spin}°`); if (t.flips) bits.push(t.flips === 1 ? 'flip' : `${t.flips} flips`); }
-    hud.toast(bits.join(' · ')); audio.chime();
+    hud.toast(`${t.name} · ${t.height ? `${Math.round(t.height)} m` : `${t.air.toFixed(1)} s`} · ${t.points}`); audio.chime();
   });
   events.on('crash', (c) => { hud.toast('Wipeout'); hud.offerRewind(); chase.shake = 0.5; audio.crash(c.speed, snowHere()); });
   events.on('land', (l) => {
@@ -220,6 +216,7 @@ function run(host, params, game, data, character) {
   events.on('link', () => audio.chime(2));
   events.on('bank', (b) => { if (b.points > 0) { hud.toast(`+${Math.round(b.points).toLocaleString('en-GB')}`); audio.bank(); } });
   events.on('rewind', () => audio.rewind());
+  events.on('want', (w) => { wanted = w.sport; }); // a sport asks for another: Space in a long fall opens the wingsuit
 
   // --- the window around the game
   const offs = [], listen = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };
@@ -241,25 +238,31 @@ function run(host, params, game, data, character) {
   listen(canvas, 'webglcontextrestored', () => {
     clearTimeout(rescue); lost = false;
     // three.js uploads meshes and textures again by itself; anything rendered on the GPU has to be made again
-    sky.pmrem = new THREE.PMREMGenerator(renderer); rebuildPost(false); applySize(); applyHour(sky.hour); events.emit('restored', {}); resolution.hold(3); hud.closeMessage();
+    sky.rebuildEnvironment(); post.setSky(sky); applySize(); events.emit('restored', {}); resolution.hold(3); hud.closeMessage();
   });
 
   // --- physics
   const step = (inp, dt) => {
     player.vis.sole = undefined; player.vis.squash = 1; world.carve = 0; sinceSpawn += dt;
     game.sport.update(player, inp, dt, world); afterStep(player, world, dt);
+    if (wanted) { const id = wanted; wanted = null; game.setSport(id); }
     if (keepInside(world, player) && edgeT <= 0) { edgeT = 4; hud.toast('Edge of the map'); }
   };
   const liveStep = (dt) => step(input.nextStep(), dt);
 
   // --- frame loop
-  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), pivot = new THREE.Vector3(), noLook = { lookX: 0, lookY: 0, wheel: 0 }, hints = {};
+  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), pivot = new THREE.Vector3(), snow = new THREE.Vector3(), noLook = { lookX: 0, lookY: 0, wheel: 0 }, hints = {};
   const adaptive = !game.scripted, stats = params.has('stats') ? { times: [], cpu: 0, next: 0 } : null;
   let raf = 0, last = performance.now(), frame = 0, time = 0, pivotY = 0, saveT = 10;
   const drawRider = (dt) => {
     const v = player.vis, r = character.root; v.time = time; v.speed = player.vel.length();
-    r.position.copy(view.pos); r.quaternion.copy(view.quat);
-    if (v.anchor === 'hips' && v.pose && player.onGround) r.position.y += 0.9;
+    r.position.copy(view.pos); r.quaternion.copy(view.quat); v.snow = null;
+    if (player.onGround && !world.onRoof && (v.pose === 'ski' || v.pose === 'board')) { // lay the skis along the drawn snow, bridging a dip as long as they are
+      const { x, z } = view.pos, s = Math.sin(player.yaw), c = Math.cos(player.yaw), a = terrain.height(x + s * 0.8, z + c * 0.8), b = terrain.height(x - s * 0.8, z - c * 0.8), along = (a - b) / 1.6, across = (terrain.height(x + c * 0.4, z - s * 0.4) - terrain.height(x - c * 0.4, z + s * 0.4)) / 0.8;
+      v.snow = snow.set(-along * s - across * c, 1, -along * c + across * s).normalize(); r.position.y += clamp((a + b) / 2 - terrain.height(x, z), 0, 0.2) * 0.8;
+    }
+    // these poses hang from the hips: near the ground, lift them by whatever the body needs under it
+    if (v.anchor === 'hips' && v.pose) r.position.y += v.pose === 'tumble' ? 0.9 : Math.max(0, (v.pose === 'hover' ? 0.9 : 0.35) - Math.max(0, world.agl));
     // flips and spins turn around the body, not the feet; eased, so taking off or landing on a slope never jolts it sideways
     pivotY += ((v.pivot || 0) - pivotY) * (1 - Math.exp(-14 * dt));
     if (pivotY > 0.005) { r.position.y += pivotY; r.position.sub(pivot.set(0, pivotY, 0).applyQuaternion(view.quat)); }
@@ -294,7 +297,7 @@ function run(host, params, game, data, character) {
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     terrain.update(camera); trees.update(camera.position, frustum); lifts.update(time);
-    particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time); sky.sky.position.copy(camera.position);
+    particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time, world.collision);
     if (running) { audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
@@ -318,7 +321,7 @@ function run(host, params, game, data, character) {
   // --- first scene
   applyHour(number(params.get('t') ?? load('hour'), DAWN, DUSK, NOON));
   const saved = !params.has('spawn') && !game.scripted && loadPosition(terrain.size, SPORTS.map((s) => s.id));
-  if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn') || 'allmendhubel');
+  if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn'));
   if (SPORTS.some((s) => s.id === params.get('sport'))) game.setSport(params.get('sport'));
   views.enterTitle(view.pos, sky.sunDir); views.title(0); hud.setProgress(1);
   loop();

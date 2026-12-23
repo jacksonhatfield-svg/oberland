@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 export const G = 9.81;
 export const UP = new THREE.Vector3(0, 1, 0);
-const TAU = Math.PI * 2;
 const _n = new THREE.Vector3(), _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _q = new THREE.Quaternion();
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _slope = { sx: 0, sz: 0 }, _g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, _hit = { nx: 0, nz: 0, kind: null };
 
@@ -89,7 +88,7 @@ export function crash(p, world, kind, speed, n) {
   if (p.grace > 0 || p.stun > 0) return false;
   if (n) { const into = p.vel.dot(n); if (into < 0) p.vel.addScaledVector(n, -1.35 * into); }
   p.vel.multiplyScalar(0.6);
-  p.stun = p.crashDur = 0.55 + Math.min(0.45, speed / 70); p.crash = { t: 0, speed, kind }; p.crashTurn = TAU * (speed > 18 ? 2 : 1); p.charge = 0;
+  p.stun = 0.55 + Math.min(0.45, speed / 70); p.crash = { t: 0, speed, kind }; p.charge = 0;
   world.flow.crash(); world.events.emit('crash', { speed, kind });
   return true;
 }
@@ -107,8 +106,7 @@ export function tumble(p, inp, dt, world) {
     const v = p.vel.length(); if (v > 0.01) p.vel.multiplyScalar(Math.max(0, v - 5 * dt) / v);
   }
   const hs = Math.hypot(p.vel.x, p.vel.z); if (hs > 1) p.yaw = Math.atan2(p.vel.x, p.vel.z);
-  const k = clamp(c.t / p.crashDur, 0, 1);
-  frameQuat(p.quat, p.yaw, UP, Math.sin(k * 9) * 0.5 * (1 - k), p.crashTurn * k * (2 - k));
+  frameQuat(p.quat, p.yaw); // the rider's ragdoll supplies the tumbling
   p.vis.pose = 'tumble'; p.vis.anchor = 'hips'; p.vis.anim = null; p.vis.crash = c; p.vis.slip = p.onGround ? Math.min(1, hs / 12) : 0; p.vis.load = p.onGround ? 0.6 : 0;
   p.params.crouch = 0.8; p.params.lean = 0;
   if (p.stun > 0) return true;

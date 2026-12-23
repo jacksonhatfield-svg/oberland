@@ -352,10 +352,11 @@ const TERRAIN_FRAG = /* glsl */ `
   float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 500.0 ? textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b : 0.5;
   float lum = dot(alb, vec3(0.3, 0.55, 0.15));
   float forest0 = smoothstep(0.15, 0.75, cov.r), green = smoothstep(0.0, 0.18, (alb.g - max(alb.r, alb.b)) / max(lum, 0.01));
+  green = max(green, 0.6 * (1.0 - smoothstep(1500.0, 1900.0, vWPos.y))); // trodden village ground still has grass in it
   if (rock < 0.99 && near > 0.0 && vWPos.y < uSnowLine + 420.0) {
     vec4 t = textureGrad(tTurf, vWPos.xz / 0.95, px.xz / 0.95, py.xz / 0.95); t.rg = mix(vec2(0.5), t.rg, 0.35 + 0.65 * green); vec2 b = textureGrad(tTurf, vWPos.zx / 11.0, px.zx / 11.0, py.zx / 11.0).rg * 2.0 - 1.0;
     turfH = mix(0.5, t.b, near); peb = mix(0.4, t.a, near);
-    tN = unit(nW - (vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.5 + vec3(b.y, 0.0, b.x) * 0.45) * near * (1.0 - rock));
+    tN = unit(nW - (vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.3 + vec3(b.y, 0.0, b.x) * (0.1 + 0.35 * green * green)) * near * (1.0 - rock));
   }
   vec3 grass = turfColor(nA, nB, vWPos.y);
   float tone = clamp(lum / 0.085, 0.45, 1.7);
@@ -431,12 +432,14 @@ const TERRAIN_FRAG = /* glsl */ `
     col = mix(col, vec3(0.86, 0.885, 0.915) * (0.90 + 0.16 * sc) * (0.95 + 0.1 * nA.b), snow);
     tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }
-  tSnow = snow; lmSky *= ao;
+  tSnow = snow; lmSky = max(lmSky, 0.7 * (1.0 - smoothstep(0.35, 0.7, nW.y))) * max(ao, 0.6); // the baked value belongs to the foot of a wall; its face sees half the sky
   diffuseColor.rgb = col;
 }`;
 
 // Light passing through snow just beyond the shadow edge, and single crystals catching the sun as you move.
 const TERRAIN_GLOW = /* glsl */ `
+// what the sunlit wall across the valley throws back onto steep rock in the shade
+totalEmissiveRadiance += diffuseColor.rgb * uLightCol * 0.045 * smoothstep(0.1, 0.5, uLightDir.y) * (1.0 - 0.7 * lmSun) * (1.0 - smoothstep(0.35, 0.75, tN.y));
 if (tSnow > 0.01) {
   float nl = dot(tN, uLightDir);
   totalEmissiveRadiance += uLightCol * vec3(0.016, 0.030, 0.052) * tSnow * (0.25 + 0.75 * lmSun) * smoothstep(-0.55, 0.05, nl) * smoothstep(0.85, 0.05, nl);
