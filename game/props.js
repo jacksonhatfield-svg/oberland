@@ -9,15 +9,14 @@ const TIMBERS = [0x3a2315, 0x4d2e19, 0x6b4526, 0x7a5432];
 const hash = (a, b = 0) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
 /** The road mask around (cx, cz): road(x, z) is 0..255 there, 0 outside the window and on rails. */
-export function roadMap(image, size, cx, cz, across) {
-  const px = image.width / size, n = Math.round(across * px), x0 = Math.max(0, Math.round((cx - across / 2) * px)), z0 = Math.max(0, Math.round((cz - across / 2) * px));
-  const cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(image, x0, z0, n, n, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data;
-  return { px, n, x0, z0, road: (x, z) => { const i = Math.floor(x * px) - x0, j = Math.floor(z * px) - z0; if (i < 0 || j < 0 || i >= n || j >= n) return 0; const o = (j * n + i) * 4; return d[o + 2] > 60 ? 0 : d[o]; } };
+export function roadMap(T, cx, cz, across) {
+  const N = Math.sqrt(T.roads.length), px = N / T.size, mask = T.roads, n = Math.round(across * px), x0 = Math.max(0, Math.round((cx - across / 2) * px)), z0 = Math.max(0, Math.round((cz - across / 2) * px));
+  return { px, n, x0, z0, road: (x, z) => { const i = Math.floor(x * px), j = Math.floor(z * px); return i < x0 || j < z0 || i >= x0 + n || j >= z0 + n || i >= N || j >= N ? 0 : mask[j * N + i]; } };
 }
 
-export function addVillageProps(B, data, storey) {
+export function addVillageProps(B, storey) {
   dressWalls(B, storey); dressGround(B);
-  const lamps = []; for (const [x, z, size] of VILLAGES) alongRoads(B, data.lines, x, z, size, lamps);
+  const lamps = []; for (const [x, z, size] of VILLAGES) alongRoads(B, x, z, size, lamps);
   const pools = lightPools(lamps, B.terrain), signs = addSigns(B); B.group.add(pools, signs);
   signs.onBeforeRender = () => { pools.visible = shared.uNight.value > 0.02; }; // nothing to draw by day
 }
@@ -34,7 +33,7 @@ function dressWalls(B, storey) {
     const h1 = hash(w.b, 1), tone = TIMBERS[Math.floor(h1 * 4)], k = B.detailAt(w.x, w.z).kit; if (hash(w.b, 2) > 0.82) continue;
     const yaw = Math.atan2(w.nx, w.nz), half = w.W / 2 - 0.35, deep = 1.15;
     if (B.occupied(w.x + w.tx * w.W / 2 + w.nx * 1.6, w.z + w.tz * w.W / 2 + w.nz * 1.6, 0.3, w.b)) continue;
-    for (let f = 1; f < 4; f++) {
+    for (let f = B.shops.includes(w) ? 2 : 1; f < 4; f++) { // the ground floor of a shop needs its sign and awning clear
       const y = f * storey; if (Math.max(w.gl, w.gr) > y - 1.7 || Math.min(w.l, w.r) < y + 2.0 && w.pk < y + 3.4) continue;
       // on a gable the deck is only as wide as the roof above leaves standing room
       const room = (top) => Math.min(1, Math.max(0, (w.pk - (y + 2.1)) / Math.max(0.01, w.pk - top))), hw = Math.min(w.l, w.r) >= y + 2.1 ? half : Math.min(half, room(Math.min(w.l, w.r)) * w.W / 2 - 0.3); if (hw < 1.4) continue;
@@ -81,11 +80,11 @@ function shopFronts(B, signs) {
 function dressGround(B) {
   const T = B.terrain, gardens = new Set();
   for (const w of B.walls) {
-    if (w.sort !== 0 || w.hgt < 5.2 || w.W < 4 || Math.abs(w.gl - w.gr) > w.W * 0.14 || Math.abs(w.gl) > 1.4 || !VILLAGES.some(([x, z, s]) => Math.abs(w.x - x) < s / 2 && Math.abs(w.z - z) < s / 2)) continue;
-    const k = B.detailAt(w.x, w.z).small, street = B.shops.includes(w), deep = street ? 2.6 : 1.1 + 0.5 * hash(w.b, 60), n = Math.max(1, Math.round(w.W / 2.2)), at = (u, d) => { const x = w.x + w.tx * u + w.nx * d, z = w.z + w.tz * u + w.nz * d; return [x, T.height(x, z) + 0.06, z]; };
+    if (w.sort !== 0 || w.hgt < 5.2 || w.hgt > 20 || w.W < 4 || w.W > 30 || Math.abs(w.gl - w.gr) > w.W * 0.14 || Math.abs(w.gl) > 1.4 || !VILLAGES.some(([x, z, s]) => Math.abs(w.x - x) < s / 2 && Math.abs(w.z - z) < s / 2)) continue;
+    const k = B.detailAt(w.x, w.z).small, street = B.shops.includes(w), deep = street ? 2.6 : 1.1 + 0.5 * hash(w.b, 60), n = Math.max(1, Math.round(w.W / 2.2)), at = (u, d) => { const x = w.x + w.tx * u + w.nx * d, z = w.z + w.tz * u + w.nz * d; return [x, T.height(x, z) + (d > 0.5 ? -0.03 : 0.07), z]; }; // the far edge dips into the turf
     if (B.occupied(...at(w.W / 2, deep).filter((_, i) => i !== 1), 0.1, w.b)) continue;
     k.at(0, 0, 0).mat(PAVING, street ? 0x8d8880 : 0x7d776c, { rough: 0.9 });
-    for (let i = 0; i < n; i++) { const a = at(w.W * i / n, -0.1), b = at(w.W * (i + 1) / n, -0.1), c = at(w.W * (i + 1) / n, deep), d = at(w.W * i / n, deep), low = (p) => [p[0], p[1] - 0.3, p[2]]; k.quad(a, b, c, d); k.quad(d, c, low(c), low(d)); }
+    for (let i = 0; i < n; i++) { const a = at(w.W * i / n, -0.1), b = at(w.W * (i + 1) / n, -0.1), c = at(w.W * (i + 1) / n, deep), d = at(w.W * i / n, deep); k.quad(a, b, c, d); }
     if (street || gardens.has(w.b) || w.W < 6 || w.nz < 0.1 || hash(w.b, 61) > 0.42) continue;
     const wide = Math.min(w.W - 1, 7), long = 4.2, c = at(w.W / 2, deep + 0.5 + long / 2); if (B.occupied(c[0], c[2], 2.4, w.b) || T.canopyAt(c[0], c[2]) > 0.3) continue;
     const g = [-1, 1].flatMap((i) => [0, 1].map((j) => at(w.W / 2 + i * wide / 2, deep + 0.5 + j * long)[1])); if (Math.max(...g) - Math.min(...g) > 1.1) continue; gardens.add(w.b);
@@ -105,8 +104,8 @@ function bench(k, z) {
 }
 
 /** Walk the road mask of one village: lamps on the kerb near houses, post-and-rail fences where the road meets open ground. */
-function alongRoads(B, image, cx, cz, size, lamps) {
-  const T = B.terrain, { px, n, x0, z0, road } = roadMap(image, T.size, cx, cz, size);
+function alongRoads(B, cx, cz, size, lamps) {
+  const T = B.terrain, { px, n, x0, z0, road } = roadMap(T, cx, cz, size);
   const smoothRoad = (x, z) => (road(x, z) * 2 + road(x + 1.5, z) + road(x - 1.5, z) + road(x, z + 1.5) + road(x, z - 1.5)) / 6;
   const grad = (x, z) => { const gx = smoothRoad(x + 2, z) - smoothRoad(x - 2, z), gz = smoothRoad(x, z + 2) - smoothRoad(x, z - 2), l = Math.hypot(gx, gz); return l < 12 ? null : [gx / l, gz / l]; };
   const taken = new Set(), free = (x, z, cell, kind) => { const i = Math.floor(x / cell), j = Math.floor(z / cell); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (taken.has(kind + (i + a) + '|' + (j + b))) return false; taken.add(kind + i + '|' + j); return true; };

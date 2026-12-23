@@ -45,7 +45,7 @@ export class Horizon {
 
 const ALWAYS = 130; // metres within which nothing that casts a shadow is left out for being hidden
 /**
- * Geometry that shares a material, drawn in one call: only the parts that can be seen, nearest first (see-through ones furthest first).
+ * Geometry that shares a material, drawn in one call: only the parts that can be seen, nearest first where that saves work.
  * `parts`: [{ geo, range }], range in metres from the lens. `pad`: how far the shader may move a vertex. Casters are also culled for the shadow map.
  */
 export function batch(terrain, parts, material, { order = 0, cast = false, pad = 1 } = {}) {
@@ -53,7 +53,7 @@ export function batch(terrain, parts, material, { order = 0, cast = false, pad =
   const mesh = new THREE.BatchedMesh(parts.length, verts, index, material), still = new THREE.Matrix4(), list = parts.map(({ geo, range }) => {
     const id = mesh.addInstance(mesh.addGeometry(geo)); mesh.setMatrixAt(id, still); return { id, range, on: true, seen: true, box: new THREE.Box3().setFromBufferAttribute(geo.attributes.position).expandByScalar(pad) };
   });
-  mesh.frustumCulled = false; mesh.perObjectFrustumCulled = cast; mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = order; let first = true;
+  mesh.frustumCulled = false; mesh.perObjectFrustumCulled = mesh.sortObjects = cast; /* sheets of water look the same in any order, and unsorted they cost nothing while nothing changes */ mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = order; let first = true;
   terrain.followers.push((camera, frustum, horizon, looked) => {
     const { x, y, z } = camera.position;
     for (const p of list) {

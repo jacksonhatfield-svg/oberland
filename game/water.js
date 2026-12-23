@@ -31,6 +31,9 @@ export class Water {
     const ribbon = [], rocks = [], veil = [];
     for (const w of data.features.water) if (!w.poly) this._stream(w, ribbon, rocks, veil);
     this.falls.sort((a, b) => b.drop - a.drop); this.falls = this.falls.slice(0, BIG_FALLS);
+    for (const f of this.falls) if (f.drop > 60) for (let i = 0; i < 16; i++) { // what the water has brought down with it
+      const a = rand() * 6.283, d = 2.5 + rand() * (5 + f.wide * 4), x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (terrain.inside(x, z, 4)) rocks.push([x, terrain.height(x, z), z, 0.3 + rand() ** 3 * 1.8]);
+    }
     this._addRibbon(ribbon); this._addRocks(rocks); this._addVeils(veil); this._addWetRock(); this._addSpray(); this._addPonds(data.features.water);
   }
 
@@ -161,11 +164,11 @@ export class Water {
       fragmentColor: /* glsl */ `
         { // the texture moves with travel time, so patterns stretch where the river runs fast and bunch up where it slows
           float hw = max( vFlow.z, 0.3 ), big = smoothstep( 1.9, 3.2, hw ), fine = mix( 2.6, 1.0, big ), x = vFlow.x * hw * fine, q = ( vFlow.y - uTime ) * fine, rush = clamp( vFlow.w, 0.0, 1.3 );
-          float a = texture2D( uNoise, vec2( x * 0.35, q * 0.4 ) / 256.0 ).r; vec2 pb = vec2( x * 2.1 + a * 3.0, q * 2.2 + a * 2.0 ) / 256.0; float b = texture2D( uNoise, pb ).g;
+          float a = texture2D( uNoise, vec2( x * 0.35, q * 0.4 ) / 256.0 ).r; vec2 pb = vec2( x * mix( 2.1, 3.0, big ) + a * 3.0, q * mix( 2.2, 1.2, big ) + a * 2.0 ) / 256.0; float b = texture2D( uNoise, pb ).g;
           float c = texture2D( uFbm, vec2( x * 3.2 + b * 1.5, q * 2.8 - a ) / 64.0 ).r, still = texture2D( uNoise, vWPos.xz * 0.45 * fine / 256.0 ).b; // waves that stand behind stones on the bed
           wTilt = vec2( texture2D( uNoise, pb + vec2( 0.0035, 0.0 ) ).g - b, texture2D( uNoise, pb + vec2( 0.0, 0.0035 ) ).g - b );
           // foam: fine lace, gathered into patches by the slow noise and by whatever stands in the current
-          float edge = 1.0 - abs( vFlow.x ), patchy = clamp( rush * 0.95 + ( a * 0.6 + still * 0.4 - 0.62 ) * 1.5, 0.0, 1.0 );
+          float edge = 1.0 - abs( vFlow.x ), patchy = clamp( rush * 0.95 + ( a * 0.6 + still * 0.4 - mix( 0.62, 0.54, big ) ) * 1.5, 0.0, 1.0 );
           wWhite = patchy * smoothstep( 0.62 - 0.34 * patchy, 1.0 - 0.25 * patchy, b * 0.55 + c * 0.45 + 0.06 );
           float in_ = edge * hw - max( 0.10 - vDepth, 0.0 ) * 9.0 + ( still - 0.5 ) * 1.0, wet = smoothstep( 0.0, 0.22, in_ ), deep = smoothstep( 0.1, 2.4, in_ ); // metres in from the water's edge, less where a bar of gravel rises
           wWhite = clamp( wWhite * mix( 1.0, wet, big ) + big * 0.55 * smoothstep( 0.45, 0.10, abs( in_ - 0.15 ) ) * step( 0.52, c ), 0.0, 1.0 );
@@ -178,7 +181,7 @@ export class Water {
             vec3 water = mix( bed * vec3( 0.42, 0.62, 0.60 ), milky, deep ), ground = bed * mix( 1.0, 0.5, damp );
             float ice = cold * smoothstep( 1.5, 0.9, in_ + ( pebble - 0.5 ) * 1.6 ), shore = smoothstep( -${SHORE.toFixed(1)}, -${(SHORE * 0.45).toFixed(2)}, in_ + ( pebble - 0.6 ) * 2.2 );
             diffuseColor.rgb = mix( mix( ground, water, wet ), vec3( 0.80, 0.85, 0.88 ), wWhite ); diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.52, 0.66, 0.70 ), vec3( 0.86, 0.89, 0.93 ), smoothstep( 1.0, 0.0, in_ ) ), ice );
-            wRough = mix( mix( 0.95 - 0.45 * damp, mix( 0.09, 0.7, wWhite ), wet ), 0.45, ice ); wTilt *= wet * ( 1.0 - ice );
+            wRough = mix( mix( 0.95 - 0.45 * damp, mix( 0.17, 0.7, wWhite ), wet ), 0.45, ice ); wTilt *= wet * ( 1.0 - ice );
             diffuseColor.a = shore * mix( mix( 0.92, 0.95, wet ), 1.0, ice );
           } else {
             diffuseColor.rgb = mix( clear, vec3( 0.78, 0.83, 0.85 ), wWhite ); float snowy = smoothstep( uSnowLine - 100.0, uSnowLine + 200.0, vWPos.y );
@@ -245,14 +248,14 @@ export class Water {
       const pos = [], nrm = [], wet = [], idx = [], ids = new Map(), R = Math.ceil((f.reach + 26) / c), cx = Math.round(f.lip.x / c), cz = Math.round(f.lip.z / c);
       const id = (i, j) => {
         const k = i * 8192 + j; if (ids.has(k)) return ids.get(k);
-        const n = pos.length / 3, x = i * c, z = j * c, a = stain(x, z, T.height(x, z)); T.normal(x, z, v, 2); pos.push(x, T.height(x, z), z); nrm.push(v.x, v.y, v.z); wet.push(a, across); ids.set(k, n); return n;
+        const n = pos.length / 3, x = (i + 0.5) * c, z = (j + 0.5) * c, a = stain(x, z, T.height(x, z)); T.normal(x, z, v, 2); pos.push(x, T.height(x, z), z); nrm.push(v.x, v.y, v.z); wet.push(a, across); ids.set(k, n); return n;
       };
       let across = 0; const stain = (x, z, y) => {
         const dx = x - f.lip.x, dz = z - f.lip.z, s = dx * f.dir.x + dz * f.dir.z, l = Math.abs(across = -dx * f.dir.z + dz * f.dir.x), down = Math.max(0, f.lip.y - y);
         const spread = f.wide * 2 + down * 0.055 + Math.max(0, s - f.reach) * 0.6; return s < -3 ? 0 : (1 - smooth(l, spread * 0.45, spread + 3)) * (1 - smooth(s, f.reach + 6, f.reach + 20)) * smooth(s, -3, 1);
       };
       for (let j = cz - R; j < cz + R; j++) for (let i = cx - R; i < cx + R; i++) {
-        const x = (i + 0.5) * c, z = (j + 0.5) * c; if (stain(x, z, T.height(x, z)) < 0.01) continue;
+        const x = (i + 1) * c, z = (j + 1) * c; if (stain(x, z, T.height(x, z)) < 0.01) continue;
         const q = [id(i, j), id(i, j + 1), id(i + 1, j), id(i + 1, j + 1)];
         idx.push(q[0], q[1], q[2], q[2], q[1], q[3]);
       }

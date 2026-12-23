@@ -142,6 +142,7 @@ export class Terrain {
     const mat = this._surface('terrain', this.uniforms, /* glsl */ `
         uniform highp sampler2D tHeight; uniform float uTexel; uniform float uN;
         attribute vec3 aOff; // chunk x, z, cell size
+        uniform vec3 uFocus;
         float hAt(vec2 w){ vec2 t = clamp(w / uTexel - 0.5, vec2(0.0), vec2(uN - 1.001)); ivec2 i = ivec2(t); vec2 f = t - vec2(i);
           float a = texelFetch(tHeight, i, 0).r, b = texelFetch(tHeight, i + ivec2(1,0), 0).r, c = texelFetch(tHeight, i + ivec2(0,1), 0).r, d = texelFetch(tHeight, i + ivec2(1,1), 0).r;
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`, CHUNK);
@@ -152,7 +153,7 @@ export class Terrain {
   _surface(key, uniforms, vertexPars, chunk, lightmap) {
     return patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
       key, uniforms: { ...uniforms, tRock: { value: this.detail.rock }, tSnowD: { value: this.detail.snow }, tTurf: { value: this.detail.turf } }, vertexPars, lightmap,
-      vertex: `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy;${lightmap ? '' : ' w += step(0.5, w); /* onto the survey points, so the drawn ground is the ground underfoot */'} transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0), w.y); }`,
+      vertex: `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy;${lightmap ? '' : ' w += step(0.5, w); /* onto the survey points, so the drawn ground is the ground underfoot */'} transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0)${lightmap ? '' : ' - 0.045 * smoothstep(16.0, 5.0, distance(w, uFocus.xz)) /* a flat triangle can stand a hand higher than the ground: keep skis and boots out of it */'}, w.y); }`,
       fragmentPars: (lightmap ? '#define FAR_TERRAIN\n' : '') + TERRAIN_PARS, fragmentColor: TERRAIN_FRAG, fragmentRough: 'roughnessFactor = tRough;',
       fragmentNormal: 'normal = unit( mat3( viewMatrix ) * tN );', fragmentEmissive: TERRAIN_GLOW,
     });
@@ -350,13 +351,13 @@ ${TURF_GLSL}
   uniform sampler2D tRock, tSnowD, tTurf;
   vec3 tN; float tRough, tSnow, tDist;
 #ifndef FAR_TERRAIN
-  /** Cubic B-spline through the 2 m road mask, so its edge is a clean curve up close: value, and slope per metre. */
-  vec3 roadAt(vec2 uv){
+  /** Cubic B-spline through the 2 m masks, so an edge is a clean curve up close: road, its slope per metre, and rail. */
+  vec4 roadAt(vec2 uv){
     vec2 st = uv * 4096.0 - 0.5, i = floor(st), f = st - i, f2 = f * f, f3 = f2 * f;
     vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3, g0 = w0 + w1, g1 = w2 + w3;
     vec2 a = (i - 0.5 + w1 / g0) / 4096.0, b = (i + 1.5 + w3 / g1) / 4096.0;
-    float aa = textureLod(tLines, a, 0.0).r, ba = textureLod(tLines, vec2(b.x, a.y), 0.0).r, ab = textureLod(tLines, vec2(a.x, b.y), 0.0).r, bb = textureLod(tLines, b, 0.0).r;
-    return vec3(mix(mix(aa, ba, g1.x), mix(ab, bb, g1.x), g1.y), vec2(mix(ba - aa, bb - ab, g1.y), mix(ab - aa, bb - ba, g1.x)) * 0.35);
+    vec2 aa = textureLod(tLines, a, 0.0).rb, ba = textureLod(tLines, vec2(b.x, a.y), 0.0).rb, ab = textureLod(tLines, vec2(a.x, b.y), 0.0).rb, bb = textureLod(tLines, b, 0.0).rb, m = mix(mix(aa, ba, g1.x), mix(ab, bb, g1.x), g1.y);
+    return vec4(m.x, vec2(mix(ba.x - aa.x, bb.x - ab.x, g1.y), mix(ab.x - aa.x, bb.x - ba.x, g1.x)) * 0.35, m.y);
   }
 #endif
   vec3 unpackN(vec2 e){ e = e * 2.0 - 1.0; vec2 t = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(t.x, max(1.0 - abs(t.x) - abs(t.y), 0.004), t.y)); }`;
@@ -409,8 +410,8 @@ const TERRAIN_FRAG = /* glsl */ `
   float edgeN = (turfH - 0.5) * 0.5 + (nB.r - 0.5) * 0.35, road = smoothstep(0.34, 0.60, lines.r), rail = smoothstep(0.35, 0.7, lines.b), wet = smoothstep(0.15, 0.7, lines.g + edgeN * near), bank = 0.0; vec2 lean = vec2(0.0);
   float track = smoothstep(1000.0, 1250.0, vWPos.y), crisp = 1.0 - smoothstep(110.0, 190.0, dist), white = smoothstep(uSnowLine - 170.0, uSnowLine - 40.0, vWPos.y); // tarmac in the valley, gravel above
   vec3 paved = mix(vec3(0.115, 0.112, 0.110) * (0.85 + 0.3 * nB.r), vec3(0.27, 0.245, 0.205) * (0.45 + 1.1 * peb), track) * (0.45 + 1.1 * worn);
-  if (crisp > 0.0 && lines.r > 0.02 && lines.b < 0.3) { // up close: a clean edge, a gravelled shoulder, wheel tracks, and the snow the plough threw aside
-    vec3 f = roadAt(uv); float w = clamp(dot(abs(f.yz), abs(px.xz) + abs(py.xz)), 0.012, 0.2), e = f.x + (peb - 0.4) * 0.05 * (1.0 + track) * near, inside = smoothstep(0.36 - w, 0.36 + w, e);
+  if (crisp > 0.0 && lines.r + lines.b > 0.02) { // up close: a clean edge, a gravelled shoulder, wheel tracks, and the snow the plough threw aside
+    vec4 f = roadAt(uv); rail = mix(rail, smoothstep(0.24, 0.32, f.w + (peb - 0.4) * 0.12 * near), crisp); f.xyz *= 1.0 - smoothstep(0.05, 0.3, f.w); float w = clamp(dot(abs(f.yz), abs(px.xz) + abs(py.xz)), 0.012, 0.2), e = f.x + (peb - 0.4) * 0.05 * (1.0 + track) * near, inside = smoothstep(0.36 - w, 0.36 + w, e);
     float shoulder = smoothstep(0.17, 0.25, e + (nB.r - 0.5) * 0.12) * (1.0 - white), rut = smoothstep(0.10, 0.03, abs(f.x - 0.66)) * 0.7 + smoothstep(0.9, 1.0, f.x) * 0.25, kerb = smoothstep(0.045 + w, 0.02, abs(e - 0.395)) * (1.0 - track);
     col = mix(col, vec3(0.19, 0.175, 0.15) * (0.35 + 1.2 * peb), shoulder * 0.85 * crisp);
     paved *= mix(1.0, 1.0 - 0.28 * rut + 0.10 * (nA.r - 0.5), crisp); paved = mix(paved, vec3(0.26, 0.255, 0.245) * (0.7 + 0.6 * peb), kerb * 0.75 * crisp);
@@ -463,8 +464,8 @@ const TERRAIN_FRAG = /* glsl */ `
 #ifdef FAR_TERRAIN
   hold = smoothstep(0.60, 0.74, shelf + (cavity - 0.5) * -0.30 + smoothstep(2400.0, 3600.0, vWPos.y) * 0.10);
 #else
-  float packed = road * snow; snow = max(snow * (1.0 - road * 0.97), bank * 0.98); snow *= 1.0 - wet * 0.9; // driven snow is pressed hard and grey, with grit in the wheel tracks
-  if (packed > 0.0) { col = mix(col, vec3(0.58, 0.605, 0.64) * (0.80 + 0.28 * worn + 0.14 * peb) * mix(vec3(1.0), vec3(0.84, 0.82, 0.80), smoothstep(0.50, 0.66, worn * 0.7 + peb * 0.4)), packed * 0.94); tRough = mix(tRough, 0.42, packed); }
+  float packed = road * max(snow, white); snow = max(snow * (1.0 - road * 0.97), bank * 0.98); snow *= 1.0 - wet * 0.9; // driven snow is pressed hard and grey, with grit in the wheel tracks
+  if (packed > 0.0) { col = mix(col, vec3(0.60, 0.66, 0.73) * (0.80 + 0.28 * worn + 0.14 * peb) * mix(vec3(1.0), vec3(0.84, 0.82, 0.80), smoothstep(0.50, 0.66, worn * 0.7 + peb * 0.4)), packed * 0.94); tRough = mix(tRough, 0.42, packed); }
 #endif
   snow *= hold * (1.0 - forest * 0.75 * (1.0 - smoothstep(sl + 60.0, sl + 260.0, vWPos.y))); // under trees it lies thin near the snow line, then closes over
   snow = clamp(snow, 0.0, 1.0);

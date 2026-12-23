@@ -9,7 +9,7 @@ import { batch } from './horizon.js';
 export const ROOF = 0.24, SLAB = 0.42; // thickness of a roof, and of the snow on it
 /** Share of the full snow slab that a roof of upward normal `ny` holds; it lies from 190 m below the snow line, whole from 60 m above. */
 export const roofSnow = (ny, seed) => THREE.MathUtils.smoothstep(ny, 0.5, 0.8) * (0.7 + 0.3 * fract(seed * 7.7));
-const STOREY = 2.75, CELL = 192, DETAIL_RANGE = 560, SMALL_RANGE = 260; // metres: cells to cull by, then how far eaves and balconies, and benches and lamps, are drawn
+const STOREY = 2.75, CELL = 128, DETAIL_RANGE = 560, SMALL_RANGE = 260; // metres: cells to cull by, then how far eaves and balconies, and benches and lamps, are drawn
 const CENTRES = [[3305, 5790, 260], [4545, 1500, 260], [5545, 690, 280]], SHOP = 16; // where the ground floor on the street is a shop window: x, z, radius
 const TILES = 0, FASCIA = 1, SOFFIT = 2, SNOW_EDGE = 3;
 const fract = (x) => x - Math.floor(x);
@@ -58,7 +58,7 @@ const WALL_FRAG = /* glsl */ `
     float topHere = min( wallTop( mid - hw - 0.3, W ), wallTop( mid + hw + 0.3, W ) ), gHere = mix( vGnd.x, vGnd.y, mid / W );
     bool door = sIdx < 0.5 && !church && abs( gHere ) < 0.55 && cell == floor( h11( seed * 77.0 + wall ) * n ) && W > 5.0; if ( door ) { wb = 0.0; wt = 2.12; hw = 0.52; }
     if ( front ) { wb = door ? 0.0 : 0.46; wt = 2.26; hw = door ? 0.62 : sp * 0.5 - 0.16; if ( W > 5.0 ) r1 = max( r1, 0.2 ); }
-    if ( hw > 0.2 && r1 > 0.12 && sIdx * st + wt + 0.28 < topHere && ( door || sIdx * st + wb - 0.15 > gHere ) ) {
+    if ( hw > 0.2 && r1 > 0.12 && sIdx * st + wt + 0.28 < topHere && ( door || front || sIdx * st + wb - 0.15 > gHere ) ) {
       vec3 N = vWNrm, T = vec3( -N.z, 0.0, N.x ), V = vWPos - cameraPosition; V /= max( length( V ), 1e-3 ); float vn = max( -dot( V, N ), 0.12 ); vec2 slide = vec2( dot( V, T ), V.y ) / vn;
       float farK = smoothstep( 0.22, 0.8, max( fw.x, fw.y ) ), wx = fw.x * 0.8, wy = fw.y * 0.8;
       if ( church ) wt -= ( 1.0 - sqrt( max( 0.0, 1.0 - min( 1.0, du * du / ( hw * hw ) ) ) ) ) * hw; // round heads
@@ -145,7 +145,7 @@ export class Buildings {
   constructor(data, terrain) {
     this.terrain = terrain; this.group = new THREE.Group(); this.obbs = data.features.obbs;
     this.cells = new Map(); this.walls = [];
-    const maps = CENTRES.map(([x, z, radius]) => ({ x, z, radius, road: roadMap(data.lines, terrain.size, x, z, radius * 2 + 40).road })); this.streetAt = (x, z) => maps.find((m) => Math.hypot(x - m.x, z - m.z) < m.radius)?.road; this.shops = [];
+    const maps = CENTRES.map(([x, z, radius]) => ({ x, z, radius, road: roadMap(terrain, x, z, radius * 2 + 40).road })); this.streetAt = (x, z) => maps.find((m) => Math.hypot(x - m.x, z - m.z) < m.radius)?.road; this.shops = [];
     this.roofTris = new Float32Array(data.buildings.count * 3); this.nRoof = 0; this.roofStart = new Uint32Array(this.obbs.length + 1);
     const { position: P, normal: N, info: I, count } = data.buildings; let b = 0;
     for (let i = 0; i < count;) { // triangles arrive building by building; the seed says which
@@ -156,7 +156,7 @@ export class Buildings {
     while (b < this.obbs.length) this.roofStart[++b] = this.nRoof;
     this.roofTris = this.roofTris.slice(0, this.nRoof * 9);
     this._indexCollision();
-    addVillageProps(this, data, STOREY);
+    addVillageProps(this, STOREY); terrain.roads = null;
     this._buildMeshes(); this.cells = this.walls = null;
   }
 
@@ -184,8 +184,9 @@ export class Buildings {
     const datum = planes.size ? P[planes.values().next().value.i[0] * 3 + 1] - I[planes.values().next().value.i[0] * 4 + 1] : o[6];
     const road = sort === 0 && hgt > 6 && hgt < 26 && this.streetAt(o[0], o[1]); let street = null, most = 0; // the wall that looks out on the road
     if (road) for (const w of planes.values()) {
-      const U = w.i.map((i) => P[i * 3 + 2] * w.nx - P[i * 3] * w.nz), u0 = Math.min(...U), W = Math.max(...U) - u0, i0 = w.i[0], mx = P[i0 * 3] - (U[0] - u0 - W / 2) * -w.nz, mz = P[i0 * 3 + 2] - (U[0] - u0 - W / 2) * w.nx; if (W < 6.5 || this.obbs.some((q, j) => j !== b && [2, 4.5].some((d) => { const dx = mx + w.nx * d - q[0], dz = mz + w.nz * d - q[1]; return Math.abs(dx * q[2] + dz * q[3]) < q[4] + 0.5 && Math.abs(dz * q[2] - dx * q[3]) < q[5] + 0.5; }))) continue;
-      let near = 0; for (let d = 2; d < 13; d++) if (road(mx + w.nx * d, mz + w.nz * d) > 90) near = Math.max(near, 14 - d); if (near * Math.min(W, 16) > most && Math.abs(T.height(mx, mz) - datum) < 0.7) { most = near * Math.min(W, 16); street = w; }
+      const U = w.i.map((i) => P[i * 3 + 2] * w.nx - P[i * 3] * w.nz), u0 = Math.min(...U), W = Math.max(...U) - u0, i0 = w.i[0], mx = P[i0 * 3] - (U[0] - u0 - W / 2) * -w.nz, mz = P[i0 * 3 + 2] - (U[0] - u0 - W / 2) * w.nx; if (W < 6.5) continue;
+      let near = 0; for (let d = 2; d < 13; d++) if (road(mx + w.nx * d, mz + w.nz * d) > 90) near = Math.max(near, 14 - d); const shut = () => this.obbs.some((q, j) => j !== b && [2, 4.5].some((d) => { const dx = mx + w.nx * d - q[0], dz = mz + w.nz * d - q[1]; return Math.abs(dx * q[2] + dz * q[3]) < q[4] + 0.5 && Math.abs(dz * q[2] - dx * q[3]) < q[5] + 0.5; })); // another house stands in front
+      if (near * Math.min(W, 16) > most && Math.abs(T.height(mx, mz) - datum) < 0.7 && !shut()) { most = near * Math.min(W, 16); street = w; }
     }
     for (const w of planes.values()) {
       const tx = -w.nz, tz = w.nx, U = w.i.map((i) => P[i * 3] * tx + P[i * 3 + 2] * tz), Y = w.i.map((i) => P[i * 3 + 1] - datum), u0 = Math.min(...U), W = Math.round((Math.max(...U) - u0) * 20) / 20; if (W < 0.1) continue;
@@ -193,7 +194,7 @@ export class Buildings {
       if (pk < Math.max(l, r) + 0.15) { up = W / 2; pk = (l + r) / 2; }
       l = Math.round(l * 10) / 10; up = Math.min(W - 0.05, Math.max(0.05, up));
       const i0 = w.i[0], ax = P[i0 * 3] - (U[0] - u0) * tx, az = P[i0 * 3 + 2] - (U[0] - u0) * tz, gl = T.height(ax, az) - datum, gr = T.height(ax + tx * W, az + tz * W) - datum;
-      const shop = w === street && Math.abs(gl) < 0.8 && Math.abs(gr) < 0.8 && Math.min(l, r) > 2.7 ? SHOP : 0, seen = new Map(), nrm = [w.nx * 127, 0, w.nz * 127, 0], top = [l, pk, r, up], gnd = [gl, gr, hgt];
+      const shop = w === street && Math.min(gl, gr) > -1 && Math.max(gl, gr) < 0.5 && Math.min(l, r) > 2.7 ? SHOP : 0, seen = new Map(), nrm = [w.nx * 127, 0, w.nz * 127, 0], top = [l, pk, r, up], gnd = [gl, gr, hgt];
       w.i.forEach((i, j) => { const k = Math.round((U[j] - u0) * 50) * 65536 + Math.round(Y[j] * 50); if (!seen.has(k)) seen.set(k, cell.wall.vert(v3(i), nrm, [U[j] - u0, Y[j], sort + shop + seed, W], top, gnd)); cell.wall.idx.push(seen.get(k)); });
       if (W > 3) this.walls.push({ b, x: ax, z: az, tx, tz, nx: w.nx, nz: w.nz, W, l, r, pk, up, gl, gr, hgt, sort, seed, datum }); if (shop) this.shops.push(this.walls[this.walls.length - 1]);
     }

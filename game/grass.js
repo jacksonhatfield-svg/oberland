@@ -47,7 +47,7 @@ export class Grass {
           transformed.y += hAt(transformed.xz) - y;
           if (grow < 0.02) transformed = vec3(w.x, y - 5.0, w.y);
           vTint.a = 1.0 - smoothstep(4.0, 12.0, d);
-          vTint.rgb = mix(vec3(lum), turfColor(nA, nB, y) * clamp(lum / 0.085, 0.45, 1.7), 0.92) * mix(mix(0.52, 1.42, tip), 1.0, smoothstep(6.0, 13.0, d)) * (0.84 + 0.36 * r.w); // far tufts melt into the turf
+          vTint.rgb = mix(vec3(lum), turfColor(nA, nB, y) * clamp(lum / 0.085, 0.45, 1.7), 0.92) * mix(mix(0.52, 1.42, tip), 1.16, smoothstep(6.0, 13.0, d)) * (0.84 + 0.36 * r.w); // far tufts melt into the turf
           objectNormal = normalize(vec3((e.x + e.y) * 0.5, max(up, 0.05), (e.x - e.y) * 0.5) + vec3(side.x, 0.0, side.y) * position.x * 0.5); vNormal = normalize(normalMatrix * objectNormal); // lit like the ground it grows from
           if (flower) vTint.rgb = r2.y > 0.6 ? vec3(0.75, 0.74, 0.68) : r2.y > 0.25 ? vec3(0.72, 0.50, 0.03) : vec3(0.36, 0.20, 0.55); }`,
       fragmentPars: 'varying vec4 vTint;', fragmentColor: 'diffuseColor.rgb = vTint.rgb;', fragmentNormal: 'normal = unit(vNormal);',

@@ -140,7 +140,7 @@ export class Trees {
 
   /** Apply a quality preset ({ treeFar, treeHi, shadowExtent }) without a reload. */
   setQuality(q) {
-    this.shadowR = q.shadowExtent * 1.1; this.reach = [8 + q.treeHi * 0.16, q.treeHi, q.treeHi * 3, q.treeFar];
+    this.shadowR = q.shadowExtent * 1.1; this.reach = [8 + q.treeHi * 0.14, q.treeHi, q.treeHi * 2.4, q.treeFar];
     this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar;
   }
 
@@ -158,6 +158,7 @@ export class Trees {
   }
   _grow(list, cap) {
     const old = list.trees; list.cap = cap; list.trees = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); if (old) list.trees.array.set(old.array);
+    if (old) { list.g.dispose(); list.load?.geometry.dispose(); } // three remembers how many instances the first buffers held
     list.g.setAttribute('aTree', list.trees);
   }
   /**
@@ -166,10 +167,11 @@ export class Trees {
    */
   _clearStrays(img) {
     const N = 4096, band = 512, cv = document.createElement('canvas'); cv.width = N; cv.height = band + 2;
-    const cx = cv.getContext('2d', { willReadFrequently: true }), dv = this.records, rows = this.n * band / N, first = (row) => (row < this.n ? this.offsets[row * this.n] : this.offsets.at(-1) + this.counts.at(-1)); let gone = 0;
+    const cx = cv.getContext('2d', { willReadFrequently: true }), dv = this.records, rows = this.n * band / N, first = (row) => (row < this.n ? this.offsets[row * this.n] : this.offsets.at(-1) + this.counts.at(-1)); const roads = (this.terrain.roads = new Uint8Array(N * N)); let gone = 0; // the houses want the road mask too, and reading it twice is slow
     for (let b = 0; b < N / band; b++) {
       cx.clearRect(0, 0, N, band + 2); cx.drawImage(img, 0, b * band - 1, N, band + 2, 0, 0, N, band + 2);
       const px = cx.getImageData(0, 0, N, band + 2).data;
+      for (let i = 0, o = b * band * N, q = N * 4; i < band * N; i++, q += 4) if (px[q] && px[q + 2] <= 60) roads[o + i] = px[q]; // no road where rails lie
       for (let k = first(b * rows), end = first((b + 1) * rows); k < end; k++) { // the records come sorted by chunk, so each band has its own stretch
         const o = k * 6, j = Math.min((b + 1) * band - 1, Math.max(b * band, dv.getUint16(o + 2, true) >> 4));
         const i = Math.min(N - 2, Math.max(1, dv.getUint16(o, true) >> 4)), p = ((j - b * band + 1) * N + i) * 4;
@@ -238,7 +240,7 @@ export class Trees {
           ${near ? 'transformed.y += sin(uTime * (2.1 + uWind.z * 0.08) + ip.x + position.x * 40.0 + position.z * 30.0) * (0.010 + 0.0016 * min(uWind.z, 14.0)) * dot(position.xz, position.xz) / max(length(position.xz), 0.01);' : ''}
           transformed = ip + turn_ * (transformed * size_); transformed.xz += sway * bend;
           objectNormal = normalize(turn_ * (objectNormal / size_)); transformedNormal = normalMatrix * objectNormal; vNormal = normalize(transformedNormal);
-          if (vLeaf.y < ${SOLID.toFixed(4)} || vLeaf.x > 0.75) { float v = 0.78 + r2_ * 0.70, larch = !leafy_ && r_ > 0.86 ? 1.0 : 0.0; // one conifer in seven is a larch in its fresh spring green
+          if (vLeaf.y < ${SOLID.toFixed(4)} || vLeaf.x > 0.75) { float v = 1.0 + r2_ * 0.80, larch = !leafy_ && r_ > 0.86 ? 1.0 : 0.0; // one conifer in seven is a larch in its fresh spring green
             vColor.rgb *= vec3(v * (0.86 + fract(r_ * 5.3) * 0.34 + larch * 0.75), v * (1.0 + larch * 0.5), v * (0.85 + r_ * 0.25 + larch * 0.1)); }
           if (vFade <= 0.0) transformed = vec3(0.0, -1e4, 0.0); }`,
       fragmentPars: 'uniform sampler2D uFoliage; varying float vFade; varying vec2 vLeaf;',
