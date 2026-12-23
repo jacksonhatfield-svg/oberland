@@ -7,7 +7,7 @@ import { Timetable } from './timetable.js';
 import { coach, funicularCar, COACH, FUNICULAR, RISE, roomMaterial } from './stock.js';
 
 const { clamp } = THREE.MathUtils, stone = [STONE, 0x8b8478, { rough: 0.9 }], coping = [STONE, 0xa39c8f, { rough: 0.9 }], steel = [STEEL, 0x5c6367, { rough: 0.6 }], timber = [TIMBER, 0x5d4029, { rough: 0.85 }];
-const TIE = 0.65, PIECE = 4 * TIE, NEAR = 120, MAST = 36, REACH = 2.45; // sleeper spacing; length of one modelled piece of track and how far off it is shown; masts
+const TIE = 0.65, PIECE = 4 * TIE, NEAR = 120, FAR = 2600, MAST = 36, REACH = 2.45; // sleeper spacing; length of one modelled piece of track and how far off it is shown; trains; masts
 const a = new THREE.Vector3(), b = new THREE.Vector3(), eu = new THREE.Euler(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
 
 /** Position and direction of the line at s: place(across to the right, up from the rail head) gives a world point. */
@@ -123,8 +123,8 @@ export class Railway {
     const inst = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = m.receiveShadow = !mat.transparent; if (tint) geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)); else m.renderOrder = 4; this.group.add(m); return m; };
     this.stock = [false, true].map((cable) => {
       const lines = this.lines.filter((l) => !!l.track.cable === cable), n = lines.reduce((s, l) => s + l.cars, 0), { body, glass } = cable ? funicularCar() : coach();
-      const set = { bodies: inst(body, cable ? roomMaterial([1.24, 0.9, 3.16, 3.8], RISE) : roomMaterial([1.24, 0.95, 3.16, 6.6]), n, true), panes: inst(glass, lifts.glass, n), cars: [] };
-      for (const line of lines) for (let i = 0; i < line.track.trains.length; i++) for (let j = 0; j < line.track.cars; j++) { line.tint.toArray(body.attributes.aTint.array, set.cars.length * 3); set.cars.push({ line, i, j, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, speed: 0 }); }
+      const set = { bodies: inst(body, cable ? roomMaterial([1.24, 0.9, 3.16, 3.8], RISE) : roomMaterial([1.24, 0.95, 3.16, 6.6]), n, true), panes: inst(glass, lifts.glass, n), cars: [], shown: [] };
+      for (const line of lines) for (let i = 0; i < line.track.trains.length; i++) for (let j = 0; j < line.track.cars; j++) set.cars.push({ line, i, j, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, speed: 0 });
       return set;
     });
     this.cars = this.stock.flatMap((s) => s.cars);
@@ -132,11 +132,16 @@ export class Railway {
 
   /** Move the trains; `ride` is { line, i, shift } while the player is aboard: that train is drawn where the player is drawn. */
   update(camera, ride) {
+    const eye = camera.position;
     for (const set of this.stock) {
-      set.cars.forEach((c, n) => { this.place(c.line, c.i, c.j, c); a.copy(c.pos); if (ride && ride.line === c.line && ride.i === c.i) a.add(ride.shift); m4.compose(a, c.quat, one); set.bodies.setMatrixAt(n, m4); set.panes.setMatrixAt(n, m4); });
-      set.bodies.instanceMatrix.needsUpdate = set.panes.instanceMatrix.needsUpdate = true;
+      let n = 0, fresh = false; const tint = set.bodies.geometry.attributes.aTint;
+      for (let i = 0; i < set.cars.length; i++) {
+        const c = set.cars[i]; this.place(c.line, c.i, c.j, c); a.copy(c.pos); if (a.distanceToSquared(eye) > FAR * FAR) continue; if (ride && ride.line === c.line && ride.i === c.i) a.add(ride.shift);
+        if (set.shown[n] !== i) { set.shown[n] = i; c.line.tint.toArray(tint.array, n * 3); fresh = true; } m4.compose(a, c.quat, one); set.bodies.setMatrixAt(n, m4); set.panes.setMatrixAt(n++, m4);
+      }
+      set.bodies.count = set.panes.count = n; set.bodies.visible = set.panes.visible = n > 0; if (n) set.bodies.instanceMatrix.needsUpdate = set.panes.instanceMatrix.needsUpdate = true; if (fresh) tint.needsUpdate = true;
     }
-    const eye = camera.position; if (eye.distanceToSquared(this.seen) > 64) this._layNear(eye);
+    if (eye.distanceToSquared(this.seen) > 64) this._layNear(eye);
     if (eye.distanceToSquared(this.mastSeen) > 1600) {
       this.mastSeen.copy(eye); let n = 0; const M = this.masts, far = 900; // the nearest that fit
       for (let r = 300; ; r += 200) { n = 0; for (let i = 0; i < M.length; i += 4) if ((M[i] - eye.x) ** 2 + (M[i + 2] - eye.z) ** 2 < r * r) n++; if (n > 60 || r >= far) { const R = Math.min(far, r); n = 0; for (let i = 0; i < M.length && n < 90; i += 4) if ((M[i] - eye.x) ** 2 + (M[i + 2] - eye.z) ** 2 < R * R) this.mast.setMatrixAt(n++, m4.compose(a.set(M[i], M[i + 1], M[i + 2]), q4.setFromAxisAngle(up, M[i + 3]), one)); break; } }

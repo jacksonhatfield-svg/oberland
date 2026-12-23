@@ -77,6 +77,10 @@ const TESTS = {
       if (player.onGround || transit.ride || world.riding) wrong.push(`${l.name}: still aboard`); for (let i = 0; i < 6; i++) step(); if (l.kind === 'cable car' && agl > 60) { set('walk'); for (let i = 0; i < 40; i++) step(); press('jump'); for (let i = 0; i < 30; i++) step(); out.push(`${agl | 0} m ${game.sport.id}`); if (game.sport.id !== 'wingsuit') wrong.push(`${l.name}: the suit stayed shut`); } if (!Number.isFinite(player.pos.y + player.vel.length())) wrong.push(`${l.name}: not finite`);
     } ok('jumping out half way works on every lift, and Space opens the suit', !wrong.length, wrong.join('; ') || out.join(', '));
     set('walk'); goTo(rail.lines[0].stations[0]); press('action'); for (let t = 0; !transit.ride && t < 60; t += STEP) step(); for (let i = 0; i < 1500; i++) step(); events.emit('spawn', {}); ok('a new start ends the ride', !transit.ride && !world.riding && !transit.prompt);
+    set('walk'); goTo(lifts.lines.find((l) => l.kind === 'cable car').stations[0]); press('action'); for (let t = 0; !transit.ride && t < 60; t += STEP) step(); for (let i = 0; i < 1500; i++) step(); player.pos.set(3000, terrain.height(3000, 5200), 5200); set('ski'); ok('travelling elsewhere with another sport is not pulled back', !transit.ride && player.pos.x === 3000);
+  },
+  crowd() {
+    let bad = 0; for (const c of world.crowd) { if (Math.abs(terrain.height(c.x, c.z) - c.y) > 0.05 || roofAt(c.x, c.z) > c.y) bad++; for (const t of tracks) { const s = t.nearest(c.x, c.z); if (Math.hypot(t.x[s / 2] - c.x, t.z[s / 2] - c.z) < t.spread(s) + 2) bad++; } } ok('people wait on the platforms, not on the track', world.crowd.length > 20 && !bad, `${world.crowd.length} people`);
   },
   struck() {
     set('walk'); const l = rail.lines[1], T = l.table; T.wait = 0; for (let i = 0; i < 4000 && T.velocity(0) < 8; i++) T.advance(0.05); const c = rail.place(l, 0, 0, rail.cars.find((k) => k.line === l)); l.track.at(c.s + c.way * 14, c.way, v); player.pos.set(v.x, terrain.height(v.x, v.z), v.z); player.vel.set(0, 0, 0); player.onGround = true; player.stun = player.grace = 0; log.length = 0;

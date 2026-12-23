@@ -20,7 +20,7 @@ export class Transit {
     this.vehicles = [...lifts.cars, ...this.rail.cars]; for (const c of this.vehicles) c.kind = c.line.kind;
     this.ride = null; this.call = null; this.queue = null; this.here = null; this.look = 0; this.behind = 0; this.car = place(); this.shift = new THREE.Vector3(); this._next = { i: 0, legs: 0 }; this._quick = { v: 0, a: 0, dwell: 0 }; this._prompt = { key: 'E', text: '', note: '' }; this._crowd(world.crowd);
     const leave = () => { this.call = null; this.queue = null; if (this.ride) this._let(); };
-    world.events.on('spawn', leave); world.events.on('rewind', leave); world.events.on('sport', () => { if (this.ride) this._jump(game.player); leave(); });
+    world.events.on('spawn', leave); world.events.on('rewind', leave); world.events.on('sport', () => { if (this.ride && game.player.pos.distanceToSquared(this.car.pos) < 400) this._jump(game.player); leave(); }); // a change of sport aboard means out of the door; from further off it is somebody travelling
     for (const line of this.lines) if (line.table) for (let i = 0; i < 40; i++) line.table.advance(0.5);
   }
   setQuality() {}

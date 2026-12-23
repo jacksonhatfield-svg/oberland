@@ -89,7 +89,8 @@ export function funicularCar() {
 
 export function kitGlass() { // from outside: dark by day, a warm shimmer at night; from inside hardly there
   return patchLit(new THREE.MeshStandardMaterial({ color: 0x16242a, roughness: 0.05, metalness: 0.55, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }), {
-    key: 'glass', fragmentColor: 'diffuseColor.a = gl_FrontFacing ? mix( 0.42, 0.2, uNight ) : 0.07;', fragmentEmissive: 'if ( gl_FrontFacing ) totalEmissiveRadiance += vec3( 1.0, 0.72, 0.42 ) * uNight * 0.5;',
+    key: 'glass', fragmentPars: 'bool outer;', // not gl_FrontFacing: three.js turns the winding round to draw the far side of transparent things
+    fragmentColor: 'outer = dot( vWNrm, cameraPosition - vWPos ) > 0.0; diffuseColor.a = outer ? mix( 0.42, 0.2, uNight ) : 0.07;', fragmentEmissive: 'if ( outer ) totalEmissiveRadiance += vec3( 1.0, 0.72, 0.42 ) * uNight * 0.5;',
   });
 }
 /**
@@ -102,7 +103,7 @@ export function roomMaterial([w, y0, y1, l], lean = 0) {
     base(s); s.uniforms.uRoom = room; s.uniforms.uTilt = tilt;
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoom = vec3( position.x, position.y * uTilt.x, position.z - position.y * uTilt.y );').replace('#include <common>', '#include <common>\nvarying vec3 vRoom; uniform vec2 uTilt;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom; uniform vec4 uRoom;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      if ( ! gl_FrontFacing || ( abs( vRoom.x ) < uRoom.x && vRoom.y > uRoom.y && vRoom.y < uRoom.z && abs( vRoom.z ) < uRoom.w ) ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.7, 0.4 ) * uNight * ( 0.3 + 0.3 * clamp( ( vRoom.y - uRoom.y ) / max( uRoom.z - uRoom.y, 0.1 ), 0.0, 1.0 ) );`);
+      if ( ! gl_FrontFacing || ( abs( vRoom.x ) < uRoom.x && vRoom.y > uRoom.y && vRoom.y < uRoom.z && abs( vRoom.z ) < uRoom.w ) ) totalEmissiveRadiance = totalEmissiveRadiance * 0.09 + diffuseColor.rgb * vec3( 1.0, 0.68, 0.38 ) * uNight * ( 0.13 + 0.12 * clamp( ( vRoom.y - uRoom.y ) / max( uRoom.z - uRoom.y, 0.1 ), 0.0, 1.0 ) );`);
   };
   return m;
 }
