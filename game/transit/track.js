@@ -128,6 +128,7 @@ function demolish(data, gone) {
  * Leaves data.tracks behind; without this call the lines still run, only the ground beneath them stays as surveyed.
  */
 export function groundworks(data) {
+  const taken = new Set(); data.reserved = (x, z) => taken.has(Math.floor(z / data.meta.cell) * data.meta.n + Math.floor(x / data.meta.cell)); // where rails and stations lie: no fences, lamps or footpaths
   const { n, cell, size } = data.meta, h = data.heights, ground = sampler(h, n, cell), roof = roofIndex(data.features.obbs), R = Math.ceil(REACH / cell);
   const built = (c, r) => { const x = (c + 0.5) * cell, z = (r + 0.5) * cell; return roof(x, z, 1.6) > 0; };
   const sites = data.features.aerial.map((a) => siteOf(a, size, ground, roof)).filter(Boolean), gone = new Set(), clear = (x, z, pad, y) => roof.each(x, z, pad, (o, i) => { if (o[7] + 2 > y && !(o[8] && o[6] > y + WIRE)) gone.add(i); }); // a canopy on posts may stay over a platform
@@ -141,7 +142,7 @@ export function groundworks(data) {
         if (r < 0 || c < 0 || r >= n || c >= n) continue; const dx = (c + 0.5) * cell - back.x, dz = (r + 0.5) * cell - back.z, u = dx * dir.x + dz * dir.z, v = Math.abs(dz * dir.x - dx * dir.z), d = Math.hypot(Math.max(0, v - w), Math.max(0, from - u, u - to));
         if (d < 11 && !(d > 0 && built(c, r))) cells.push([r * n + c, d, y - Math.max(0, u - 9) * fall]);
       }
-      for (const [k, d, level] of cells) if (h[k] > y - 6) h[k] = shape(h[k], level, d); // where a station hangs over an edge, its concrete does the reaching
+      for (const [k, d, level] of cells) { if (d < 0.5) taken.add(k); if (h[k] > y - 6) h[k] = shape(h[k], level, d); } // where a station hangs over an edge, its concrete does the reaching
     }
   }
   const tracks = (data.tracks = lay(data.features, h, n, cell));
@@ -162,7 +163,7 @@ export function groundworks(data) {
     for (const [k, [d, y, kind]] of best) {
       if (kind === 2) { if (d < 1.5) h[k] = Math.max(h[k], y + 7); } // a tunnel keeps a roof over it
       else if (kind === 1) { if (d < 3) h[k] = Math.min(h[k], y - 1.3); } // and nothing rises through a bridge
-      else if (d <= REACH - BED && !(d > 1 && built(k % n, Math.floor(k / n)))) h[k] = shape(h[k], y, d);
+      else if (d < 0.5) taken.add(k); if (!kind && d <= REACH - BED && !(d > 1 && built(k % n, Math.floor(k / n)))) h[k] = shape(h[k], y, d);
     }
   }
   return tracks;

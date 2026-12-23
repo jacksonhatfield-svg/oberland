@@ -122,5 +122,22 @@ export class Stage {
 /** What an instance needs besides its place. */
 export const dress = (o = {}) => ({ row: 0, row2: 0, mix: 0, look: 0, tint: PLAINLY, flags: 0, accent: PLAINLY[0], ...o });
 /** A repeatable stream of random numbers. */
+const probe = { x: 0, y: 0, z: 0 }, near = { id: -1, kind: null, distance: 0 };
+/** Too close to a wall, or under a roof, or on the rails: the houses and halls that stand are the judge, since the ways were worked out before the stations were built. */
+export function blocked(world, x, z, room) {
+  if (world.reserved(x, z)) return true; const y = world.terrain.height(x, z), C = world.collision; probe.x = x; probe.y = y; probe.z = z; if (C.nearest(probe, room, near).kind === 'building') return true;
+  for (let i = 0; i < 9; i++) { const r = i ? room : 0; if (C.roof(x + Math.sin(i * 0.785) * r, z + Math.cos(i * 0.785) * r, y + 60) > y + 0.6) return true; } return false;
+}
+/** The nearest spot with `room`, or the same one if there is none within `reach`. */
+export function clearSpot(world, x, z, room, reach) {
+  for (let k = 0; k < 200; k++) { const r = reach * Math.sqrt(k / 200), X = x + Math.sin(k * 2.4) * r, Z = z + Math.cos(k * 2.4) * r; if (!blocked(world, X, Z, room)) return [X, Z]; } return [x, z];
+}
+/** Shift the inner points of a way sideways, up to `reach`, until each has `room`. */
+export function clearWay(world, x, z, room, reach) {
+  for (let i = 1; i < x.length - 1; i++) if (blocked(world, x[i], z[i], room)) {
+    const dx = x[i + 1] - x[i - 1], dz = z[i + 1] - z[i - 1], l = Math.hypot(dx, dz) || 1;
+    for (let k = 1; k <= 20; k++) { const o = (k + 1 >> 1) * (k & 1 ? 1 : -1) * reach / 10, X = x[i] - dz / l * o, Z = z[i] + dx / l * o; if (!blocked(world, X, Z, room)) { x[i] = X; z[i] = Z; break; } }
+  }
+}
 export const dice = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 export const TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (rate, dt) => 1 - Math.exp(-rate * dt), wrap = (a) => a - TAU * Math.round(a / TAU);

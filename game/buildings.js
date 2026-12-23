@@ -143,7 +143,7 @@ const ROOF_VERTS = { position: [Float32Array, 3], normal: [Int8Array, 4, true], 
 
 export class Buildings {
   constructor(data, terrain) {
-    this.terrain = terrain; this.group = new THREE.Group(); this.obbs = data.features.obbs;
+    this.terrain = terrain; this.group = new THREE.Group(); this.obbs = data.features.obbs; this.reserved = data.reserved;
     this.cells = new Map(); this.walls = [];
     const maps = CENTRES.map(([x, z, radius]) => ({ x, z, radius, road: roadMap(terrain, x, z, radius * 2 + 40).road })); this.streetAt = (x, z) => maps.find((m) => Math.hypot(x - m.x, z - m.z) < m.radius)?.road; this.shops = [];
     this.roofTris = new Float32Array(data.buildings.count * 3); this.nRoof = 0; this.roofStart = new Uint32Array(this.obbs.length + 1);
@@ -327,8 +327,9 @@ export class Buildings {
     return top;
   }
 
-  /** True if a building stands within `pad` of (x, z), leaving out building `skip`. */
+  /** True on station and railway ground, or if a building stands within `pad` of (x, z), leaving out building `skip`. */
   occupied(x, z, pad, skip = -1) {
+    if (this.reserved(x, z)) return true;
     for (const i of this.grid.get(Math.floor(z / this.cell) * this.gn + Math.floor(x / this.cell)) || []) {
       const o = this.obbs[i], dx = x - o[0], dz = z - o[1]; if (i !== skip && Math.abs(dx * o[2] + dz * o[3]) < o[4] + pad && Math.abs(-dx * o[3] + dz * o[2]) < o[5] + pad) return true;
     }

@@ -1,5 +1,5 @@
 // The people of the villages: those with a place (at the bar, on a bench, waiting at a station) and those out for a walk, one of them with a dog.
-import { ink, dress, dice, clamp, ease, wrap } from './stage.js';
+import { blocked, clearSpot, clearWay, ink, dress, dice, clamp, ease, wrap } from './stage.js';
 
 const HAT = 2, BOBBLE = 4, SCARF = 8, LONG = 16, BEER = 32, UPRIGHT = 64, PACK = 128;
 const JACKETS = [0x22314a, 0x8c3b22, 0x3d5140, 0xa87a2a, 0x5a2030, 0x4c5358, 0x2f5f66, 0x1f2124, 0x9a9384, 0x6b7f8c, 0x7a2f1c, 0x35456b, 0xb8ab90, 0x465a34].map(ink), TROUSERS = [0x2b3648, 0x1c1d20, 0x3a3a3c, 0x6d5f4a, 0x3c4433, 0x27303f, 0x4a4038].map(ink);
@@ -32,14 +32,14 @@ export class People {
   }
   open(head) {
     this.towns = head.streets.map((s, t) => {
-      const ways = s.ways.map((w) => { const p = w.p, n = p.length / 2, x = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = p[i * 2] / 10; z[i] = p[i * 2 + 1] / 10; } return { a: w.a, b: w.b, x, z, n }; }), from = {};
+      const corners = {}, ways = s.ways.map((w) => { const p = w.p, n = p.length / 2, x = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = p[i * 2] / 10; z[i] = p[i * 2 + 1] / 10; } const ends = [[w.a, 0], [w.b, n - 1]]; for (const [k, i] of ends) { const c = (corners[k] ??= clearSpot(this.world, x[i], z[i], 0.5, 9)); x[i] = c[0]; z[i] = c[1]; } clearWay(this.world, x, z, 0.5, 6); return { a: w.a, b: w.b, x, z, n }; }).filter((w) => !w.x.some((x, i) => blocked(this.world, x, w.z[i], 0.2))), from = {}; // a street that still runs through a house is left out
       ways.forEach((w) => { (from[w.a] ||= []).push(w); (from[w.b] ||= []).push(w); });
       const walkers = Array.from({ length: PEOPLE_LIMIT.high.walkers }, (_, i) => { const p = person(t * 50 + i + 1), w = ways[(i * 5 + t) % ways.length]; if (p.r() < 0.3) p.flags |= PACK; return Object.assign(p, { way: w, dir: i & 1 ? 1 : -1, s: p.r() * (w.n - 1), dodge: 0, rest: 0, move: 1, walked: p.r() * 9, x: 0, y: 0, z: 0, yaw: 0, set: false }); });
       return { x: s.x, z: s.z, from, walkers };
     }); this.pet = Object.assign(dress(), { x: 0, y: 0, z: 0, yaw: 0, owner: null, walked: 0, move: 0 });
   }
   /** You raised your glass: those standing near with one raise theirs, not quite together. */
-  cheer(you) { for (const p of this.places) if (p.clip === 'cheers' && Math.hypot(p.x - you.pos.x, p.z - you.pos.z) < 14) p.toast = p.r() * 0.5; }
+  cheer(you) { for (const p of this.places) if ((p.clip === 'cheers' || p.clip === 'sitbeer') && Math.hypot(p.x - you.pos.x, p.z - you.pos.z) < 14) p.toast = p.r() * 0.5; }
   /** Head and shoulders follow a passer-by who is near and roughly in front. */
   notice(p, you, dt) {
     const dx = you.pos.x - p.x, dz = you.pos.z - p.z, d2 = dx * dx + dz * dz; let look = 0;
@@ -72,7 +72,9 @@ export class People {
     const S = this.stage, L = this.limit, eye = S.eye, list = this.list, order = this.order; let n = 0, near = 0, sum = 0;
     for (const p of this.places) {
       const d = S.far2(p.x, p.y, p.z); if (d > 420 * 420) continue; if (d < 900) sum += 1 - d / 900; if (!S.sees(p.x, p.y + 0.6, p.z, 2.5)) continue;
-      this.notice(p, you, dt); p.mix = 0; p.row = S.row(p.clip, time * p.pace + p.phase); if (p.toast >= 0) { p.toast += dt; p.row2 = S.row('cheers', 7.6 + p.toast); p.mix = clamp(p.toast * 2.5, 0, 1) * clamp((4.4 - p.toast) * 1.5, 0, 1); if (p.toast > 4.4) p.toast = -1; } p.d = d; p.px = p.x; p.pz = p.z; p.py = p.yaw;
+      this.notice(p, you, dt); p.mix = 0; p.row = S.row(p.clip, time * p.pace + p.phase); if (p.toast >= 0) { p.toast += dt; p.row2 = p.clip === 'sitbeer' ? S.row('sittoast', 0) : S.row('cheers', 7.6 + p.toast); p.mix = clamp(p.toast * 2.5, 0, 1) * clamp((4.4 - p.toast) * 1.5, 0, 1); if (p.toast > 4.4) p.toast = -1; }
+      if (you.vis.clink > 0.01 && p.clip === 'sitbeer' && (p.x - you.pos.x) ** 2 + (p.z - you.pos.z) ** 2 < 2.2) { p.row2 = S.row('sittoast', 0); p.mix = Math.max(p.mix, you.vis.clink); } // the neighbour's glass comes to meet yours
+      p.d = d; p.px = p.x; p.pz = p.z; p.py = p.yaw;
       if (p.strolls) { // up and down on the spot they were given, turning round at each end
         const walk = p.body === 'woman' ? 'walkf' : 'walk', u = (time * 0.16 * p.pace + p.phase) % 2, k = u < 1 ? u : 2 - u, c = S.clips[walk], turn = clamp(((u % 1) - 0.93) / 0.07, 0, 1);
         p.px += Math.sin(p.yaw) * (k - 0.5) * STROLL; p.pz += Math.cos(p.yaw) * (k - 0.5) * STROLL; p.py += ((u < 1 ? 0 : 1) + turn) * Math.PI; p.row = S.row(walk, u * STROLL / S.stride[walk] * c[1] / c[2]);

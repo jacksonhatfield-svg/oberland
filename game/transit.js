@@ -17,7 +17,7 @@ export class Transit {
     /** Everywhere to get on or off: { name, kind, line, pos, yaw, spot: { pos, yaw } }. */
     this.stations = this.lines.flatMap((line) => line.stations.map((s) => Object.assign(s, { line, kind: line.kind, spot: this._spot(line, s) })));
     /** Everything that moves on a rope or rail: { kind, pos, speed }, kept up to date for the map and the sound. */
-    this.vehicles = [...lifts.cars, ...this.rail.cars]; for (const c of this.vehicles) c.kind = c.line.kind;
+    this.vehicles = [...lifts.cars, ...this.rail.cars]; for (const c of this.vehicles) c.kind = c.line.kind; this.sources = this.vehicles; // `level` says how loud each one is
     this.ride = null; this.call = null; this.queue = null; this.here = null; this.look = 0; this.behind = 0; this.car = place(); this.shift = new THREE.Vector3(); this._next = { i: 0, legs: 0 }; this._quick = { v: 0, a: 0, dwell: 0 }; this._prompt = { key: 'E', text: '', note: '' }; this._crowd(world.crowd);
     const leave = () => { this.call = null; this.queue = null; if (this.ride) this._let(); };
     world.events.on('spawn', leave); world.events.on('rewind', leave); world.events.on('sport', () => { if (this.ride && game.player.pos.distanceToSquared(this.car.pos) < 400) this._jump(game.player); leave(); }); // a change of sport aboard means out of the door; from further off it is somebody travelling
@@ -235,7 +235,7 @@ export class Transit {
     // menus and the title have no steps, yet the valley goes on; while playing the steps do all the work and this stays near zero
     this.behind += dt; if (this.behind > 0.06) { const d = Math.min(0.2, this.behind); this.behind = 0; if (!this.ride && !this.queue) this._advance(d); } else if (this.behind < -0.06) this.behind = -0.06;
     let mine = null; if (this.ride) { this.shift.subVectors(view.pos, this.game.player.pos); mine = this; this.line = this.ride.line; this.i = this.ride.i; }
-    this.lifts.draw(camera, mine); this.rail.update(camera, mine);
+    this.lifts.draw(camera, mine); this.rail.update(camera, mine); for (const c of this.sources) c.level = this.ride && c.line === this.ride.line && c.i === this.ride.i ? 0 : clamp(c.speed / 6, 0, 1); // the one you are in has its own sound
   }
 }
 const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);

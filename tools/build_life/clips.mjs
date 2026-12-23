@@ -43,6 +43,7 @@ export function clips(table) {
   // seated: the origin is the top of the seat, just under the hips
   const seat = (p) => { const o = rig.copy(p); o.hip.y -= SEAT; o.hip.z += 0.02; return o; }, sit = cut(chair, 2, 16); add('sit', sit.map(seat));
   const drink = cut(sip, 2, 16); add('sitbeer', sit.map((p, i) => { const o = seat(arm(p, drink[i])); return rig.mix(o, { ...o, r: { ...o.r, Head: o.r.Spine2.clone().multiply(drink[i].r.Spine2.clone().invert()).multiply(drink[i].r.Head) } }, 0.7, ['Head']); }));
+  { const o = arm(sit[0], drink[0]); rig.turn(o, 'Spine', Y, 0.32); rig.turn(o, 'Head', Y, 0.45); reachR(o, new V(0.2, 1.15, 0.5), new V(-0.8, -1, 0)); setHand(o, 'Right', hold.r.RightHand); add('sittoast', [seat(o)], 1); } // glass held out to whoever sits on the left
   // on their feet with a glass: a sip early on, a toast later
   add('cheers', drink.map((p, i) => { const t = i / SLOW, k = step(7.6, 8.5, t) * (1 - step(10.2, 11.4, t)), o = rig.copy(p); if (k > 0) { const h = rig.joints(o).RightHand.lerp(new V(-0.2, 1.5, 0.46), k), turn = o.r.RightHand.clone(); reachR(o, h, new V(-0.8, -1, 0)); setHand(o, 'Right', turn); rig.turn(o, 'Head', X, -0.12 * k); } return o; }));
   const lean = (glass) => cut(idle, 0.9, 11).map((p, i, all) => {

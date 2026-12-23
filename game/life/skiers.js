@@ -1,5 +1,5 @@
 // Other people on the snow: linked turns down the runs from the lifts, giving way to you and to each other.
-import { ink, dress, dice, clamp, ease, wrap, TAU } from './stage.js';
+import { ink, dress, dice, blocked, clearWay, clamp, ease, wrap, TAU } from './stage.js';
 
 const SKIS = 256, BOARD = 512, PACK = 128, RANGE = 1100;
 export const SKIER_LIMIT = { low: 12, medium: 18, high: 25 };
@@ -8,7 +8,8 @@ const JACKETS = [0xb5402a, 0x2a5f8a, 0xd0a030, 0x2f6a4f, 0x6a3a6a, 0xc8c4b8, 0x3
 export class Skiers {
   constructor(stage, world, far) { this.stage = stage; this.world = world; this.cast = stage.cast('skier', SKIER_LIMIT.high); this.far = far; this.near = []; this.all = []; this.count = SKIER_LIMIT.medium; this.tick = 0; this.fresh = true; }
   open(head) {
-    this.runs = head.runs.map((r) => { const n = r.w.length, x = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = r.p[i * 2] / 10; z[i] = r.p[i * 2 + 1] / 10; } const ax = new Float32Array(n), az = new Float32Array(n); for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(x[b] - x[a], z[b] - z[a]) || 1; ax[i] = (x[b] - x[a]) / l; az[i] = (z[b] - z[a]) / l; } return { x, z, ax, az, n, w: Float32Array.from(r.w) }; });
+    this.runs = head.runs.map((r) => { let first = 0, last = r.w.length; const at = (i) => blocked(this.world, r.p[i * 2] / 10, r.p[i * 2 + 1] / 10, 5); while (at(first)) first++; while (at(last - 1)) last--; // on the snow, not in the lift hall
+      const n = last - first, x = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = r.p[(first + i) * 2] / 10; z[i] = r.p[(first + i) * 2 + 1] / 10; } clearWay(this.world, x, z, 5, 24); const ax = new Float32Array(n), az = new Float32Array(n); for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(x[b] - x[a], z[b] - z[a]) || 1; ax[i] = (x[b] - x[a]) / l; az[i] = (z[b] - z[a]) / l; } return { x, z, ax, az, n, w: Float32Array.from(r.w.slice(first, last)) }; });
     this.all = Array.from({ length: SKIER_LIMIT.high }, (_, i) => {
       const r = dice(i * 6007 + 91); r(); const board = r() < 0.3, one = (l) => l[Math.floor(r() * l.length)];
       return { ...dress(), r, board, clip: board ? 'board' : 'ski', flags: (board ? BOARD : SKIS) | (r() < 0.3 ? PACK : 0), tint: [one(JACKETS), one(TROUSERS), one(HELMET), SKIN], accent: one(SKI), run: null, s: 0, v: 0, cruise: 8 + r() * 7, wave: 26 + r() * 18, swing: 3.5 + r() * 4.5, phase: r() * TAU, off: 0, dodge: 0, give: 0, x: 0, y: 0, z: 0, yaw: 0, lean: 0, pitch: 0, slow: 0, still: 0, size: 0.94 + r() * 0.09 };
