@@ -28,6 +28,7 @@ data; every file is addressed by its content hash, so later visits come from the
 | WASD / arrows | move, steer, lean |
 | Mouse | look (click the view to capture the pointer, or hold a button and drag) · scroll to zoom |
 | Space | jump · hold and release to pop on skis/board · wind up the pogo · wingsuit: jump, then parachute |
+| F | in a long fall: open the wingsuit |
 | Shift | run · tuck · boost |
 | E · Q | grab or parachute · brake |
 | Esc | pause |

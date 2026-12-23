@@ -63,7 +63,7 @@ export class Hud {
     const mode = p.mode, { input, world } = this.game;
     if (this.crashT > 0) return ['R', 'Rewind', 'hold to start again'];
     if (p.prompt === 'canopy') return ['Space', 'Open the parachute'];
-    if (p.prompt === 'wingsuit') return ['Space', 'Open the wingsuit'];
+    if (p.prompt === 'wingsuit') return ['F', 'Open the wingsuit'];
     if (mode === 'chute' && world.agl < 25) return ['S', 'Slow down to land'];
     if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go at the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;

@@ -179,5 +179,7 @@ export function walkStep(p, inp, dt, world, opts) {
 /** Share of full speed on a rise of `s` metres per metre: 1 to 25 degrees, 0.4 at 45, 0 from 52. */
 function climb(s) { const d = Math.atan(s) * 57.296; return d < 25 ? 1 : d < 45 ? 1 - 0.03 * (d - 25) : d < 52 ? (0.4 * (52 - d)) / 7 : 0; }
 
-/** Ask for another sport (main.js listens): used by "Space: wingsuit" when the ground falls away. */
+/** The wingsuit has a key of its own (F, or B on a gamepad), because Space is held and tapped for jumps and tricks. */
+export const opens = (inp) => inp.pressed.has('suit') || inp.pressed.has('sink');
+/** Ask for another sport (main.js listens): used to open the wingsuit when the ground falls away. */
 export const want = (world, sport) => world.events.emit('want', { sport });

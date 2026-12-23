@@ -5,7 +5,7 @@
 //    reaches exactly one step however many steps, or none, a rendered frame contains.
 const CONTROL_KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost', KeyC: 'sink', KeyE: 'action', KeyQ: 'brake',
+  Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost', KeyC: 'sink', KeyE: 'action', KeyF: 'suit', KeyQ: 'brake',
 };
 const COMMAND_KEYS = {
   Escape: 'pause', KeyM: 'map', KeyR: 'reset', KeyT: 'time', KeyN: 'mute', KeyP: 'photo', BracketLeft: 'timeBack', BracketRight: 'timeFwd',
@@ -29,7 +29,7 @@ export class Input {
     this.held = new Set(); this.queue = [];
     this.padDown = new Set(); this.axes = { x: 0, y: 0, boost: 0, brake: 0 }; this.padId = null; this.usingPad = false; this.stickNav = 0;
     this.lookX = this.lookY = this.wheel = 0; this.locked = false; this.dragging = false; this.wantLock = false;
-    this.step = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, action: false, boostAmount: 0, brakeAmount: 0, lookX: 0, lookY: 0, wheel: 0, pressed: new Set(), released: new Set() };
+    this.step = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, action: false, suit: false, boostAmount: 0, brakeAmount: 0, lookX: 0, lookY: 0, wheel: 0, pressed: new Set(), released: new Set() };
     this.view = { lookX: 0, lookY: 0, wheel: 0 };
     this._sim = new Set(); this._seen = new Set(); this._off = [];
     const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); this._off.push(() => t.removeEventListener(ev, fn, opt)); };
@@ -150,4 +150,4 @@ export class Input {
 }
 
 /** A blank step, for settling a pose or scripting the physics. */
-export const blankStep = () => ({ moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, action: false, boostAmount: 0, brakeAmount: 0, lookX: 0, lookY: 0, wheel: 0, pressed: new Set(), released: new Set() });
+export const blankStep = () => ({ moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, action: false, suit: false, boostAmount: 0, brakeAmount: 0, lookX: 0, lookY: 0, wheel: 0, pressed: new Set(), released: new Set() });

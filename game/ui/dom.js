@@ -14,7 +14,7 @@ const GEAR = {
 };
 function gear(id) { const t = document.createElement('template'); t.innerHTML = `<svg class="gear" viewBox="0 0 40 40" aria-hidden="true">${GEAR[id] || ''}</svg>`; return t.content.firstChild; }
 
-const PAD = { Esc: 'Menu', Space: 'A', Shift: 'RT', Q: 'LT', E: 'X', C: 'B', R: 'View', M: 'Y', W: 'LS', S: 'LS', A: 'LS', D: 'LS', Mouse: 'RS' };
+const PAD = { Esc: 'Menu', Space: 'A', Shift: 'RT', Q: 'LT', E: 'X', C: 'B', F: 'B', R: 'View', M: 'Y', W: 'LS', S: 'LS', A: 'LS', D: 'LS', Mouse: 'RS' };
 /** A key cap. It names the gamepad button instead while one is in use: see `labelKeys`. */
 export function cap(key) { const k = el('kbd', 'cap', key); k.dataset.key = key; return k; }
 export function labelKeys(root, pad) { for (const k of root.querySelectorAll('.cap')) { const text = (pad && PAD[k.dataset.key]) || k.dataset.key; if (k.textContent !== text) k.textContent = text; k.hidden = pad && !!k.previousElementSibling?.matches('.cap') && k.previousElementSibling.textContent === text; } }

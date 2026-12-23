@@ -58,7 +58,7 @@ export class Sports {
 
 const KEYS = [
   ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['R', 'Rewind, hold to start again']]],
-  ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['Space', 'Open the wingsuit or parachute'], ['Q', 'Brake or drift']]],
+  ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['F', 'Open the wingsuit'], ['Space', 'Open the parachute'], ['Q', 'Brake or drift']]],
   ['Any time', [['1 6', 'Change sport'], ['M', 'Map'], ['P', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off']]],
 ];
 export class Keys {

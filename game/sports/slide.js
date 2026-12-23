@@ -2,11 +2,12 @@
 // towards the heading, so linked turns are as fast as a straight line and clean ones pay a little back. The rider leaves
 // the snow only when flying the current velocity forward gives a jump worth having, which keeps small bumps quiet.
 import * as THREE from 'three';
-import { G, UP, damp, clamp, wrap, groundUnder, normalOf, fallTime, peak, frameQuat, lerpAngle, resetVis, crash, tumble, strike, want } from './common.js';
+import { G, UP, damp, clamp, wrap, groundUnder, normalOf, fallTime, peak, frameQuat, lerpAngle, resetVis, crash, tumble, strike, want, opens } from './common.js';
 import { startAir, airTricks, scoreAir } from './tricks.js';
 
 const PI = Math.PI, DEG = PI / 180, STEP_BACK = 1.5;
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null }, up = new THREE.Vector3();
+const LEAN = 0.62, LEAN_RATE = 6.5; // the most the body tips into a turn (36 degrees), and how briskly it gets there: a tap is a shift of weight, not a full carve
 const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, HARD = 24;
 
 /** Drawn height for a rider `c` metres above the smooth surface: true to the snow when close, true to the flight when high. */
@@ -100,11 +101,11 @@ function makeSlide(cfg) {
 
     const lat = (swing / dt) * v, lift = clamp((vel.y - p.lastVy) / Math.max(dt, 0.004), -G, 25); p.lastVy = vel.y;
     p.force += (Math.hypot(p.normal.y * G + lift, lat) / (2 * G) - p.force) * damp(14, dt);
-    p.lean += (clamp(Math.atan2(rate * v, G) * 0.9, -1, 1) - p.lean) * damp(9, dt);
+    { const to = LEAN * clamp(Math.atan2(rate * v, G) * 0.95, -1, 1), d = p.lean - to, q = (p.leanV + LEAN_RATE * d) * dt, e = Math.exp(-LEAN_RATE * dt); p.leanV = (p.leanV - LEAN_RATE * q) * e; p.lean = to + (d + q) * e; } // critically damped
     const slip = clamp(Math.abs(off) / 0.8 + p.stop * Math.min(1, v / 6), 0, 1); p.slip += (slip - p.slip) * damp(14, dt);
     p.stop += ((brake && v > 1.5 ? 1 : 0) - p.stop) * damp(9, dt); if (side) p.stopSide = side;
     p.stopYaw = -p.stopSide * Math.max(0, 1.2 - Math.abs(off)) * p.stop;
-    world.carve = clamp(p.slip * 0.8 + Math.abs(p.lean) * 0.7, 0, 1) * Math.min(1, v / 10);
+    world.carve = clamp(p.slip * 0.8 + Math.abs(p.lean / LEAN) * 0.7, 0, 1) * Math.min(1, v / 10);
   }
 
   /** Pop: from 4 m/s for a tap to the full height after a 0.6 s charge. */
@@ -136,8 +137,8 @@ function makeSlide(cfg) {
     }
     p.drawY = pos.y; normalOf(g, p.normal);
     p.yaw = lerpAngle(p.yaw, Math.hypot(vel.x, vel.z) > 1 ? Math.atan2(vel.x, vel.z) : p.yaw, damp(4, dt));
-    p.lean *= 1 - damp(4, dt); p.force *= 1 - damp(14, dt); p.slip *= 1 - damp(14, dt); p.stop *= 1 - damp(9, dt); p.stopYaw *= 1 - damp(9, dt); world.carve = 0;
-    if (p.air > 0.3 && p.landIn > 2.2) { p.prompt = 'wingsuit'; if (inp.pressed.has('jump')) p.ask = 'wingsuit'; }
+    p.lean *= 1 - damp(4, dt); p.leanV = 0; p.force *= 1 - damp(14, dt); p.slip *= 1 - damp(14, dt); p.stop *= 1 - damp(9, dt); p.stopYaw *= 1 - damp(9, dt); world.carve = 0;
+    if (p.air > 0.3 && p.landIn > 2.2) { p.prompt = 'wingsuit'; if (opens(inp)) p.ask = 'wingsuit'; }
   }
 
   function land(p, world) {
@@ -166,9 +167,9 @@ function makeSlide(cfg) {
     up.copy(p.normal).lerp(UP, air ? 1 : 0.35); p.upV.lerp(up, damp(air ? 3 : 14, dt)).normalize();
     const roll = p.lean + Math.sin(p.wobble * 14) * p.wobble * 0.35;
     frameQuat(p.quat, p.yaw, p.upV, roll, flip - 0.22 * p.stop, spin + p.stopYaw + cfg.stanceYaw + (p.switch ? PI : 0));
-    q.crouch = p.crouch; q.lean = -p.lean * 0.6;
+    q.crouch = p.crouch; q.lean = -p.lean;
     v.pose = cfg.pose; v.anchor = 'feet'; v.anim = null; v.gear = cfg.gear;
-    v.pivot = p.turnAbout; v.edge = clamp(p.lean + 0.6 * p.stop * p.stopSide, -1, 1) * (p.switch ? -1 : 1); v.load = air ? 0 : clamp(p.force, 0, 1.5); v.slip = p.slip;
+    v.pivot = p.turnAbout; v.edge = clamp(p.lean / LEAN + 0.6 * p.stop * p.stopSide, -1, 1) * (p.switch ? -1 : 1); v.load = air ? 0 : clamp(p.force, 0, 1.5); v.slip = p.slip;
     v.airTime = air ? p.air : 0; v.predictedAir = air ? p.air + Math.max(0, p.landIn) : 0; v.grab = air ? p.grab : 0; v.switch = p.switch;
     v.brake = p.stop; v.tuck = p.tuck; v.boost = world.flow.boosting && !air ? 1 : 0;
   }
@@ -177,7 +178,7 @@ function makeSlide(cfg) {
     ...cfg,
     enter(p, world) {
       p.sportId = cfg.id; p.vis.gear = cfg.gear; p.stun = 0; p.upV ||= new THREE.Vector3(0, 1, 0); p.upV.set(0, 1, 0);
-      p.steer = p.lean = p.charge = p.slip = p.stop = p.stopYaw = p.tuck = p.squat = p.landYaw = p.landFlip = p.wobble = p.turnAbout = 0; p.stopSide = 1; p.crouch = 0.3; p.force = 0.5;
+      p.steer = p.lean = p.leanV = p.charge = p.slip = p.stop = p.stopYaw = p.tuck = p.squat = p.landYaw = p.landFlip = p.wobble = p.turnAbout = 0; p.stopSide = 1; p.crouch = 0.3; p.force = 0.5;
       p.edgeSide = p.edgeT = p.edgeSkid = p.dodge = p.dodgeK = p.hemmed = p.lookT = p.wallX = p.wallZ = p.rideT = 0; p.lastVy = p.vel.y; p.switch = p.wasSwitch = p.popped = false; p.ask = null; p.drawY = NaN;
       startAir(p); p.landT = 0; p.landIn = 0; p.flipReady = p.spinReady = false; world.carve = 0;
       if (Math.hypot(p.vel.x, p.vel.z) > 1) p.yaw = Math.atan2(p.vel.x, p.vel.z);
@@ -195,18 +196,18 @@ function makeSlide(cfg) {
       present(p, inp, dt, world);
       if (p.ask) { const s = p.ask; p.ask = null; want(world, s); }
     },
-    stat(p) { return p.stun > 0 ? '' : p.prompt === 'wingsuit' ? 'Space: open the wingsuit' : p.onGround ? '' : `air ${p.air.toFixed(1)} s`; },
+    stat(p) { return p.stun > 0 ? '' : p.prompt === 'wingsuit' ? 'F: open the wingsuit' : p.onGround ? '' : `air ${p.air.toFixed(1)} s`; },
   };
 }
 
 const camera = { dist: 6.4, height: 1.5, fov: 62, fovKick: 0.3, follow: 2.6 };
 export const ski = makeSlide({
   id: 'ski', name: 'Ski', key: '2', gear: 'ski', pose: 'ski', stanceYaw: 0, camera,
-  hint: 'A/D carve · Space hold and release to jump · Shift tuck, then boost with Flow · S brake · in the air W/S flip, A/D spin, E grab',
+  hint: 'A/D carve · Space hold and release to jump · Shift tuck, then boost with Flow · S brake · in the air W/S flip, A/D spin, E grab, F opens the wingsuit',
   turn: 2.6, lat: 20, grip: 7, muSnow: 0.028, muGrass: 0.11, drag: 0.0042, dragTuck: 0.0025, pop: [4, 8], spin: 5.4, drift: false,
 });
 export const board = makeSlide({
   id: 'board', name: 'Snowboard', key: '3', gear: 'board', pose: 'board', stanceYaw: -PI / 2 + 0.25, camera,
-  hint: 'A/D carve · Space hold and release to ollie · Shift tuck, then boost with Flow · Q drift, S brake · in the air W/S flip, A/D spin, E grab',
+  hint: 'A/D carve · Space hold and release to ollie · Shift tuck, then boost with Flow · Q drift, S brake · in the air W/S flip, A/D spin, E grab, F opens the wingsuit',
   turn: 2.3, lat: 17, grip: 5, muSnow: 0.03, muGrass: 0.12, drag: 0.0042, dragTuck: 0.0026, pop: [5, 9.5], spin: 6.2, drift: true,
 });

@@ -231,7 +231,7 @@ function run(host, params, game, data, character) {
   events.on('link', () => audio.chime(2));
   events.on('bank', (b) => { if (b.points > 0) audio.bank(); });
   events.on('rewind', () => audio.rewind());
-  events.on('want', (w) => { wanted = w.sport; }); // a sport asks for another: Space in a long fall opens the wingsuit
+  events.on('want', (w) => { wanted = w.sport; }); // a sport asks for another: F in a long fall opens the wingsuit
 
   // --- the window around the game
   const offs = [], listen = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };

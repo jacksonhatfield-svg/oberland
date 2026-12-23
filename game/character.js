@@ -112,7 +112,7 @@ export class Character {
     this.normal.lerp(vis.normal || UP, k(22)); if (this.normal.lengthSq() < 0.01) this.normal.set(0, 1, 0); this.normal.normalize(); this.snow.lerp(vis.snow || this.normal, k(22)); if (this.snow.lengthSq() < 0.01) this.snow.copy(this.normal); this.snow.normalize();
     const n = _a.copy(vis.normal ? this.snow : _b.set(0, 1, 0).applyQuaternion(root.quaternion)).applyQuaternion(inv), ny = Math.max(0.3, n.y); s.nx = clamp(n.x / ny, -1.2, 1.2); s.nz = clamp(n.z / ny, -1.2, 1.2);
     // lean: the sport may roll the whole rider, or only report an edge angle; work out how much the pose still has to add
-    const edge = clamp(vis.edge ?? -(p.lean ?? 0) / 0.6, -1, 1), total = edge * 0.72, neutral = _b.copy(vis.normal ? this.normal : UP).lerp(UP, 0.35).normalize().applyQuaternion(inv), carried = vis.pose === 'board' ? Math.atan2(-neutral.z, neutral.y) : Math.atan2(neutral.x, neutral.y);
+    const edge = clamp(vis.edge ?? -(p.lean ?? 0) / 0.6, -1, 1), total = edge * (slide ? 0.6 : 0.72), neutral = _b.copy(vis.normal ? this.normal : UP).lerp(UP, 0.35).normalize().applyQuaternion(inv), carried = vis.pose === 'board' ? Math.atan2(-neutral.z, neutral.y) : Math.atan2(neutral.x, neutral.y);
     toward('lean', total, 12); toward('extra', vis.edge === undefined || flying ? 0 : clamp(total - carried, -0.7, 0.7), 12); toward('edge', slide ? clamp(total * 0.95, -0.8, 0.8) : 0, 14);
     toward('look', clamp(-edge, -1, 1), 4);
     // some boards are carried at a constant angle to the line of travel: learn it slowly and turn the board (not the rider) onto the line
