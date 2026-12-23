@@ -3,7 +3,6 @@
 // valley echo send and a limiter.
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const rand = (a, b) => a + Math.random() * (b - a);
-const LEVEL = 0.8;
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]; // major pentatonic: any run of combo notes sounds deliberate
 
 /** Looping stereo noise, with the seam cross-faded so it never clicks. */
@@ -39,7 +38,7 @@ function valleyEcho(ctx) {
 }
 
 export class GameAudio {
-  constructor(muted = false) { this.ctx = null; this.muted = muted; this.active = false; this.t = 0; this.stride = 0; this.birds = 3; this.bells = 6; this.lastNear = -9; this.lastThump = -9; this.note = 0; this.noteT = -99; }
+  constructor(muted = false) { this.ctx = null; this.muted = muted; this.volume = 0.8; this.active = false; this.t = 0; this.stride = 0; this.birds = 3; this.bells = 6; this.lastNear = -9; this.lastThump = -9; this.note = 0; this.noteT = -99; }
 
   /** Must be called from a click or key press. */
   start(context) {
@@ -81,7 +80,8 @@ export class GameAudio {
     const was = this._last.get(param); if (was !== undefined && Math.abs(value - was) <= Math.abs(was) * 0.012 + 1e-5) return;
     this._last.set(param, value); param.setTargetAtTime(value, this.ctx.currentTime, tau);
   }
-  _fade() { if (this.master) { const t = this.ctx.currentTime, g = this.master.gain; g.cancelScheduledValues(t); g.setTargetAtTime(this.active && !this.muted ? LEVEL : 0, t, this.active ? 0.12 : 0.05); } }
+  _fade() { if (this.master) { const t = this.ctx.currentTime, g = this.master.gain; g.cancelScheduledValues(t); g.setTargetAtTime(this.active && !this.muted ? this.volume : 0, t, this.active ? 0.12 : 0.05); } }
+  setVolume(v) { this.volume = v; this._fade(); }
   setMuted(m) { this.muted = m; this._fade(); }
   /** Sound only runs while the game does: menus and hidden tabs are silent and use no power. */
   setActive(on) {

@@ -17,7 +17,7 @@ import { ChaseCamera } from './camera.js';
 import { Views } from './views.js';
 import { Particles } from './particles.js';
 import { GameAudio } from './audio.js';
-import { Hud } from './hud.js';
+import { Ui } from './ui/index.js';
 import { SPORTS, sportById, initWorld, afterStep, rewind } from './sports/index.js';
 import { Fx } from './fx.js';
 import { groundAt, keepInside } from './sports/common.js';
@@ -46,7 +46,7 @@ const nextTask = () => new Promise((r) => setTimeout(r, 30));
 export async function start(host) {
   const params = new URLSearchParams(location.search);
   const game = { events: new Emitter(), state: 'loading', scripted: params.has('auto'), qualityName: choice(params.get('q'), Object.keys(QUALITY), choice(load('quality'), Object.keys(QUALITY), 'medium')) };
-  const hud = (game.hud = new Hud(host, game));
+  const hud = (game.hud = new Ui(host, game));
   if (!hasWebGL2()) {
     await hud.ask('This browser cannot draw the valley', 'Oberland needs WebGL 2. Turn on graphics acceleration in the browser settings (in Chrome: Settings, System), or try another browser.', 'Try again');
     location.reload(); return { dispose() { hud.dispose(); } };
@@ -96,16 +96,17 @@ function run(host, params, game, data, character) {
   const clock = new FixedClock(player, view);
   const chase = (game.chase = new ChaseCamera(camera, terrain)), views = (game.views = new Views(camera, world, data.trees));
   const audio = (game.audio = new GameAudio(load('mute') === '1')); hud.setMuted(audio.muted);
+  audio.setVolume(game.settings.get('volume') / 100); events.on('setting', (s) => { if (s.name === 'volume') audio.setVolume(s.value / 100); });
 
   // --- game state: loading → title → playing ⇄ paused / map / photo
-  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, snapPicture = false;
+  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', stoppedAt = 0, clockT = 0, rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, snapPicture = false;
   Object.defineProperty(game, 'paused', { get: () => frozen || game.state !== 'playing', set: (v) => { frozen = !!v; } }); // scripts freeze the physics with game.paused = true
   const go = (state) => {
     const from = game.state; if (from === state || lost) return;
     game.state = state; input.enabled = state === 'playing'; input.releaseAll(); if (input.enabled) menuFrom = 'playing';
     if (state !== 'playing' && state !== 'photo') input.unlock();
     audio.setActive(state === 'playing'); resolution.hold(1.5); hud.setState(state);
-    if (from === 'playing') persist();
+    if (from === 'playing') { persist(); stoppedAt = performance.now(); }
     if (state === 'photo') views.enterPhoto(view.pos);
     if (state === 'title') views.enterTitle(view.pos, sky.sunDir);
   };
@@ -117,6 +118,9 @@ function run(host, params, game, data, character) {
   game.pause = () => { if (game.state === 'playing' || game.state === 'photo') go(menuFrom === 'title' ? 'title' : 'paused'); };
   game.openMap = () => { if (game.state === 'map') return; if (game.state !== 'photo') menuFrom = game.state; go('map'); };
   const closeMap = (toMenu) => { if (menuFrom === 'title' || menuFrom === 'paused') go(menuFrom); else if (toMenu) go('paused'); else game.play(); };
+  game.closeMap = () => closeMap(false);
+  game.toTitle = () => { menuFrom = 'title'; go('title'); };
+  game.openPhoto = () => command('photo', true);
   game.toggleMute = () => { audio.setMuted(!audio.muted); save('mute', audio.muted ? '1' : '0'); hud.setMuted(audio.muted); hud.toast(audio.muted ? 'Sound off' : 'Sound on'); };
 
   // --- commands from keyboard and gamepad
@@ -126,10 +130,11 @@ function run(host, params, game, data, character) {
     if (name === 'reset') { if (down && game.state === 'playing') rHeld = 0; else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
     if (name === 'timeFwd' || name === 'timeBack') { timeDir = down ? (name === 'timeFwd' ? 1 : -1) : 0; timeWait = 0; return; }
     if (!down || game.state === 'loading') return;
+    if ((name === 'menuBack' || name === 'pause') && hud.back()) return; // the interface closed a screen of its own
     if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); return; }
     if (name.startsWith('menu')) return hud.nav(name);
     const state = game.state;
-    if (name === 'pause') { if (state === 'map') closeMap(true); else if (input.usingPad && (state === 'paused' || state === 'title')) game.play(); else game.pause(); }
+    if (name === 'pause') { if (state === 'map') closeMap(true); else if ((state === 'paused' && performance.now() - stoppedAt > 300) || (input.usingPad && state === 'title')) game.play(); else game.pause(); }
     else if (name === 'map') { if (state === 'map') closeMap(false); else game.openMap(); }
     else if (name === 'photo') { if (state === 'photo') { if (menuFrom === 'title') go('title'); else game.play(); } else if (state !== 'map') { if (state === 'title') menuFrom = 'title'; go('photo'); } }
     else if (name === 'mute') game.toggleMute();
@@ -180,7 +185,7 @@ function run(host, params, game, data, character) {
   };
   game.travel = (id) => {
     const p = PLACES.find((q) => q.id === id) || PLACES[0];
-    place({ x: p.edge ? cliffLip(p) : p.x, z: p.z, yaw: p.yaw, sport: p.sport, alt: p.alt, speed: p.speed ?? (p.alt ? 30 : 0) }); hud.toast(p.name);
+    place({ x: p.edge ? cliffLip(p) : p.x, z: p.z, yaw: p.yaw, sport: p.sport, alt: p.alt, speed: p.speed ?? (p.alt ? 30 : 0) });
   };
   game.travelTo = (x, z, alt, yaw = player.yaw) => place({ x: clamp(x, 60, terrain.size - 60), z: clamp(z, 60, terrain.size - 60), yaw, sport: game.sport.id, alt });
   game.respawn = () => place(spawn);
@@ -198,27 +203,25 @@ function run(host, params, game, data, character) {
   };
 
   // --- events → feedback. This bus is also the hook for achievements, scoring or networking later.
+  const shake = (v) => { chase.shake = Math.max(chase.shake, v * game.settings.get('shake') / 100); };
   const snowHere = () => terrain.snowAt(player.pos.x, player.pos.z, player.pos.y);
   events.on('trick', (t) => {
-    const bits = []; if (t.name) bits.push(t.name);
-    if (t.height) bits.push(`${Math.round(t.height)} m bounce`); else if (t.air) bits.push(`${t.air.toFixed(1)} s air`);
-    if (!t.name) { if (t.spin >= 180) bits.push(`${t.spin}°`); if (t.flips) bits.push(t.flips === 1 ? 'flip' : `${t.flips} flips`); }
-    hud.toast(bits.join(' · ')); audio.chime();
+    audio.chime();
   });
-  events.on('crash', (c) => { hud.toast('Wipeout'); hud.offerRewind(); chase.shake = 0.5; audio.crash(c.speed, snowHere()); });
+  events.on('crash', (c) => { hud.offerRewind(); shake(0.5); audio.crash(c.speed, snowHere()); });
   events.on('land', (l) => {
-    if (l.chute) { audio.touchdown(); hud.toast('Down safely'); return; }
-    if (l.impact > 2) { audio.land(l.impact, snowHere()); chase.shake = Math.max(chase.shake, Math.min(0.3, l.impact * 0.012)); }
+    if (l.chute) { audio.touchdown(); return; }
+    if (l.impact > 2) { audio.land(l.impact, snowHere()); shake(Math.min(0.3, l.impact * 0.012)); }
   });
   events.on('bounce', (b) => audio.boing(b.power));
-  events.on('chute', () => { hud.toast('Canopy open. A and D steer, S to flare'); audio.canopy(); });
+  events.on('chute', () => { hud.toast('Parachute open'); audio.canopy(); });
   events.on('exit', () => audio.exit());
   events.on('jump', () => audio.leap());
   events.on('near', (n) => audio.near(n.distance));
   events.on('boost', (b) => audio.boost(b.on));
   events.on('carve', (c) => audio.carve(c.quality));
   events.on('link', () => audio.chime(2));
-  events.on('bank', (b) => { if (b.points > 0) { hud.toast(`+${Math.round(b.points).toLocaleString('en-GB')}`); audio.bank(); } });
+  events.on('bank', (b) => { if (b.points > 0) audio.bank(); });
   events.on('rewind', () => audio.rewind());
 
   // --- the window around the game
@@ -276,13 +279,14 @@ function run(host, params, game, data, character) {
     raf = requestAnimationFrame(loop); if (lost) return;
     const now = performance.now(), raw = (now - last) / 1000, dt = Math.min(raw, 0.1), state = game.state; last = now; frame++;
     const running = state === 'playing' && !frozen, still = state === 'paused' || state === 'map' || state === 'photo', worldDt = still ? 0 : dt;
-    const look = input.frame(dt);
+    const look = input.frame(dt), ease = game.settings.get('lookSpeed') / 50; look.lookX *= ease; look.lookY *= game.settings.get('invertLook') ? -ease : ease;
 
     if (resized) { resized = false; const dpr = window.devicePixelRatio || 1; if (Math.min(quality.ratio.max, dpr) !== resolution.max) resolution.setLimits(quality.ratio, dpr); applySize(); }
     else if (running && adaptive && resolution.sample(raw)) applySize();
+    if (running && game.settings.get('clock') && (clockT -= dt) <= 0) { clockT = 5; const h = sky.hour + 1 / 60; game.setHour(h > DUSK ? DAWN : h); }
     if (timeDir && (timeWait -= dt) <= 0) { timeWait = 0.12; game.setHour(clamp((wantHour ?? sky.hour) + timeDir * 0.15, DAWN, DUSK)); hud.toast(clockText(wantHour)); }
     if (wantHour != null) { applyHour(wantHour); wantHour = null; }
-    if (mapStale > 0 && (mapStale -= dt) <= 0) { hud.buildMapImage(data, terrain); if (game.state === 'map') hud.redrawMap(); }
+    if (mapStale > 0 && (mapStale -= dt) <= 0) { hud.buildMapImage(data, terrain); }
     if (rHeld >= 0) { rHeld += dt; if (rHeld >= HOLD_TO_RESPAWN) { rHeld = -1; game.respawn(); } }
     hud.setHold(rHeld > 0.12 ? rHeld / HOLD_TO_RESPAWN : 0);
 
@@ -298,7 +302,7 @@ function run(host, params, game, data, character) {
     if (running) { audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
-    if ((state !== 'paused' && state !== 'map') || frame % 4 === 0) { renderer.info.reset(); post.render(dt); }
+    if (!hud.covers && (state !== 'paused' || frame % 4 === 0)) { renderer.info.reset(); post.render(dt); }
     if (snapPicture) { snapPicture = false; canvas.toBlob(savePicture, 'image/png'); }
 
     if (stats) showStats(now, raw);
