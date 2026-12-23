@@ -37,7 +37,10 @@ data; every file is addressed by its content hash, so later visits come from the
 | M | map, travel, time of day, snow line, graphics |
 | T, [ ] | step / scrub the time of day |
 | R | rewind 3 seconds · hold to go back to the start of the run |
-| P | photo mode (drag to look, Enter saves the picture) |
+| P | through your own eyes (hold for a glance) |
+| K | look back at yourself (hold for a glance) |
+| Q, E on the jet wing | barrel roll |
+| O | photo mode (drag to look, Enter saves the picture) |
 | N | sound on or off |
 | Gamepad | sticks move/look, A jump, B descend, X action, RT boost, LT brake, LB/RB change sport, Y map, Back rewind, Start pause |
 

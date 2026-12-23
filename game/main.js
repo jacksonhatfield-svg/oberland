@@ -15,6 +15,7 @@ import { FixedClock, STEP } from './clock.js';
 import { AdaptiveResolution } from './resolution.js';
 import { load, save, number, choice, loadPosition, clock as clockText } from './settings.js';
 import { ChaseCamera } from './camera.js';
+import { PointOfView } from './pov.js';
 import { Views } from './views.js';
 import { Particles } from './particles.js';
 import { GameAudio } from './audio.js';
@@ -111,7 +112,7 @@ function run(host, params, game, data, character) {
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();
   const clock = new FixedClock(player, view);
-  const chase = (game.chase = new ChaseCamera(camera, terrain)), views = (game.views = new Views(camera, world, data.trees));
+  const chase = (game.chase = new ChaseCamera(camera, terrain)), pov = (game.pov = new PointOfView(camera, chase, terrain)), views = (game.views = new Views(camera, world, data.trees));
   const audio = (game.audio = new GameAudio(load('mute') === '1')); hud.setMuted(audio.muted);
   audio.setVolume(game.settings.get('volume') / 100); events.on('setting', (s) => { if (s.name === 'volume') audio.setVolume(s.value / 100); });
 
@@ -146,6 +147,7 @@ function run(host, params, game, data, character) {
     if (name === 'padLost') return game.pause();
     if (name === 'reset') { if (down && game.state === 'playing') rHeld = 0; else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
     if (name === 'timeFwd' || name === 'timeBack') { timeDir = down ? (name === 'timeFwd' ? 1 : -1) : 0; timeWait = 0; return; }
+    if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing') pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
     if (!down || game.state === 'loading') return;
     if ((name === 'menuBack' || name === 'pause') && hud.back()) return; // the interface closed a screen of its own
     if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); return; }
@@ -271,7 +273,7 @@ function run(host, params, game, data, character) {
   const adaptive = !game.scripted, stats = params.has('stats') ? { times: [], cpu: 0, next: 0 } : null;
   let raf = 0, last = performance.now(), frame = 0, time = 0, pivotY = 0, saveT = 10;
   const drawRider = (dt) => {
-    const v = player.vis, r = character.root; v.time = time; v.speed = player.vel.length();
+    const v = player.vis, r = character.root; v.time = time; v.speed = player.vel.length(); v.eyes = pov.active === 'first';
     r.position.copy(view.pos); r.quaternion.copy(view.quat); v.snow = null;
     if (player.onGround && !world.onRoof && (v.pose === 'ski' || v.pose === 'board')) { // lay the skis along the drawn snow, bridging a dip as long as they are
       const { x, z } = view.pos, s = Math.sin(player.yaw), c = Math.cos(player.yaw), a = terrain.height(x + s * 0.8, z + c * 0.8), b = terrain.height(x - s * 0.8, z - c * 0.8), along = (a - b) / 1.6, across = (terrain.height(x + c * 0.4, z - s * 0.4) - terrain.height(x - c * 0.4, z + s * 0.4)) / 0.8;
@@ -290,7 +292,7 @@ function run(host, params, game, data, character) {
     for (const k in hints) hints[k] = undefined;
     Object.assign(hints, cam, world.riding?.camera);
     hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
-    chase.update(dt, view, look, hints, world); views.glide(dt, view.pos);
+    pov.hint(hints, player); chase.update(dt, view, look, hints, world); pov.update(dt, view, world); views.glide(dt, view.pos);
   };
   const loop = () => {
     raf = requestAnimationFrame(loop); if (lost) return;

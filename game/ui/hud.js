@@ -6,7 +6,7 @@ import { RockLine } from './rock.js';
 const MPH = 0.621371, PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman']);
 const RIDE_KEYS = {
   walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Tuck']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
-  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
+  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [['Q', 'E'], 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
 };
 const AIR_KEYS = [[['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
 const TIMES = 2; // how often each set of keys is shown before it is taken as known

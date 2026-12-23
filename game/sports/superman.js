@@ -2,15 +2,15 @@
 import * as THREE from 'three';
 import { fwd, right, damp, clamp, wrap, groundUnder, normalOf, frameQuat, axesQuat, lerpAngle, resetVis, deflect } from './common.js';
 
-const CRUISE = 58, FAST = 230;
+const CRUISE = 58, FAST = 230, TURN = Math.PI * 2;
 const wish = new THREE.Vector3(), tmp = new THREE.Vector3(), front = new THREE.Vector3(), q2 = new THREE.Quaternion(), r = new THREE.Vector3();
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null };
 
 export const superman = {
   id: 'superman', name: 'Fly', key: '5',
-  hint: 'W fly where you look · A/D strafe · Space up · C down · Shift boost',
+  hint: 'W fly where you look · A/D strafe · Space up · C down · Shift boost · Q/E barrel roll',
   camera: { dist: 7.5, height: 0.8, fov: 66, fovKick: 0.1 },
-  enter(p, world) { p.sportId = 'superman'; p.vis.gear = 'cape'; p.stun = p.prone = p.bank = p.rush = p.scrapeT = p.air = 0; world.carve = 0; },
+  enter(p, world) { p.sportId = 'superman'; p.vis.gear = 'cape'; p.stun = p.prone = p.bank = p.rush = p.scrapeT = p.air = p.rollA = p.rollTo = p.rollV = 0; world.carve = 0; },
   update(p, inp, dt, world) {
     resetVis(p, dt); const { pos, vel } = p, x0 = pos.x, z0 = pos.z, y0 = pos.y;
     const cy = world.camYaw, cp = Math.cos(world.camPitch); // the camera looks down when it sits above the rider
@@ -23,6 +23,14 @@ export const superman = {
     else {
       const k = damp(wl > 0.05 ? (vel.lengthSq() > top * top ? 3.5 : 1.9) : 2.4, dt);
       vel.x += (wish.x * top - vel.x) * k; vel.y += (wish.y * top - vel.y) * k; vel.z += (wish.z * top - vel.z) * k;
+    }
+    // barrel roll: a tap is one full turn with a sidestep, a held key keeps going
+    const turn = (inp.pressed.has('action') ? 1 : 0) - (inp.pressed.has('brake') ? 1 : 0), held = (inp.action ? 1 : 0) - (inp.brake ? 1 : 0);
+    if (p.onGround) p.rollA = p.rollTo = p.rollV = 0;
+    else if (p.prone > 0.5 && (turn && Math.abs(p.rollTo - p.rollA) < 2.5 || held && held * (p.rollTo - p.rollA) > 0.01 && Math.abs(p.rollTo - p.rollA) < 2)) { if (turn) world.events.emit('roll', { side: turn }); p.rollTo += TURN * (turn || held); }
+    if (p.rollTo !== p.rollA) {
+      const left = p.rollTo - p.rollA; p.rollV += (Math.sign(left) * Math.min(Math.abs(left) * 6, 11) - p.rollV) * damp(14, dt); p.rollA += p.rollV * dt; vel.addScaledVector(r, p.rollV * 1.8 * dt);
+      if (Math.abs(p.rollTo - p.rollA) < 0.004) p.rollA = p.rollTo = p.rollV = 0;
     }
     pos.addScaledVector(vel, dt); p.scrapeT -= dt;
     if (world.collision.move(x0, z0, pos, 0.5, hit)) deflect(vel, hit, 1);
@@ -39,7 +47,7 @@ export const superman = {
     frameQuat(p.quat, p.yaw);
     if (p.prone > 0.01 && speed > 0.5) {
       tmp.copy(vel).multiplyScalar(1 / speed); front.set(0, -1, 0).addScaledVector(right(p.yaw, r), -p.bank); if (Math.abs(tmp.y) > 0.97) front.addScaledVector(fwd(p.yaw, r), Math.sign(tmp.y));
-      axesQuat(q2, tmp, front); p.quat.slerp(q2, p.prone);
+      axesQuat(q2, tmp, front); p.quat.slerp(q2, p.prone); if (p.rollA) p.quat.premultiply(q2.setFromAxisAngle(tmp, p.rollA));
     }
     world.agl = pos.y - g.d;
     const v = p.vis, a = (p.gait ||= { idle: 1, walk: 0, run: 0 }), run = clamp((hs - 3) / 4, 0, 1), move = p.onGround && speed > 0.6;

@@ -105,7 +105,7 @@ export class Character {
     if (!flying && this.ground < 0) this.dipV += Math.min(9, 2.5 - this.ground * 5); this.ground = flying ? -Math.min(air, 1.2) : 1; // landing: throw the body into its suspension
     this.dipV += (-140 * this.dip - 17 * this.dipV) * Math.min(dt, 0.03); this.dip = clamp(this.dip + this.dipV * Math.min(dt, 0.03), -0.25, 1); s.dip = Math.max(0, this.dip);
     toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max((p.crouch ?? 0.3) + (vis.pose === 'ski' || vis.pose === 'board' ? 0.2 * clamp(s.speed / 16, 0, 1) : 0), s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
-    toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0;
+    toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); s.eyes ??= 0; toward('eyes', vis.eyes ? 1 : 0, 14); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0;
 
     // the snow in the rider's frame
     const slide = vis.pose === 'ski' || vis.pose === 'board';

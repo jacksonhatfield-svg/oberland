@@ -8,10 +8,10 @@ const CONTROL_KEYS = {
   Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost', KeyC: 'sink', KeyE: 'action', KeyF: 'suit', KeyQ: 'brake',
 };
 const COMMAND_KEYS = {
-  Escape: 'pause', KeyM: 'map', KeyR: 'reset', KeyT: 'time', KeyN: 'mute', KeyP: 'photo', BracketLeft: 'timeBack', BracketRight: 'timeFwd',
+  Escape: 'pause', KeyM: 'map', KeyR: 'reset', KeyT: 'time', KeyN: 'mute', KeyO: 'photo', KeyP: 'viewFirst', KeyK: 'viewSecond', BracketLeft: 'timeBack', BracketRight: 'timeFwd',
   Digit1: 'sport1', Digit2: 'sport2', Digit3: 'sport3', Digit4: 'sport4', Digit5: 'sport5', Digit6: 'sport6',
 };
-const MENU_KEYS = new Set(['Escape', 'KeyM', 'KeyN', 'KeyP']); // the only keys the game listens to while a menu is open
+const MENU_KEYS = new Set(['Escape', 'KeyM', 'KeyN', 'KeyO']); // the only keys the game listens to while a menu is open
 const PAD_CONTROLS = { 0: 'jump', 1: 'sink', 2: 'action' };
 const PAD_COMMANDS = { 3: 'map', 4: 'sportPrev', 5: 'sportNext', 8: 'reset', 9: 'pause', 14: 'sportPrev', 15: 'sportNext' };
 const PAD_MENU = { 0: 'menuOk', 1: 'menuBack', 3: 'map', 9: 'pause', 12: 'menuUp', 13: 'menuDown', 14: 'menuLeft', 15: 'menuRight' };

@@ -119,7 +119,7 @@ export class Post {
     // Depth precision is set almost entirely by the near plane, so push it out as far as the nearest thing (the rider, or the ground) allows.
     if (this.sky) this.aerial.uniforms.get('uExposure').value = 0.56 * this.sky.exposure * this.sky.adapt;
     const c = this.camera, p = c.position, room = Math.min(p.distanceTo(shared.uFocus.value) * 0.16, (p.y - ground.height(p.x, p.z)) * 0.4, 3), near = Math.max(0.4, Math.round(room * 5) / 5);
-    if (Math.abs(c.near - near) > 0.15) { c.near = near; c.updateProjectionMatrix(); }
+    if (!c.userData.near && Math.abs(c.near - near) > 0.15) { c.near = near; c.updateProjectionMatrix(); }
     this.composer.render(dt);
   }
 }

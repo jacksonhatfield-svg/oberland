@@ -58,8 +58,8 @@ export class Sports {
 
 const KEYS = [
   ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['R', 'Rewind, hold to start again']]],
-  ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['F', 'Open the wingsuit'], ['Space', 'Open the parachute'], ['Q', 'Brake or drift']]],
-  ['Any time', [['1 6', 'Change sport'], ['M', 'Map'], ['P', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off']]],
+  ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['F', 'Open the wingsuit'], ['Space', 'Open the parachute'], ['Q', 'Brake or drift'], ['Q E', 'Barrel roll on the jet wing']]],
+  ['Any time', [['1 6', 'Change sport'], ['M', 'Map'], ['P', 'Through your own eyes'], ['K', 'Look back at yourself'], ['O', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off']]],
 ];
 export class Keys {
   constructor(ui) {
@@ -102,4 +102,4 @@ export class Result {
   hide() { this.sheet.show(false); }
 }
 
-export const photoTips = () => el('div', 'photo-tips', ...[[['Mouse'], 'Look round'], [['Enter'], 'Save the picture'], [['P'], 'Back']].map(([caps, does]) => el('div', 'plate', ...caps.map(cap), el('span', '', does))));
+export const photoTips = () => el('div', 'photo-tips', ...[[['Mouse'], 'Look round'], [['Enter'], 'Save the picture'], [['O'], 'Back']].map(([caps, does]) => el('div', 'plate', ...caps.map(cap), el('span', '', does))));

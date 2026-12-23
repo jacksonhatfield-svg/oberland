@@ -152,6 +152,13 @@ const TESTS = {
     const e = G(); e.travel('murren-edge'); e.set('walk'); let asked = null; e.run(12, (t) => ({ moveY: 1, boost: true, camYaw: Math.PI / 2, pressed: e.p.prompt === 'wingsuit' && e.p.air > 0.3 && !asked ? (asked = t, ['suit']) : [] })); ok('running off a cliff offers the wingsuit, and F takes it', asked && e.sport.id === 'wingsuit' && e.p.mode === 'fly', JSON.stringify(e.s()));
   },
 
+  roll({ G, ok }) {
+    const roll = (press, hold) => { const s = G(() => 1000), up = new THREE.Vector3(); s.at(4000, 1000, 0, 2500); s.set('superman'); s.p.vel.set(0, 0, 58); s.run(1, { moveY: 1 }); const x = s.p.pos.x; let turned = 0, was = null, least = 9;
+      s.run(3, (t) => ({ moveY: 1, pressed: t === 0 ? [press] : [], [press]: t < hold }), 120, () => { up.set(0, 0, -1).applyQuaternion(s.p.quat); const a = Math.atan2(up.x, up.y); if (was !== null) turned += Math.atan2(Math.sin(a - was), Math.cos(a - was)); was = a; }); return { turns: +(turned / Math.PI / 2).toFixed(2), side: +(s.p.pos.x - x).toFixed(1), left: s.p.rollA }; };
+    const right = roll('action', 0.05), left = roll('brake', 0.05), long = roll('action', 1.6);
+    ok('jet wing: a tap is one barrel roll and a sidestep to that side, holding keeps rolling', Math.abs(right.turns) === 1 && left.turns === -right.turns && right.side < -3 && left.side > 3 && Math.abs(long.turns) >= 2 && !right.left && !long.left, JSON.stringify({ right, left, long }));
+  },
+
   links({ G, ok }) {
     // Space is for jumps and tricks: however it is used in the air, only F changes sport
     const kept = ['ski', 'board'].map((id) => { const s = G(); s.at(3380, 5784, Math.PI / 2); s.set(id); s.p.vel.set(16, 0, 0); let offered = 0; s.run(40, (t) => { const p = s.p; if (offered > 240) return null; const tap = Math.round(t * 120) % 24 === 0; if (p.prompt === 'wingsuit') offered++; return p.onGround ? { moveY: 1 } : { jump: !tap, pressed: tap ? ['jump'] : [], released: tap ? ['jump'] : [] }; }); return `${id} offered for ${(offered / 120).toFixed(1)} s, still on ${s.sport.id}`; });

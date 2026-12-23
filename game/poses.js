@@ -37,10 +37,12 @@ export const POSES = {
     set(t, K.hipR, mix(0.32, 0.62, c) - a * 0.1, L * 0.22, E - L * 0.12);
     set(t, K.chest, mix(0.62, 1.16, c) - 0.18 * s.reach * a - s.az * 0.012 + a * 0.05, L * 0.5 + s.sw * 0.7, E - L * 0.62 - s.grab * 0.25);
     set(t, K.head, mix(0.12, 0.2, c), -L * 0.55 + s.sw * 2.1 + s.look * 0.2, E - L * 0.75);
+    if (s.eyes) { t[K.chest] -= 0.34 * s.eyes; t[K.hip + 2] -= 0.05 * s.eyes; } // seen from inside: a taller back, so the skis are ahead of the eyes and not under them
     // hands: wide and forward, dropped low together in a tuck, thrown out in the air
     const k = s.tuck * (1 - a), o = l * side; // o > 0 leaning right: left (outside) hand reaches forward, right hand stays low
     set(t, K.hL, mix(0.37, 0.12, k) + a * 0.16 - s.ax * 0.006, mix(-0.17, -0.05, k) + a * 0.13 - o * 0.1 + 0.02 * Math.sin(s.time * 2.3), mix(0.37, 0.43, k) - a * 0.1 + o * 0.12);
     set(t, K.hR, -mix(0.37, 0.12, k) - a * 0.16 - s.ax * 0.006, mix(-0.17, -0.05, k) + a * 0.13 + o * 0.1 + 0.02 * Math.sin(s.time * 2.1 + 1), mix(0.37, 0.43, k) - a * 0.1 - o * 0.12);
+    if (s.eyes) for (const h of [K.hL, K.hR]) { t[h + 1] += 0.21 * s.eyes; t[h + 2] += 0.22 * s.eyes; }
     set(t, K.eL, 0.5, -0.8, -0.4); set(t, K.eR, -0.5, -0.8, -0.4);
     t[K.grip] = t[K.grip + 1] = 1; t[K.curl] = t[K.curl + 1] = 1; t[K.load] = s.load;
   },
