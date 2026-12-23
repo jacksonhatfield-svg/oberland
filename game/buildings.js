@@ -52,11 +52,12 @@ const WALL_FRAG = /* glsl */ `
     float topHere = min( wallTop( mid - hw - 0.3, W ), wallTop( mid + hw + 0.3, W ) ), gHere = mix( vGnd.x, vGnd.y, mid / W );
     bool door = sIdx < 0.5 && !church && abs( gHere ) < 0.55 && cell == floor( h11( seed * 77.0 + wall ) * n ) && W > 5.0; if ( door ) { wb = 0.0; wt = 2.12; hw = 0.52; }
     if ( hw > 0.2 && r1 > 0.12 && sIdx * st + wt + 0.28 < topHere && ( door || sIdx * st + wb - 0.15 > gHere ) ) {
-      vec3 N = vWNrm, T = vec3( -N.z, 0.0, N.x ), V = normalize( vWPos - cameraPosition ); float vn = max( -dot( V, N ), 0.12 ); vec2 slide = vec2( dot( V, T ), V.y ) / vn;
+      vec3 N = vWNrm, T = vec3( -N.z, 0.0, N.x ), V = vWPos - cameraPosition; V /= max( length( V ), 1e-3 ); float vn = max( -dot( V, N ), 0.12 ); vec2 slide = vec2( dot( V, T ), V.y ) / vn;
       float farK = smoothstep( 0.22, 0.8, max( fw.x, fw.y ) ), wx = fw.x * 0.8, wy = fw.y * 0.8;
       if ( church ) wt -= ( 1.0 - sqrt( max( 0.0, 1.0 - min( 1.0, du * du / ( hw * hw ) ) ) ) ) * hw; // round heads
       float hole = band( du, -hw, hw, wx ) * band( sv, wb, wt, wy );
-      vec2 p = vec2( du, sv ) + slide * 0.15; float inside = band( p.x, -hw, hw, wx ) * band( p.y, wb, wt, wy ); // the pane sits 15 cm back: what slides out of the opening is the reveal
+      vec2 shift = slide * 0.13, p = vec2( du, sv ) + shift / ( 1.0 + length( shift ) / 0.22 ); // eased off, so a pane stays in view from any angle
+      float inside = band( p.x, -hw, hw, wx ) * band( p.y, wb, wt, wy );
       float fr = 1.0 - band( p.x, -hw + 0.07, hw - 0.07, wx ) * band( p.y, wb + 0.07, wt - 0.07, wy ), bar = max( band( p.x, -0.035, 0.035, wx ), band( p.y, wb + ( wt - wb ) * 0.66 - 0.02, wb + ( wt - wb ) * 0.66 + 0.02, wy ) * ( h2 < 0.6 ? 1.0 : 0.0 ) );
       float frame = clamp( max( fr, bar ), 0.0, 1.0 ), curtain = r2 > 0.35 ? smoothstep( hw * mix( 0.45, 0.75, r1 ) - 0.03, hw * mix( 0.45, 0.75, r1 ) + 0.03, abs( p.x ) ) : 0.0;
       vec3 frameCol = h1 > 0.45 || hotel ? vec3( 0.66, 0.65, 0.61 ) : timberTone( h2 * 0.7 ) * 1.2, shutCol = h2 < 0.3 ? vec3( 0.045, 0.12, 0.07 ) : h2 < 0.55 ? vec3( 0.23, 0.035, 0.03 ) : timberTone( h3 ) * 1.1;
@@ -98,7 +99,7 @@ const ROOF_FRAG = /* glsl */ `
     else col *= 1.0 - 0.45 * fineRow * smoothstep( 0.80, 1.0, tf.y ) - 0.25 * fine * ( 1.0 - smoothstep( 0.0, 0.09, min( tf.x, 1.0 - tf.x ) ) );
     if ( N.y > 0.982 ) col = vec3( 0.23, 0.225, 0.215 ) * ( 0.6 + 0.8 * fbm( vWPos.xz * 3.1 ) ); // flat roofs are gravelled
     bRough = metal ? 0.5 : 0.82;
-    float s = max( smoothstep( 0.04, 0.12, vDeep ), smoothstep( uSnowLine - 640.0, uSnowLine - 160.0, vWPos.y ) * smoothstep( 0.52, 0.60, n1 ) * step( 0.4, N.y ) * 0.9 );
+    float s = max( smoothstep( 0.04, 0.12, vDeep ), smoothstep( uSnowLine - 640.0, uSnowLine - 160.0, vWPos.y ) * smoothstep( 0.52, 0.60, n1 ) * smoothstep( 0.6, 0.82, N.y ) * 0.9 );
     col = mix( col, vec3( 0.87, 0.90, 0.945 ) * ( 0.96 + 0.06 * n1 ), s ); bRough = mix( bRough, 0.6, s );
   }
   diffuseColor.rgb = col;
