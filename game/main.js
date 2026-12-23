@@ -82,7 +82,14 @@ function run(host, params, game, data, character) {
   const buildings = new Buildings(data, terrain); scene.add(buildings.group);
   const lifts = new Lifts(data, terrain); scene.add(lifts.group);
   const water = (game.water = new Water(data, terrain)); scene.add(water.group);
-  trees.clearFor(water, lifts); // before the collision grids are built from the same records
+  const cliffLip = (p) => { // walk east to the lip of the big wall
+    let x = p.x;
+    for (let i = 0; i < 300; i++, x++) if (terrain.height(x, p.z) - terrain.height(x + 40, p.z) > 55) break;
+    for (let i = 0; i < 60; i++, x++) if (terrain.height(x, p.z) - terrain.height(x + 6, p.z) > 11) break;
+    return x - 1.5;
+  };
+  // keep every arrival spot, and the camera behind it, out of the trees; before the collision grids are built from the same records
+  trees.clearFor(water, lifts, PLACES.filter((p) => !p.alt).flatMap((p) => { const x = p.edge ? cliffLip(p) : p.x; return [{ x, z: p.z }, { x: x - Math.sin(p.yaw) * 6, z: p.z - Math.cos(p.yaw) * 6 }]; }));
   const particles = new Particles(); scene.add(particles.points);
   const sky = (game.sky = new SkySystem(scene, renderer, terrain)); sky.setQuality(quality);
   const post = new Post(renderer, scene, camera, quality);
@@ -171,12 +178,6 @@ function run(host, params, game, data, character) {
     switchSport(sportById(s.sport)); if (air) player.flyTime = 2; // the suit is already inflated
     settle(); chase.snap(view); chase.pitch = 0.2; spawn = s; sinceSpawn = 0; events.emit('spawn', {});
   };
-  const cliffLip = (p) => { // walk east to the lip of the big wall
-    let x = p.x;
-    for (let i = 0; i < 300; i++, x++) if (terrain.height(x, p.z) - terrain.height(x + 40, p.z) > 55) break;
-    for (let i = 0; i < 60; i++, x++) if (terrain.height(x, p.z) - terrain.height(x + 6, p.z) > 11) break;
-    return x - 1.5;
-  };
   game.travel = (id) => {
     const p = PLACES.find((q) => q.id === id) || PLACES[0];
     place({ x: p.edge ? cliffLip(p) : p.x, z: p.z, yaw: p.yaw, sport: p.sport, alt: p.alt, speed: p.speed ?? (p.alt ? 30 : 0) }); hud.toast(p.name);
@@ -261,6 +262,7 @@ function run(host, params, game, data, character) {
       const { x, z } = view.pos, s = Math.sin(player.yaw), c = Math.cos(player.yaw), a = terrain.height(x + s * 0.8, z + c * 0.8), b = terrain.height(x - s * 0.8, z - c * 0.8), along = (a - b) / 1.6, across = (terrain.height(x + c * 0.4, z - s * 0.4) - terrain.height(x - c * 0.4, z + s * 0.4)) / 0.8;
       v.snow = snow.set(-along * s - across * c, 1, -along * c + across * s).normalize(); r.position.y += clamp((a + b) / 2 - terrain.height(x, z), 0, 0.2) * 0.8;
     }
+    if (v.pose === 'board' && player.onGround) r.position.y += Math.abs(Math.sin(v.edge || 0)) * 0.13; // a tilted board stands on its edge, not on its middle
     // these poses hang from the hips: near the ground, lift them by whatever the body needs under it
     if (v.anchor === 'hips' && v.pose) r.position.y += v.pose === 'tumble' ? 0.9 : Math.max(0, (v.pose === 'hover' ? 0.9 : 0.35) - Math.max(0, world.agl));
     // flips and spins turn around the body, not the feet; eased, so taking off or landing on a slope never jolts it sideways
@@ -299,7 +301,7 @@ function run(host, params, game, data, character) {
 
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    terrain.update(camera); trees.update(camera.position, frustum); lifts.update(time);
+    terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time);
     particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time, world.collision);
     if (running) { audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);

@@ -57,12 +57,12 @@ const SNOW = /* glsl */ `
     float h = drift * 0.9 + (0.32 * rip + 0.22 * r) * smoothstep(-0.25, 0.3, fb(uv, ivec2(5, 6), 3, 23)) + 0.07 * fb(p, ivec2(40, 90), 3, 27) + 0.02 * fb(uv, ivec2(160, 160), 2, 33);
     o = vec4(h, h2(ivec2(vUv * 512.0), ivec2(512), 91).x, 0.0, 1.0); }`;
 const TURF = /* glsl */ `
-  // blades: thin ridges of stretched noise in several directions; the shears are whole numbers so the tile still repeats
-  float blades(vec2 uv, ivec2 a, ivec2 b, int s){ vec2 q = vec2(dot(uv, vec2(a)), dot(uv, vec2(b))); float n = gn(q, ivec2(512), s); return pow(max(0.0, 1.0 - abs(n) * 1.9), 3.0) * (0.55 + 0.45 * gn(q * 0.5 + 9.5, ivec2(256), s + 1)); }
+  // short tufts: small dabs of stretched noise in several directions; the shears are whole numbers so the tile still repeats
+  float blades(vec2 uv, ivec2 a, ivec2 b, int s){ vec2 q = vec2(dot(uv, vec2(a)), dot(uv, vec2(b))); return max(0.0, gn(q, ivec2(512), s)); }
   void main(){
     vec2 uv = vUv; float cl = fb(uv, ivec2(9, 9), 4, 3);
-    float h = max(max(blades(uv, ivec2(58, 21), ivec2(-4, 11), 11), blades(uv, ivec2(47, -39), ivec2(8, 10), 17)), max(blades(uv, ivec2(12, 63), ivec2(12, -2), 23), blades(uv, ivec2(-66, 30), ivec2(5, 12), 29)));
-    h = h * 0.55 + cl * 0.9 + 0.12 * fb(uv, ivec2(70, 70), 3, 41);
+    float h = max(max(blades(uv, ivec2(83, 31), ivec2(-11, 29), 11), blades(uv, ivec2(67, -56), ivec2(20, 24), 17)), max(blades(uv, ivec2(17, 90), ivec2(31, -6), 23), blades(uv, ivec2(-94, 43), ivec2(13, 28), 29)));
+    h = h * 0.42 + cl * 0.75 + 0.30 * fb(uv, ivec2(34, 34), 4, 41);
     vec2 g1 = facets(uv, ivec2(40, 40), 51, 0.3), g2 = facets(uv + 0.37, ivec2(90, 90), 53, 0.3);
     float peb = max(smoothstep(0.0, 0.45, g1.y) * (0.4 + 0.6 * g1.x) * step(0.45, g1.x), smoothstep(0.0, 0.4, g2.y) * 0.55 * (0.4 + 0.6 * g2.x));
     o = vec4(h, peb, 0.0, 1.0); }`;
@@ -98,7 +98,7 @@ export class DetailTextures {
       r.setRenderTarget(target); r.render(scene, cam); quad.material.dispose();
     };
     draw(FBM, this.targets.fbm);
-    for (const [name, frag, slope, cav] of [['rock', ROCK, 22, 0.9], ['snow', SNOW, 9, 1.0], ['turf', TURF, 9, 0.9]]) {
+    for (const [name, frag, slope, cav] of [['rock', ROCK, 22, 0.9], ['snow', SNOW, 9, 1.0], ['turf', TURF, 6, 1.1]]) {
       const size = this.targets[name].width;
       const h = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
       draw(frag, h); draw(PACK, this.targets[name], { tH: { value: h.texture }, uSlope: { value: slope }, uCav: { value: cav }, uTexel: { value: 1 / size } });

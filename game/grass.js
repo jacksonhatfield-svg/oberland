@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { shared, patchLit } from './lighting.js';
 import { TURF_GLSL } from './terrain.js';
 
-const GRID = 88, STEP = 0.36; // tufts per side, metres between them
-const BLADES = 7;
+const GRID = 92, STEP = 0.31; // tufts per side, metres between them
+const BLADES = 8;
 
 export class Grass {
   constructor(terrain) {
@@ -36,17 +36,17 @@ export class Grass {
           float lum = dot(alb, vec3(0.3, 0.55, 0.15)), green = max(0.3, smoothstep(0.03, 0.14, (alb.g - max(alb.r, alb.b)) / max(lum, 0.01)));
           vec2 e = textureLod(tNormal, uvw, 0.0).rg * 2.0 - 1.0; float up = 1.0 - (abs(e.x + e.y) + abs(e.x - e.y)) * 0.5;
           float grow = green * smoothstep(0.35, 0.10, max(max(li.r, li.g), li.b)) * (1.0 - 0.75 * smoothstep(0.15, 0.6, textureLod(tCover, uvw, 0.0).r)) * smoothstep(0.40, 0.55, up) * smoothstep(uSnowLine - 150.0, uSnowLine - 330.0, y);
-          grow *= smoothstep(G * S * 0.49, G * S * 0.30, d) * step(r.z, 0.35 + 0.75 * nB.g + 0.3 * grow);
-          float h = (0.09 + 0.26 * r.w * nB.g) * grow, k = position.z, a = k * 2.399 + r2.x * 6.28, lean = 0.25 + 0.75 * aRand; vec2 dir = vec2(cos(a), sin(a)), side = vec2(-dir.y, dir.x);
+          grow *= smoothstep(G * S * 0.49, G * S * 0.27, d) * step(r.z, 0.52 + 0.75 * nB.g + 0.3 * grow);
+          float h = (0.11 + 0.32 * r.w * nB.g) * grow, k = position.z, a = k * 2.399 + r2.x * 6.28, lean = 0.25 + 0.75 * aRand; vec2 dir = vec2(cos(a), sin(a)), side = vec2(-dir.y, dir.x);
           bool flower = k < 0.5 && r2.w > 0.970 - 0.035 * step(0.55, nB.b); if (flower) { h *= 1.12; lean *= 0.3; }
           vec2 wind = vec2(0.8, 0.45) * (0.10 + 0.22 * sin(uTime * 1.7 + w.x * 0.35 + w.y * 0.22) * sin(uTime * 0.6 + w.y * 0.11));
           vec2 away = w - uFocus.xz; float push = smoothstep(1.1, 0.15, length(away)) * smoothstep(1.6, 0.4, abs(y - uFocus.y)); away /= max(length(away), 0.05);
           float tip = position.y; if (flower) tip = tip < 0.25 ? 0.84 : tip < 0.75 ? 0.94 : 1.0; vec2 bend = (dir * lean * 0.7 + wind) * tip * tip * h + away * push * tip * h * 1.4;
-          float wide = (flower ? (tip > 0.9 ? 0.019 : 0.007) : 0.0105) * step(0.01, grow) * (1.0 + d * 0.09); // a little wider with distance, so far blades do not flicker
-          transformed = vec3(w.x, y - 0.015, w.y) + vec3(dir.x, 0.0, dir.y) * (0.02 + 0.19 * fract(aRand * 7.0 + r.x)) + vec3(side.x, 0.0, side.y) * position.x * wide + vec3(bend.x, tip * h * (1.0 - push * 0.7), bend.y);
+          float wide = (flower ? (tip > 0.9 ? 0.019 : 0.007) : 0.014) * step(0.01, grow) * (1.0 + d * 0.09); // a little wider with distance, so far blades do not flicker
+          transformed = vec3(w.x, y - 0.015, w.y) + vec3(dir.x, 0.0, dir.y) * (0.02 + 0.23 * fract(aRand * 7.0 + r.x)) + vec3(side.x, 0.0, side.y) * position.x * wide + vec3(bend.x, tip * h * (1.0 - push * 0.7), bend.y);
           transformed.y += hAt(transformed.xz) - y;
           if (grow < 0.02) transformed = vec3(w.x, y - 5.0, w.y);
-          vTint = mix(vec3(lum), turfColor(nA, nB, y) * clamp(lum / 0.085, 0.45, 1.7), 0.92) * mix(0.38, 1.70, tip) * (0.78 + 0.5 * r.w);
+          vTint = mix(vec3(lum), turfColor(nA, nB, y) * clamp(lum / 0.085, 0.45, 1.7), 0.92) * mix(mix(0.36, 1.62, tip), 1.0, smoothstep(6.0, 13.0, d)) * (0.84 + 0.36 * r.w); // far tufts melt into the turf
           if (flower) vTint = r2.y > 0.6 ? vec3(0.75, 0.74, 0.68) : r2.y > 0.25 ? vec3(0.72, 0.50, 0.03) : vec3(0.36, 0.20, 0.55); }`,
       fragmentPars: 'varying vec3 vTint;', fragmentColor: 'diffuseColor.rgb = vTint;', fragmentNormal: 'normal = unit(vNormal);',
       fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLightCol * lmSun * 0.10 * smoothstep(0.0, 1.0, dot(unit(vWPos - cameraPosition), uLightDir));',

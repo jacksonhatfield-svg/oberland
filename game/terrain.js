@@ -356,13 +356,13 @@ const TERRAIN_FRAG = /* glsl */ `
   if (rock < 0.99 && near > 0.0 && vWPos.y < uSnowLine + 420.0) {
     vec4 t = textureGrad(tTurf, vWPos.xz / 0.95, px.xz / 0.95, py.xz / 0.95); t.rg = mix(vec2(0.5), t.rg, 0.35 + 0.65 * green); vec2 b = textureGrad(tTurf, vWPos.zx / 11.0, px.zx / 11.0, py.zx / 11.0).rg * 2.0 - 1.0;
     turfH = mix(0.5, t.b, near); peb = mix(0.4, t.a, near);
-    tN = unit(nW - (vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.3 + vec3(b.y, 0.0, b.x) * (0.1 + 0.35 * green * green)) * near * (1.0 - rock));
+    tN = unit(nW - (vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.34 + vec3(b.y, 0.0, b.x) * (0.08 + 0.12 * green)) * near * (1.0 - rock));
   }
   vec3 grass = turfColor(nA, nB, vWPos.y);
   float tone = clamp(lum / 0.085, 0.45, 1.7);
   vec3 col = mix(mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), grass * tone, green * 0.88);
   float bare = (1.0 - green) * (1.0 - forest0); col *= 1.0 + bare * (worn - 0.5) * 1.5; turfH = mix(turfH, 0.2 + 0.75 * peb, bare);
-  col *= (0.84 + 0.32 * nB.g) * (0.50 + 1.00 * turfH);
+  col *= (0.84 + 0.32 * nB.g) * (0.28 + 1.44 * turfH);
   col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * 0.6);
   float forest = forest0, farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
   col = mix(col, mix(vec3(0.062, 0.046, 0.028), vec3(0.035, 0.050, 0.020), smoothstep(0.4, 0.6, nB.b)) * (0.35 + 1.3 * turfH), forest * 0.88);
@@ -429,7 +429,9 @@ const TERRAIN_FRAG = /* glsl */ `
       if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * 0.42 * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine); }
       sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
     vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x, 0.0, sg.y));
-    col = mix(col, vec3(0.86, 0.885, 0.915) * (0.90 + 0.16 * sc) * (0.95 + 0.1 * nA.b), snow);
+    // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach
+    float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - 0.7 * lmSun);
+    col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15), snow);
     tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }
   tSnow = snow; lmSky = max(lmSky, 0.7 * (1.0 - smoothstep(0.35, 0.7, nW.y))) * max(ao, 0.6); // the baked value belongs to the foot of a wall; its face sees half the sky
