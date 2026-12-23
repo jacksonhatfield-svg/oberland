@@ -1,0 +1,233 @@
+# Plan (draft, awaiting approval)
+
+Working order. Detail for each step is in the phase notes below and in `audit-findings.md` and `physics-design.md`.
+
+1. Foundations: input, pause, camera, cable cars, fixed physics step, adaptive resolution, error screens, dark flashes from the camera entering tree crowns, credits and hosting settings
+2. Light: sun and sky balance, rock pattern, tree snow
+3. Handling: skis, board, wingsuit, pogo, walking, collisions, Flow meter, rewind
+4. Rider: clothed character, poses, crashes, tracks and spray, cameras
+5. Menus, HUD and map (designed in Figma alongside steps 1 to 4)
+6. Cliffs, peaks and sky (moved ahead of the moving clock, which depends on its shadow work)
+7. Reasons to explore: discoveries, timed lines, proximity scoring, The Descent
+8. Forest, water and villages up close
+9. Living valley: rideable lifts and trains, people, animals, weather, clock, sound
+10. Polish: download size, photo mode, sharing
+
+---
+
+# Phase notes from the audit
+
+# Oberland: proposal for approval
+
+The survey data underneath the game is excellent. The problems are lighting, the mannequin rider, a default-looking interface, skiing that punishes turning, and nothing to do after five minutes.
+
+The audit confirmed 107 entries, or about 90 separate problems once duplicates are merged. I propose seven phases, each ending in a preview link you can play.
+
+**What we don't know:** nobody has measured this on a real Apple GPU. All frame-cost figures below are estimates from counting work, so your Mac is the real test at each phase.
+
+## 1. The bugs that matter most
+
+**You see these straight away**
+- **Black flashes.** There were two causes.
+  - Invalid pixels were being spread across the screen by the glow effect. This is fixed in the source (commit 2be07bf), but the audited build predates it, so the audit did not re-check it.
+  - The camera also passes inside dark tree crowns. In simulation this happened six times in the first minute of skiing. It is not fixed.
+- **The light is the wrong way round.** Blue sky light is stronger than the sun, so everything looks flat and teal and shadows barely show.
+- **Cliffs look like woven cloth.** The rock pattern is literally horizontal bands crossed with vertical streaks. Everything else on the cliff is stretched from a photo taken from above.
+- **The Jungfrau, Eiger and Mönch are blurred shapes.** They sit outside the detailed area.
+- **Trees never turn white, and are about twice as wide as they should be.**
+- **White text on snow is almost unreadable.** Contrast is about 1.25:1, against a 4.5:1 guideline.
+
+**You feel these when playing**
+- **Turning is a brake.** On a 25° slope, going straight averages 129 km/h. Linked 30° turns average 39 km/h.
+- **Too many left turns make you spin wildly.** This affects the wingsuit, running, ski landings and the camera.
+- **The default run goes straight into Mürren.** With no steering it gives five wipeouts in 48 seconds.
+- **Holding W, the push key, turns an ordinary jump into a crash.**
+- **There are few consequences.** You can ski through trees and run up cliffs. Hitting a wall at 148 km/h in the wingsuit leaves you standing calmly.
+- **Cable cars travel through the mountain.** All five do it, and the 13 chairlifts have no chairs.
+
+**These make it feel unfinished**
+- Esc can stop working if Chrome refuses to recapture the mouse.
+- Cmd+R respawns you instead of reloading.
+- Wind roars while the game is paused.
+- Changing graphics quality restarts you above Mürren.
+- If graphics fail to start, the page is blank with no message.
+
+## 2. The plan, in order
+
+**Checks that run in every phase**
+- Scripted physics runs with pass or fail numbers.
+- Before and after pictures from the same fixed viewpoints.
+- Triangle, draw-call and download counts against the previous phase.
+- About five minutes of play on your Mac with an on-screen frame-time readout.
+
+A phase that misses the frame target gets cut back before the next one starts.
+
+### Phase 1: Repair and relight (medium)
+**On screen**
+- Warm sun, real shadows and snow with shape.
+- White, narrower trees.
+- No black flashes and no wild spinning.
+- An opening run on clear snow.
+- Pause, Esc and Cmd shortcuts that behave, and readable speed and altitude.
+
+**Underneath**
+- Resolution that adjusts itself to hold frame rate.
+- Hidden mountains and buildings no longer drawn.
+- Clear error screens.
+- Your position and sport remembered.
+- Data credits and Vercel settings.
+
+**Files:** `sky.js`, `lighting.js`, `post.js`, `trees.js`, `camera.js`, `input.js`, `main.js`, `hud.js`, `audio.js`, `buildings.js`, `terrain.js`, `Game.tsx`, new `vercel.json`.
+
+**Risk:** Everything was coloured to suit the wrong light. In our quick relighting test the rider went too dark and the snow burnt out, so materials need a second pass.
+
+**Check**
+- No black frames in at least 200 sampled.
+- Holding a left turn for 60 seconds never spins.
+- The opening run finishes with no crashes.
+- Every pause route is tested, including a refused mouse capture.
+
+### Phase 2: The ride and the rider (large)
+**On screen**
+- A clothed person in ski kit replaces the orange mannequin.
+- Boots sit on the skis, flips turn around the body, and crashes tumble and slide.
+- Carved tracks stay in the snow, and spray comes off the ski edge.
+
+**In the hands**
+- Turns keep their speed, and rollers launch you.
+- Tricks have their own key, and landing backwards works.
+- Trees, walls and cliffs are solid.
+- The camera frames each sport, including the parachute, which is currently out of shot.
+
+**Files:** `sports/*`, `character.js`, `camera.js`, `particles.js`, `buildings.js`, `trees.js`, a new shared collision file, a new rider build tool.
+
+**Risk**
+- Feel is taste and needs your hands on it.
+- The rider prototype worked for skiing and snowboarding, but its helmet looks like a hard hat. Wingsuit and pogo poses are untested.
+
+**Check**
+- Linked 30° turns average at least 100 km/h on the same slope. A rough prototype reached 108.
+- Results match at 30, 60 and 120 frames per second.
+- Walking cannot climb the Staubbach wall.
+- A pose sheet covers every sport.
+
+### Phase 3: A new face (medium)
+**On screen**
+- The frosted card, orange button, pill bar and round radar go.
+- Full screens become a Swiss-style paper map drawn live from the game's own terrain. Anything you can press looks like a yellow hiking signpost.
+- The title is the map lying on the real valley, melting into snow when you press Start.
+- There are proper pause, map, settings and photo screens, all usable by keyboard and gamepad.
+- The browser tab gets an icon, and shared links get a picture.
+
+**Files:** `hud.js` (rewritten in parts), `globals.css`, `layout.tsx`, `page.tsx`, a new map drawing file, two open-licence fonts (about 99 KB).
+
+**Risk:** It could tip into retro pastiche. I will cap it at three plates on screen while riding, and show you still designs before building.
+
+**Check**
+- Layouts at five window sizes and at 200% zoom.
+- Text contrast measured.
+- A full session without a mouse.
+- No download added beyond the fonts and small images.
+
+### Phase 4: Mountains and sky (large)
+**On screen**
+- Rock with ledges, stains and snow on shelves.
+- Sharp, properly detailed Jungfrau, Eiger and Mönch.
+- Twilight, pink evening peaks, stars and moonlight.
+- Shadows that climb the walls correctly.
+
+**Files:** `terrain.js`, `lighting.js`, `sky.js`, `post.js`, `tools/bake_world.py`, `public/data`.
+
+**Risk**
+- This is the biggest technical risk in the plan.
+- The peaks need the source survey data downloaded again. The servers answered a basic request, but the full process has not been tried here. If it fails, the fallback is the existing shapes with much better surfacing.
+
+**Check**
+- The new rock must cost no more per pixel than today's, which makes about 62 texture reads.
+- Paired pictures of six cliffs and three peaks.
+- No visible step at the map edge.
+
+### Phase 5: Reasons to play (large)
+**What you do**
+- Fly close to rock to build a score that only counts if you land.
+- Collect stamps for real waterfalls, summits and stations.
+- Race eight or so timed routes against your own ghost.
+- Link sports in one unbroken descent from 2,600 m to the valley floor.
+- Learn it all in a guided first five minutes with no wall of controls.
+- Hear waterfalls, bells and wind that change with where you are.
+
+**Files:** new `proximity.js`, `journal.js`, `lines.js`, `chain.js`, `intro.js`; changes to `audio.js`, `hud.js`, `places.js`.
+
+**Risk**
+- Scoring needs play-testing.
+- Facts about real places must be checked, not invented.
+- Synthesised sound can be cheap, so water, wind and bells come first.
+
+**Check**
+- A scripted rider completes every snow route.
+- Saves survive an update.
+- You try the opening without instructions.
+
+### Phase 6: Up close (large)
+**On screen**
+- Textured spruce nearby and lightweight tree images far away.
+- Staubbach falling as a drifting veil instead of a white strip.
+- Rivers with real banks, plus grass, stones and crisp roads.
+- Chalets with roof thickness, balconies, chimneys and lamps.
+
+**Files:** `trees.js`, `water.js`, `buildings.js`, `terrain.js`, a new props file, the building and road bake tools.
+
+**Risk:** Grass, leaves and spray are the likeliest things to hurt frame rate on a Retina screen. Each gets its own on/off switch and is tested on your Mac alone.
+
+**Check**
+- Fewer tree draw calls than today.
+- Frame time measured in Wengen, the densest village, and at the foot of Staubbach.
+
+### Phase 7: A living valley (large)
+**On screen**
+- Cable cars and chairlifts you can ride, then trains.
+- Birds, cows and paragliders.
+- A moving day, valley fog and snowfall.
+- Distant skiers, with villagers only if they look good enough.
+
+**Files:** new `transport.js`, `life.js`, `conditions.js`; `buildings.js`, `sky.js`, `audio.js`.
+
+**Risk**
+- The railway data is wrong at tunnels and gorges and needs hand correction.
+- Moving the sun smoothly depends on Phase 4's shadow work.
+
+**Check**
+- Every lift and train is tested for ground clearance along its whole route.
+- Cabins never touch each other or a pylon.
+- Moving things have a hard limit on numbers.
+
+**If you want to stop early:** Phases 1 to 3 give a clean, good-looking, enjoyable game. Phase 5 has the most replay value. Phase 7 is the easiest to trim.
+
+## 3. What I recommend not doing
+
+- **Crowds of people early.** Cheap-looking villagers would undo the good work around them.
+- **Full 3D clouds by default.** They could take 3 to 5 ms of a 16.7 ms frame. Layered fog gives most of the mood.
+- **Mirror reflections, motion blur, heavy bloom or lens effects.** They cost frame rate and tend to read as cheap.
+- **Glowing rings, floating markers and constant pop-ups.** Real gates and signposts suit this place better.
+- **Phone controls now.** A phone would download about 26 MB for a game it cannot control. Show a "best on a computer" screen instead.
+- **Online leaderboards or multiplayer.** They need servers and moderation, and scores would be easy to fake.
+- **Rewriting in another engine.** Nothing found here needs it.
+- **Real operator logos, race names or the red Superman cape.** Fly mode should get its own look.
+- **Growing the download.** A first visit is 26.4 MB, and Vercel Hobby's monthly 100 GB covers about 3,800 of those. Known savings of about 6 MB should pay for the new peaks, so I would cap it at 28 MB.
+
+## 4. Four decisions for you
+
+1. **Is the paper map and yellow signpost direction right?**
+   I recommend yes. It belongs to this place and nowhere else. You would see still designs before I build it.
+
+2. **Can I replace the mannequin with the clothed rider, and does the repo stay public?**
+   I recommend yes to both. The new body comes from Microsoft Rocketbox (MIT licence), and is lighter than the current one. The current file is a Mixamo character published raw in a public repo, which is a licensing grey area, and it would remain in the history. Making the repo private is the cautious choice, but Vercel Hobby may then refuse to deploy commits I author.
+
+3. **Is everything open from the start, or do you unlock places by finding them?**
+   I recommend everything open. Stamps, times and routes give the reward without blocking anyone who opens your link for two minutes.
+
+4. **Which Mac sets the performance target?**
+   I recommend 60 frames per second at default settings on your own machine, lowering resolution slightly before removing detail. Please tell me the model and whether you use an external display.
+
+**Next step:** once you approve this and answer the four questions, I start Phase 1. Nothing in the game changes before then.
+
