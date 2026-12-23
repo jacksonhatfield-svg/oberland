@@ -45,8 +45,8 @@ function cast(rider, vis) {
 export class Ghost {
   constructor(scene) {
     this.shapes = POSES.map((vis) => cast(link.rider, vis)); Object.assign(link.rider, { source: '', fresh: true, open: 0 }); link.rider.last.set(0, 0, 0);
-    // pale and cold, brighter at its outline, so it is never taken for the real rider
-    const material = patchLit(new THREE.MeshStandardMaterial({ color: 0xbfd9ee, roughness: 0.9, transparent: true, side: THREE.DoubleSide }), { key: 'ghost', fragmentRough: 'float rim_ = 1.0 - clamp( abs( dot( unit( vNormal ), unit( vViewPosition ) ) ), 0.0, 1.0 ); diffuseColor.a = 0.26 + 0.5 * rim_ * rim_;', fragmentEmissive: 'totalEmissiveRadiance += vec3( 0.10, 0.16, 0.22 ) * ( 0.25 + uNight );' });
+    // the blue of the map's snow contours, denser at its outline: it shows on snow and against rock, and is never taken for the real rider
+    const material = patchLit(new THREE.MeshStandardMaterial({ color: 0x3d86c6, roughness: 0.9, transparent: true, side: THREE.DoubleSide }), { key: 'ghost', fragmentRough: 'float rim_ = 1.0 - clamp( abs( dot( unit( vNormal ), unit( vViewPosition ) ) ), 0.0, 1.0 ); diffuseColor.a = 0.42 + 0.5 * rim_;', fragmentEmissive: 'totalEmissiveRadiance += vec3( 0.05, 0.13, 0.22 ) * ( 0.3 + uNight ) * ( 0.4 + rim_ );' });
     this.mesh = new THREE.Mesh(this.shapes[0], material); this.mesh.visible = false; this.mesh.renderOrder = 2; scene.add(this.mesh); this.pose = 0;
   }
   hide() { this.mesh.visible = false; }

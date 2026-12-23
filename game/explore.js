@@ -28,7 +28,7 @@ export class Explore {
     on('spawn', () => { this.moved = 0; this.skims.drop(); this.fall.begin(game.player, this._total()); if (this.active && !this.placing) { const { start } = this.active, p = game.player.pos; if (Math.hypot(p.x - start.x, p.z - start.z) < 5) this._ready(this.active); else this.stop(); } });
     on('rewind', ({ seconds }) => { this.fall.back(game.player.pos.y); this.skims.back(seconds, game.player.sport === 'wingsuit' && !game.player.onGround); });
     on('sport', ({ id }) => { this.wrong = !!this.active && !(this.active.sports || [this.active.sport]).includes(id); if (id === 'wingsuit' && !game.player.onGround) this.skims.begin(game.player); else if (id !== 'wingsuit') this.skims.drop(); });
-    on('board', () => { this.fall.break(); this.skims.drop(); stopped('Line stopped'); });
+    on('board', ({ kind }) => { if (kind !== 'seat') this.fall.break(); this.skims.drop(); stopped('Line stopped'); });
     on('exit', () => this.skims.begin(game.player));
     on('crash', () => { if (game.player.sport === 'wingsuit') this._skimmed(false); });
     on('land', (l) => { if (game.player.sport === 'wingsuit') this._skimmed(l.chute && l.clean !== false); });
@@ -81,7 +81,7 @@ export class Explore {
   /** After every fixed physics step. */
   step(p, dt, inp) {
     this.moved += p.vel.length() * dt; if ((this.lookT -= dt) <= 0) { this.lookT = LOOK; if (this.moved > OWN_WAY) this._stamps(p.pos); }
-    if (this.game.world.riding) { this.prompt = this.lesson = null; this.fall.break(); return; }
+    const { riding } = this.game.world; if (riding) { this.prompt = this.lesson = null; if (riding.kind !== 'seat') this.fall.break(); return; } // a beer on the way down is allowed
     this.skims.step(p, dt); const { run } = this; this.lesson = null;
     if (run && this.wrong) { this.game.hud.toast('Line stopped, you changed sport'); return this.stop(); } // judged here, since travelling changes the sport too
     if (run) {

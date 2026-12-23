@@ -5,7 +5,7 @@ export class Run {
   constructor(game) {
     this.game = game; this.last = null; this._begin();
     game.events.on('spawn', () => { if (this.distance > 60) this.last = this.summary(); this._begin(); });
-    game.events.on('alight', () => this._begin()); // a lift is not part of the ride
+    game.events.on('alight', ({ kind }) => { if (kind !== 'seat') this._begin(); }); // a lift is not part of the ride
     game.events.on('rewind', ({ seconds }) => this._undo(seconds));
     game.events.on('trick', (t) => { if ((t.points || 0) > (this.best?.points || 0)) this.best = { name: t.name, points: t.points || 0 }; });
   }

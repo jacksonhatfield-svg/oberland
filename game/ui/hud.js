@@ -64,7 +64,7 @@ export class Hud {
   toast(text, seconds = 1.8) { if (!text) return; put(this.toastEl, text); this.toastT = seconds; this._replay(this.toastEl); }
 
   sport(id, playing) {
-    const s = SPORTS.find((q) => q.id === id); this.id = id; this.rock.reset(); this.lipT = 0; if (!s) return;
+    const s = SPORTS.find((q) => q.id === id); this.id = id; this.keysT = 0; this.rock.reset(); this.lipT = 0; if (!s) return;
     flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id));
     SPORTS.forEach((q, i) => flag(this.switch.children[i + 1], 'is', q === s)); if (playing) this.switchT = 1.2;
     if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], 5.5); // on a cliff edge the only thing to know is how to jump

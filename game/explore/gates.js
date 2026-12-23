@@ -39,7 +39,7 @@ function startPost() {
 export class Gates {
   constructor(scene, terrain, lines) {
     this.terrain = terrain; this.line = null; this.next = 0; this.group = new THREE.Group(); scene.add(this.group); const plain = kitMaterial(), tinted = kitMaterial({ tint: true });
-    const make = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.visible = false; if (mat === tinted) geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)); this.group.add(m); return m; };
+    const make = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 1; m.setMatrixAt(0, _m.makeTranslation(0, -900, 0)); m.visible = false; /* one out of sight, so that warming up has something to draw */ if (mat === tinted) geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)); this.group.add(m); return m; };
     this.poles = make(flagPoles(), tinted, MOST); this.poles.castShadow = true; this.air = make(balloon(), tinted, MOST); this.arch = make(arch(), plain, 1); this.arch.castShadow = true; this.posts = make(startPost(), plain, lines.length);
     lines.forEach((l, i) => { const { x, z, yaw } = l.start, X = x + Math.cos(yaw) * 2.2, Z = z - Math.sin(yaw) * 2.2; this._put(this.posts, i, X, terrain.height(X, Z), Z, yaw); }); this._done(this.posts, lines.length);
   }
