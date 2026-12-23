@@ -1,5 +1,5 @@
 """Bake terrain, canopy and orthophoto rasters for the play area from swisstopo open data (LV95, 2 m)."""
-import os, sys, gzip, json, requests
+import os, sys, gzip, json, io, zipfile, requests
 import numpy as np, rasterio
 from rasterio.enums import Resampling
 from concurrent.futures import ThreadPoolExecutor
@@ -42,8 +42,19 @@ def mosaic(col, pick, bands, name, dtype=np.float32):
             cs, rs = max(c0, 0), max(r0, 0); ce, re = min(c0 + 500, N), min(r0 + 500, N)
             out[:, rs:re, cs:ce] = a[:, rs - r0:re - r0, cs - c0:ce - c0]; got[rs:re, cs:ce] = True
     print(name, 'coverage', got.mean()); np.save(p, out); return out
+def buildings():
+    """swissBUILDINGS3D 2.0 DXF sheets (the per-sheet release) covering the play area -> .cache/b3d/<sheet>.dxf"""
+    os.makedirs(f'{CACHE}/b3d', exist_ok=True); n = 0
+    for f in items('ch.swisstopo.swissbuildings3d_2'):
+        href = next((a['href'] for k, a in f['assets'].items() if k.endswith('.dxf.zip')), None)
+        if not href: continue
+        out = f"{CACHE}/b3d/{f['id'].split('_')[-1]}.dxf"; n += 1
+        if os.path.exists(out): continue
+        z = zipfile.ZipFile(io.BytesIO(requests.get(href, timeout=300).content)); open(out, 'wb').write(z.read(z.namelist()[0]))
+    print('building sheets', n)
 if __name__ == '__main__':
     os.makedirs(CACHE, exist_ok=True)
+    buildings()
     dtm = mosaic('ch.swisstopo.swissalti3d', lambda k, a: k.endswith('_2_2056_5728.tif'), 1, 'dtm')[0]
     dsm = mosaic('ch.swisstopo.swisssurface3d-raster', lambda k, a: k.endswith('.tif'), 1, 'dsm')[0]
     rgb = mosaic('ch.swisstopo.swissimage-dop10', lambda k, a: k.endswith('_2_2056.tif'), 3, 'ortho', np.uint8)

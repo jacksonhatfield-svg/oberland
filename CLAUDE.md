@@ -38,9 +38,8 @@ baked outputs in `public/data` (committed) but must re-download sources to re-ba
 
 1. `tools/bake_swiss.py` — swisstopo STAC (`data.geo.admin.ch`, which **must be on the network allowlist**).
    Mosaics 1 km tiles to 2 m grids in `.cache`: `dtm.npy` (swissALTI3D 2 m), `dsm.npy` (swissSURFACE3D Raster,
-   0.5 m COGs read at 2 m), `ortho.npy` (SWISSIMAGE 2 m RGB). The swissBUILDINGS3D 2.0 DXF sheets
-   (release 2020-03) are expected in `.cache/b3d/<sheet>.dxf`; they were fetched by an ad-hoc snippet, not by
-   this script (see Known issues).
+   0.5 m COGs read at 2 m), `ortho.npy` (SWISSIMAGE 2 m RGB). It also downloads the swissBUILDINGS3D 2.0
+   DXF sheets (release 2020-03) to `.cache/b3d/<sheet>.dxf`.
 2. `tools/bake_overture.py` — Overture Maps release on `overturemaps-us-west-2.s3.amazonaws.com` (OSM-derived):
    water lines/polygons, road and rail segments, aerialways → `.cache/lines.json`.
 3. `tools/bake_world.py` — writes everything in `public/data`. The far backdrop comes from AWS Terrain Tiles
@@ -148,8 +147,6 @@ night sky, tests in CI.
 
 **Known issues**
 - Never run on a real GPU: frame rate, shadow quality and real-time feel are unverified.
-- `tools/bake_swiss.py` does not download the swissBUILDINGS3D DXF sheets; `.cache/b3d` must be filled by hand
-  (sheets 1228-41…44, 1229-31/33, 1248-21/22, 1249-11 from the STAC collection `ch.swisstopo.swissbuildings3d_2`).
 - Building collision uses oriented boxes with flat tops; pitched roofs are not walkable surfaces.
 - The default ski start runs through forest; trees are see-through to the camera but still clutter the line.
 - Sky is black after sunset (time is clamped to 19:15); the rider is an untextured mannequin.
@@ -162,5 +159,5 @@ app is not installed on the `jacksonhatfield-svg` account (details in `.mxa/stac
 **Next three steps**
 1. Get the Vercel preview connected (blocked on the owner, above), then play on a real GPU and fix whatever shows
    up in frame rate, shadows and controls feel.
-2. Fold the building-sheet download into `bake_swiss.py` so `npm run bake` is complete from a fresh clone.
-3. Surface detail pass at ground level: cliff and snow close-ups, village streets, stream banks.
+2. Surface detail pass at ground level: cliff and snow close-ups, village streets, stream banks.
+3. Tree collision and a clearer default ski line (spawn on an open piste).
