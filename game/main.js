@@ -25,6 +25,7 @@ import { groundAt, keepInside } from './sports/common.js';
 import { PLACES, nearestPlace } from './places.js';
 import { Explore } from './explore.js';
 import { Transit } from './transit.js';
+import { Village } from './village.js';
 import { Life } from './life.js';
 import { Weather } from './weather.js';
 
@@ -104,7 +105,8 @@ function run(host, params, game, data, character) {
   initWorld(world, data);
   const fx = new Fx(scene, world, data);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
-  const transit = (game.transit = new Transit(scene, world, data, game)), life = new Life(scene, world, data, game), weather = (game.weather = new Weather(scene, world, sky, game));
+  world.crowd = []; // places for people, filled by the village and the stations before life is made: { x, y, z, yaw, pose, prop }
+  const transit = (game.transit = new Transit(scene, world, data, game)), village = (game.village = new Village(scene, world, data, game)), life = new Life(scene, world, data, game), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();
@@ -169,7 +171,7 @@ function run(host, params, game, data, character) {
   };
   game.setQuality = (name) => {
     if (!QUALITY[name]) return; game.qualityName = name; quality = QUALITY[name]; save('quality', name);
-    for (const s of [sky, trees, post, transit, life, weather]) s.setQuality(quality);
+    for (const s of [sky, trees, post, transit, village, life, weather]) s.setQuality(quality);
     resolution.setLimits(quality.ratio, window.devicePixelRatio || 1); applySize();
   };
 
@@ -257,7 +259,7 @@ function run(host, params, game, data, character) {
   // --- physics
   const step = (inp, dt) => {
     player.vis.sole = undefined; player.vis.squash = 1; world.carve = 0; sinceSpawn += dt;
-    if (!transit.step(player, inp, dt)) { game.sport.update(player, inp, dt, world); afterStep(player, world, dt); }
+    if (!transit.step(player, inp, dt) && !village.step(player, inp, dt)) { game.sport.update(player, inp, dt, world); afterStep(player, world, dt); }
     explore.step(player, dt);
     if (wanted) { const id = wanted; wanted = null; game.setSport(id); }
     if (keepInside(world, player) && edgeT <= 0) { edgeT = 4; hud.toast('Edge of the map'); }
@@ -315,7 +317,7 @@ function run(host, params, game, data, character) {
 
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
+    terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
     particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time, world.collision);
     if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
