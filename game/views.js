@@ -6,21 +6,45 @@ const clamp = THREE.MathUtils.clamp, wrap = (a) => Math.atan2(Math.sin(a), Math.
 const _dir = new THREE.Vector3(), _pos = new THREE.Vector3(), _off = new THREE.Vector3(), _sph = new THREE.Spherical();
 
 export class Views {
-  constructor(camera, world) {
-    this.camera = camera; this.world = world; this.focus = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.dist = 7; this.t = 0;
+  constructor(camera, world, trees) {
+    this.camera = camera; this.world = world; this.trees = trees; this.crowns = []; this.focus = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.dist = 7; this.t = 0; this.home = 0; this.sweep = 0;
     this.fromSph = new THREE.Spherical(); this.fromQuat = new THREE.Quaternion(); this.fromFov = 60; this.blendT = 1;
   }
 
   /** Fraction of the way from the rider to the camera that is free of ground, trees and buildings. */
   _clear(yaw, pitch, dist) {
-    const cp = Math.cos(pitch); _dir.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+    const cp = Math.cos(pitch), f = this.focus; _dir.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
     let free = 1;
-    for (let i = 1; i <= 8; i++) { const d = dist * i / 8; if (this.focus.y + _dir.y * d < this.world.terrain.height(this.focus.x + _dir.x * d, this.focus.z + _dir.z * d) + 0.5) { free = (i - 1) / 8; break; } }
+    for (let i = 1; i <= 16 && free === 1; i++) {
+      const d = dist * i / 16, x = f.x + _dir.x * d, y = f.y + _dir.y * d, z = f.z + _dir.z * d;
+      const b = this.world.buildings; b.hit = false; const roof = b.collide(_pos.set(x, y, z), 0.7);
+      if (b.hit || y < Math.max(roof, this.world.terrain.height(x, z)) + 0.5 || this.crowns.some((t) => y < t.top && Math.hypot(x - t.x, z - t.z) < 0.9 + t.r * (t.top - y) / t.h)) free = (i - 1) / 16;
+    }
     return Math.min(free, clamp(this.world.collision?.segment(this.focus, _pos.copy(this.focus).addScaledVector(_dir, dist), 0.8) ?? 1, 0, 1));
+  }
+  /** Trees close enough to matter, as cones. */
+  _findCrowns(pos, reach) {
+    const { counts, records, chunks } = this.trees, size = this.world.terrain.size, cs = size / chunks; this.crowns.length = 0;
+    for (let c = 0, k = 0; c < counts.length; k += counts[c++]) {
+      const cx = (c % chunks + 0.5) * cs, cz = (Math.floor(c / chunks) + 0.5) * cs; if (Math.abs(cx - pos.x) > cs / 2 + reach || Math.abs(cz - pos.z) > cs / 2 + reach) continue;
+      for (let i = 0; i < counts[c]; i++) {
+        const o = (k + i) * 6, x = records.getUint16(o, true) / 65535 * size, z = records.getUint16(o + 2, true) / 65535 * size; if (Math.hypot(x - pos.x, z - pos.z) > reach) continue;
+        const h = records.getUint8(o + 4) / 4 * 1.15; this.crowns.push({ x, z, h, top: this.world.terrain.height(x, z) + h, r: h * 0.36 });
+      }
+    }
   }
   /** Find a heading with an open view and room for the camera to drift both ways. */
   enterTitle(pos, sunDir) {
-    this.focus.copy(pos); this.focus.y += 1.25; this.t = 0;
+    this.focus.copy(pos); this.focus.y += 1.25; this.t = 0; this._findCrowns(pos, 16);
+    if (this._bestHeading(pos, sunDir) < 0.6) { // hemmed in by trees or walls: look out from above them instead
+      this.focus.y = Math.max(pos.y + 12, ...this.crowns.map((t) => t.top)) + 4; this._bestHeading(pos, sunDir);
+    }
+    // drift only as far each way as the camera has room, so it never has to jump out of something
+    const room = this._clear(this.home, 0.1, 8), reach = (side) => { let a = 0; while (a < 0.6 && this._clear(this.home + side * (a + 0.1), 0.1, 8) >= room) a += 0.05; return a; };
+    this.dist = Math.max(1.8, 8 * room - 0.3); const left = reach(-1), right = reach(1); this.home += (right - left) / 2; this.sweep = (left + right) / 2;
+  }
+  /** Set `home` to the heading with the best view and return how much room the camera has there. */
+  _bestHeading(pos, sunDir) {
     const terrain = this.world.terrain, peak = Math.atan2(JUNGFRAU.x - pos.x, JUNGFRAU.z - pos.z); let best = -Infinity;
     for (let i = 0; i < 32; i++) {
       const yaw = peak + (i / 32) * Math.PI * 2; let score = Math.cos(yaw - peak) * 1.1;
@@ -31,12 +55,11 @@ export class Views {
       if (sunDir) score -= Math.abs(Math.sin(yaw) * sunDir.x + Math.cos(yaw) * sunDir.z) * 0.5; // light from the side shapes the snow
       if (score > best) { best = score; this.home = yaw; }
     }
-    this.dist = 8 * Math.max(0.3, this._clear(this.home, 0.1, 8));
+    return this._clear(this.home, 0.1, 8);
   }
   title(dt) {
-    this.t += dt; const c = this.camera, yaw = this.home + Math.sin(this.t * 0.07) * 0.55, pitch = 0.1 + Math.sin(this.t * 0.045) * 0.04;
-    const want = Math.max(1.8, 8 * this._clear(yaw, pitch, 8) - 0.3); this.dist += (want - this.dist) * (want < this.dist ? 1 : 1 - Math.exp(-0.8 * dt));
-    this._place(yaw, pitch, this.dist); this._fov(46);
+    this.t += dt; const c = this.camera, yaw = this.home + Math.sin(this.t * 0.07) * this.sweep;
+    this._place(yaw, 0.1, this.dist); this._fov(46);
     // aim beside the rider, so the title has the left of the picture and the rider the right, and a little up at the peaks
     const side = this.dist * 0.2; _pos.copy(this.focus); _pos.x += Math.cos(yaw) * side; _pos.z -= Math.sin(yaw) * side; _pos.y += this.dist * 0.1;
     c.lookAt(_pos); c.updateMatrixWorld();
@@ -58,7 +81,7 @@ export class Views {
   }
 
   /** Remember the current picture; `glide` then eases from it into whatever the chase camera shows. */
-  startGlide(pos) { this.fromSph.setFromVector3(_off.copy(this.camera.position).sub(pos)); this.fromQuat.copy(this.camera.quaternion); this.fromFov = this.camera.fov; this.blendT = 0; }
+  startGlide(pos) { this.fromSph.setFromVector3(_off.copy(this.camera.position).sub(pos)); this.fromQuat.copy(this.camera.quaternion); this.fromFov = this.camera.fov; this.blendT = this.fromSph.radius < 120 ? 0 : 1; }
   glide(dt, pos) {
     if (this.blendT >= 1) return;
     this.blendT = Math.min(1, this.blendT + dt / 1.5); const c = this.camera, k = 1 - THREE.MathUtils.smootherstep(this.blendT, 0, 1), f = this.fromSph;

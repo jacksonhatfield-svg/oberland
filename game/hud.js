@@ -146,9 +146,17 @@ export class Hud {
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
       const wx = (i + 0.5) * k, wz = (j + 0.5) * k, h = terrain.height(wx, wz), hx = terrain.height(wx + k, wz) - h, hz = terrain.height(wx, wz + k) - h;
       const sh = Math.max(0.25, Math.min(1.5, 0.95 + (-hx * -0.7 + -hz * -0.7) / k * 0.55)), snow = Math.max(0, Math.min(1, (h - terrain.snowLine) / 200)), o = (j * S + i) * 4;
-      for (let cc = 0; cc < 3; cc++) d[o + cc] = Math.min(255, (d[o + cc] * (1 - snow) + 235 * snow) * sh * 1.25);
+      for (let cc = 0; cc < 3; cc++) d[o + cc] = Math.min(255, (d[o + cc] * (1 - snow) + 186 * snow) * sh * 1.25);
     }
     x.putImageData(im, 0, 0); this.mapImage = c;
+  }
+  /** Draw a place name on whichever side of its dot is free; leave it out if all four are taken. */
+  _label(ctx, text, x, y, k, taken) {
+    const w = ctx.measureText(text).width / 2 + 3 * k, h = 7.5 * k;
+    for (const [dx, dy] of [[0, -13 * k], [0, 14 * k], [w + 7 * k, 0], [-w - 7 * k, 0]]) {
+      const cx = x + dx, cy = y + dy; if (taken.some((t) => Math.abs(t[0] - cx) < t[2] + w && Math.abs(t[1] - cy) < t[3] + h)) continue;
+      taken.push([cx, cy, w, h]); ctx.strokeText(text, cx, cy + 4 * k); ctx.fillText(text, cx, cy + 4 * k); return;
+    }
   }
   drawMap(ctx, S, center) {
     const g = this.game, p = g.player, size = g.terrain.size;
@@ -158,10 +166,11 @@ export class Hud {
     if (this.mapImage) ctx.drawImage(this.mapImage, -ox * scale, -oz * scale, size * scale, size * scale);
     const k = S / (center ? 132 : 560); // canvas pixels per drawn pixel
     ctx.font = `600 ${12 * k}px system-ui`; ctx.textAlign = 'center';
+    const taken = PLACES.map((pl) => [(pl.x - ox) * scale, (pl.z - oz) * scale, 5 * k, 5 * k]);
     for (const pl of PLACES) {
       if (pl.alt) continue; const x = (pl.x - ox) * scale, y = (pl.z - oz) * scale;
       ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(10,20,28,.85)'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.arc(x, y, (center ? 2.5 : 4) * k, 0, 7); ctx.stroke(); ctx.fill();
-      if (!center) { ctx.strokeText(pl.name, x, y - 9 * k); ctx.fillText(pl.name, x, y - 9 * k); }
+      if (!center) this._label(ctx, pl.name, x, y, k, taken);
     }
     const px = (p.pos.x - ox) * scale, py = (p.pos.z - oz) * scale;
     ctx.translate(px, py); ctx.rotate(-p.yaw + Math.PI); ctx.scale(k, k); ctx.fillStyle = '#ff5a2a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;

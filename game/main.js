@@ -94,7 +94,7 @@ function run(host, params, game, data, character) {
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();
   const clock = new FixedClock(player, view);
-  const chase = (game.chase = new ChaseCamera(camera, terrain)), views = (game.views = new Views(camera, world));
+  const chase = (game.chase = new ChaseCamera(camera, terrain)), views = (game.views = new Views(camera, world, data.trees));
   const audio = (game.audio = new GameAudio(load('mute') === '1')); hud.setMuted(audio.muted);
 
   // --- game state: loading → title → playing ⇄ paused / map / photo
@@ -267,7 +267,8 @@ function run(host, params, game, data, character) {
   };
   const followCamera = (dt, look) => {
     const cam = game.sport.camera, v = player.vel, hs = Math.hypot(v.x, v.z), auto = cam.follow && hs > 4;
-    Object.assign(hints, { dist: undefined, height: undefined, fov: undefined, fovKick: undefined, stiff: undefined, follow: undefined }, cam);
+    for (const k in hints) hints[k] = undefined;
+    Object.assign(hints, cam);
     hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
     chase.update(dt, view, look, hints, world); views.glide(dt, view.pos);
   };

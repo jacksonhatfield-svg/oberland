@@ -17,32 +17,42 @@ npm run dev        # http://localhost:3000
 npm run build      # static site in ./out — host it anywhere
 ```
 
-Needs a WebGL2 browser. A laptop with a dedicated GPU is recommended; the Graphics setting (press M) has a
-Low mode for integrated graphics. First load downloads about 25 MB of world data.
+Needs a WebGL2 browser. Medium graphics are tuned for a MacBook Air: the render resolution eases up and down by itself
+to hold 60 fps. Low, Medium and High can be switched while playing (press M). First load downloads about 25 MB of world
+data; every file is addressed by its content hash, so later visits come from the browser cache.
 
 ## Controls
 
 | | |
 | --- | --- |
 | WASD / arrows | move, steer, lean |
-| Mouse | look (click the view to capture the pointer, Esc to release) |
+| Mouse | look (click the view to capture the pointer, or hold a button and drag) · scroll to zoom |
 | Space | jump · hold and release to pop on skis/board · wind up the pogo · wingsuit: jump, then parachute |
 | Shift | run · tuck · boost |
+| E · Q | grab or parachute · brake |
+| Esc | pause |
 | C | descend (flying) |
 | 1–6 | on foot, ski, snowboard, wingsuit, fly, pogo |
-| M | map, fast travel, time of day, snow line, graphics |
+| M | map, travel, time of day, snow line, graphics |
 | T, [ ] | step / scrub the time of day |
-| R | back to the last spawn · P photo mode · N mute |
-| Gamepad | sticks move/look, A jump, B descend, X action, RT boost, LT brake, LB/RB change sport, Y map |
+| R | rewind 3 seconds · hold to go back to the start of the run |
+| P | photo mode (drag to look, Enter saves the picture) |
+| N | sound on or off |
+| Gamepad | sticks move/look, A jump, B descend, X action, RT boost, LT brake, LB/RB change sport, Y map, Back rewind, Start pause |
 
-URL parameters for sharing a moment: `?spawn=murren-edge&sport=wingsuit&t=17.5&q=high`.
+URL parameters for sharing a moment: `?spawn=murren-edge&sport=wingsuit&t=17.5&q=high`. `?stats=1` shows frame rate, draw
+calls, triangles and render resolution. `?auto=1` skips the title for scripted runs. The game remembers where you were.
 
 ## How it is put together
 
 ```
 app/, components/     Next.js shell (static export); the game is one client component
 game/
-  main.js             boot, main loop, event bus, quality presets
+  main.js             boot, game states, main loop, event bus, quality presets
+  clock.js            fixed 1/120 s physics steps with interpolated drawing
+  resolution.js       adaptive render resolution
+  settings.js         stored and URL values, validated
+  views.js            title view, photo mode, the glide into play
   data.js             loads and decodes the baked world in public/data
   terrain.js          heightfield queries + chunked-LOD terrain, snow/rock/grass/forest shading,
                       GPU-baked sun-shadow and sky-visibility map for the whole valley
@@ -59,6 +69,10 @@ tools/                data pipeline (Python) and scripted play-tests (Playwright
 
 ### Extending it
 
+- **Input reaches the physics in fixed steps.** `input.nextStep()` replays queued presses and releases, so each one lands in
+  exactly one step. Triggers are analogue: `boostAmount` and `brakeAmount` run from 0 to 1.
+- **Anything rendered on the GPU once** (a baked map, a trail texture) must be made again on the `restored` event, which
+  follows a lost graphics context.
 - **A new sport** is one file in `game/sports/` exporting `{ id, name, key, hint, camera, enter, update, stat }`,
   added to the list in `sports/index.js`. `update(player, input, dt, world)` owns the physics and sets
   `player.vis` (pose, gear) for the character.
@@ -95,5 +109,5 @@ npm run bake
 ## Known limits
 
 - Tested here only with scripted physics runs and software-rendered screenshots, not on a real GPU at speed.
-- Trees do not collide; buildings collide as oriented boxes, so steep roofs are walkable flat tops.
+- Buildings collide as oriented boxes, so steep roofs are walkable flat tops.
 - Keyboard, mouse and gamepad only — no touch controls yet.

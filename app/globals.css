@@ -48,7 +48,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .sport.active { background: var(--paper); color: var(--ink); } .sport.active span { display: inline; } .sport.active kbd { display: none; }
 .hud-photo { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); padding: 0.5rem 0.9rem; font-size: 0.85rem; white-space: nowrap; display: none; } .hud[data-state='photo'] .hud-photo { display: block; animation: away 0.4s 4s forwards; }
 @keyframes away { to { opacity: 0; } }
-.hud-stats { position: absolute; left: 1rem; top: 5.6rem; margin: 0; padding: 0.5rem 0.7rem; background: #000; color: #9f9; font: 11px/1.5 ui-monospace, Menlo, monospace; }
+.hud-stats { position: absolute; right: 1rem; bottom: 1rem; margin: 0; padding: 0.5rem 0.7rem; background: #000; color: #9f9; font: 11px/1.5 ui-monospace, Menlo, monospace; }
 
 .hud-overlay { position: absolute; inset: 0; display: grid; place-items: safe center; padding: 1.25rem; background: rgba(14, 26, 34, 0.55); pointer-events: auto; overflow: auto; }
 .hud-title-screen { place-items: safe center start; padding: 0; background: linear-gradient(90deg, rgba(14, 26, 34, 0.94) 0, rgba(14, 26, 34, 0.86) 24rem, rgba(14, 26, 34, 0) 46rem); }
