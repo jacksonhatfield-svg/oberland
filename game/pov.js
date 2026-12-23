@@ -9,6 +9,20 @@ const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = (rate, dt) => 1 -
 const calm = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null, GLANCE_MS = 350, UP = new V(0, 1, 0);
 const _f = new V(), _p = new V(), _a = new V(), _q = new THREE.Quaternion();
 
+/** Draw the rider without head, neck and collar, which would hang in front of the eyes. */
+function headless(rider, on) {
+  rider.model.traverse((o) => {
+    if (!o.isSkinnedMesh) return; const G = o.geometry, u = G.userData;
+    if (!u.whole) {
+      const I = G.index, si = G.attributes.skinIndex, sw = G.attributes.skinWeight, P = G.attributes.position, throat = rider.rest.Neck.y - 0.05, out = [], up = new Set(o.skeleton.bones.flatMap((b, i) => (/(Head|Neck)$/.test(b.name) || /(Head|Neck)$/.test(b.parent?.name || '') ? [i] : [])));
+      const high = (v) => { let w = 0; for (let k = 0; k < 4; k++) if (up.has(si.getComponent(v, k))) w += sw.getComponent(v, k); return w > 0.08 || (P.getY(v) > throat && Math.abs(P.getX(v)) < 0.17); };
+      for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2); if (!high(a) && !high(b) && !high(c)) out.push(a, b, c); }
+      u.whole = I; u.body = new THREE.BufferAttribute(new I.array.constructor(out), 1);
+    }
+    G.setIndex(on ? u.body : u.whole);
+  });
+}
+
 export class PointOfView {
   constructor(camera, chase, terrain) { this.camera = camera; this.chase = chase; this.terrain = terrain; this.mode = 'chase'; this.before = 'chase'; this.pressed = 0; this.near = camera.near; this.eye = new V(); this.spin = this.flip = this.roll = 0; this.active = null; }
 
@@ -28,7 +42,7 @@ export class PointOfView {
   /** After the chase camera. Lifts, trains, seats and crashes have views of their own. */
   update(dt, player, world) {
     const vis = player.vis || {}, rider = link.rider, mode = world.riding || vis.crash || vis.pose === 'tumble' || !rider ? 'chase' : this.mode, c = this.camera, chase = this.chase, first = mode === 'first';
-    if (this.active !== mode) { this.fresh = true; if (rider) rider.bones.Head.scale.setScalar(first ? 0.001 : 1); if (this.active === 'first') { c.near = this.near; c.userData.near = 0; c.updateProjectionMatrix(); } this.active = mode; }
+    if (this.active !== mode) { this.fresh = true; if (rider) headless(rider, first); if (this.active === 'first') { c.near = this.near; c.userData.near = 0; c.updateProjectionMatrix(); } this.active = mode; }
     if (mode === 'chase') { this.fresh = false; return; }
     if (first) this._first(dt, player, rider, chase, c); else this._second(player, world, chase, c);
     rider.root.visible = true; c.updateMatrixWorld(); this.fresh = false;

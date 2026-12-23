@@ -207,7 +207,7 @@ export class Character {
 
   _gear(dt, vis) {
     const g = this.gear, kind = vis.gear, s = this.s, model = this.model, local = (o, out) => model.worldToLocal(o.getWorldPosition(out)), ski = kind === 'ski', suit = kind === 'wing' || kind === 'chute', jet = kind === 'cape' || kind === 'jet';
-    g.skiL.visible = g.skiR.visible = g.bootL.visible = g.bootR.visible = g.poleL.visible = g.poleR.visible = ski; g.board.visible = kind === 'board'; g.pogo.visible = kind === 'pogo'; g.wing.mesh.visible = suit; g.jet.visible = jet; g.pack.visible = !jet;
+    g.skiL.visible = g.skiR.visible = g.bootL.visible = g.bootR.visible = g.poleL.visible = g.poleR.visible = ski; g.board.visible = kind === 'board'; g.pogo.visible = kind === 'pogo'; g.wing.mesh.visible = suit; g.jet.visible = jet; g.pack.visible = !jet && !vis.eyes;
     this._loose(dt);
     if (g.board.visible && !this.loose[2].free) { // across the two soles
       local(this.sole.Left, _a); local(this.sole.Right, _b); g.board.position.copy(_a).add(_b).multiplyScalar(0.5); _c.subVectors(_a, _b); this.sole.Right.getWorldQuaternion(_q); _d.set(0, 1, 0).applyQuaternion(_q).applyQuaternion(model.getWorldQuaternion(_u).invert());
