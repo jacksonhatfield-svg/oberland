@@ -1,6 +1,5 @@
 // Buildings: real roof and wall geometry from swissBUILDINGS3D, dressed procedurally (timber, plaster, windows, shutters, snow).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { patchLit } from './lighting.js';
 
 const BUILDING_FRAG = /* glsl */ `
@@ -112,57 +111,4 @@ export class Buildings {
   }
 }
 
-/** Cable cars, gondolas and chairlifts along their real lines, with moving cabins. */
-export class Lifts {
-  constructor(data, terrain) {
-    this.group = new THREE.Group(); this.cabins = [];
-    const linePts = [], towers = [];
-    const steel = new THREE.MeshStandardMaterial({ color: 0x55595e, roughness: 0.6, metalness: 0.6 });
-    for (const a of data.features.aerial) {
-      const pts = a.p.filter(([x, z]) => terrain.inside(x, z, 10)).map(([x, z]) => new THREE.Vector3(x, 0, z));
-      if (pts.length < 2) continue;
-      const big = a.c !== 'chair_lift', span = big ? 520 : 170, th = big ? 22 : 9;
-      // resample into towers
-      const path = []; let acc = 0; path.push(pts[0].clone());
-      for (let i = 1; i < pts.length; i++) {
-        const d = pts[i].distanceTo(pts[i - 1]); let t = span - acc;
-        while (t < d) { path.push(pts[i - 1].clone().lerp(pts[i], t / d)); t += span; }
-        acc = (acc + d) % span;
-      }
-      path.push(pts[pts.length - 1].clone());
-      path.forEach((p, i) => { p.y = terrain.height(p.x, p.z) + (i === 0 || i === path.length - 1 ? 5 : th); });
-      const cable = [];
-      for (let i = 1; i < path.length; i++) {
-        const A = path[i - 1], B = path[i], len = A.distanceTo(B), segs = 10;
-        for (let s = 0; s <= segs; s++) { const f = s / segs; const p = A.clone().lerp(B, f); p.y -= Math.sin(f * Math.PI) * len * 0.018; cable.push(p); }
-      }
-      for (let i = 1; i < cable.length; i++) linePts.push(cable[i - 1], cable[i]);
-      path.slice(1, -1).forEach((p) => {
-        const h = p.y - terrain.height(p.x, p.z) + 3, t = new THREE.CylinderGeometry(0.35, big ? 1.4 : 0.5, h, big ? 4 : 8);
-        t.translate(p.x, p.y - h / 2 + 0.4, p.z); towers.push(t);
-        const arm = new THREE.BoxGeometry(big ? 5 : 3.4, 0.35, 0.5); arm.translate(p.x, p.y + 0.3, p.z); towers.push(arm);
-      });
-      if (big) {
-        const curve = new THREE.CatmullRomCurve3(cable, false, 'catmullrom', 0.1), len = curve.getLength();
-        for (const phase of [0, 0.5]) {
-          const cabin = new THREE.Group();
-          const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.5, 4.6), new THREE.MeshStandardMaterial({ color: a.c === 'gondola' ? 0xc9281e : 0xe8e4da, roughness: 0.45, metalness: 0.2 }));
-          body.position.y = -4.4; body.castShadow = true;
-          const glass = new THREE.Mesh(new THREE.BoxGeometry(2.64, 1.0, 4.2), new THREE.MeshStandardMaterial({ color: 0x0c1418, roughness: 0.08, metalness: 0.4 })); glass.position.y = -4.0;
-          const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.2, 0.25), steel); hanger.position.y = -1.6;
-          cabin.add(body, glass, hanger); this.group.add(cabin);
-          this.cabins.push({ cabin, curve, len, phase, speed: 7 });
-        }
-      }
-    }
-    if (linePts.length) this.group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(linePts), new THREE.LineBasicMaterial({ color: 0x16181a })));
-    if (towers.length) { const m = new THREE.Mesh(mergeGeometries(towers.map((t) => t.toNonIndexed())), steel); m.castShadow = true; this.group.add(m); }
-  }
-  update(time) {
-    for (const c of this.cabins) {
-      const period = (c.len / c.speed) * 2, t = ((time / period + c.phase) % 1) * 2, f = t < 1 ? t : 2 - t, u = 0.5 - 0.5 * Math.cos(f * Math.PI);
-      c.curve.getPointAt(u, c.cabin.position);
-      const tan = c.curve.getTangentAt(u); c.cabin.rotation.y = Math.atan2(tan.x, tan.z);
-    }
-  }
-}
+export { Lifts } from './lifts.js';
