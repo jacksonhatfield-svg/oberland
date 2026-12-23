@@ -16,6 +16,7 @@ export const shared = {
   uSkyLut: { value: null },
   uFocus: { value: new THREE.Vector3() }, // the rider, so foliage in front of the camera can fade out
   uNight: { value: 0 },
+  uClouds: { value: new THREE.Vector4(0, 0, 0, 0.5) }, // shadows of passing cloud: strength (0: none), drift x and z, how much sun gets through
 };
 export const ground = { height: () => 0 }; // set by the terrain: height(x, z)
 export const LM_BASE = 2300; // shadow heights are stored relative to this altitude, where half floats are most precise
@@ -96,14 +97,15 @@ export function patchLit(material, extra = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWPos; varying vec3 vWNrm;
-        uniform sampler2D uLightmap; uniform float uWorldSize, uWorldOrg, uSnowLine, uTime, uNight; uniform vec3 uSunDir, uLightDir, uLightCol, uFocus;
+        uniform sampler2D uLightmap; uniform float uWorldSize, uWorldOrg, uSnowLine, uTime, uNight; uniform vec3 uSunDir, uLightDir, uLightCol, uFocus; uniform vec4 uClouds;
         float lmSun = 1.0; float lmSky = 1.0;
         ${NOISE_GLSL}
         ${extra.fragmentPars || ''}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         { vec2 lmUv = ( vWPos.xz - uWorldOrg ) / uWorldSize;
           if ( lmUv.x > 0.0 && lmUv.y > 0.0 && lmUv.x < 1.0 && lmUv.y < 1.0 ) { vec4 lm = texture2D( uLightmap, lmUv ); float soft = max( lm.g, 0.5 );
-            lmSun = smoothstep( - soft, soft, vWPos.y - ${LM_BASE.toFixed(1)} + 1.2 - lm.r ); lmSky = 0.25 + 0.75 * lm.b; } }
+            lmSun = smoothstep( - soft, soft, vWPos.y - ${LM_BASE.toFixed(1)} + 1.2 - lm.r ); lmSky = 0.25 + 0.75 * lm.b; }
+          if ( uClouds.x > 0.0 ) { vec2 c = ( vWPos.xz + uLightDir.xz / max( uLightDir.y, 0.15 ) * ( 3400.0 - vWPos.y ) ) / 17000.0 + uClouds.yz; float n = texture2D( uFbm, c ).b + ( texture2D( uFbm, c * 4.3 + 0.2 ).g - 0.5 ) * 0.22; lmSun *= 1.0 - uClouds.x * ( 1.0 - smoothstep( uClouds.w - 0.045, uClouds.w + 0.045, 1.0 - n ) ); } }
         ${extra.fragmentColor || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${extra.fragmentAlbedo || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${extra.fragmentRough || ''}`)

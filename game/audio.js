@@ -1,8 +1,11 @@
 // All sound is made here from filtered noise and a few oscillators: nothing to download. Continuous voices (wind, snow under
 // the edges, water, canopy) follow the rider every frame; events add short one-shots. Everything passes a soft top end, a
-// valley echo send and a limiter.
+// valley echo send and a limiter. What belongs to a place (herds, the bar, trains) lives in soundscape.js.
+import { Soundscape } from './soundscape.js';
+
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const rand = (a, b) => a + Math.random() * (b - a);
+const VOICES = 90; // one-shots sounding or waiting; ambient noise bursts are dropped beyond this
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]; // major pentatonic: any run of combo notes sounds deliberate
 
 /** Looping stereo noise, with the seam cross-faded so it never clicks. */
@@ -38,7 +41,7 @@ function valleyEcho(ctx) {
 }
 
 export class GameAudio {
-  constructor(muted = false) { this.ctx = null; this.muted = muted; this.volume = 0.8; this.active = false; this.t = 0; this.stride = 0; this.birds = 3; this.bells = 6; this.lastNear = -9; this.lastThump = -9; this.note = 0; this.noteT = -99; }
+  constructor(muted = false) { this.ctx = null; this.muted = muted; this.volume = 0.8; this.active = false; this.t = 0; this.stride = 0; this.birds = 3; this.bells = 6; this.lastNear = -9; this.lastThump = -9; this.note = 0; this.noteT = -99; this.live = 0; this.quiet = 0; }
 
   /** Must be called from a click or key press. */
   start(context) {
@@ -54,7 +57,7 @@ export class GameAudio {
     const limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -12; limiter.knee.value = 9; limiter.ratio.value = 14; limiter.attack.value = 0.003; limiter.release.value = 0.22; limiter.connect(ctx.destination);
     const soft = ctx.createBiquadFilter(); soft.type = 'highshelf'; soft.frequency.value = 5200; soft.gain.value = -7; soft.connect(limiter);
     this.master = gain(0, soft); this.world = gain(1, this.master);
-    const echo = ctx.createConvolver(); echo.normalize = true; echo.buffer = valleyEcho(ctx); this.send = gain(1, echo); echo.connect(gain(0.7, this.master));
+    const echo = ctx.createConvolver(); echo.normalize = true; echo.buffer = valleyEcho(ctx); this.send = gain(1, echo); const back = gain(0.7, this.master); echo.connect(back); this.echo = back.gain;
     this.buf = { white: noise(ctx, 'white', 3), pink: noise(ctx, 'pink', 5), brown: noise(ctx, 'brown', 6) };
 
     const voice = (kind, type, freq, q = 0.7) => {
@@ -68,7 +71,7 @@ export class GameAudio {
       low: voice('brown', 'lowpass', 200), mid: voice('pink', 'bandpass', 400, 0.55), high: voice('white', 'highpass', 3000, 0.4),
       flutter: voice('brown', 'bandpass', 210, 0.8), rush: voice('pink', 'bandpass', 900, 0.8), canopy: voice('pink', 'bandpass', 300, 0.9),
       glide: voice('pink', 'lowpass', 900), hiss: voice('white', 'bandpass', 2300, 0.6), grind: voice('brown', 'bandpass', 430, 0.7),
-      fall: voice('brown', 'lowpass', 300), wash: voice('pink', 'lowpass', 2200),
+      fall: voice('brown', 'lowpass', 300), wash: voice('pink', 'lowpass', 2200), hush: voice('white', 'bandpass', 5200, 0.35),
     };
     // fabric beating in the airflow: the flutter voice is switched on and off by its own fast wobble
     this.flap = ctx.createOscillator(); this.flap.type = 'triangle'; this.flap.frequency.value = 15; const depth = gain(0, this.v.flutter.g); this.flap.connect(depth); this.flap.start(); this.flapDepth = depth.gain;
@@ -94,13 +97,15 @@ export class GameAudio {
   update(dt, player, world, sky, camera, falls) {
     if (!this.ctx || !this.active) return;
     this.t += dt; this._tick = (this._tick || 0) + dt; if (this._tick < 1 / 45) return; dt = this._tick; this._tick = 0;
+    if (!this.scape && world.weather) this.scape = new Soundscape(this, world.weather.game);
+    const mood = world.weather?.now, still = (this.quiet = mood ? clamp(mood.fall + 0.6 * mood.deck) : 0), blow = mood ? clamp((mood.wind - 3) / 6) : 0; // falling snow and fog swallow sound; a change in the weather brings wind
     const v = this.v, t = this.t, vis = player.vis, V = player.vel.length(), y = player.pos.y, ground = player.onGround, snow = world.terrain.snowAt(player.pos.x, player.pos.z, y);
     const gust = 0.82 + 0.1 * Math.sin(t * 0.41) + 0.08 * Math.sin(t * 0.97 + 1.3) + 0.05 * Math.sin(t * 2.3);
     const high = clamp((y - 900) / 1900), flying = vis.pose === 'wing', chute = vis.pose === 'chute', sliding = ground && (vis.gear === 'ski' || vis.gear === 'board') && vis.pose !== 'tumble';
 
     // --- the place
-    this._set(v.valley.g, 0.09 * (1 - high * 0.75) * gust, 0.4);
-    this._set(v.peaks.g, (0.03 + 0.13 * high) * gust * gust, 0.5); this._set(v.peaks.f, 380 + 130 * Math.sin(t * 0.23) + 60 * Math.sin(t * 0.61), 0.5); this._set(v.peaks.p, 0.5 * Math.sin(t * 0.17), 0.5);
+    this._set(v.valley.g, 0.09 * (1 - high * 0.75) * gust * (1 - 0.5 * still), 0.4); this._set(this.echo, 0.7 * (1 - 0.65 * still), 0.6);
+    this._set(v.peaks.g, (0.03 + 0.13 * high) * gust * gust * (1 - 0.45 * still + 0.9 * blow), 0.5); this._set(v.hush.g, 0.05 * (mood?.fall || 0) * (0.85 + 0.15 * gust), 0.6); this._set(v.peaks.f, 380 + 130 * Math.sin(t * 0.23) + 60 * Math.sin(t * 0.61), 0.5); this._set(v.peaks.p, 0.5 * Math.sin(t * 0.17), 0.5);
 
     // --- air: in a ski jump the roar thins out at the top of the arc and builds again on the way down
     const w = clamp(V / 75), apex = !ground && !flying && !chute ? 0.55 + 0.45 * clamp(Math.abs(player.vel.y) / 9) : 1, air = apex * gust * (1 - 0.25 * (vis.tuck || 0)) * (chute ? 0.7 : 1);
@@ -130,40 +135,46 @@ export class GameAudio {
     this._set(v.fall.g, power * 0.55, 0.25); this._set(v.fall.p, side, 0.2); this._set(v.fall.f, 160 + 260 / (1 + near / 200), 0.3);
     this._set(v.wash.g, power * 0.3, 0.25); this._set(v.wash.p, side, 0.2); this._set(v.wash.f, 350 + 3600 / (1 + near / 70), 0.3);
 
+    this.scape?.update(dt, player, world, camera, sky, still);
     // --- distant life on the green side of the snow line, by day
-    if (sky.day > 0.5 && y < world.terrain.snowLine + 60 && V < 25) {
+    if (sky.day > 0.5 && y < world.terrain.snowLine + 60 && V < 25 && still < 0.7) {
       if ((this.birds -= dt) < 0) { this.birds = rand(4, 13); this._bird(); }
-      if (y > 850 && (this.bells -= dt) < 0) { this.bells = rand(0.5, 9); this._cowbell(); }
+      if (y > 850 && !this.scape?.found && (this.bells -= dt) < 0) { this.bells = rand(0.5, 9); this._cowbell(); }
     }
   }
 
   // --- building blocks for one-shots
   _env(g, t, peak, attack, decay) { g.setValueAtTime(0.0001, t); g.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack); g.exponentialRampToValueAtTime(0.0001, t + attack + decay); }
   _burst(kind, type, f0, f1, peak, attack, decay, { q = 0.7, pan = 0, echo = 0, delay = 0 } = {}) {
+    if (this.live > VOICES) return;
     const ctx = this.ctx, t = ctx.currentTime + delay, len = attack + decay + 0.05, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner();
     s.buffer = this.buf[kind]; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + attack + decay); p.pan.value = clamp(pan, -1, 1);
-    this._env(g.gain, t, peak, attack, decay); s.connect(f).connect(g).connect(p).connect(this.world); this._echo(p, echo); s.start(t, Math.random() * 2, len);
+    this._env(g.gain, t, peak, attack, decay); s.connect(f).connect(g).connect(p).connect(this.world); this._echo(p, echo); s.start(t, Math.random() * 2, len); this._count(s);
   }
   _tone(type, f0, f1, peak, attack, decay, { pan = 0, echo = 0, delay = 0, bend = decay } = {}) {
     const ctx = this.ctx, t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain(), p = ctx.createStereoPanner();
     o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + attack + bend); p.pan.value = clamp(pan, -1, 1);
-    this._env(g.gain, t, peak, attack, decay); o.connect(g).connect(p).connect(this.world); this._echo(p, echo); o.start(t); o.stop(t + attack + decay + 0.05);
+    this._env(g.gain, t, peak, attack, decay); o.connect(g).connect(p).connect(this.world); this._echo(p, echo); o.start(t); o.stop(t + attack + decay + 0.05); this._count(o);
     return o;
   }
+  _count(source) { this.live++; source.onended = () => { this.live--; }; }
   _echo(node, amount) { if (amount) { const e = this.ctx.createGain(); e.gain.value = amount; node.connect(e).connect(this.send); } }
   _ready() { return this.ctx && this.active; }
 
   _step(snow, V) {
     const k = clamp(V / 7, 0.4, 1), pan = (this._foot = -(this._foot || 1)) * 0.12;
-    if (snow > 0.35) { this._burst('white', 'bandpass', rand(1500, 2100), 750, 0.17 * k, 0.012, 0.085, { q: 0.9, pan }); this._burst('brown', 'lowpass', 320, 140, 0.2 * k, 0.006, 0.09, { pan }); }
+    if (snow > 0.35) { // the heel packs the snow, then the sole creaks through it grain by grain
+      this._burst('brown', 'lowpass', 320, 140, 0.2 * k, 0.006, 0.09, { pan }); this._burst('white', 'bandpass', rand(1500, 2100), 750, 0.13 * k, 0.012, 0.085, { q: 0.9, pan });
+      for (let i = 0; i < 4; i++) this._burst('white', 'bandpass', rand(1100, 2900), rand(900, 1500), rand(0.05, 0.13) * k, 0.003, rand(0.014, 0.03), { q: 2.2, pan, delay: 0.03 + i * rand(0.018, 0.03) });
+    }
     else { this._burst('pink', 'lowpass', rand(600, 900), 240, 0.26 * k, 0.006, 0.075, { pan }); }
   }
   _bird() {
     const pan = rand(-0.9, 0.9), base = rand(2300, 3300), n = 2 + Math.floor(rand(0, 4)), loud = rand(0.006, 0.016);
     for (let i = 0; i < n; i++) this._tone('sine', base * rand(0.95, 1.2), base * rand(0.8, 1.05), loud, 0.02, rand(0.05, 0.12), { pan, echo: 1.2, delay: i * rand(0.12, 0.2) });
   }
-  _cowbell() {
-    const pan = rand(-0.9, 0.9), f = rand(430, 640), loud = rand(0.006, 0.014), hits = 1 + Math.floor(rand(0, 2.6));
+  _cowbell(pan = rand(-0.9, 0.9), loud = rand(0.006, 0.014)) {
+    const f = rand(430, 640), hits = 1 + Math.floor(rand(0, 2.6));
     for (let h = 0; h < hits; h++) for (const [m, a] of [[1, 1], [1.51, 0.6], [2.34, 0.35], [3.3, 0.14]]) this._tone('sine', f * m, f * m, loud * a, 0.004, 0.5 / m + 0.12, { pan, echo: 0.8, delay: h * rand(0.28, 0.42) });
   }
 
@@ -211,5 +222,5 @@ export class GameAudio {
   carve(quality = 0.5) { if (this._ready()) this._burst('white', 'bandpass', 1700, 3000, 0.035 + 0.05 * clamp(quality), 0.05, 0.16, { q: 1.2 }); }
   rewind() { if (!this._ready()) return; this._burst('pink', 'bandpass', 2000, 300, 0.5, 0.5, 0.12, { q: 1.1 }); this._tone('triangle', 520, 130, 0.06, 0.35, 0.15); }
 
-  dispose() { clearTimeout(this._sleep); this.ctx?.close?.(); this.ctx = null; }
+  dispose() { clearTimeout(this._sleep); this.scape?.dispose(); this.ctx?.close?.(); this.ctx = null; }
 }

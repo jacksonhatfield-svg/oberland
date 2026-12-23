@@ -70,14 +70,14 @@ export class Particles {
 }
 
 // Ambient light on snow is mostly the sky image, whose brightness only the GPU knows: light one white pixel with it whenever the sky changes and read it back.
-const probe = { amb: new THREE.Color(1.2, 1.5, 2), env: null, level: -1, busy: false };
+const probe = { amb: new THREE.Color(1.2, 1.5, 2), version: -1, level: -1, busy: false };
 function measure(sky) {
-  const { scene, renderer } = sky, env = scene.environment, level = scene.environmentIntensity; if (probe.busy || !env || (env === probe.env && Math.abs(level - probe.level) < 0.02)) return;
+  const { scene, renderer } = sky, env = scene.environment, level = scene.environmentIntensity; if (probe.busy || !env || (sky.envVersion === probe.version && Math.abs(level - probe.level) < 0.02 * level)) return;
   if (!probe.scene) {
     probe.scene = new THREE.Scene(); probe.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 3); probe.camera.position.y = 1; probe.camera.rotation.x = -Math.PI / 2; probe.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }); probe.data = new Uint16Array(4);
     probe.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: new THREE.Color(0.88, 0.905, 0.94), roughness: 1 })));
   }
-  probe.env = env; probe.level = level; probe.busy = true; probe.scene.environment = env; probe.scene.environmentIntensity = level;
+  probe.version = sky.envVersion; probe.level = level; probe.busy = true; probe.scene.environment = env; probe.scene.environmentIntensity = level;
   const before = renderer.getRenderTarget(); renderer.setRenderTarget(probe.target); renderer.render(probe.scene, probe.camera); renderer.setRenderTarget(before);
   renderer.readRenderTargetPixelsAsync(probe.target, 0, 0, 1, 1, probe.data).then((d) => { const v = [0, 1, 2].map((i) => THREE.DataUtils.fromHalfFloat(d[i])); if (v.every((x) => x >= 0 && x < 1e4)) probe.amb.setRGB(...v); }).catch(() => {}).finally(() => { probe.busy = false; });
 }
