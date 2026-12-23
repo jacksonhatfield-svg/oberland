@@ -1,24 +1,29 @@
 // Loading and decoding of the baked world data in /public/data.
 const BASE = (typeof window !== 'undefined' && window.__OBERLAND_BASE__) || '';
+const ASSETS = JSON.parse(process.env.OBERLAND_ASSETS || '{}'); // path → [content hash, bytes], from next.config.mjs
 
-async function fetchBytes(url, onProgress) {
-  const res = await fetch(BASE + url);
-  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
-  const total = +res.headers.get('content-length') || 0;
-  const reader = res.body.getReader();
-  const parts = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    onProgress?.(total ? got / total : 0);
+/** Address of a file in /public with its content hash, so it can be cached for good and still be updated. */
+export const assetUrl = (path) => BASE + path + (ASSETS[path] ? `?v=${ASSETS[path][0]}` : '');
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Fetch with two quiet retries: a phone hotspot dropping for a second should not end the load. */
+async function fetchBytes(path, onProgress) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(assetUrl(path));
+      if (!res.ok) throw new Error(`Could not load ${path} (${res.status})`);
+      const total = ASSETS[path]?.[1] || +res.headers.get('content-length') || 0, reader = res.body.getReader(), parts = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read(); if (done) break;
+        parts.push(value); got += value.length; onProgress?.(total ? Math.min(1, got / total) : 0);
+      }
+      const out = new Uint8Array(got); let o = 0;
+      for (const p of parts) { out.set(p, o); o += p.length; }
+      return out;
+    } catch (err) { if (attempt >= 2) throw err; await pause(600 * (attempt + 1) ** 2); }
   }
-  const out = new Uint8Array(got);
-  let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
 }
 
 async function gunzip(bytes) {
@@ -42,29 +47,31 @@ function decodeHeights(bytes, n, min, step) {
   return h;
 }
 
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Could not load ${url}`));
-    img.src = BASE + url;
-  });
+async function decodeImage(bytes, path) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: path.endsWith('.png') ? 'image/png' : 'image/jpeg' })), img = new Image();
+  try { img.src = url; await img.decode(); return img; } finally { URL.revokeObjectURL(url); }
 }
 
-export async function loadWorldData(onProgress) {
-  const weights = { height: 12, far: 0.4, buildings: 2.7, trees: 2.1, albedo: 3.9, lines: 0.6, cover: 1.2, features: 0.4 };
-  const totalW = Object.values(weights).reduce((a, b) => a + b, 0);
-  const done = {};
-  const report = (k, f) => { done[k] = f; onProgress?.(Object.entries(weights).reduce((a, [key, w]) => a + (done[key] || 0) * w, 0) / totalW); };
-  const img = (k, url) => loadImage(url).then((i) => { report(k, 1); return i; });
-  const bin = (k, url) => fetchBytes(url, (f) => report(k, f * 0.9)).then(gunzip).then((b) => { report(k, 1); return b; });
+const FILES = {
+  meta: ['/data/meta.json', 0.1], features: ['/data/features.json', 0.4], height: ['/data/height.bin.gz', 12], far: ['/data/far.bin.gz', 0.4],
+  buildings: ['/data/buildings.bin.gz', 2.7], trees: ['/data/trees.bin.gz', 2.1], albedo: ['/data/albedo.jpg', 3.9], lines: ['/data/lines.png', 0.6], cover: ['/data/cover.png', 1.2],
+};
+const loaded = new Map(); // finished files survive a failed attempt, so "Try again" only fetches what is missing
 
-  const meta = await (await fetch(BASE + '/data/meta.json')).json();
-  const [hRaw, fRaw, bRaw, tRaw, albedo, lines, cover, features] = await Promise.all([
-    bin('height', '/data/height.bin.gz'), bin('far', '/data/far.bin.gz'), bin('buildings', '/data/buildings.bin.gz'), bin('trees', '/data/trees.bin.gz'),
-    img('albedo', '/data/albedo.jpg'), img('lines', '/data/lines.png'), img('cover', '/data/cover.png'),
-    fetch(BASE + '/data/features.json').then((r) => r.json()).then((j) => { report('features', 1); return j; }),
-  ]);
+export async function loadWorldData(onProgress) {
+  const names = Object.keys(FILES), total = names.reduce((a, k) => a + FILES[k][1], 0), done = {};
+  const report = (k, f) => { done[k] = f; onProgress?.(names.reduce((a, n) => a + (done[n] || 0) * FILES[n][1], 0) / total); };
+  const files = {};
+  await Promise.all(names.map(async (k) => {
+    const [path] = FILES[k];
+    if (!loaded.has(k)) {
+      const bytes = await fetchBytes(path, (f) => report(k, f * 0.95));
+      loaded.set(k, path.endsWith('.gz') ? await gunzip(bytes) : path.endsWith('.json') ? JSON.parse(new TextDecoder().decode(bytes)) : await decodeImage(bytes, path));
+    }
+    files[k] = loaded.get(k); report(k, 1);
+  }));
+  loaded.clear();
+  const { meta, height: hRaw, far: fRaw, buildings: bRaw, trees: tRaw, albedo, lines, cover, features } = files;
   const heights = decodeHeights(hRaw, meta.n, meta.min, meta.step);
   const far = decodeHeights(fRaw, meta.farN, meta.farMin, meta.step);
 

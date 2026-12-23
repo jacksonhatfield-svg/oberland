@@ -1,60 +1,153 @@
-// Keyboard, mouse and gamepad folded into one per-frame snapshot.
-const KEYMAP = {
+// Keyboard, mouse and gamepad. Two kinds of action come out of here:
+//  - commands (map, pause, sport keys…) are delivered the moment they happen, so clicks and key presses still count as
+//    a user gesture for pointer lock and sound;
+//  - controls (steer, jump, boost…) are queued and replayed into the fixed physics steps, so a press or release
+//    reaches exactly one step however many steps, or none, a rendered frame contains.
+const CONTROL_KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost', ControlLeft: 'sink', KeyC: 'sink', KeyE: 'action', KeyQ: 'brake',
-  KeyM: 'map', Tab: 'map', KeyH: 'help', KeyR: 'reset', KeyT: 'time', KeyN: 'mute', KeyP: 'photo',
-  Digit1: 'sport1', Digit2: 'sport2', Digit3: 'sport3', Digit4: 'sport4', Digit5: 'sport5', Digit6: 'sport6',
-  BracketLeft: 'timeBack', BracketRight: 'timeFwd',
+  Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost', KeyC: 'sink', KeyE: 'action', KeyQ: 'brake',
 };
-const PAD_BUTTONS = { 0: 'jump', 1: 'sink', 2: 'action', 3: 'map', 4: 'sportPrev', 5: 'sportNext', 6: 'brake', 7: 'boost', 8: 'reset', 9: 'help', 14: 'sportPrev', 15: 'sportNext' };
+const COMMAND_KEYS = {
+  Escape: 'pause', KeyM: 'map', KeyR: 'reset', KeyT: 'time', KeyN: 'mute', KeyP: 'photo', BracketLeft: 'timeBack', BracketRight: 'timeFwd',
+  Digit1: 'sport1', Digit2: 'sport2', Digit3: 'sport3', Digit4: 'sport4', Digit5: 'sport5', Digit6: 'sport6',
+};
+const MENU_KEYS = new Set(['Escape', 'KeyM', 'KeyN', 'KeyP']); // the only keys the game listens to while a menu is open
+const PAD_CONTROLS = { 0: 'jump', 1: 'sink', 2: 'action' };
+const PAD_COMMANDS = { 3: 'map', 4: 'sportPrev', 5: 'sportNext', 8: 'reset', 9: 'pause', 14: 'sportPrev', 15: 'sportNext' };
+const PAD_MENU = { 0: 'menuOk', 1: 'menuBack', 3: 'map', 9: 'pause', 12: 'menuUp', 13: 'menuDown', 14: 'menuLeft', 15: 'menuRight' };
+const LOOK = 0.0023, RETRY_LOCK_MS = 1400; // Chrome refuses to recapture the pointer for a little over a second after Esc
+
+const deadzone = (v, d = 0.14) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
+const clamp1 = (v) => Math.max(-1, Math.min(1, v));
+const isField = (t) => t instanceof HTMLElement && /^(BUTTON|INPUT|SELECT|A|SUMMARY)$/.test(t.tagName);
 
 export class Input {
-  constructor(dom) {
-    this.dom = dom; this.held = new Set(); this.pressed = new Set(); this.released = new Set(); this.padHeld = new Set();
-    this.look = { x: 0, y: 0 }; this.wheel = 0; this.locked = false; this.dragging = false; this.enabled = false;
-    this._on = [];
-    const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); this._on.push(() => t.removeEventListener(ev, fn, opt)); };
+  /** `onCommand(name, down)` receives commands; `down` is false on release. */
+  constructor(dom, onCommand) {
+    this.dom = dom; this.onCommand = onCommand; this.enabled = false;
+    this.sources = new Map(); // physical key or button → the control it holds down
+    this.held = new Set(); this.queue = [];
+    this.padDown = new Set(); this.axes = { x: 0, y: 0, boost: 0, brake: 0 }; this.padId = null; this.usingPad = false; this.stickNav = 0;
+    this.lookX = this.lookY = this.wheel = 0; this.locked = false; this.dragging = false; this.wantLock = false;
+    this.step = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, action: false, boostAmount: 0, brakeAmount: 0, lookX: 0, lookY: 0, wheel: 0, pressed: new Set(), released: new Set() };
+    this.view = { lookX: 0, lookY: 0, wheel: 0 };
+    this._sim = new Set(); this._seen = new Set(); this._off = [];
+    const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); this._off.push(() => t.removeEventListener(ev, fn, opt)); };
+
     on(window, 'keydown', (e) => {
-      const a = KEYMAP[e.code]; if (!a) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      e.preventDefault(); if (!this.held.has(a)) this.pressed.add(a); this.held.add(a);
-    });
-    on(window, 'keyup', (e) => { const a = KEYMAP[e.code]; if (!a) return; this.held.delete(a); this.released.add(a); });
-    on(window, 'blur', () => this.held.clear());
-    on(document, 'pointerlockchange', () => { this.locked = document.pointerLockElement === dom; });
-    on(dom, 'mousedown', () => { this.dragging = true; });
-    on(window, 'mouseup', () => { this.dragging = false; });
-    on(window, 'mousemove', (e) => { if (this.locked || this.dragging) { this.look.x += e.movementX; this.look.y += e.movementY; } });
-    on(dom, 'wheel', (e) => { this.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
-  }
-  lock() { this.dom.requestPointerLock?.()?.catch?.(() => {}); }
-  unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
-  /** Snapshot for this frame; clears edge-triggered state. */
-  frame(dt) {
-    const h = (a) => this.held.has(a) || this.padHeld.has(a);
-    let mx = (h('right') ? 1 : 0) - (h('left') ? 1 : 0), my = (h('up') ? 1 : 0) - (h('down') ? 1 : 0);
-    let lx = this.look.x * 0.0023, ly = this.look.y * 0.0023;
-    const pad = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard');
-    if (pad) {
-      const dz = (v) => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86);
-      mx += dz(pad.axes[0]); my -= dz(pad.axes[1]);
-      lx += dz(pad.axes[2]) * 2.6 * dt; ly += dz(pad.axes[3]) * 1.9 * dt;
-      for (const [i, a] of Object.entries(PAD_BUTTONS)) {
-        const down = pad.buttons[i]?.pressed;
-        if (down && !this.padHeld.has(a)) this.pressed.add(a);
-        if (!down && this.padHeld.has(a)) this.released.add(a);
-        if (down) this.padHeld.add(a); else this.padHeld.delete(a);
+      // macOS never sends the keyup of a key released while Cmd is down, so let go of everything instead
+      if (e.key === 'Meta') return this.releaseAll();
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const command = COMMAND_KEYS[e.code], control = CONTROL_KEYS[e.code];
+      if (!command && !control) return;
+      this.usingPad = false;
+      if (command) {
+        if (!this.enabled && !MENU_KEYS.has(e.code)) return;
+        e.preventDefault(); if (!e.repeat) this.onCommand(command, true);
+      } else {
+        if (!this.enabled || (e.code === 'Space' && isField(e.target)) || (e.code.startsWith('Arrow') && e.target instanceof HTMLInputElement)) return;
+        e.preventDefault(); this._down(e.code, control);
       }
-      this.usingPad = this.usingPad || Math.abs(pad.axes[0]) + Math.abs(pad.axes[1]) > 0.5;
-    }
-    const snap = {
-      moveX: Math.max(-1, Math.min(1, mx)), moveY: Math.max(-1, Math.min(1, my)),
-      jump: h('jump'), boost: h('boost'), sink: h('sink'), brake: h('brake'),
-      lookX: lx, lookY: ly, wheel: this.wheel, pressed: new Set(this.pressed), released: new Set(this.released),
-    };
-    this.pressed.clear(); this.released.clear(); this.look.x = this.look.y = 0; this.wheel = 0;
-    if (!this.enabled) { snap.moveX = snap.moveY = 0; snap.jump = snap.boost = snap.sink = snap.brake = false; }
-    return snap;
+    });
+    on(window, 'keyup', (e) => {
+      if (e.key === 'Meta') return this.releaseAll();
+      if (COMMAND_KEYS[e.code]) this.onCommand(COMMAND_KEYS[e.code], false); else this._up(e.code);
+    });
+    on(window, 'gamepaddisconnected', (e) => { if (e.gamepad.id === this.padId) this._padLost(); });
+    on(document, 'pointerlockchange', () => { this.locked = document.pointerLockElement === dom; if (this.locked) this.wantLock = false; });
+    on(document, 'pointerlockerror', () => this._lockRefused());
+    on(dom, 'mousedown', (e) => { this.dragging = true; this.usingPad = false; if (this.enabled && !this.locked && e.button === 0) this.lock(); });
+    on(window, 'mouseup', () => { this.dragging = false; });
+    on(window, 'mousemove', (e) => {
+      if (!this.locked && !this.dragging) return;
+      // browsers occasionally report one enormous jump just after the pointer is captured
+      if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+      this.lookX += e.movementX * LOOK; this.lookY += e.movementY * LOOK;
+    });
+    on(dom, 'wheel', (e) => { this.wheel += Math.max(-1, Math.min(1, e.deltaY / 40)); e.preventDefault(); }, { passive: false });
+    on(dom, 'contextmenu', (e) => e.preventDefault());
   }
-  dispose() { this._on.forEach((f) => f()); }
+
+  lock() {
+    if (this.locked) return;
+    this.wantLock = true; clearTimeout(this._retry); this._retried = false; this._request();
+  }
+  _request() { try { this.dom.requestPointerLock?.()?.catch?.(() => {}); } catch { this._lockRefused(); } }
+  _lockRefused() {
+    if (!this.wantLock || this._retried) { this.wantLock = false; return; }
+    this._retried = true; this._retry = setTimeout(() => { if (this.wantLock && !this.locked) this._request(); }, RETRY_LOCK_MS);
+  }
+  unlock() { this.wantLock = false; clearTimeout(this._retry); if (document.pointerLockElement) document.exitPointerLock(); }
+
+  _down(source, control) {
+    if (this.sources.has(source)) return;
+    this.sources.set(source, control);
+    if (!this.held.has(control)) { this.held.add(control); this.queue.push(control, true); }
+  }
+  _up(source) {
+    const control = this.sources.get(source); if (!control) return;
+    this.sources.delete(source);
+    for (const c of this.sources.values()) if (c === control) return; // another key still holds it
+    this.held.delete(control); this.queue.push(control, false);
+  }
+  /** Drop every held control without reporting a release, so nothing charged up fires by itself. */
+  releaseAll() {
+    this.sources.clear(); this.held.clear(); this._sim.clear(); this.queue.length = 0; this.dragging = false;
+    this.lookX = this.lookY = this.wheel = 0; this.axes.x = this.axes.y = this.axes.boost = this.axes.brake = 0;
+    this.onCommand('cancel', true);
+  }
+  _padLost() { this.padDown.clear(); this.padId = null; this.releaseAll(); if (this.usingPad) this.onCommand('padLost', true); this.usingPad = false; }
+
+  /** Once per rendered frame: read the gamepad and hand over the camera movement gathered since the last frame. */
+  frame(dt) {
+    const pad = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard');
+    if (!pad) { if (this.padId) this._padLost(); } else this._readPad(pad, dt);
+    const v = this.view; v.lookX = this.lookX; v.lookY = this.lookY; v.wheel = this.wheel; this.lookX = this.lookY = this.wheel = 0;
+    return v;
+  }
+  _readPad(pad, dt) {
+    this.padId = pad.id;
+    const [lx = 0, ly = 0, rx = 0, ry = 0] = pad.axes, a = this.axes;
+    if (Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.6) this.usingPad = true;
+    const x = deadzone(rx), y = deadzone(ry); this.lookX += x * Math.abs(x) * 3.4 * dt; this.lookY += y * Math.abs(y) * 2.4 * dt;
+    if (this.enabled) {
+      a.x = deadzone(lx); a.y = -deadzone(ly);
+      a.boost = deadzone(pad.buttons[7]?.value ?? 0, 0.06); a.brake = deadzone(pad.buttons[6]?.value ?? 0, 0.06);
+      this._trigger('padRT', 'boost', a.boost); this._trigger('padLT', 'brake', a.brake);
+    } else {
+      const nav = Math.abs(ly) > 0.6 ? Math.sign(ly) : 0;
+      if (nav && nav !== this.stickNav) this.onCommand(nav > 0 ? 'menuDown' : 'menuUp', true);
+      this.stickNav = nav;
+    }
+    for (let i = 0; i < pad.buttons.length; i++) {
+      const down = pad.buttons[i].pressed; if (down === this.padDown.has(i)) continue;
+      // edges come from the button itself, so one held while a menu closes does nothing until it is pressed again
+      if (down) { this.padDown.add(i); this.usingPad = true; } else this.padDown.delete(i);
+      const playing = this.enabled, command = (playing ? PAD_COMMANDS : PAD_MENU)[i];
+      if (command) this.onCommand(command, down);
+      else if (PAD_CONTROLS[i]) { if (!down) this._up('pad' + i); else if (playing) this._down('pad' + i, PAD_CONTROLS[i]); }
+    }
+  }
+  _trigger(source, control, v) { if (v > 0.45) this._down(source, control); else if (v < 0.3) this._up(source); }
+
+  /** Controls for one fixed physics step. The same object is reused every time. */
+  nextStep() {
+    const s = this.step, sim = this._sim, seen = this._seen, q = this.queue; s.pressed.clear(); s.released.clear(); seen.clear();
+    // replay queued changes in order, at most one per control and step, so a quick tap is a press and then a release
+    let i = 0;
+    for (; i < q.length && !seen.has(q[i]); i += 2) {
+      seen.add(q[i]);
+      if (q[i + 1]) { sim.add(q[i]); s.pressed.add(q[i]); } else { sim.delete(q[i]); s.released.add(q[i]); }
+    }
+    if (i) q.splice(0, i);
+    const a = this.axes, on = (c) => (sim.has(c) ? 1 : 0);
+    s.moveX = clamp1(on('right') - on('left') + a.x); s.moveY = clamp1(on('up') - on('down') + a.y);
+    s.jump = sim.has('jump'); s.boost = sim.has('boost'); s.sink = sim.has('sink'); s.brake = sim.has('brake'); s.action = sim.has('action');
+    s.boostAmount = a.boost > 0 ? a.boost : on('boost'); s.brakeAmount = a.brake > 0 ? a.brake : on('brake');
+    return s;
+  }
+  dispose() { clearTimeout(this._retry); this._off.forEach((f) => f()); }
 }
+
+/** A blank step, for settling a pose or scripting the physics. */
+export const blankStep = () => ({ moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, action: false, boostAmount: 0, brakeAmount: 0, lookX: 0, lookY: 0, wheel: 0, pressed: new Set(), released: new Set() });

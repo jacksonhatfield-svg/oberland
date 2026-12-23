@@ -2,5 +2,8 @@ node_modules
 .next
 out
 .cache
+.vercel
+.env*
+__pycache__
 next-env.d.ts
 *.tsbuildinfo
