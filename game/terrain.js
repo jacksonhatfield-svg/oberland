@@ -4,11 +4,15 @@ import * as THREE from 'three';
 import { shared, ground, patchLit, LM_BASE } from './lighting.js';
 import { DetailTextures } from './detail.js';
 import { Grass } from './grass.js';
+import { Horizon } from './horizon.js';
 
 const CHUNK = 128; // metres
 const LOD_CELLS = [64, 32, 16, 8, 4]; // quads per chunk side at each LOD
-const LOD_DIST = [260, 620, 1400, 3200, Infinity];
-const FAR_CHUNK = 1024, FAR_CELLS = [32, 16, 8], FAR_DIST = [5200, 11000, Infinity], FAR_RES = 2048;
+const LOD_DIST = [260, 620, 1400, 3200]; // furthest each LOD is used on ordinary ground; rough chunks keep detail for longer and smooth ones give it up sooner
+const LOD_ERROR = 1 / 620; // height error a coarser LOD may have, per metre of distance: about a pixel and a half
+const FAR_CHUNK = 1024, FAR_CELLS = [32, 16, 8], FAR_DIST = [4200, 9000], FAR_RES = 2048;
+/** Solid things are drawn roughly front to back, so that ground behind a house or a tree is never shaded. */
+export const ORDER = { houses: -9, trees: -8, ground: -7, farTrees: -5 };
 const STRIPS = 8; // a light bake can be spread over this many frames
 const QUAD_VERT = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -19,11 +23,13 @@ export class Terrain {
     this.h = data.heights; this.min = meta.min; this.max = meta.max;
     this.far = data.far; this.farN = meta.farN; this.farCell = meta.farCell;
     this.snowLine = 1560;
+    this.wind = { value: new THREE.Vector3(0.88, 0.47, 3) }; // which way it blows, and how fast: everything rooted here sways to this
     this.renderer = renderer;
     this.group = new THREE.Group();
     this.detail = new DetailTextures(renderer); shared.uFbm.value = this.detail.fbm; ground.height = (x, z) => this.height(x, z);
-    this._frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._box = new THREE.Box3();
-    this._buildTextures(data);
+    this.frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._box = new THREE.Box3();
+    this.followers = []; // whatever stands on the ground and wants to know each frame what can be seen: fn(camera, frustum, horizon)
+    this._buildTextures(data); this.horizon = new Horizon(this); this._measureChunks();
     this._buildFarRelief();
     this._buildLightmapper();
     this._buildMesh();
@@ -36,6 +42,9 @@ export class Terrain {
     this.detail.bake(); this._bakeFarRelief();
     for (const m of this.lightMaps) this._run(m.skyMat, m.skyTarget);
   }
+
+  /** `wind`: { x, z, speed in m/s } */
+  setWind({ x, z, speed }) { const l = Math.hypot(x, z); if (l > 1e-3) this.wind.value.set(x / l, z / l, speed); else this.wind.value.z = speed; }
 
   /** Bilinear terrain height at world (x, z). */
   height(x, z) {
@@ -110,6 +119,16 @@ export class Terrain {
     this.coverPx = cx.getImageData(0, 0, 1024, 1024).data;
   }
 
+  /** How far away each chunk may be drawn with each LOD, from the height it would then get wrong. */
+  _measureChunks() {
+    const n = this.n, h = this.h, nc = this.chunksPerSide, per = CHUNK / this.cell, levels = LOD_CELLS.length - 1; this.lodDist = new Float32Array(nc * nc * levels);
+    for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) for (let l = 0; l < levels; l++) {
+      const s = 2 << l, half = s >> 1, step = Math.max(s, 4); let sum = 0, k = 0;
+      for (let b = 0; b + s <= per; b += step) for (let a = 0; a + s <= per; a += step) { const o = Math.min(n - 1 - s, j * per + b) * n + Math.min(n - 1 - s, i * per + a), m = (h[o] + h[o + s] + h[o + s * n] + h[o + s * n + s]) / 4 - h[o + half * n + half]; sum += m * m; k++; }
+      this.lodDist[(j * nc + i) * levels + l] = THREE.MathUtils.clamp(Math.sqrt(sum / k) / LOD_ERROR, LOD_DIST[l] * 0.5, LOD_DIST[l] * 1.5);
+    }
+  }
+
   canopyAt(x, z) {
     const i = Math.min(1023, Math.max(0, (x / this.size * 1024) | 0)), j = Math.min(1023, Math.max(0, (z / this.size * 1024) | 0));
     return this.coverPx[(j * 1024 + i) * 4] / 255;
@@ -123,24 +142,25 @@ export class Terrain {
     const mat = this._surface('terrain', this.uniforms, /* glsl */ `
         uniform highp sampler2D tHeight; uniform float uTexel; uniform float uN;
         attribute vec3 aOff; // chunk x, z, cell size
+        uniform vec3 uFocus;
         float hAt(vec2 w){ vec2 t = clamp(w / uTexel - 0.5, vec2(0.0), vec2(uN - 1.001)); ivec2 i = ivec2(t); vec2 f = t - vec2(i);
           float a = texelFetch(tHeight, i, 0).r, b = texelFetch(tHeight, i + ivec2(1,0), 0).r, c = texelFetch(tHeight, i + ivec2(0,1), 0).r, d = texelFetch(tHeight, i + ivec2(1,1), 0).r;
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`, CHUNK);
     this.material = mat;
-    this.lods = this._lods(LOD_CELLS, CHUNK, this.chunksPerSide ** 2, mat);
+    this.lods = this._lods(LOD_CELLS, CHUNK, this.chunksPerSide ** 2, mat); this.lods.seen = new Uint8Array(this.chunksPerSide ** 2);
   }
 
   _surface(key, uniforms, vertexPars, chunk, lightmap) {
     return patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
       key, uniforms: { ...uniforms, tRock: { value: this.detail.rock }, tSnowD: { value: this.detail.snow }, tTurf: { value: this.detail.turf } }, vertexPars, lightmap,
-      vertex: `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0), w.y); }`,
+      vertex: `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy;${lightmap ? '' : ' w += step(0.5, w); /* onto the survey points, so the drawn ground is the ground underfoot */'} transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0)${lightmap ? '' : ' - 0.045 * smoothstep(16.0, 5.0, distance(w, uFocus.xz)) /* a flat triangle can stand a hand higher than the ground: keep skis and boots out of it */'}, w.y); }`,
       fragmentPars: (lightmap ? '#define FAR_TERRAIN\n' : '') + TERRAIN_PARS, fragmentColor: TERRAIN_FRAG, fragmentRough: 'roughnessFactor = tRough;',
       fragmentNormal: 'normal = unit( mat3( viewMatrix ) * tN );', fragmentEmissive: TERRAIN_GLOW,
     });
   }
 
   _lods(levels, chunk, max, mat) {
-    return levels.map((cells) => {
+    return levels.map((cells, i) => {
       const g = new THREE.InstancedBufferGeometry();
       const { pos, idx } = gridWithSkirt(cells);
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -148,32 +168,40 @@ export class Terrain {
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       const off = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); off.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('aOff', off); g.instanceCount = 0;
-      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = ORDER.ground + i * 0.1 + (levels === FAR_CELLS ? 1 : 0);
       this.group.add(mesh);
-      return { g, off, cell: chunk / cells, count: 0 };
+      return { g, off, mesh, cell: chunk / cells, count: 0 };
     });
   }
 
-  /** Pick a LOD per chunk and fill the instance buffers; also advances a pending light bake by one strip. */
+  /** Pick a LOD for every chunk in sight and fill the instance buffers; also advances a pending light bake by one strip. */
   update(camera) {
-    this._frustum.setFromProjectionMatrix(this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    this._select(this.lods, LOD_DIST, CHUNK, this.chunksPerSide, 0, this.chunkMin, this.chunkMax, camera.position);
-    this._select(this.farLods, FAR_DIST, FAR_CHUNK, this.farChunks, this.farOrigin, this.farMin, this.farMax, camera.position);
-    this.grass.update(camera.position);
+    const pm = this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), p = camera.position, looked = this.horizon.update(p); this.frustum.setFromProjectionMatrix(pm);
+    if (looked) { this._look(this.lods, CHUNK, this.chunksPerSide, 0, this.chunkMax, 2); this._look(this.farLods, FAR_CHUNK, this.farChunks, this.farOrigin, this.farMax, 0); }
+    this._select(this.lods, CHUNK, this.chunksPerSide, 0, this.chunkMin, this.chunkMax, p, LOD_DIST.length, this.lodDist);
+    this._select(this.farLods, FAR_CHUNK, this.farChunks, this.farOrigin, this.farMin, this.farMax, p, 0, FAR_DIST);
+    this.grass.update(camera);
+    for (const f of this.followers) f(camera, this.frustum, this.horizon, looked);
     if (this._strip < STRIPS) this._bakeStrip();
   }
 
-  _select(lods, dists, chunk, nc, origin, lo, hi, cam) {
-    const box = this._box; for (const l of lods) l.count = 0;
-    for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) {
-      const ci = j * nc + i, x0 = origin + i * chunk, z0 = origin + j * chunk; if (hi[ci] < lo[ci]) continue;
+  /** Which chunks the horizon leaves in sight; asked again only after the camera has moved. */
+  _look({ seen }, chunk, nc, origin, hi, pad) {
+    for (let j = 0, ci = 0; j < nc; j++) for (let i = 0; i < nc; i++, ci++) { const x = origin + i * chunk, z = origin + j * chunk; seen[ci] = hi[ci] > -1e8 && this.horizon.visible(x, z, x + chunk, z + chunk, hi[ci] + pad) ? 1 : 0; }
+  }
+
+  /** `dists` holds `per` distances for each chunk, or one shared list when `per` is 0. */
+  _select(lods, chunk, nc, origin, lo, hi, cam, per, dists) {
+    const box = this._box, coarsest = lods.length - 1, { seen } = lods; for (const l of lods) l.count = 0;
+    for (let j = 0, ci = 0; j < nc; j++) for (let i = 0; i < nc; i++, ci++) {
+      if (!seen[ci]) continue; const x0 = origin + i * chunk, z0 = origin + j * chunk;
       box.min.set(x0, lo[ci] - 20, z0); box.max.set(x0 + chunk, hi[ci] + 2, z0 + chunk);
-      if (!this._frustum.intersectsBox(box)) continue;
-      const d = box.distanceToPoint(cam); let l = 0; while (d > dists[l]) l++;
+      if (!this.frustum.intersectsBox(box)) continue;
+      const d = box.distanceToPoint(cam), k = ci * per; let l = 0; while (l < coarsest && d > dists[k + l]) l++;
       const o = lods[l].count++ * 3, a = lods[l].off.array;
       a[o] = x0; a[o + 1] = z0; a[o + 2] = lods[l].cell;
     }
-    for (const l of lods) { l.g.instanceCount = l.count; if (l.count) { l.off.clearUpdateRanges(); l.off.addUpdateRange(0, l.count * 3); l.off.needsUpdate = true; } }
+    for (const l of lods) { l.g.instanceCount = l.count; l.mesh.visible = l.count > 0; if (l.count) { l.off.clearUpdateRanges(); l.off.addUpdateRange(0, l.count * 3); l.off.needsUpdate = true; } }
   }
 
   /** Surrounding mountains. The survey here is only 64 m, so gullies and ridges are carved into it, following each slope as water and ice would. */
@@ -237,7 +265,7 @@ export class Terrain {
         float hAt(vec2 w){ vec2 t = clamp((w - uOrg) / uTexel - 0.5, vec2(0.0), vec2(${FAR_RES - 1}.0 - 0.001)); ivec2 i = ivec2(t); vec2 f = t - vec2(i);
           float a = texelFetch(tHeight, i, 0).r, b = texelFetch(tHeight, i + ivec2(1,0), 0).r, c = texelFetch(tHeight, i + ivec2(0,1), 0).r, d = texelFetch(tHeight, i + ivec2(1,1), 0).r;
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`, FAR_CHUNK, { texture: { value: this.lightMaps[1].target.texture }, origin: this.farOrigin, size: this.farSpan });
-    this.farLods = this._lods(FAR_CELLS, FAR_CHUNK, nc * nc, mat);
+    this.farLods = this._lods(FAR_CELLS, FAR_CHUNK, nc * nc, mat); this.farLods.seen = new Uint8Array(nc * nc);
   }
 
   /** Two light maps, valley and surroundings. Sky visibility never changes, so it is marched once; the sun part is redone as the sun moves. */
@@ -322,6 +350,16 @@ ${TURF_GLSL}
 #endif
   uniform sampler2D tRock, tSnowD, tTurf;
   vec3 tN; float tRough, tSnow, tDist;
+#ifndef FAR_TERRAIN
+  /** Cubic B-spline through the 2 m masks, so an edge is a clean curve up close: road, its slope per metre, and rail. */
+  vec4 roadAt(vec2 uv){
+    vec2 st = uv * 4096.0 - 0.5, i = floor(st), f = st - i, f2 = f * f, f3 = f2 * f;
+    vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3, g0 = w0 + w1, g1 = w2 + w3;
+    vec2 a = (i - 0.5 + w1 / g0) / 4096.0, b = (i + 1.5 + w3 / g1) / 4096.0;
+    vec2 aa = textureLod(tLines, a, 0.0).rb, ba = textureLod(tLines, vec2(b.x, a.y), 0.0).rb, ab = textureLod(tLines, vec2(a.x, b.y), 0.0).rb, bb = textureLod(tLines, b, 0.0).rb, m = mix(mix(aa, ba, g1.x), mix(ab, bb, g1.x), g1.y);
+    return vec4(m.x, vec2(mix(ba.x - aa.x, bb.x - ab.x, g1.y), mix(ab.x - aa.x, bb.x - ba.x, g1.x)) * 0.35, m.y);
+  }
+#endif
   vec3 unpackN(vec2 e){ e = e * 2.0 - 1.0; vec2 t = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(t.x, max(1.0 - abs(t.x) - abs(t.y), 0.004), t.y)); }`;
 
 // Texture reads happen inside branches (rock only where steep, snow only where white, close-up only when close), so gradients are passed by hand.
@@ -337,7 +375,7 @@ const TERRAIN_FRAG = /* glsl */ `
   float flank = 1.0 - nW.y, wood = smoothstep(2000.0, 1650.0, vWPos.y + (nA.g - 0.5) * 500.0) * smoothstep(0.06, 0.2, flank + (nB.g - 0.5) * 0.3);
   vec3 col = mix(vec3(0.085, 0.115, 0.036), vec3(0.13, 0.125, 0.062), smoothstep(1500.0, 2300.0, vWPos.y)) * (0.7 + 0.6 * nB.b);
   col = mix(col, vec3(0.020, 0.034, 0.019) * (0.5 + nB.g), wood);
-  float forest = wood, farForest = wood, road = 0.0, wet = 0.0, turfH = 0.5;
+  float forest = wood, farForest = wood, road = 0.0, wet = 0.0, turfH = 0.5; vec2 lean = vec2(0.0);
 #else
   vec2 uv = vWPos.xz / uWorldSize;
   vec3 nW = unpackN(texture2D(tNormal, uv).rg), alb = texture2D(tAlbedo, uv).rgb;
@@ -369,10 +407,18 @@ const TERRAIN_FRAG = /* glsl */ `
   col = mix(col, vec3(0.021, 0.036, 0.019) * (0.45 + 0.7 * nB.g + 0.5 * cov.b), farForest);
 
   // --- roads, tracks, rails and stream beds
-  float edgeN = (turfH - 0.5) * 0.5 + (nB.r - 0.5) * 0.35, road = smoothstep(0.34, 0.60, lines.r + edgeN * near), rail = smoothstep(0.35, 0.7, lines.b), wet = smoothstep(0.15, 0.7, lines.g + edgeN * near);
-  float track = smoothstep(1000.0, 1250.0, vWPos.y); // tarmac in the valley, gravel above
-  vec3 paved = mix(vec3(0.115, 0.112, 0.110) * (0.85 + 0.3 * nB.r), vec3(0.27, 0.245, 0.205) * (0.45 + 1.1 * peb), track);
-  col = mix(col, paved * (0.45 + 1.1 * worn), road * 0.95); col = mix(col, vec3(0.15, 0.135, 0.12) * (0.3 + 1.6 * peb), rail);
+  float edgeN = (turfH - 0.5) * 0.5 + (nB.r - 0.5) * 0.35, road = smoothstep(0.34, 0.60, lines.r), rail = smoothstep(0.35, 0.7, lines.b), wet = smoothstep(0.15, 0.7, lines.g + edgeN * near), bank = 0.0; vec2 lean = vec2(0.0);
+  float track = smoothstep(1000.0, 1250.0, vWPos.y), crisp = 1.0 - smoothstep(110.0, 190.0, dist), white = smoothstep(uSnowLine - 170.0, uSnowLine - 40.0, vWPos.y); // tarmac in the valley, gravel above
+  vec3 paved = mix(vec3(0.115, 0.112, 0.110) * (0.85 + 0.3 * nB.r), vec3(0.27, 0.245, 0.205) * (0.45 + 1.1 * peb), track) * (0.45 + 1.1 * worn);
+  if (crisp > 0.0 && lines.r + lines.b > 0.02) { // up close: a clean edge, a gravelled shoulder, wheel tracks, and the snow the plough threw aside
+    vec4 f = roadAt(uv); rail = mix(rail, smoothstep(0.24, 0.32, f.w + (peb - 0.4) * 0.12 * near), crisp); f.xyz *= 1.0 - smoothstep(0.05, 0.3, f.w); float w = clamp(dot(abs(f.yz), abs(px.xz) + abs(py.xz)), 0.012, 0.2), e = f.x + (peb - 0.4) * 0.05 * (1.0 + track) * near, inside = smoothstep(0.36 - w, 0.36 + w, e);
+    float shoulder = smoothstep(0.17, 0.25, e + (nB.r - 0.5) * 0.12) * (1.0 - white), rut = smoothstep(0.10, 0.03, abs(f.x - 0.66)) * 0.7 + smoothstep(0.9, 1.0, f.x) * 0.25, kerb = smoothstep(0.045 + w, 0.02, abs(e - 0.395)) * (1.0 - track);
+    col = mix(col, vec3(0.19, 0.175, 0.15) * (0.35 + 1.2 * peb), shoulder * 0.85 * crisp);
+    paved *= mix(1.0, 1.0 - 0.28 * rut + 0.10 * (nA.r - 0.5), crisp); paved = mix(paved, vec3(0.26, 0.255, 0.245) * (0.7 + 0.6 * peb), kerb * 0.75 * crisp);
+    road = mix(road, inside, crisp);
+    float v = f.x + (nB.r - 0.5) * 0.12, h = smoothstep(0.02, 0.17, v) * smoothstep(0.42, 0.29, v), rise = (smoothstep(0.42, 0.29, v + 0.03) * smoothstep(0.02, 0.17, v + 0.03) - h) / 0.03; bank = h * white * crisp; lean = f.yz * rise * white * crisp * 0.9;
+  }
+  col = mix(col, paved, road * 0.95); col = mix(col, vec3(0.15, 0.135, 0.12) * (0.3 + 1.6 * peb), rail);
   col = mix(col, vec3(0.13, 0.13, 0.125) * (0.35 + 1.2 * peb), wet * 0.85);
   tN = unit(mix(tN, nW, road * (1.0 - track) * 0.85)); tRough = mix(tRough, 0.55, wet * 0.7);
 #endif
@@ -418,7 +464,8 @@ const TERRAIN_FRAG = /* glsl */ `
 #ifdef FAR_TERRAIN
   hold = smoothstep(0.60, 0.74, shelf + (cavity - 0.5) * -0.30 + smoothstep(2400.0, 3600.0, vWPos.y) * 0.10);
 #else
-  snow *= 1.0 - road * 0.85 * (1.0 - smoothstep(1350.0, 1600.0, vWPos.y)); snow *= 1.0 - wet * 0.9;
+  float packed = road * max(snow, white); snow = max(snow * (1.0 - road * 0.97), bank * 0.98); snow *= 1.0 - wet * 0.9; // driven snow is pressed hard and grey, with grit in the wheel tracks
+  if (packed > 0.0) { col = mix(col, vec3(0.60, 0.66, 0.73) * (0.80 + 0.28 * worn + 0.14 * peb) * mix(vec3(1.0), vec3(0.84, 0.82, 0.80), smoothstep(0.50, 0.66, worn * 0.7 + peb * 0.4)), packed * 0.94); tRough = mix(tRough, 0.42, packed); }
 #endif
   snow *= hold * (1.0 - forest * 0.75 * (1.0 - smoothstep(sl + 60.0, sl + 260.0, vWPos.y))); // under trees it lies thin near the snow line, then closes over
   snow = clamp(snow, 0.0, 1.0);
@@ -428,7 +475,7 @@ const TERRAIN_FRAG = /* glsl */ `
       vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * 0.62 * wide; sc = mix(0.5, s1.b, wide);
       if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * 0.42 * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine); }
       sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
-    vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x, 0.0, sg.y));
+    vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x + lean.x, 0.0, sg.y + lean.y));
     // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach
     float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - 0.7 * lmSun);
     col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15), snow);

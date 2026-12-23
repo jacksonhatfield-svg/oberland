@@ -1,9 +1,10 @@
 // Forests: every tree stands where the Swiss surface model has a real crown, at its measured height.
-// Three models of the same height and outline: single boughs close up, ragged tiers of them in the middle distance, a few facets far away.
+// Four models of the same height and outline: single boughs close up, ragged tiers of them in the middle distance, then a few facets, then fewer.
+// All trees lie sorted by place in one static table; each frame the stretches of it that can be seen are copied into one draw per model.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { patchLit } from './lighting.js';
-import { makeFoliageTexture, boughUv, leafUv, BARK_UV, SOLID } from './foliage.js';
+import { ORDER } from './terrain.js';
+import { makeFoliageTexture, boughUv, leafUv, BARK_UV, HEART_UV, SOLID } from './foliage.js';
 
 const rand = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
@@ -17,34 +18,49 @@ class Soup {
     return g;
   }
 }
-const BARK = [0.058, 0.046, 0.038], DARK = [0.012, 0.020, 0.011], NEEDLE = [0.034, 0.058, 0.022], TIP = [0.056, 0.092, 0.030];
+const BARK = [0.060, 0.052, 0.045], DARK = [0.010, 0.017, 0.010], SHADE = [0.017, 0.028, 0.014], NEEDLE = [0.030, 0.052, 0.021], TIP = [0.056, 0.092, 0.030];
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const crown = (y) => 0.158 * Math.pow(Math.max(0, 1 - y), 0.80) * Math.min(1, 0.55 + y * 2.2); // outline shared by all three spruces
+const crown = (y) => 0.158 * Math.pow(Math.max(0, 1 - y), 0.80) * Math.min(1, 0.55 + y * 2.2); // outline shared by all spruces
 
-function trunk(s, r, top, seg) {
-  for (let i = 0; i < seg; i++) {
-    const a = i / seg * 6.2832, b = (i + 1) / seg * 6.2832, A = [Math.cos(a), 0, Math.sin(a)], B = [Math.cos(b), 0, Math.sin(b)];
-    s.v([A[0] * r, 0, A[2] * r], A, BARK, ...BARK_UV); s.v([0, top, 0], A, BARK, ...BARK_UV); s.v([B[0] * r, 0, B[2] * r], B, BARK, ...BARK_UV);
+function trunk(s, r, top, seg, foot = 1) {
+  const rings = foot > 1 ? [[-0.02, foot], [0.025, 1.05], [top, 0]] : [[0, 1], [top, 0]]; // close up the roots spread a little
+  for (let k = 1; k < rings.length; k++) for (let i = 0; i < seg; i++) {
+    const [y0, f0] = rings[k - 1], [y1, f1] = rings[k], at = (j, y, f) => { const a = j / seg * 6.2832, n = [Math.cos(a), 0, Math.sin(a)]; return [[n[0] * r * f, y, n[2] * r * f], n, BARK, ...BARK_UV]; };
+    s.v(...at(i, y0, f0)); s.v(...at(i, y1, f1)); s.v(...at(i + 1, y0, f0)); if (f1) { s.v(...at(i + 1, y0, f0)); s.v(...at(i, y1, f1)); s.v(...at(i + 1, y1, f1)); }
   }
 }
 
-/** Spruce for close up: loose whorls of boughs. The lower ones hang and sweep up again at the tip, the upper ones reach for the light, and no two are equally long. */
-function spruceNear() {
+/**
+ * Spruce for close up: whorls of boughs, each with a curtain of twigs hanging below it, around a dark heart that stops the light.
+ * The lower boughs hang and sweep up again at the tip, the upper ones reach for the light, and no two are equally long.
+ * With `snow`, the same boughs carry only their load: a pad that is thick along the middle and wraps down over the edges.
+ */
+function spruceNear(snow) {
   const s = new Soup(), R = rand(7), levels = 17;
-  trunk(s, 0.015, 0.8, 5);
+  if (!snow) {
+    trunk(s, 0.0135, 0.8, 6, 1.7);
+    for (let t = 0; t < 6; t++) { // the heart: dead inner twigs and shade
+      const y0 = 0.075 + 0.85 * t / 6, y1 = Math.min(0.97, y0 + 0.235), turn = R() * 6.28, ring = []; for (let i = 0; i < 6; i++) { const a = turn + i / 6 * 6.2832, k = crown(y0) * (i & 1 ? 0.34 : 0.56); ring.push([Math.cos(a) * k, y0 + (i & 1 ? 0.02 : -0.012), Math.sin(a) * k]); }
+      for (let i = 0; i < 6; i++) { const A = ring[i], B = ring[(i + 1) % 6], m = [A[0] + B[0], 0.05, A[2] + B[2]]; s.v(A, m, SHADE, ...HEART_UV); s.v([0, y1, 0], m, SHADE, ...HEART_UV); s.v(B, m, SHADE, ...HEART_UV); }
+    }
+  }
   for (let l = 0; l < levels; l++) {
     const f = l / (levels - 1), y0 = 0.07 + 0.87 * Math.pow(f, 0.94), n = Math.round(7.4 - 2.6 * f), turn = R() * 6.28;
     for (let b = 0; b < n; b++) {
-      const a = turn + (b + (R() - 0.5) * 0.6) / n * 6.2832, L = crown(y0) * (0.70 + R() * 0.62) + 0.020, y = y0 + (R() - 0.5) * 0.050 * (1 - f * 0.6);
-      const o = [Math.cos(a), Math.sin(a)], t = [-o[1], o[0]], sag = L * (0.62 - 0.80 * f) * (0.75 + R() * 0.5), wide = L * (0.44 + R() * 0.12) + 0.004, hang = wide * (0.50 - 0.22 * f + R() * 0.16), twist = (R() - 0.5) * 0.5;
+      const a = turn + (b + (R() - 0.5) * 0.6) / n * 6.2832, L = crown(y0) * (0.72 + R() * 0.56) + 0.020, y = y0 + (R() - 0.5) * 0.050 * (1 - f * 0.6);
+      const o = [Math.cos(a), Math.sin(a)], t = [-o[1], o[0]], sag = L * (0.62 - 0.80 * f) * (0.75 + R() * 0.5), wide = L * (0.46 + R() * 0.12) + 0.004, hang = wide * (0.50 - 0.22 * f + R() * 0.16), twist = (R() - 0.5) * 0.5, thick = 0.0045 + 0.040 * wide * (0.7 + R() * 0.6);
       const row = [[0, 0.004, 0.30], [0.52, -sag * 0.62, 1], [1, -sag * 0.86, 0.86]].map(([r, h, w], i) => [-1, 0, 1].map((side) => {
-        const lie = side * w * wide, down = Math.abs(side) * w * hang - side * twist * w * wide;
-        return [[o[0] * r * L + t[0] * lie, y + h - down, o[1] * r * L + t[1] * lie], [o[0] * (0.35 + 0.35 * r) + t[0] * side * 0.45, 0.85, o[1] * (0.35 + 0.35 * r) + t[1] * side * 0.45], i === 0 ? DARK : mix3(NEEDLE, TIP, i === 1 ? 0.15 + 0.35 * Math.abs(side) : 1), ...boughUv(side * w, r)];
+        const lie = side * w * wide, down = Math.abs(side) * w * hang - side * twist * w * wide, lift = snow ? (side ? -0.0012 : thick * (i === 1 ? 1.25 : i ? 0.3 : 0.7)) : 0;
+        return [[o[0] * r * L + t[0] * lie, y + h - down + lift, o[1] * r * L + t[1] * lie], [o[0] * (0.35 + 0.35 * r) + t[0] * side * 0.45, 0.85, o[1] * (0.35 + 0.35 * r) + t[1] * side * 0.45], snow ? [0.8, 0.8, 0.8] : i === 0 ? DARK : mix3(NEEDLE, TIP, i === 1 ? 0.15 + 0.35 * Math.abs(side) : 1), ...boughUv(side * w, r)];
       }));
       for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) for (const q of [row[i][k], row[i][k + 1], row[i + 1][k + 1], row[i][k], row[i + 1][k + 1], row[i + 1][k]]) s.v(...q);
+      if (snow || f > 0.86) continue;
+      const drop = wide * (0.85 - 0.45 * f), half = R() < 0.5 ? -1 : 1, edge = [[0.14, row[0][1][0][1], 0.45], [0.58, y - sag * 0.66, 1], [0.94, y - sag * 0.84, 0.35]].map(([r, top, d]) => [0, 1].map((low) => // the curtain, half a bough on its side
+        [[o[0] * r * L, top - low * d * drop, o[1] * r * L], [t[0] * half * 0.8 + o[0] * 0.3, 0.35 - 0.5 * low, t[1] * half * 0.8 + o[1] * 0.3], mix3(DARK, NEEDLE, 0.25 + 0.55 * r), ...boughUv(half * low * Math.min(1, d + 0.1), r)]));
+      for (let i = 0; i < 2; i++) for (const q of [edge[i][0], edge[i][1], edge[i + 1][1], edge[i][0], edge[i + 1][1], edge[i + 1][0]]) s.v(...q);
     }
   }
-  for (let i = 0; i < 3; i++) { // the leader
+  if (!snow) for (let i = 0; i < 3; i++) { // the leader
     const a = i * 2.094, o = [Math.cos(a), Math.sin(a)], w = 0.020; for (const [x, y, side, v] of [[-w, 0.90, -0.7, 0.3], [w, 0.90, 0.7, 0.3], [w * 0.5, 1.01, 0.5, 1], [-w, 0.90, -0.7, 0.3], [w * 0.5, 1.01, 0.5, 1], [-w * 0.5, 1.01, -0.5, 1]]) s.v([o[0] * x, y, o[1] * x], [o[0] * side, 0.7, o[1] * side], TIP, ...boughUv(side, v));
   }
   return s.build();
@@ -57,7 +73,7 @@ function spruceTiers(tiers, seg, teeth, seed, overlap, boughs) {
     const f = t / tiers, y0 = 0.06 + 0.87 * f, last = t === tiers - 1, y1 = last ? 1.01 : Math.min(1, y0 + overlap / tiers), turn = R() * 6.28, ring = [];
     for (let i = 0; i < seg; i++) { const a = turn + (i + (R() - 0.5) * 0.4) / seg * 6.2832, k = crown(y0) * (boughs ? 1.18 + (R() - 0.5) * 0.7 : (i & 1 ? 1 - teeth : 1 + teeth) + (R() - 0.5) * 0.2) + (boughs && last ? 0.012 : 0); ring.push([Math.cos(a) * k, y0 - (boughs ? 0.075 * R() - 0.02 : i & 1 ? 0 : 0.045) * (1 - f), Math.sin(a) * k]); }
     for (let i = 0; i < seg; i++) {
-      const A = ring[i], B = ring[(i + 1) % seg], c = (j) => mix3(NEEDLE, TIP, boughs ? 0.1 + 0.6 * R() : j & 1 ? 0.15 : 0.85), n = (P) => { const l = Math.hypot(P[0], P[2]) || 1; return [P[0] / l, 0.62, P[2] / l]; }, uv = (side, v) => (boughs ? boughUv(side, v) : BARK_UV);
+      const A = ring[i], B = ring[(i + 1) % seg], c = (j) => mix3(NEEDLE, TIP, boughs ? 0.1 + 0.6 * R() : j & 1 ? 0.15 : 0.85), n = (P) => { const l = Math.hypot(P[0], P[2]) || 1; return [P[0] / l, 0.62, P[2] / l]; }, uv = (side, v) => (boughs ? boughUv(side, v) : HEART_UV);
       s.v(A, n(A), c(i), ...uv(-1, 1)); s.v([0, y1, 0], [A[0] + B[0], 0.05, A[2] + B[2]], last ? NEEDLE : mix3(DARK, NEEDLE, boughs ? 0.6 : 0), ...uv(0, 0.16)); s.v(B, n(B), c((i + 1) % seg), ...uv(1, 1));
     }
   }
@@ -78,20 +94,27 @@ function broadLeaves(count, size, inner, seed) {
   }
   return s.build();
 }
+/** Far off a broadleaf crown is two lumpy bodies on a stem, dark below. */
 function broadFar() {
-  const parts = LOBES.slice(0, 3).map(([x, y, z, r], i) => {
-    const g = new THREE.IcosahedronGeometry(r * 1.2, 0); g.rotateY(i * 1.3); g.scale(1, 1.15, 1); g.translate(x * 0.85, y, z * 0.85); g.deleteAttribute('uv');
-    const p = g.attributes.position, n = [], c = [], uv = [];
-    for (let k = 0; k < p.count; k++) { const d = [p.getX(k) - x, p.getY(k) - y + r * 0.35, p.getZ(k) - z], l = Math.hypot(...d) || 1; n.push(d[0] / l, d[1] / l, d[2] / l); c.push(...mix3(LEAF_DARK, LEAF, 0.35 + 0.5 * (d[1] / l * 0.5 + 0.5))); uv.push(...BARK_UV); }
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    return g;
+  const s = new Soup(), lumps = [[0.02, 0.62, 0.02, 0.36, 0.33], [-0.12, 0.46, 0.13, 0.24, 0.22]]; trunk(s, 0.022, 0.5, 3);
+  lumps.forEach(([x, y, z, r, h], i) => {
+    const g = new THREE.IcosahedronGeometry(1, 0).attributes.position, v = new THREE.Vector3(), bump = (p) => 0.86 + 0.30 * Math.abs(Math.sin(p.x * 5.1 + p.z * 3.3 + p.y * 4.7 + i * 2));
+    for (let k = 0; k < g.count; k++) { v.fromBufferAttribute(g, k); const b = bump(v); s.v([x + v.x * r * b, y + v.y * h * b, z + v.z * r * b], [v.x, v.y + 0.35, v.z], mix3(LEAF_DARK, LEAF, 0.15 + 0.75 * (v.y * 0.5 + 0.5)), ...HEART_UV); }
   });
-  return mergeGeometries(parts);
+  return s.build();
 }
 
-const NEAR = 0, MID = 1, FAR = 2;
+const NEAR = 0, MID = 1, FAR = 2, DIST = 3, SPRUCE = 0, LEAFY = 1;
+const CELL = 64, SUB = 4; // metres per cell of the table, and cells per side of a data chunk
 /** Furthest a crown reaches out at relative height f, per unit of width; boughs hang below where they start. */
 const reach = (type, f) => (type ? (f > 0.22 && f < 1.02 ? 0.40 : 0) : f > 0.01 && f < 1.02 ? crown(Math.max(f, 0.05) + 0.03) * 1.3 + 0.015 : 0);
+const tall = (type, q) => (q >> 16) * 0.25 * (type ? 1 : 1.08), wide = (type, q) => { const r = (q >> 8 & 127) / 127; return tall(type, q) * (type ? 1.05 + r * 0.4 : 0.82 + r * 0.42); };
+
+// One tree is a vec4: where its trunk meets the ground, and a whole number holding a random byte, seven more random bits, whether it has leaves, and its height in quarter metres.
+const PLACE = /* glsl */ `
+  uint q_ = uint(aTree.w + 0.5); float r_ = float(q_ & 255u) / 255.0, r2_ = float((q_ >> 8u) & 127u) / 127.0; bool leafy_ = (q_ & 32768u) != 0u;
+  float tall_ = float(q_ >> 16u) * (leafy_ ? 0.25 : 0.27), wide_ = tall_ * (leafy_ ? 1.05 + r2_ * 0.4 : 0.82 + r2_ * 0.42), a_ = r_ * 6.2832, l_ = (r2_ - 0.5) * (leafy_ ? 0.16 : 0.07);
+  vec3 size_ = vec3(wide_, tall_, wide_ * (0.9 + r_ * 0.2)); mat3 turn_ = mat3(cos(a_), 0.0, -sin(a_), 0.0, 1.0, 0.0, sin(a_), 0.0, cos(a_)) * mat3(1.0, 0.0, 0.0, 0.0, cos(l_), sin(l_), 0.0, -sin(l_), cos(l_));`;
 
 export class Trees {
   constructor(data, terrain, quality) {
@@ -99,37 +122,58 @@ export class Trees {
     const { counts, records, chunks } = data.trees;
     this.n = chunks; this.cs = terrain.size / chunks; this.counts = counts; this.records = records;
     this.offsets = new Uint32Array(counts.length); for (let i = 1; i < counts.length; i++) this.offsets[i] = this.offsets[i - 1] + counts[i - 1];
-    this.chunks = new Array(counts.length).fill(null);
     this.cleared = this._clearStrays(data.lines);
-    this.uniforms = { uNear: { value: 0 }, uMid: { value: 0 }, uFar: { value: 0 }, uFoliage: { value: makeFoliageTexture() } }; this.parted = new Map();
-    this.depth = new THREE.MeshDepthMaterial({ map: this.uniforms.uFoliage.value, alphaTest: 0.36, side: THREE.DoubleSide });
-    this.materials = [NEAR, MID, FAR].map((level) => this._material(level));
-    this.geo = [[spruceNear(), broadLeaves(120, 0.098, 0.2, 21)], [spruceTiers(10, 7, 0, 3, 1.75, true), broadLeaves(34, 0.175, 0.15, 5)], [spruceTiers(3, 5, 0.24, 5, 2.3), broadFar()]];
-    this.rings = [NEAR, MID].map((level) => [0, 1].map((type) => this._ring(level, type, 1024)));
-    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3(); this._c = new THREE.Color();
-    this._up = new THREE.Vector3(0, 1, 0); this._side = new THREE.Vector3(1, 0, 0); this._lean = new THREE.Quaternion(); this._box = new THREE.Box3(); this._at = new THREE.Vector3(1e9, 0, 0);
-    this.setQuality(quality);
+    this.uniforms = { uFoliage: { value: makeFoliageTexture() }, uWind: terrain.wind, uReach: { value: new THREE.Vector4() } }; this.parted = new Map(); this.table = null;
+    const cut = { fade: this._material('near', true, true), cut: this._material('mid', false, true), snow: this._material('load', true, true, true), plain: this._material('far', false, false) };
+    this.lists = []; const far = broadFar(), add = (level, type, geo, mat) => (this.lists[level * 2 + type] = this._list(level, type, geo, cut[mat]));
+    add(NEAR, SPRUCE, spruceNear(false), 'fade'); add(NEAR, LEAFY, broadLeaves(120, 0.098, 0.2, 21), 'fade');
+    add(MID, SPRUCE, spruceTiers(10, 7, 0, 3, 1.75, true), 'cut'); add(MID, LEAFY, broadLeaves(34, 0.175, 0.15, 5), 'cut');
+    add(FAR, SPRUCE, spruceTiers(3, 5, 0.24, 5, 2.3), 'plain'); add(FAR, LEAFY, broadLeaves(11, 0.30, 0, 8), 'cut');
+    add(DIST, SPRUCE, spruceTiers(2, 4, 0.10, 6, 1.7), 'plain'); add(DIST, LEAFY, far, 'plain');
+    // snow on the boughs close up: a second skin over the same trees, only there at all where snow lies
+    const near = this.lists[NEAR * 2 + SPRUCE], load = spruceNear(true), g = new THREE.InstancedBufferGeometry(); for (const k in load.attributes) g.setAttribute(k, load.attributes[k]);
+    g.setAttribute('aLevel', new THREE.BufferAttribute(new Float32Array(load.attributes.position.count), 1)); g.setAttribute('aTree', near.trees); g.setAttribute('aFade', near.fade); g.instanceCount = 0; this.load = this._mesh(g, cut.snow, NEAR); near.load = this.load;
+    // shadows come from a middle model of their own, which only the shadow map ever sees
+    this.casters = [this._list(MID, SPRUCE, spruceTiers(8, 6, 0, 3, 1.75, true), cut.cut, true), this._list(MID, LEAFY, broadLeaves(26, 0.20, 0.1, 5), cut.cut, true)];
+    this._picks = Array.from({ length: 8 }, () => []); this._pool = []; this._used = 0; this._box = new THREE.Box3(); this.setQuality(quality);
   }
 
   /** Apply a quality preset ({ treeFar, treeHi, shadowExtent }) without a reload. */
   setQuality(q) {
-    this.far = q.treeFar; this.mid = q.treeHi; this.near = 8 + q.treeHi * 0.16; this.shadowR = q.shadowExtent * 1.1;
-    this.uniforms.uFar.value = this.far; this.uniforms.uMid.value = this.mid; this.uniforms.uNear.value = this.near;
-    this.terrain.uniforms.uTreeFar.value = this.far; this._at.x = 1e9;
+    this.shadowR = q.shadowExtent * 1.1; this.reach = [8 + q.treeHi * 0.14, q.treeHi, q.treeHi * 2.4, q.treeFar];
+    this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar;
   }
 
+  /** One draw: a model and the trees that currently wear it. Every vertex knows its level, because materials are shared and uniforms are not refreshed between their meshes. */
+  _list(level, type, geo, material, caster = false) {
+    const g = new THREE.InstancedBufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.instanceCount = 0;
+    g.setAttribute('aLevel', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(level), 1));
+    const list = { level, type, g, cap: 0, count: 0, key: -1 }; this._grow(list, 512); if (level === NEAR) { list.fade = new THREE.InstancedBufferAttribute(new Float32Array(512).fill(1), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aFade', list.fade); }
+    list.mesh = this._mesh(g, material, level, caster); return list;
+  }
+  _mesh(g, material, level, caster = false) {
+    const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = level < FAR; m.renderOrder = level < FAR ? ORDER.trees + level * 0.1 : ORDER.farTrees + level * 0.1;
+    if (caster) { let all = 0; m.castShadow = true; m.customDepthMaterial = this._depth(); m.onBeforeRender = () => { all = g.instanceCount; g.instanceCount = 0; }; m.onAfterRender = () => { g.instanceCount = all; }; }
+    this.group.add(m); return m;
+  }
+  _grow(list, cap) {
+    const old = list.trees; list.cap = cap; list.trees = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage); if (old) list.trees.array.set(old.array);
+    if (old) { list.g.dispose(); list.load?.geometry.dispose(); } // three remembers how many instances the first buffers held
+    list.g.setAttribute('aTree', list.trees);
+  }
   /**
    * The surface model cannot tell a tree from a branch over the road, and reads the foot of a cliff as a very tall crown.
    * Drop trunks standing on roads, rails, in streams, on faces steeper than 60 degrees or over 42 m tall; height 0 marks them for everyone who reads the records.
    */
   _clearStrays(img) {
     const N = 4096, band = 512, cv = document.createElement('canvas'); cv.width = N; cv.height = band + 2;
-    const cx = cv.getContext('2d', { willReadFrequently: true }), dv = this.records, total = this.offsets.at(-1) + this.counts.at(-1); let gone = 0;
+    const cx = cv.getContext('2d', { willReadFrequently: true }), dv = this.records, rows = this.n * band / N, first = (row) => (row < this.n ? this.offsets[row * this.n] : this.offsets.at(-1) + this.counts.at(-1)); const roads = (this.terrain.roads = new Uint8Array(N * N)); let gone = 0; // the houses want the road mask too, and reading it twice is slow
     for (let b = 0; b < N / band; b++) {
       cx.clearRect(0, 0, N, band + 2); cx.drawImage(img, 0, b * band - 1, N, band + 2, 0, 0, N, band + 2);
       const px = cx.getImageData(0, 0, N, band + 2).data;
-      for (let k = 0; k < total; k++) {
-        const o = k * 6, j = dv.getUint16(o + 2, true) >> 4; if (j / band >> 0 !== b) continue;
+      for (let i = 0, o = b * band * N, q = N * 4; i < band * N; i++, q += 4) if (px[q] && px[q + 2] <= 60) roads[o + i] = px[q]; // no road where rails lie
+      for (let k = first(b * rows), end = first((b + 1) * rows); k < end; k++) { // the records come sorted by chunk, so each band has its own stretch
+        const o = k * 6, j = Math.min((b + 1) * band - 1, Math.max(b * band, dv.getUint16(o + 2, true) >> 4));
         const i = Math.min(N - 2, Math.max(1, dv.getUint16(o, true) >> 4)), p = ((j - b * band + 1) * N + i) * 4;
         const x = (i + 0.5) * 2, z = (j + 0.5) * 2, T = this.terrain, dx = T.height(x + 3, z) - T.height(x - 3, z), dz = T.height(x, z + 3) - T.height(x, z - 3);
         if (dv.getUint8(o + 4) > 168 || dx * dx + dz * dz > 108 || Math.max(px[p], px[p + 1], px[p + 2]) > 80 || px[p + 6] > 80 || px[p - 2] > 80 || px[p + 2 + N * 4] > 80 || px[p + 2 - N * 4] > 80) { dv.setUint8(o + 4, 0); gone++; }
@@ -138,107 +182,106 @@ export class Trees {
     return gone;
   }
 
-  /** Drop trees that stand in the surveyed river, hide the lip of a waterfall, reach into the path of a cable or crowd an arrival `spot` ({ x, z }). Call before anything reads the records. */
+  /** Drop trees that stand in the surveyed river, hide the lip of a waterfall, reach into the path of a cable or crowd an arrival `spot` ([{ x, z }]). Call before anything reads the records. */
   clearFor(water, lifts, spots) {
-    const near = new Map(), key = (x, z) => (z >> 4) * 1024 + (x >> 4), p = this._p, size = this.terrain.size, total = this.offsets.at(-1) + this.counts.at(-1);
-    for (const l of lifts.lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 6) { lane.at(s, p); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const k = key(p.x + i * 16, p.z + j * 16); if (!near.has(k)) near.set(k, []); near.get(k).push(p.x, p.y, p.z); } }
-    for (let i = 0; i < total; i++) {
-      const o = i * 6, h = this.records.getUint8(o + 4) / 4; if (!h) continue; const x = this.records.getUint16(o, true) / 65535 * size, z = this.records.getUint16(o + 2, true) / 65535 * size, cable = near.get(key(x, z)); let gone = water.inRiver(x, z) || water.falls.some((f) => Math.hypot(f.lip.x - x, f.lip.z - z) < 16) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 12);
-      if (cable && !gone) { const top = this.terrain.height(x, z) + h * 1.08; for (let c = 0; c < cable.length && !gone; c += 3) gone = Math.hypot(cable[c] - x, cable[c + 2] - z) < 6 && top > cable[c + 1] - 7; }
-      if (gone) { this.records.setUint8(o + 4, 0); this.cleared++; }
+    const C = 16, n = Math.ceil(this.terrain.size / C), mark = new Uint8Array(n * n), near = new Map(), p = new THREE.Vector3(), size = this.terrain.size, rec = this.records;
+    const paint = (x, z, r, bit) => { for (let j = Math.max(0, Math.floor((z - r) / C)); j <= Math.min(n - 1, Math.floor((z + r) / C)); j++) for (let i = Math.max(0, Math.floor((x - r) / C)); i <= Math.min(n - 1, Math.floor((x + r) / C)); i++) mark[j * n + i] |= bit; };
+    // a coarse map of where to look at all: 1 river, 2 falls and arrival spots, 4 cables
+    for (const { p: line, box } of water.outlines) {
+      line.forEach(([x, z], i) => { const [u, v] = line[(i + 1) % line.length], steps = Math.ceil(Math.hypot(u - x, v - z) / C) || 1; for (let s = 0; s < steps; s++) paint(x + (u - x) * s / steps, z + (v - z) * s / steps, C, 1); });
+      if (box.max.x - box.min.x > C && box.max.y - box.min.y > C) for (let z = box.min.y; z < box.max.y; z += C) for (let x = box.min.x; x < box.max.x; x += C) if (water.inRiver(x, z)) paint(x, z, 1, 1);
+    }
+    const round = [...water.falls.map((f) => [f.lip.x, f.lip.z, 16]), ...spots.map((s) => [s.x, s.z, 12])]; for (const [x, z, r] of round) paint(x, z, r, 2);
+    for (const l of lifts.lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 6) { lane.at(s, p); paint(p.x, p.z, 6, 4); const k = (p.z >> 4) * n + (p.x >> 4); if (!near.has(k)) near.set(k, []); near.get(k).push(p.x, p.y, p.z); }
+    for (let i = 0, total = this.offsets.at(-1) + this.counts.at(-1); i < total; i++) {
+      const o = i * 6, x = rec.getUint16(o, true) / 65535 * size, z = rec.getUint16(o + 2, true) / 65535 * size, m = mark[Math.min(n - 1, z >> 4) * n + Math.min(n - 1, x >> 4)]; if (!m) continue;
+      const h = rec.getUint8(o + 4) / 4; if (!h) continue; let gone = m & 1 && water.inRiver(x, z) || m & 2 && round.some(([a, b, r]) => Math.hypot(a - x, b - z) < r);
+      if (m & 4 && !gone) { const top = this.terrain.height(x, z) + h * 1.08; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const cable = near.get(((z >> 4) + b) * n + (x >> 4) + a); if (cable) for (let c = 0; c < cable.length && !gone; c += 3) gone = Math.hypot(cable[c] - x, cable[c + 2] - z) < 6 && top > cable[c + 1] - 7; } }
+      if (gone) { rec.setUint8(o + 4, 0); this.cleared++; }
     }
   }
 
-  _material(level) {
-    const near = level === NEAR, cut = level !== FAR;
-    return patchLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: cut ? THREE.DoubleSide : THREE.FrontSide }), {
-      key: 'tree' + level, uniforms: { ...this.uniforms },
-      vertexPars: `uniform float uNear, uMid, uFar; varying float vFade; varying vec2 vLeaf;${near ? ' attribute float aFade;' : ''}`,
-      // Each tree changes model over 3 m at a distance of its own, the finer one dissolving over the coarser, so only a few are ever in between.
+  /** The table: all standing trees, spruces and broadleaves apart, sorted by chunk and by cell within it. Made on the first frame, once everyone has cleared what they need. */
+  _tabulate() {
+    const { n, counts, offsets, records: rec, terrain: T } = this, size = T.size, cells = n * n * SUB * SUB, k = size / 65535; this.lo = new Float32Array(cells).fill(1e9); this.hi = new Float32Array(cells).fill(-1e9); this.chunkHi = new Float32Array(n * n).fill(-1e9); this.chunkLo = new Float32Array(n * n).fill(1e9);
+    const cellOf = (ci, x, z) => { const i = ci % n, j = (ci / n) | 0, a = Math.min(SUB - 1, Math.max(0, Math.floor(x / CELL) - i * SUB)), b = Math.min(SUB - 1, Math.max(0, Math.floor(z / CELL) - j * SUB)); return ci * SUB * SUB + b * SUB + a; };
+    this.table = [0, 1].map(() => ({ start: new Uint32Array(cells + 1), a: null }));
+    const each = (fn) => { for (let ci = 0; ci < counts.length; ci++) for (let i = offsets[ci], e = i + counts[ci]; i < e; i++) { const o = i * 6; if (rec.getUint8(o + 4)) { const x = rec.getUint16(o, true) * k, z = rec.getUint16(o + 2, true) * k; fn(rec.getUint8(o + 5) ? LEAFY : SPRUCE, cellOf(ci, x, z), x, z, rec.getUint8(o + 4)); } } };
+    each((type, c) => { this.table[type].start[c + 1]++; });
+    for (const t of this.table) { for (let c = 0; c < cells; c++) t.start[c + 1] += t.start[c]; t.a = new Float32Array(t.start[cells] * 4); t.next = t.start.slice(0, -1); }
+    each((type, c, x, z, h) => {
+      const t = this.table[type], o = t.next[c]++ * 4, y = T.height(x, z) - 0.25, r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1, r2 = (r * 7.13) % 1; t.a[o] = x; t.a[o + 1] = y; t.a[o + 2] = z; t.a[o + 3] = ((r * 255) | 0) + ((r2 * 127) | 0) * 256 + type * 32768 + h * 65536;
+      if (y < this.lo[c]) this.lo[c] = y; const top = y + h * 0.28; if (top > this.hi[c]) this.hi[c] = top;
+    });
+    for (let c = 0; c < cells; c++) { const ci = (c / (SUB * SUB)) | 0; this.chunkHi[ci] = Math.max(this.chunkHi[ci], this.hi[c]); this.chunkLo[ci] = Math.min(this.chunkLo[ci], this.lo[c]); }
+    for (const t of this.table) t.next = null; this.seen = new Uint8Array(n * n); this._version = -1;
+  }
+
+  _depth() {
+    const m = new THREE.MeshDepthMaterial({ map: this.uniforms.uFoliage.value, alphaTest: 0.36, side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'treeDepth';
+    m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTree;').replace('#include <begin_vertex>', `vec3 transformed; { ${PLACE} transformed = aTree.xyz + turn_ * (position * size_); }`); };
+    return m;
+  }
+
+  /** `fade`: dissolves with aFade when it is in the way. `cut`: outlined by the foliage texture. `load`: only the snow lying on the boughs. */
+  _material(key, fade, cut, load = false) { // matt: a sheen of sky would turn needles this dark grey
+    const near = fade, m = new THREE.MeshLambertMaterial({ vertexColors: true, side: cut ? THREE.DoubleSide : THREE.FrontSide });
+    patchLit(m, {
+      key: 'tree-' + key, uniforms: this.uniforms,
+      vertexPars: `attribute vec4 aTree; attribute float aLevel; uniform vec4 uReach;${load ? ' uniform float uSnowLine;' : ''} uniform vec3 uWind; varying float vFade; varying vec2 vLeaf;${near ? ' attribute float aFade;' : ''} float at(float u, float own) { return u * 0.985 - 2.5 - (u * 0.07 + 5.5) * own; }`,
+      // Each tree changes model over a few metres at a distance of its own, the finer one dissolving over the coarser, so only a few are ever in between.
       vertex: /* glsl */ `
-        #ifdef USE_INSTANCING
-        { vec3 ip = instanceMatrix[3].xyz; float fd = distance(ip, cameraPosition), own = fract(dot(ip.xz, vec2(0.1371, 0.2713))), atNear = uNear - 3.0 - 9.0 * own, atMid = uMid - 4.0 - 24.0 * own; vLeaf = uv;
-          ${near ? 'vFade = (1.0 - smoothstep(atNear, atNear + 3.0, fd)) * aFade;' : level === MID ? 'vFade = step(atNear, fd) * (1.0 - smoothstep(atMid, atMid + 4.0, fd));' : 'vFade = step(atMid, fd); transformed *= 1.0 - smoothstep(uFar * 0.84, uFar, fd);'}
-          float sway = sin(uTime * 1.1 + ip.x * 0.21 + ip.z * 0.17) * 0.008 + sin(uTime * 2.7 + ip.x * 0.5) * 0.003;
-          transformed.xz += sway * transformed.y * transformed.y * 1.6;
-          ${near ? 'transformed.y += sin(uTime * 2.1 + ip.x + position.x * 40.0 + position.z * 30.0) * 0.016 * dot(position.xz, position.xz) / max(length(position.xz), 0.01);' : ''}
-          if (vFade <= 0.0) transformed = vec3(0.0); }
-        #endif`,
+        { ${PLACE} vec3 ip = aTree.xyz; float fd = distance(ip, cameraPosition), own = fract(dot(ip.xz, vec2(0.1371, 0.2713))); int lv = int(aLevel + 0.5); float uTo = uReach[lv]; vLeaf = uv;
+          vFade = step(lv > 0 ? at(uReach[max(lv - 1, 0)], own) : -1.0, fd) * ${key === 'far' ? '1.0' : '(1.0 - smoothstep(at(uTo, own), at(uTo, own) + 3.0 + uTo * 0.004, fd))'}${near ? ' * aFade' : ''};
+          ${key === 'far' ? 'if (lv == 3) transformed *= 1.0 - smoothstep(uTo * 0.84, uTo, fd); else vFade *= step(fd, at(uTo, own));' : ''}
+          ${load ? 'if (ip.y + position.y * tall_ < uSnowLine - 150.0) vFade = 0.0;' : ''}
+          float bend = position.y * position.y * tall_ * (0.4 + uWind.z * 0.13), gust = 0.55 + 0.45 * sin(uTime * 0.7 - (ip.x + ip.z) * 0.025);
+          vec2 sway = uWind.xy * gust * 0.010 + vec2(sin(uTime * 1.1 + ip.x * 0.21 + ip.z * 0.17), cos(uTime * 1.3 + ip.z * 0.23)) * 0.006;
+          ${near ? 'transformed.y += sin(uTime * 2.4 + ip.x + position.x * 40.0 + position.z * 30.0) * (0.010 + 0.0016 * min(uWind.z, 14.0)) * dot(position.xz, position.xz) / max(length(position.xz), 0.01);' : ''}
+          transformed = ip + turn_ * (transformed * size_); transformed.xz += sway * bend;
+          objectNormal = normalize(turn_ * (objectNormal / size_)); transformedNormal = normalMatrix * objectNormal; vNormal = normalize(transformedNormal);
+          if (vLeaf.y < ${SOLID.toFixed(4)} || vLeaf.x > 0.75) { float v = 1.0 + r2_ * 0.80, larch = !leafy_ && r_ > 0.86 ? 1.0 : 0.0; // one conifer in seven is a larch in its fresh spring green
+            vColor.rgb *= vec3(v * (0.86 + fract(r_ * 5.3) * 0.34 + larch * 0.75), v * (1.0 + larch * 0.5), v * (0.85 + r_ * 0.25 + larch * 0.1)); }
+          if (vFade <= 0.0) transformed = vec3(0.0, -1e4, 0.0); }`,
       fragmentPars: 'uniform sampler2D uFoliage; varying float vFade; varying vec2 vLeaf;',
       fragmentAlbedo: /* glsl */ `
         { ${cut ? 'if (vFade < 0.999 && vFade <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;' : ''}
           float n = fbm(vWPos.xz * 1.3 + vWPos.y * 0.9), up = gl_FrontFacing ? 1.0 : ${near ? '0.40' : '0.7'}, height = smoothstep(uSnowLine - 170.0, uSnowLine + 130.0, vWPos.y + (n - 0.5) * 160.0);
           float sn = height * smoothstep(${cut ? '0.05, 0.75' : '-0.35, 0.95'}, vWNrm.y + (n - 0.5) * 0.9) * up;
-          ${cut ? /* glsl */ `
+          ${load ? /* glsl */ `
+          float lump = fbm(vWPos.xz * 6.5 + vWPos.y * 3.0), pad = 0.86 - abs(vLeaf.x - 0.25) * 5.2 + (texture2D(uFoliage, vLeaf, 1.0).a - 0.6) * 0.9 + (lump - 0.5) * 1.9; if (height * pad < 0.46) discard; // clumps along the bough, torn by the twigs, needles showing between
+          diffuseColor.rgb = vec3(0.86, 0.89, 0.93) * (0.66 + 0.34 * smoothstep(0.46, 1.1, height * pad)) * (0.86 + 0.28 * lump) * (gl_FrontFacing ? 1.0 : 0.55);` : cut ? /* glsl */ `
           // needles thin out in the small mip levels; scale them back up so a tree keeps its weight with distance
           vec4 spray = texture2D(uFoliage, vLeaf); vec2 tx = dFdx(vLeaf) * vec2(1024.0, 512.0), ty = dFdy(vLeaf) * vec2(1024.0, 512.0); float lod = clamp(0.5 * log2(max(max(dot(tx, tx), dot(ty, ty)), 1e-6)), 0.0, 7.0);
-          float solid = step(${SOLID.toFixed(4)}, vLeaf.y), alpha = spray.a * (1.0 + ${near ? '0.07' : '0.17'} * lod);
+          float solid = step(${SOLID.toFixed(4)}, vLeaf.y), alpha = spray.a * (1.0 + ${near ? '0.03' : '0.12'} * lod);
           // snow lies as a pad along the middle of a bough and bridges its gaps; only the needle tips stay green
-          float pad = height > 0.01 ? sn * smoothstep(0.32, 0.58, texture2D(uFoliage, vLeaf, 3.2).a + (n - 0.5) * 0.35) : 0.0;
-          if (solid < 0.5 && max(alpha, pad) < 0.45) discard;
-          diffuseColor.rgb *= solid > 0.5 ? 0.6 + 0.8 * n : mix(0.22 + 1.62 * spray.r, 1.0, ${near ? '0.06' : '0.15'} * lod) * (0.62 + 0.76 * n); sn = max(pad, sn * 0.66) * (1.0 - solid) * (0.80 + 0.30 * spray.r);` : 'diffuseColor.rgb *= 0.62 + 0.76 * n; sn *= 0.48;'}
-          diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.7, 1.0, up), vec3(0.84, 0.87, 0.91), min(sn, 1.0)); }`,
-      fragmentNormal: 'normal = unit(vNormal);', // foliage is lit as a volume, so the back of a branch is not flipped
+          float pad = height > 0.01 ? sn * smoothstep(0.55, 0.85, texture2D(uFoliage, vLeaf, 3.2).a + (n - 0.5) * 0.9 - abs(vLeaf.x - 0.25) * ${near ? '2.6' : '0.8'}) : 0.0;
+          if (solid < 0.5 && ${near ? 'alpha' : 'max(alpha, pad)'} < 0.45) discard;
+          if (solid > 0.5) { // bark in long plates, or the shade in the heart of the crown
+            float turnA = atan(vWNrm.z, vWNrm.x) * 5.0; diffuseColor.rgb *= vLeaf.x > 0.75 ? 0.5 + n : 0.35 + 1.5 * fbm(vec2(turnA * 1.6, vWPos.y * 0.8)) * (0.6 + 0.8 * fbm(vec2(turnA * 5.0, vWPos.y * 3.1))); }
+          else diffuseColor.rgb *= mix(0.10 + 1.75 * spray.r * spray.r + 0.35 * spray.r, 0.8, ${near ? '0.04' : '0.13'} * lod) * (0.50 + 0.85 * n);
+          sn = solid > 0.5 ? (vLeaf.x > 0.75 ? sn * ${near ? '0.22' : '0.55'} : 0.0) : max(pad, sn * ${near ? '0.40' : '0.62'} * smoothstep(0.30, 0.62, spray.r)) * (0.80 + 0.30 * spray.r);` : 'diffuseColor.rgb *= 0.62 + 0.76 * n; sn *= 0.48;'}
+          ${load ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.7, 1.0, up), vec3(0.84, 0.87, 0.91), min(sn, 1.0));'} }`,
+      // foliage is lit as a volume, so the back of a branch is not flipped, only eased towards the viewer: seen exactly from behind it would mirror the sky
+      fragmentNormal: '{ vec3 eye = unit(vViewPosition); normal = unit(vNormal); normal = unit(normal + eye * max(0.35 - dot(normal, eye), 0.0)); }',
       fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLightCol * lmSun * 0.055 * smoothstep(-0.2, 1.0, dot(unit(vWPos - cameraPosition), uLightDir));',
     });
+    return m;
   }
 
-  _ring(level, type, cap) {
-    const im = new THREE.InstancedMesh(this.geo[level][type], this.materials[level], cap);
-    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true; im.matrixAutoUpdate = false; im.userData = { cap, casters: 0 };
-    if (level === NEAR) { im.geometry = im.geometry.clone(); im.geometry.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(1), 1).setUsage(THREE.DynamicDrawUsage)); }
-    if (level === MID) { // the middle model casts all shadows; its list is sorted so that trees inside the shadow box come first
-      im.castShadow = true; im.customDepthMaterial = this.depth; let all = 0;
-      im.onBeforeShadow = () => { all = im.count; im.count = im.userData.casters; }; im.onAfterShadow = () => { im.count = all; };
-    }
-    this.group.add(im); return im;
+  _pick(list, from, to, d) { if (from === to) return; const p = (this._pool[this._used] ||= { from: 0, to: 0, d: 0 }); this._used++; p.from = from; p.to = to; p.d = d; list.push(p); }
+
+  /** Copy the chosen stretches of the table into a list, nearest first; nothing happens while the choice stays the same. */
+  _fill(list, picks) {
+    picks.sort((a, b) => a.d - b.d); let key = 17, count = 0; for (const p of picks) { key = (Math.imul(key, 31) + p.from * 7 + p.to) | 0; count += p.to - p.from; }
+    list.mesh.visible = count > 0; if (key === list.key && count === list.count) return false; list.key = key; list.count = count;
+    if (count > list.cap) { this._grow(list, Math.ceil(count * 1.5)); if (list.fade) { list.fade = new THREE.InstancedBufferAttribute(new Float32Array(list.cap).fill(1), 1).setUsage(THREE.DynamicDrawUsage); list.g.setAttribute('aFade', list.fade); } if (list.load) { list.load.geometry.setAttribute('aTree', list.trees); list.load.geometry.setAttribute('aFade', list.fade); } }
+    const src = this.table[list.type].a, dst = list.trees; let o = 0; for (const p of picks) { dst.array.set(src.subarray(p.from * 4, p.to * 4), o); o += (p.to - p.from) * 4; }
+    dst.clearUpdateRanges(); dst.addUpdateRange(0, o); dst.needsUpdate = true; list.g.instanceCount = count; if (list.load) list.load.geometry.instanceCount = count;
+    if (list.fade) { const f = list.fade; for (let i = 0; i < count; i++) f.array[i] = this.parted.size ? this.parted.get(dst.array[i * 4] * 65536 + dst.array[i * 4 + 2]) ?? 1 : 1; f.needsUpdate = true; }
+    return true;
   }
 
-  _build(ci) {
-    const count = this.counts[ci], off = this.offsets[ci], dv = this.records, size = this.terrain.size, lists = [[], []], meshes = [null, null];
-    for (let k = 0; k < count; k++) { const o = (off + k) * 6; if (dv.getUint8(o + 4)) lists[dv.getUint8(o + 5) ? 1 : 0].push(o); }
-    lists.forEach((list, type) => {
-      if (!list.length) return;
-      const im = new THREE.InstancedMesh(this.geo[FAR][type], this.materials[FAR], list.length);
-      list.forEach((o, i) => {
-        const x = dv.getUint16(o, true) / 65535 * size, z = dv.getUint16(o + 2, true) / 65535 * size, h = dv.getUint8(o + 4) / 4;
-        const r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1, r2 = (r * 7.13) % 1;
-        const hh = h * (type ? 1.0 : 1.08), w = hh * (type ? 1.05 + r2 * 0.4 : 0.82 + r2 * 0.42);
-        this._p.set(x, this.terrain.height(x, z) - 0.25, z); this._q.setFromAxisAngle(this._up, r * 6.283).multiply(this._lean.setFromAxisAngle(this._side, (r2 - 0.5) * (type ? 0.16 : 0.07))); this._s.set(w, hh, w * (0.9 + r * 0.2));
-        im.setMatrixAt(i, this._m.compose(this._p, this._q, this._s));
-        const v = 0.78 + r2 * 0.70, larch = !type && r > 0.86 ? 1 : 0; // one conifer in seven is a larch in its fresh spring green
-        im.setColorAt(i, this._c.setRGB(v * (0.86 + (r * 5.3 % 1) * 0.34 + larch * 0.75), v * (1 + larch * 0.5), v * (0.85 + r * 0.25 + larch * 0.1)));
-      });
-      im.frustumCulled = false; im.receiveShadow = false; im.matrixAutoUpdate = false; meshes[type] = im; this.group.add(im);
-    });
-    return meshes;
-  }
-
-  /** Copy the trees around the camera into the near and middle draw lists. */
-  _fill(cam) {
-    const pad = 9, nearR = (this.near + pad) ** 2, midR = (this.mid + pad) ** 2, midIn = Math.max(0, this.near - 12 - pad) ** 2, cast = this.shadowR ** 2;
-    for (let type = 0; type < 2; type++) {
-      let nNear = 0, nMid = 0, casters = 0;
-      for (let pass = 0; pass < 2; pass++) for (const ch of this.chunks) {
-        const src = ch && ch.d < this.mid + pad && ch.meshes[type]; if (!src) continue;
-        const M = src.instanceMatrix.array, C = src.instanceColor.array;
-        for (let i = 0; i < src.count; i++) {
-          const dx = M[i * 16 + 12] - cam.x, dy = M[i * 16 + 13] - cam.y, dz = M[i * 16 + 14] - cam.z, d2 = dx * dx + dy * dy + dz * dz, inBox = dx * dx + dz * dz < cast && dy * dy < cast * 2;
-          if (pass === 0 && d2 < nearR) this._put(NEAR, type, nNear++, M, C, i);
-          if (inBox ? pass === 0 : pass === 1 && d2 < midR && d2 > midIn) { this._put(MID, type, nMid++, M, C, i); if (inBox) casters++; }
-        }
-      }
-      this._commit(NEAR, type, nNear, 0); this._commit(MID, type, nMid, casters);
-    }
-  }
-  _put(level, type, k, M, C, i) {
-    let im = this.rings[level][type];
-    if (k >= im.userData.cap) { const old = im; im = this.rings[level][type] = this._ring(level, type, old.userData.cap * 2); im.instanceMatrix.array.set(old.instanceMatrix.array); im.instanceColor.array.set(old.instanceColor.array); this.group.remove(old); if (level === NEAR) old.geometry.dispose(); old.dispose(); }
-    const m = im.instanceMatrix.array, c = im.instanceColor.array, a = k * 16, b = i * 16; for (let q = 0; q < 16; q++) m[a + q] = M[b + q];
-    c[k * 3] = C[i * 3]; c[k * 3 + 1] = C[i * 3 + 1]; c[k * 3 + 2] = C[i * 3 + 2];
-  }
   /**
    * A crown around the lens, or between it and the rider, fades out whole in a quarter of a second and comes back once clear.
    * `parted` keeps the trees that are under way or gone, by position, because every refill reorders the lists.
@@ -246,57 +289,51 @@ export class Trees {
   _part(cam, rider, dt) {
     const step = dt * 4, rx = rider.x - cam.x, ry = rider.y + 1.1 - cam.y, rz = rider.z - cam.z, along = Math.max(rx * rx + rz * rz, 1e-3), far = along > 900; // seen from afar the rider needs no window
     for (let type = 0; type < 2; type++) {
-      const im = this.rings[NEAR][type], M = im.instanceMatrix.array, fade = im.geometry.attributes.aFade; let dirty = false;
-      for (let i = 0, o = 0; i < im.count; i++, o += 16) {
-        const x = M[o + 12] - cam.x, z = M[o + 14] - cam.z, d2 = x * x + z * z; let hide = false;
+      const { trees, fade, count } = this.lists[NEAR * 2 + type], M = trees.array; let dirty = false;
+      for (let i = 0, o = 0; i < count; i++, o += 4) {
+        const x = M[o] - cam.x, z = M[o + 2] - cam.z, d2 = x * x + z * z; let hide = false;
         if (d2 < 900) {
-          const h = M[o + 5], w = Math.hypot(M[o], M[o + 2]), y = cam.y - M[o + 13], s = far ? 0 : Math.min(1, Math.max(0, (x * rx + z * rz) / along)), dx = x - rx * s, dz = z - rz * s;
+          const h = tall(type, M[o + 3]), w = wide(type, M[o + 3]), y = cam.y - M[o + 1], s = far ? 0 : Math.min(1, Math.max(0, (x * rx + z * rz) / along)), dx = x - rx * s, dz = z - rz * s;
           hide = Math.sqrt(d2) < reach(type, y / h) * w + 0.6 || !far && Math.hypot(dx, dz) < reach(type, (y + ry * s) / h) * w * 0.95;
         }
         const was = fade.array[i]; if (hide ? was <= 0 : was >= 1) continue;
-        const f = (fade.array[i] = Math.min(1, Math.max(0, was + (hide ? -step : step)))), key = M[o + 12] * 65536 + M[o + 14]; dirty = true;
+        const f = (fade.array[i] = Math.min(1, Math.max(0, was + (hide ? -step : step)))), key = M[o] * 65536 + M[o + 2]; dirty = true;
         if (f >= 1) this.parted.delete(key); else this.parted.set(key, f);
       }
       if (dirty) fade.needsUpdate = true;
     }
   }
-  _commit(level, type, count, casters) {
-    const im = this.rings[level][type]; im.count = count; im.visible = count > 0; im.userData.casters = casters;
-    if (level === NEAR) { const f = im.geometry.attributes.aFade, m = im.instanceMatrix.array; for (let i = 0; i < count; i++) f.array[i] = this.parted.size ? this.parted.get(m[i * 16 + 12] * 65536 + m[i * 16 + 14]) ?? 1 : 1; f.needsUpdate = true; }
-    for (const [a, w] of [[im.instanceMatrix, 16], [im.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, count * w); a.needsUpdate = true; }
-  }
 
   update(cam, frustum, rider, dt) {
-    const n = this.n, cs = this.cs, R = this.far + cs * 0.75, box = this._box; let built = false;
-    for (let ci = 0; ci < this.chunks.length; ci++) {
-      if (!this.counts[ci]) continue;
-      const ch = this.chunks[ci], i = ci % n, j = (ci / n) | 0;
-      const dx = Math.max(i * cs - cam.x, 0, cam.x - (i + 1) * cs), dz = Math.max(j * cs - cam.z, 0, cam.z - (j + 1) * cs), d = Math.sqrt(dx * dx + dz * dz);
-      if (!ch) { if (d < this.mid + 40) { this._create(ci, i, j, d); built = true; } continue; }
-      ch.d = d;
-      if (d > R + 600) { for (const m of ch.meshes) if (m) { this.group.remove(m); m.dispose(); } this.chunks[ci] = null; continue; }
-      box.min.set(i * cs, ch.y0, j * cs); box.max.set((i + 1) * cs, ch.y1, (j + 1) * cs);
-      const fx = Math.max(Math.abs(cam.x - (i + 0.5) * cs), 0) + cs / 2, fz = Math.abs(cam.z - (j + 0.5) * cs) + cs / 2, all = fx * fx + fz * fz < (this.mid - 28) ** 2 && cam.y < ch.y0 + 40; // wholly inside the middle ring
-      const vis = d < R && !all && frustum.intersectsBox(box);
-      if (ch.meshes[0]) ch.meshes[0].visible = vis; if (ch.meshes[1]) ch.meshes[1].visible = vis;
-    }
-    // stream the rest in nearest first
-    for (let k = 0; k < 4; k++) {
-      let best = -1, bd = R;
-      const i0 = Math.max(0, Math.floor((cam.x - R) / cs)), i1 = Math.min(n - 1, Math.floor((cam.x + R) / cs)), j0 = Math.max(0, Math.floor((cam.z - R) / cs)), j1 = Math.min(n - 1, Math.floor((cam.z + R) / cs));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const ci = j * n + i; if (this.chunks[ci] || !this.counts[ci]) continue;
-        const dx = Math.max(i * cs - cam.x, 0, cam.x - (i + 1) * cs), dz = Math.max(j * cs - cam.z, 0, cam.z - (j + 1) * cs), d = Math.sqrt(dx * dx + dz * dz); if (d < bd) { bd = d; best = ci; }
+    if (!this.table) this._tabulate();
+    const { n, cs, seen, _box: box, _picks: picks, reach: [near, mid, far, last], shadowR } = this, hz = this.terrain.horizon, S = SUB * SUB; this._used = 0; for (const p of picks) p.length = 0;
+    if (this._version !== hz.version) { this._version = hz.version; for (let ci = 0; ci < seen.length; ci++) { const i = ci % n, j = (ci / n) | 0; seen[ci] = this.chunkHi[ci] > -1e8 && hz.visible(i * cs, j * cs, (i + 1) * cs, (j + 1) * cs, this.chunkHi[ci]) ? 1 : 0; } }
+    // distances to the nearest and furthest corner of a box
+    const span = (x0, z0, w, y0, y1) => { const ax = x0 - cam.x, az = z0 - cam.z, dx = Math.max(ax, 0, -ax - w), dz = Math.max(az, 0, -az - w), dy = Math.max(y0 - cam.y, 0, cam.y - y1), fx = Math.max(Math.abs(ax), Math.abs(ax + w)), fz = Math.max(Math.abs(az), Math.abs(az + w)), fy = Math.max(Math.abs(y0 - cam.y), Math.abs(y1 - cam.y)); lo = Math.hypot(dx, dy, dz); hi = Math.hypot(fx, fy, fz); };
+    const put = (from, to) => { // the table rows of cells `from` up to `to` go to every model whose range they touch
+      for (let t = 0; t < 2; t++) { const s = this.table[t].start, a = s[from], b = s[to]; if (a === b) continue; if (lo < near) this._pick(picks[t], a, b, lo); if (lo < mid && hi > near * 0.9 - 9) this._pick(picks[2 + t], a, b, lo); if (lo < far && hi > mid * 0.9 - 9) this._pick(picks[4 + t], a, b, lo); if (lo < last && hi > far * 0.9 - 9) this._pick(picks[6 + t], a, b, lo); }
+    };
+    let lo = 0, hi = 0;
+    for (let ci = 0; ci < seen.length; ci++) {
+      if (!seen[ci]) continue; const x0 = (ci % n) * cs, z0 = ((ci / n) | 0) * cs; span(x0, z0, cs, this.chunkLo[ci], this.chunkHi[ci]); if (lo > last) continue;
+      box.min.set(x0 - 5, this.chunkLo[ci], z0 - 5); box.max.set(x0 + cs + 5, this.chunkHi[ci], z0 + cs + 5); if (!frustum.intersectsBox(box)) continue;
+      if (lo > mid) { put(ci * S, ci * S + S); continue; }
+      for (let c = ci * S, q = 0; q < S; q++, c++) {
+        if (this.hi[c] < this.lo[c]) continue; const x = x0 + (q % SUB) * CELL, z = z0 + ((q / SUB) | 0) * CELL;
+        box.min.set(x - 5, this.lo[c], z - 5); box.max.set(x + CELL + 5, this.hi[c], z + CELL + 5); if (!frustum.intersectsBox(box)) continue;
+        span(x, z, CELL, this.lo[c], this.hi[c]); put(c, c + 1);
       }
-      if (best < 0) break; this._create(best, best % n, (best / n) | 0, bd);
     }
-    if (built || this._at.distanceToSquared(cam) > 64) { this._at.copy(cam); this._fill(cam); }
+    for (let i = 0; i < 8; i++) this._fill(this.lists[i], picks[i]);
+    this.load.visible = this.lists[0].count > 0 && cam.y + 60 > this.terrain.snowLine - 150;
+    // everything inside the shadow box, seen or not
+    for (let t = 0; t < 2; t++) {
+      const list = picks[t], s = this.table[t].start, r = shadowR; list.length = 0;
+      for (let j = Math.max(0, Math.floor((rider.z - r) / CELL)); j <= Math.min(n * SUB - 1, Math.floor((rider.z + r) / CELL)); j++) for (let i = Math.max(0, Math.floor((rider.x - r) / CELL)); i <= Math.min(n * SUB - 1, Math.floor((rider.x + r) / CELL)); i++) {
+        const c = (((j / SUB) | 0) * n + ((i / SUB) | 0)) * S + (j % SUB) * SUB + (i % SUB); if (this.lo[c] < rider.y + r * 1.4 && this.hi[c] > rider.y - r * 1.4) this._pick(list, s[c], s[c + 1], c);
+      }
+      this._fill(this.casters[t], list);
+    }
     this._part(cam, rider, dt);
-  }
-
-  _create(ci, i, j, d) {
-    const t = this.terrain, tc = t.chunksPerSide, k = tc / this.n; let y0 = 1e9, y1 = -1e9;
-    for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) { const q = (j * k + b) * tc + i * k + a; y0 = Math.min(y0, t.chunkMin[q]); y1 = Math.max(y1, t.chunkMax[q]); }
-    this.chunks[ci] = { meshes: this._build(ci), y0, y1: y1 + 50, d };
   }
 }

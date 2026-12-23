@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { patchLit } from './lighting.js';
 
-export const PAINT = 0, STEEL = 1, TIMBER = 2, STONE = 3, GLASS = 4, LAMP = 5, ROCK = 6, SLATS = 7, LOGS = 8;
+export const PAINT = 0, STEEL = 1, TIMBER = 2, STONE = 3, GLASS = 4, LAMP = 5, ROCK = 6, SLATS = 7, LOGS = 8, PAVING = 9;
 
 const BOX = [[1, 0, 0, 0, 1, 0, 0, 0, -1], [-1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 1, 0, 0, 0, 1, -1, 0, 0], [0, -1, 0, 0, 0, 1, 1, 0, 0], [0, 0, 1, 0, 1, 0, 1, 0, 0], [0, 0, -1, 0, 1, 0, -1, 0, 0]];
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Color();
@@ -92,6 +92,8 @@ const KIT_FRAG = /* glsl */ `
   else if ( kind == 8.0 ) { vec2 g = vec2( side, vWPos.y ) / 0.17; g.x += 0.5 * mod( floor( g.y ), 2.0 ); vec2 id = floor( g ), f = fract( g ) - 0.5; float h = fract( sin( dot( id, vec2( 12.99, 78.23 ) ) ) * 4375.85 );
     float w = clamp( fwidth( g.x ) * 1.5, 0.03, 1.0 ), e = 1.0 - smoothstep( 0.44 - w * 0.4, 0.48 + w * 0.3, length( f ) );
     c = mix( c * 0.1, c * ( 0.6 + 0.7 * h ) * ( 1.0 - 0.25 * smoothstep( 0.25, 0.4, length( f ) ) ), mix( e, 0.7, clamp( w - 0.3, 0.0, 1.0 ) ) ); }
+  else if ( kind == 9.0 ) { vec2 g = vWPos.xz / vec2( 0.62, 0.42 ); g.x += 0.5 * mod( floor( g.y ), 2.0 ); vec2 id = floor( g ), f = min( fract( g ), 1.0 - fract( g ) ); float w = clamp( ( fwidth( g.x ) + fwidth( g.y ) ) * 0.8, 0.02, 1.0 ), gap = 1.0 - smoothstep( 0.02, 0.05 + w * 0.5, min( f.x * 1.4, f.y ) );
+    c *= ( 0.80 + 0.36 * fract( sin( dot( id, vec2( 12.99, 78.23 ) ) ) * 4375.85 ) * ( 1.0 - 0.6 * w ) ) * ( 0.75 + 0.5 * fbm( vWPos.xz * 2.1 ) ) * ( 1.0 - 0.6 * gap * ( 1.0 - 0.7 * w ) ); }
   float s = snowy * smoothstep( 0.45, 0.8, n.y ) * smoothstep( uSnowLine - 160.0, uSnowLine + 40.0, vWPos.y );
   c = mix( c, vec3( 0.88, 0.905, 0.94 ), s ); kRough = mix( kRough, 0.65, s ); kMetal *= 1.0 - s;
   diffuseColor.rgb = c;
