@@ -123,7 +123,7 @@ export class Hud {
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 2.2); } if (p.onGround) this.aired = false;
     if (pad !== this._pad) { this._pad = pad; labelKeys(this.root, pad); }
     this._say(this._wanted(p, dt), dt);
-    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0);
+    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0);
     this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing);
     if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }
     if ((this.slow -= dt) > 0) return; this.slow = 0.25; const near = g.nearest;

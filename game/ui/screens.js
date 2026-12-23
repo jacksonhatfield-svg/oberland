@@ -99,6 +99,7 @@ export class Result {
   }
   /** Height against distance, with the fastest moment marked. */
   _graph(r) {
+    if (r.profile.length < 2) return this.graph.replaceChildren();
     const W = 562, H = 96, p = r.profile, far = p[p.length - 1][0] || 1, hs = p.map((q) => q[1]), lo = Math.min(...hs), hi = Math.max(...hs, lo + 1), at = (q) => [(q[0] / far) * W, H - 6 - ((q[1] - lo) / (hi - lo)) * (H - 10)];
     const d = p.map((q) => at(q).map((v) => v.toFixed(1)).join(' ')).join('L'), fast = p.reduce((a, q) => ((q[2] || 0) > (a[2] || 0) ? q : a)), [x, y] = at(fast), end = x > W * 0.62;
     this.graph.innerHTML = `<svg viewBox="0 0 ${W} ${H + 2}" aria-hidden="true"><path d="M${d}L${W} ${H}L0 ${H}Z" fill="#E3ECF3"/><path d="M0 ${H + 0.5}H${W}" stroke="#111"/><path d="M${d}" fill="none" stroke="#C8007A" stroke-width="3" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="4" fill="#fff" stroke="#C8007A" stroke-width="2"/></svg>`;

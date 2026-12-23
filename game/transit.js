@@ -64,7 +64,7 @@ export class Transit {
 
   /** People waiting where there is usually somebody. */
   _crowd(out) {
-    const put = (x, z, yaw, i, group) => { const y = this.world.terrain.height(x, z); if (this.lifts._roof(x, z, 0.5) < y) out.push({ x, y, z, yaw, pose: i % 3 === 2 ? 'lean' : 'stand', prop: i % 2 ? 'skis' : null, group }); };
+    const put = (x, z, yaw, i, group) => { const y = this.world.terrain.height(x, z); if (this.lifts._roof(x, z, 0.5) < y) out.push({ x, y, z, yaw, pose: 'stand', prop: i % 2 ? 'skis' : null, group }); };
     this.stations.forEach((s, n) => {
       if (s.kind === 'train') { const t = s.line.track, stop = t.stops[s.index].s, many = ['Lauterbrunnen', 'Wengen', 'Mürren', 'Grütschalp'].includes(s.name) ? 4 : 1; for (let i = 0; i < many; i++) { const side = s.side[i % s.side.length], p = this._beside(t, clamp(stop - s.half * 0.6 + i * 2.7 + (i % 2) * 0.6, 1, t.length - 1), side, t.spread(stop) + 3.9 + (i % 2) * 0.5); put(p.x, p.z, s.yaw + (side === s.side[0] ? Math.PI : 0) + Math.sin(i * 5 + n) * 0.7, i + n, `platform-${n}`); } }
       else if (s.kind === 'cable car') { const e = s.line.ends[s.index]; for (let i = 0; i < 2; i++) { const r = -5.2 + i * 1.1, u = 14.2 + i * 0.5; put(e.back.x + e.dir.x * u - e.dir.z * r, e.back.z + e.dir.z * u + e.dir.x * r, e.yaw + Math.PI + (i ? -0.7 : 0.8), i + n, `lift-${n}`); } }

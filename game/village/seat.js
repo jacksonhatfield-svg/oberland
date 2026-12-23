@@ -19,7 +19,7 @@ export class Seats {
   leave() { this.at = null; this.wait = null; this.prompt = null; this.world.riding = null; this.busy = null; this.game.events.emit('alight', { kind: 'seat', name: NAMES.bar }); }
 
   step(player, inp, dt) {
-    this.time += dt; if (this.at) { this._sit(player, inp, dt); return !!this.at; }
+    this.time += dt; if (this.at) { this._sit(player, inp, dt); return true; } // the key that stands you up does not make you jump as well
     this.prompt = null; if (this.merry > 0) { this.merry = Math.max(0, this.merry - dt / 60); this._sway(player, inp); }
     if (!player.onGround || player.stun > 0 || player.vel.lengthSq() > 25) return false;
     for (const s of this.seats) if (Math.abs(player.pos.y - s.y) < 1 && (player.pos.x - s.x) ** 2 + (player.pos.z - s.z) ** 2 < NEAR * NEAR) { this.prompt = ASK; if (inp.pressed.has('action')) { this._take(s, player); return true; } break; }

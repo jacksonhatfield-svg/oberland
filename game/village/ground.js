@@ -15,7 +15,7 @@ export function addSolids(collision, sites) {
 
 const STEP = 0.8, REACH = 15, FAINT = 0.006;
 export function lightPools({ site, wall }, T, collision) {
-  const lamps = site.lamps, pos = [], lit = [], idx = [], a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), out = { x: 0, y: 0 }, near = [];
+  const lamps = site.lamps.filter((l) => l.w), pos = [], lit = [], idx = [], a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), out = { x: 0, y: 0 }, near = [];
   const shine = (x, y, z, nx, ny, nz) => { near.length = 0; a.set(x + nx * 0.25, y + ny * 0.25, z + nz * 0.25); for (const l of lamps) { const d = (l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2; if (d > REACH * REACH || Math.abs(l.w) / (d + 0.35) < FAINT * 0.3) continue; b.set(l.x, l.y, l.z); if (collision.built(a, b, 0, 1) < 1 || under(site.floors, a, b)) continue; near.push(l); } return lampAt(near, x, y, z, nx, ny, nz, out); };
   // a net over the ground, kept only where some light reaches
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const l of lamps) { x0 = Math.min(x0, l.x); x1 = Math.max(x1, l.x); z0 = Math.min(z0, l.z); z1 = Math.max(z1, l.z); } x0 -= REACH; z0 -= REACH;

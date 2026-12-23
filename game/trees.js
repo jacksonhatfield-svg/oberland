@@ -140,7 +140,7 @@ export class Trees {
 
   /** Apply a quality preset ({ treeFar, treeHi, shadowExtent }) without a reload. */
   setQuality(q) {
-    this.shadowR = q.shadowExtent * 1.1; this.reach = [8 + q.treeHi * 0.14, q.treeHi, q.treeHi * 2.4, q.treeFar];
+    this.shadowR = q.shadowExtent * 1.1; this.reach = [8 + q.treeHi * 0.14, q.treeHi, q.treeHi * 1.7, q.treeFar];
     this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar;
   }
 
@@ -271,15 +271,27 @@ export class Trees {
 
   _pick(list, from, to, d) { if (from === to) return; const p = (this._pool[this._used] ||= { from: 0, to: 0, d: 0 }); this._used++; p.from = from; p.to = to; p.d = d; list.push(p); }
 
+  _room(list, count) { if (count > list.cap) { this._grow(list, Math.ceil(count * 1.5)); if (list.fade) { list.fade = new THREE.InstancedBufferAttribute(new Float32Array(list.cap).fill(1), 1).setUsage(THREE.DynamicDrawUsage); list.g.setAttribute('aFade', list.fade); } if (list.load) { list.load.geometry.setAttribute('aTree', list.trees); list.load.geometry.setAttribute('aFade', list.fade); } } }
+
   /** Copy the chosen stretches of the table into a list, nearest first; nothing happens while the choice stays the same. */
   _fill(list, picks) {
     picks.sort((a, b) => a.d - b.d); let key = 17, count = 0; for (const p of picks) { key = (Math.imul(key, 31) + p.from * 7 + p.to) | 0; count += p.to - p.from; }
-    list.mesh.visible = count > 0; if (key === list.key && count === list.count) return false; list.key = key; list.count = count;
-    if (count > list.cap) { this._grow(list, Math.ceil(count * 1.5)); if (list.fade) { list.fade = new THREE.InstancedBufferAttribute(new Float32Array(list.cap).fill(1), 1).setUsage(THREE.DynamicDrawUsage); list.g.setAttribute('aFade', list.fade); } if (list.load) { list.load.geometry.setAttribute('aTree', list.trees); list.load.geometry.setAttribute('aFade', list.fade); } }
+    list.mesh.visible = count > 0; if (key === list.key && count === list.count) return; list.key = key; list.count = count;
+    this._room(list, count);
     const src = this.table[list.type].a, dst = list.trees; let o = 0; for (const p of picks) { dst.array.set(src.subarray(p.from * 4, p.to * 4), o); o += (p.to - p.from) * 4; }
-    dst.clearUpdateRanges(); dst.addUpdateRange(0, o); dst.needsUpdate = true; list.g.instanceCount = count; if (list.load) list.load.geometry.instanceCount = count;
-    if (list.fade) { const f = list.fade; for (let i = 0; i < count; i++) f.array[i] = this.parted.size ? this.parted.get(dst.array[i * 4] * 65536 + dst.array[i * 4 + 2]) ?? 1 : 1; f.needsUpdate = true; }
-    return true;
+    dst.clearUpdateRanges(); dst.addUpdateRange(0, o); dst.needsUpdate = true; list.g.instanceCount = count;
+  }
+
+  /** The detailed trees are too dear to send by the cell: only those within `reach` go, tree by tree. */
+  _fillNear(list, picks, cam, reach) {
+    picks.sort((a, b) => a.d - b.d); let most = 0; for (const p of picks) most += p.to - p.from; this._room(list, most);
+    const src = this.table[list.type].a, dst = list.trees, D = dst.array, r2 = (reach + 1) ** 2; let o = 0, fresh = false;
+    for (const p of picks) for (let k = p.from * 4, e = p.to * 4; k < e; k += 4) {
+      const x = src[k], z = src[k + 2]; if ((x - cam.x) ** 2 + (src[k + 1] - cam.y) ** 2 + (z - cam.z) ** 2 > r2) continue;
+      if (D[o] !== x || D[o + 2] !== z) { fresh = true; D[o] = x; D[o + 1] = src[k + 1]; D[o + 2] = z; D[o + 3] = src[k + 3]; } o += 4;
+    }
+    const count = o / 4; list.mesh.visible = count > 0; if (!fresh && count === list.count) return; list.count = list.g.instanceCount = count; if (list.load) list.load.geometry.instanceCount = count; if (!count) return;
+    dst.clearUpdateRanges(); dst.addUpdateRange(0, o); dst.needsUpdate = true; const f = list.fade; for (let i = 0; i < count; i++) f.array[i] = this.parted.size ? this.parted.get(D[i * 4] * 65536 + D[i * 4 + 2]) ?? 1 : 1; f.needsUpdate = true;
   }
 
   /**
@@ -324,7 +336,7 @@ export class Trees {
         span(x, z, CELL, this.lo[c], this.hi[c]); put(c, c + 1);
       }
     }
-    for (let i = 0; i < 8; i++) this._fill(this.lists[i], picks[i]);
+    for (let i = 0; i < 2; i++) this._fillNear(this.lists[i], picks[i], cam, near); for (let i = 2; i < 8; i++) this._fill(this.lists[i], picks[i]);
     this.load.visible = this.lists[0].count > 0 && cam.y + 60 > this.terrain.snowLine - 150;
     // everything inside the shadow box, seen or not
     for (let t = 0; t < 2; t++) {
