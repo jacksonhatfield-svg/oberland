@@ -1,0 +1,45 @@
+// Air tricks for skis, board and pogo. Rotations start only from a fresh press in the air, never from a key that was
+// already held at take-off, and are timed to finish before the predicted landing.
+import { clamp, damp } from './common.js';
+
+const TAU = Math.PI * 2, MIN_FLIP = 0.75, MIN_SPIN = 0.55;
+
+export function startAir(p) {
+  p.air = 0; p.flipReady = p.spinReady = p.flipOn = p.spinOn = p.grabbing = false;
+  p.flipT = 1; p.flipDir = 1; p.flipA = 0; p.flips = 0; p.spinA = p.spinTo = p.spinV = 0; p.grabT = 0; p.grab ||= 0;
+}
+
+/** Advance flips (W/S), spins (A/D) and grabs (E). p.landIn is the time left before touch-down. */
+export function airTricks(p, inp, dt, rate) {
+  const mx = inp.moveX, my = inp.moveY, left = p.landIn;
+  if (Math.abs(my) < 0.3) { p.flipReady = true; p.flipOn = false; }
+  if (Math.abs(mx) < 0.3) { p.spinReady = true; p.spinOn = false; }
+
+  if (p.flipT >= 1 && Math.abs(my) > 0.5 && (p.flipReady || p.flipOn) && left >= MIN_FLIP) {
+    p.flipT = 0; p.flipDir = Math.sign(my); p.flipDur = clamp(left - 0.12, 0.6, 0.9); p.flipOn = true; p.flipReady = false;
+  }
+  if (p.flipT < 1) {
+    // if the ground comes up sooner than expected, turn faster rather than land short
+    p.flipT = Math.min(1, p.flipT + dt * Math.max(1 / p.flipDur, (1 - p.flipT) / Math.max(left - 0.06, 0.08)));
+    p.flipA = p.flipDir * (TAU * p.flipT - 0.45 * Math.sin(TAU * p.flipT)); if (p.flipT >= 1) { p.flipA = 0; p.flips += p.flipDir; }
+  }
+
+  const sgn = -Math.sign(mx);
+  if (Math.abs(mx) > 0.5 && (p.spinReady || p.spinOn) && left >= MIN_SPIN && Math.abs(p.spinTo - p.spinA) < 0.7) { p.spinTo += sgn * Math.PI; p.spinOn = true; p.spinReady = false; }
+  const go = p.spinTo - p.spinA, top = clamp(Math.abs(go) / Math.max(left - 0.1, 0.05), rate, 11);
+  p.spinV += (clamp(go * 9, -top, top) - p.spinV) * damp(16, dt); p.spinA += p.spinV * dt;
+
+  if (inp.pressed.has('action') && left > 0.3) p.grabbing = true;
+  if (inp.released.has('action') || left < 0.18) p.grabbing = false;
+  p.grab += ((p.grabbing ? 1 : 0) - p.grab) * damp(12, dt); if (p.grabbing) p.grabT += dt;
+}
+
+/** Name and score the jump that just ended; null if there is nothing worth naming. */
+export function scoreAir(p, clean, wasSwitch) {
+  const spin = Math.round(Math.abs(p.spinA) / Math.PI) * 180, flips = Math.abs(p.flips), grab = p.grabT > 0.25 ? p.grabT : 0;
+  if (p.air < 0.9 && !spin && !flips && !grab) return null;
+  const bits = []; if (wasSwitch && (spin || flips)) bits.push('Switch');
+  if (spin) bits.push(spin); if (flips) bits.push((flips > 1 ? ['', '', 'Double ', 'Triple '][flips] || flips + 'x ' : '') + (p.flips > 0 ? 'Frontflip' : 'Backflip')); if (grab) bits.push('Grab');
+  const points = Math.round((p.air * 60 + (spin / 180) * 120 + flips * 300 + grab * 150) * (clean ? 1 : 0.5));
+  return { air: p.air, spin, flips, grab, clean, switch: wasSwitch, name: bits.join(' ') || 'Big air', points };
+}

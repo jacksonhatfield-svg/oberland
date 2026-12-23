@@ -1,48 +1,50 @@
-// Free flight: point the camera, hold W, and go. Shift is very fast.
+// Free flight: point the camera, hold W, and go. Shift is very fast, and eases off by itself as the ground comes up.
 import * as THREE from 'three';
-import { UP, fwd, right, damp, clamp, groundAt, frameQuat, axesQuat, lerpAngle } from './common.js';
+import { UP, fwd, right, damp, clamp, wrap, groundUnder, normalOf, frameQuat, axesQuat, lerpAngle, resetVis, deflect } from './common.js';
 
+const CRUISE = 58, FAST = 230;
 const wish = new THREE.Vector3(), tmp = new THREE.Vector3(), front = new THREE.Vector3(), q2 = new THREE.Quaternion(), r = new THREE.Vector3();
+const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null };
 
 export const superman = {
   id: 'superman', name: 'Fly', key: '5',
   hint: 'W fly where you look · A/D strafe · Space up · C down · Shift boost',
   camera: { dist: 7.5, height: 0.8, fov: 66, fovKick: 0.1 },
-  enter(p) { p.vis.gear = 'cape'; p.prone = 0; p.bank = 0; },
+  enter(p, world) { p.sportId = 'superman'; p.vis.gear = 'cape'; p.stun = p.prone = p.bank = p.rush = p.scrapeT = p.air = 0; world.carve = 0; },
   update(p, inp, dt, world) {
-    const cy = world.camYaw, cpitch = world.camPitch;
-    // camera forward, including pitch (the camera looks down when it sits above the rider)
-    const cp = Math.cos(cpitch); tmp.set(Math.sin(cy) * cp, -Math.sin(cpitch), Math.cos(cy) * cp);
-    right(cy, r);
-    wish.copy(tmp).multiplyScalar(inp.moveY).addScaledVector(r, inp.moveX * 0.7); wish.y += (inp.jump ? 1 : 0) - (inp.sink ? 1 : 0);
+    resetVis(p, dt); const { pos, vel } = p, x0 = pos.x, z0 = pos.z, y0 = pos.y;
+    const cy = world.camYaw, cp = Math.cos(world.camPitch); // the camera looks down when it sits above the rider
+    right(cy, r); wish.set(Math.sin(cy) * cp, -Math.sin(world.camPitch), Math.cos(cy) * cp).multiplyScalar(inp.moveY).addScaledVector(r, inp.moveX * 0.7); wish.y += (inp.jump ? 1 : 0) - (inp.sink ? 1 : 0);
     const wl = wish.length(); if (wl > 1) wish.multiplyScalar(1 / wl);
-    const top = inp.boost ? 230 : 58;
-    const g0 = world.terrain.height(p.pos.x, p.pos.z), agl = p.pos.y - g0;
-    if (p.onGround && wl < 0.05) { p.vel.multiplyScalar(1 - damp(10, dt)); }
+    const was = p.rush > 0.05; p.rush = clamp(p.rush + (inp.boost && wl > 0.05 ? dt / 0.6 : -dt / 0.8), 0, 1); if (p.rush > 0.05 !== was) world.events.emit('boost', { on: !was });
+    let top = CRUISE + (FAST - CRUISE) * p.rush * p.rush * (3 - 2 * p.rush);
+    if (vel.lengthSq() > CRUISE * CRUISE) for (let t = 0.15; t <= 1.5; t += 0.15) if (pos.y + vel.y * t < world.terrain.height(pos.x + vel.x * t, pos.z + vel.z * t) + 1) { top = Math.min(top, CRUISE * 0.7 + (FAST - CRUISE * 0.7) * (t / 1.5)); break; }
+    if (p.onGround && wl < 0.05) vel.multiplyScalar(1 - damp(10, dt));
     else {
-      const k = damp(wl > 0.05 ? (inp.boost ? 1.1 : 1.8) : 2.4, dt);
-      p.vel.x += (wish.x * top - p.vel.x) * k; p.vel.y += (wish.y * top - p.vel.y) * k; p.vel.z += (wish.z * top - p.vel.z) * k;
+      const k = damp(wl > 0.05 ? (vel.lengthSq() > top * top ? 3.5 : 1.9) : 2.4, dt);
+      vel.x += (wish.x * top - vel.x) * k; vel.y += (wish.y * top - vel.y) * k; vel.z += (wish.z * top - vel.z) * k;
     }
-    p.pos.addScaledVector(p.vel, dt);
-    const g = groundAt(world, p.pos, 0.5);
-    if (p.pos.y <= g) { p.pos.y = g; if (p.vel.y < 0) p.vel.y = 0; p.onGround = true; if (p.vel.length() > 40) world.events.emit('land', { impact: 12 }); p.vel.multiplyScalar(1 - damp(6, dt)); }
-    else p.onGround = false;
-    const speed = p.vel.length(), hs = Math.hypot(p.vel.x, p.vel.z);
-    const prevYaw = p.yaw;
-    p.yaw = lerpAngle(p.yaw, hs > 3 ? Math.atan2(p.vel.x, p.vel.z) : cy, damp(6, dt));
-    const yawRate = ((p.yaw - prevYaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) / Math.max(dt, 1e-3);
-    p.bank += (clamp(yawRate * Math.min(1, speed / 30) * 0.5, -1, 1) - p.bank) * damp(4, dt);
+    pos.addScaledVector(vel, dt); p.scrapeT -= dt;
+    if (world.collision.move(x0, z0, pos, 0.5, hit)) deflect(vel, hit, 1);
+    groundUnder(world, pos.x, pos.z, y0 + 0.6, g); normalOf(g, p.normal);
+    if (pos.y <= g.d) {
+      const into = -vel.dot(p.normal); pos.y = g.d; p.onGround = true; if (into > 0) vel.addScaledVector(p.normal, into);
+      if (vel.length() + into > 40 && p.scrapeT <= 0) { p.scrapeT = 0.5; world.events.emit('land', { impact: clamp(into * 0.5, 2, 12) }); }
+      vel.multiplyScalar(1 - damp(wl > 0.05 ? 1.5 : 6, dt));
+    } else p.onGround = false;
+    const speed = vel.length(), hs = Math.hypot(vel.x, vel.z), before = p.yaw; p.air = p.onGround ? 0 : p.air + dt;
+    p.yaw = lerpAngle(p.yaw, hs > 3 ? Math.atan2(vel.x, vel.z) : cy, damp(6, dt));
+    p.bank += (clamp((-wrap(p.yaw - before) / Math.max(dt, 1e-3)) * Math.min(1, speed / 30) * 0.5, -1, 1) - p.bank) * damp(4, dt);
     p.prone += ((p.onGround ? 0 : clamp((speed - 5) / 18, 0, 1)) - p.prone) * damp(5, dt);
-    frameQuat(p.quat, p.yaw, UP, 0, 0);
+    frameQuat(p.quat, p.yaw);
     if (p.prone > 0.01 && speed > 0.5) {
-      tmp.copy(p.vel).normalize(); front.set(0, -1, 0).addScaledVector(right(p.yaw, r), p.bank);
+      tmp.copy(vel).multiplyScalar(1 / speed); front.set(0, -1, 0).addScaledVector(right(p.yaw, r), -p.bank); if (Math.abs(tmp.y) > 0.97) front.addScaledVector(fwd(p.yaw, r), Math.sign(tmp.y));
       axesQuat(q2, tmp, front); p.quat.slerp(q2, p.prone);
     }
-    world.agl = agl;
-    if (p.onGround && speed > 0.6) { p.vis.pose = null; const run = clamp((hs - 3) / 4, 0, 1); p.vis.anim = { idle: 0, walk: 1 - run, run }; p.vis.animSpeed = 1; }
-    else if (p.onGround) { p.vis.pose = null; p.vis.anim = { idle: 1 }; p.vis.animSpeed = 1; }
-    else { p.vis.pose = p.prone > 0.5 ? 'superman' : 'hover'; p.vis.anchor = 'hips'; p.vis.anim = null; }
-    p.vis.params = {}; p.vis.gear = 'cape';
+    world.agl = pos.y - g.d;
+    const v = p.vis, a = (p.gait ||= { idle: 1, walk: 0, run: 0 }), run = clamp((hs - 3) / 4, 0, 1), move = p.onGround && speed > 0.6;
+    v.anchor = 'hips'; v.gear = 'cape'; v.boost = p.rush; v.airTime = p.air; v.edge = p.bank; v.load = p.onGround ? 0.5 : 0;
+    if (p.onGround) { v.pose = null; a.idle = move ? 0 : 1; a.walk = move ? 1 - run : 0; a.run = move ? run : 0; v.anim = a; v.animSpeed = 1; } else { v.pose = p.prone > 0.5 ? 'superman' : 'hover'; v.anim = null; }
   },
   stat(p, world) { return p.onGround ? 'hold Space to take off' : `${Math.round(world.agl)} m above ground`; },
 };
