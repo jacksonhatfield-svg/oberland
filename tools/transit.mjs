@@ -1,6 +1,6 @@
 // Proof that everything which carries people works, on the real terrain in plain Node: node --no-warnings tools/transit.mjs [name filter]
 import fs from 'node:fs'; import zlib from 'node:zlib'; import * as THREE from 'three';
-import { Terrain } from '../game/terrain.js'; import { Lifts } from '../game/lifts.js'; import { Trees } from '../game/trees.js'; import { Transit } from '../game/transit.js'; import { groundworks, WIRE } from '../game/transit/track.js'; import { CAR, CHAIR } from '../game/transit/site.js';
+import { Terrain } from '../game/terrain.js'; import { Lifts, CROWN } from '../game/lifts.js'; import { Trees } from '../game/trees.js'; import { Transit } from '../game/transit.js'; import { groundworks, WIRE } from '../game/transit/track.js'; import { CAR, CHAIR } from '../game/transit/site.js';
 import { sportById, initWorld, afterStep } from '../game/sports/index.js'; import { keepInside, groundAt } from '../game/sports/common.js'; import { ChaseCamera } from '../game/camera.js';
 
 const DATA = new URL('../public/data/', import.meta.url), read = (f) => fs.readFileSync(new URL(f, DATA)), t0 = performance.now(), only = process.argv[2], STEP = 1 / 120;
@@ -47,6 +47,11 @@ const TESTS = {
     for (const l of lifts.lines) { if (l.track) continue; const car = l.kind === 'cable car', G = car ? CAR : CHAIR; let low = 1e9, at = 0, hit = '', ls = 0;
       for (const lane of l.lanes) for (let s = car ? G.dock : 0; s <= lane.length - (car ? G.dock : 0); s += 2) { lane.at(s, v); const y = v.y - G.hang, d = y - terrain.height(v.x, v.z), inner = s > 14 && s < lane.length - 14; if (d < low) { low = d; ls = s; } if (inner) { if (roofAt(v.x, v.z, 1.5) > y) hit ||= `building at ${s | 0} m`; world.collision.nearest(w.set(v.x, y, v.z), 1.4, near); if (near.id >= 0) hit ||= `${near.kind} at ${s | 0} m`; } }
       ok(`${l.name}: cabins and chairs hang clear`, low > -0.35 && !hit, `${low.toFixed(2)} m at the lowest (${ls | 0} of ${l.length | 0} m); ${hit || 'nothing in the way'}`); }
+  },
+  crowns() {
+    let least = 1e9, where = ''; const cells = new Map(), key = (x, z) => (z >> 4) * 1024 + (x >> 4); for (let i = 0, o = 0; o < records.byteLength; i++, o += 6) { const t = records.getUint8(o + 4) / 4; if (!t) continue; const x = records.getUint16(o, true) / 65535 * 8192, z = records.getUint16(o + 2, true) / 65535 * 8192, k = key(x, z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push([x, z, terrain.height(x, z) + t * 1.08, t * CROWN[records.getUint8(o + 5) ? 1 : 0]]); }
+    for (const l of lifts.lines) for (const lane of l.lanes) for (let s = 0; s < lane.length; s += 2) { lane.at(s, v); const low = l.track ? v.y : v.y - l.spec.hang; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) for (const [x, z, top, r] of cells.get(key(v.x + i * 16, v.z + j * 16)) || []) if (top > low) { const d = Math.hypot(x - v.x, z - v.z) - r; if (d < least) { least = d; where = l.name; } } }
+    ok('no branch reaches into a cabin or a coach', least > 1.4, `closest ${least.toFixed(2)} m from the middle, ${where}; ${lifts.felled} trees felled`);
   },
   traffic() {
     // two hours of timetable: no two vehicles ever touch, on one line or across lines

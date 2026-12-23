@@ -28,7 +28,7 @@ class Lane {
 export class Lifts {
   constructor(data, terrain) {
     this.group = new THREE.Group(); this.terrain = terrain; this.time = 0; this._roof = roofIndex(data.features.obbs);
-    const mat = (this.plain = kitMaterial()), ropes = [], halls = []; this.tinted = kitMaterial({ tint: true, side: THREE.DoubleSide }); this.glass = kitGlass(); let cars = 0;
+    const mat = (this.plain = kitMaterial()), ropes = []; this.tinted = kitMaterial({ tint: true, side: THREE.DoubleSide }); this.glass = kitGlass(); let cars = 0;
     /**
      * One entry per line, ropeways first and then railways: { name, kind: 'cable car' | 'chairlift' | 'train', length, stations: [{ name, pos, yaw }], lanes }.
      * Cable cars and trains have a `table` (see transit/timetable.js), chairlifts a `loop` with its position `shift` and speed `v`.
@@ -37,7 +37,7 @@ export class Lifts {
     for (const a of data.features.aerial) {
       const line = this._plan(a); if (!line) continue; const { spec } = line, kit = new Kit();
       line.pylons.forEach((p) => (spec === CAR ? latticeTower : tubePylon)(kit, p, terrain));
-      line.ends.forEach((e) => { (spec === CAR ? carStation : chairStation)(kit, e, terrain); halls.push(e); });
+      line.ends.forEach((e) => (spec === CAR ? carStation : chairStation)(kit, e, terrain));
       const mesh = new THREE.Mesh(kit.build(), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.group.add(mesh);
       if (spec === CAR) {
         for (const lane of line.lanes) { ropes.push([lane.p, 0.032, 0.26, 0], [lane.p, 0.032, -0.26, 0], [lane.p, 0.018, 0, -0.55]); }
@@ -46,6 +46,7 @@ export class Lifts {
       this.lines.push(line);
     }
     this.rail = new Railway(data, terrain, this); this.group.add(this.rail.group); ropes.push(...this.rail.wires); this.lines.push(...this.rail.lines);
+    this.felled = fell(data.trees, terrain, this.lines);
     this.group.add(ropeMesh(ropes));
     this._buildVehicles();
   }
@@ -357,4 +358,21 @@ function guest() {
   for (const s of [-1, 1]) { k.beam([x + s * 0.1, Y + 0.08, 0], [x + s * 0.11, Y + 0.06, 0.42], 0.15); k.beam([x + s * 0.11, Y + 0.06, 0.42], [x + s * 0.11, Y - 0.4, 0.5], 0.13); }
   k.mat(PAINT, 0x274a63, { rough: 0.4, snow: false }); for (const s of [-1, 1]) k.beam([x + s * 0.11, Y - 0.46, -0.2], [x + s * 0.11, Y - 0.36, 1.3], 0.09, 0.03);
   return k.build();
+}
+
+/** Fell the trees whose crowns would brush a vehicle. The forest keeps trunks clear of ropes by itself, but branches reach further. */
+export const CROWN = [0.2, 0.46]; // reach of the branches per metre of height: spruce, broadleaf
+function fell({ counts, records }, terrain, lines) {
+  const near = new Map(), key = (x, z) => (z >> 4) * 1024 + (x >> 4), p = new THREE.Vector3(), k = terrain.size / 65535; let total = 0, felled = 0; for (const c of counts) total += c;
+  for (const l of lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 3) {
+    lane.at(s, p); const low = l.track ? p.y - 1 : p.y - l.spec.hang - 0.6, half = l.track ? 1.7 : l.table ? 1.9 : 1.5;
+    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const c = key(p.x + i * 16, p.z + j * 16); if (!near.has(c)) near.set(c, []); near.get(c).push(p.x, low, p.z, half); }
+  }
+  for (let i = 0, o = 0; i < total; i++, o += 6) {
+    const h = records.getUint8(o + 4) / 4, x = records.getUint16(o, true) * k, z = records.getUint16(o + 2, true) * k, way = h ? near.get(key(x, z)) : null; if (!way) continue;
+    const top = terrain.height(x, z) + h * 1.08, r = h * CROWN[records.getUint8(o + 5) ? 1 : 0]; let hit = false;
+    for (let c = 0; c < way.length && !hit; c += 4) hit = top > way[c + 1] && (way[c] - x) ** 2 + (way[c + 2] - z) ** 2 < (way[c + 3] + r) ** 2;
+    if (hit) { records.setUint8(o + 4, 0); felled++; }
+  }
+  return felled;
 }

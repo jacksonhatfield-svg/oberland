@@ -70,7 +70,7 @@ function warp(k, from, m) {
   for (let i = from; i < k.count; i++) { p.fromArray(k.p, i * 3).applyMatrix4(m).toArray(k.p, i * 3); p.set(k.n[i * 4], k.n[i * 4 + 1], k.n[i * 4 + 2]).applyMatrix3(nm).normalize(); k.n[i * 4] = p.x * 127; k.n[i * 4 + 1] = p.y * 127; k.n[i * 4 + 2] = p.z * 127; }
 }
 /** Middle of a tier's floor in the car's own frame. */
-export const tier = (i, up = 0, back = 0) => [0, 1.32 * CS + up * CS - back * SN * -1, (i - (TIERS - 1) / 2) * TIER * 1.16 + 1.32 * SN + up * SN - back * CS];
+export const tier = (i, up = 0, back = 0) => [0, 1.32 * CS + up * CS + back * SN, (i - (TIERS - 1) / 2) * TIER * 1.16 + 1.32 * SN + up * SN - back * CS];
 
 export function funicularCar() {
   const k = new Kit(), secs = carSections(), shear = new THREE.Matrix4().set(1, 0, 0, 0, 0, CS, 0, 0, 0, SN, 1, 0, 0, 0, 0, 1);

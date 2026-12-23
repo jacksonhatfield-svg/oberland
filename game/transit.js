@@ -133,7 +133,7 @@ export class Transit {
   // ---------------------------------------------------------------- aboard
 
   _board(player, line, i, st) {
-    const kind = line.loop ? 'chair' : line.kind, r = (this.ride = { line, i, kind, st, seat: new THREE.Vector3(), way: 0, time: 0, bench: 1 }); this.prompt = null; this.call = this.queue = null; if (line.table) { line.table.ref = i; line.table.wait = Math.min(line.table.wait, 2); } this._window(line, i, r);
+    const kind = line.loop ? 'chair' : line.kind, r = (this.ride = { line, i, kind, st, seat: new THREE.Vector3(), way: 0, time: 0 }); this.prompt = null; this.call = this.queue = null; if (line.table) { line.table.ref = i; line.table.wait = Math.min(line.table.wait, 2); } this._window(line, i, r);
     this.world.riding = { kind, name: line.name, from: st.name, to: '', progress: 0, eta: 0, camera: this._camera(r) }; player.onGround = true; player.stun = 0; player.charge = 0; player.crash = null; this.last = null; this._seat(r); this._settle(player, 1 / 120); player.yaw = this.car.yaw; player.vel.set(0, 0, 0); this.world.events.emit('board', { kind, name: line.name }); this._carryPose(player, 1 / 120);
   }
   /** Which side of a train has the view: the one where the ground falls away. */
@@ -150,10 +150,11 @@ export class Transit {
     else r.seat.set(r.side * 0.86, SEAT, 1.75 - r.line.table.dir(r.i) * 0.52);
   }
   _camera(r) {
-    const s = r.seat, c = { id: r, quat: this.car.quat, yaw: 0, local: s, focus: [0, 0, 0], box: null, look: [0, 0.1], dist: 5, fov: 66, near: 0.14, head: 1.6, outside: false, open: false, height: 2.2 }; this._seat(r);
+    const s = r.seat, c = { id: r, quat: this.car.quat, yaw: 0, local: s, focus: [0, 0, 0], box: null, look: [0, 0.1], dist: 5, fov: 66, near: 0.14, head: 1.6, outside: false, open: false, height: 2.2, away: 13 }; // away: how far off the view from outside is
+    this._seat(r);
     if (r.kind === 'cable car') { c.box = [-1.0, 1.0, CABIN + 0.75, CABIN + 2.05, -1.72, 1.72]; c.focus = [0, CABIN + 1.62, 0]; c.look = [r.line.table.dir(r.i) * (r.i ? -1 : 1) > 0 ? 0.12 : Math.PI + 0.12, 0.1]; }
-    else if (r.kind === 'chair') { c.box = [-3.1, 1.55, PERCH + 0.35, PERCH + 2.25, -4.5, 4.5]; c.focus = [-0.2, PERCH + 0.95, 0]; c.look = [-0.42, 0.07]; c.near = 0.3; c.head = 0.7; c.open = true; c.dist = 4.3; }
-    else { const flip = r.line.table.dir(r.i) > 0 ? 0 : Math.PI, cable = r.line.track.cable, y = cable ? s.y : SEAT; c.box = [-0.98, 0.98, y + 0.55, y + (cable ? 1.15 : 1.5), s.z - 2.1, s.z + 2.1]; c.focus = [s.x * 0.4, y + 1.08, s.z + (flip ? -0.5 : 0.5)]; c.look = [flip + r.side * (flip ? -1 : 1) * 1.05, 0.13]; c.head = 0.72; c.dist = 2.2; c.dist2 = 17; c.fov = 70; }
+    else if (r.kind === 'chair') { c.box = [-3.1, 1.55, PERCH + 0.35, PERCH + 2.25, -4.5, 4.5]; c.focus = [-0.2, PERCH + 0.95, 0]; c.look = [-0.42, 0.07]; c.near = 0.3; c.head = 0.7; c.open = true; c.dist = 4.3; c.away = 7; }
+    else { const flip = r.line.table.dir(r.i) > 0 ? 0 : Math.PI, cable = r.line.track.cable, y = cable ? s.y : SEAT; c.box = [-0.98, 0.98, y + 0.55, y + (cable ? 1.15 : 1.5), s.z - 2.1, s.z + 2.1]; c.focus = [s.x * 0.4, y + 1.08, s.z + (flip ? -0.5 : 0.5)]; c.look = [flip + r.side * (flip ? -1 : 1) * 1.05, 0.13]; c.head = 0.72; c.dist = 2.2; c.away = 17; c.fov = 70; }
     return c;
   }
 
@@ -175,7 +176,7 @@ export class Transit {
       R.to = line.stations[1].name; R.progress = clamp((gone - CHAIR.load) / (top - CHAIR.load), 0, 1); R.eta = Math.max(0, top - gone) / Math.max(line.v, 4) + 0.5; if (gone >= top && gone < top + 30) { this._alight(player, line.stations[1]); return true; }
     }
     if (r.kind === 'cable car') this._stroll(player, inp, dt, r);
-    this._settle(player, dt); if (inp.pressed.has('sink')) r.outside = !r.outside; cam.outside = !!r.outside && !(line.track && line.track.inTunnel(this.car.s, 40)); this._carryPose(player, dt);
+    this._settle(player, dt); if (inp.pressed.has('sink')) r.outside = !r.outside; cam.outside = !!r.outside && !(line.track && line.track.inTunnel(this.car.s, 40)); r.near ??= cam.dist; cam.dist = cam.outside ? cam.away : r.near; this._carryPose(player, dt);
     const off = r.time > 0.4 && (inp.pressed.has('action') || inp.pressed.has('jump')), view = r.outside ? 'C: view from inside' : 'C: view from outside';
     if (stop) { this.prompt = this._say('E', 'Get off', stop.name); if (off) this._alight(player, stop); }
     else if (r.kind === 'train') this.prompt = this._say('Shift', 'Go faster', view);
