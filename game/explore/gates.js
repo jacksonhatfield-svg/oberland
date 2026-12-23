@@ -38,10 +38,15 @@ function startPost() {
 
 export class Gates {
   constructor(scene, terrain, lines) {
-    this.terrain = terrain; this.line = null; this.next = 0; this.group = new THREE.Group(); scene.add(this.group); const plain = kitMaterial(), tinted = kitMaterial({ tint: true });
+    this.terrain = terrain; this.line = null; this.next = 0; this.group = new THREE.Group(); scene.add(this.group); const plain = kitMaterial(), tinted = kitMaterial({ tint: true }); for (const m of [plain, tinted]) this._cloth(m);
     const make = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 1; m.setMatrixAt(0, _m.makeTranslation(0, -900, 0)); m.visible = false; /* one out of sight, so that warming up has something to draw */ if (mat === tinted) geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)); this.group.add(m); return m; };
     this.poles = make(flagPoles(), tinted, MOST); this.poles.castShadow = true; this.air = make(balloon(), tinted, MOST); this.arch = make(arch(), plain, 1); this.arch.castShadow = true; this.posts = make(startPost(), plain, lines.length);
-    lines.forEach((l, i) => { const { x, z, yaw } = l.start, X = x + Math.cos(yaw) * 2.2, Z = z - Math.sin(yaw) * 2.2; this._put(this.posts, i, X, terrain.height(X, Z), Z, yaw); }); this._done(this.posts, lines.length);
+    lines.forEach((l, i) => { const { x, z, yaw } = l.start, X = x + Math.cos(yaw) * 2.2, Z = z - Math.sin(yaw) * 2.2; this._put(this.posts, i, X, terrain.height(X, Z), Z, yaw - 0.8); }); this._done(this.posts, lines.length);
+  }
+  /** Thin cloth lets the sun through, so a flag seen from its shaded side still shows its colour. */
+  _cloth(m) {
+    const lit = m.onBeforeCompile, key = m.customProgramCacheKey(); m.customProgramCacheKey = () => `${key} cloth`;
+    m.onBeforeCompile = (s, r) => { lit.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uLightCol * lmSun * 0.14 * clamp( 0.2 - dot( unit( vWNrm ), uLightDir ), 0.0, 1.0 );'); };
   }
   _put(mesh, i, x, y, z, yaw) { mesh.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, yaw), _s)); }
   _done(mesh, n) { mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; if (n) mesh.computeBoundingSphere(); }
