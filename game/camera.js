@@ -1,5 +1,9 @@
 // The chase camera. It frames each sport on purpose: it looks where the rider is going, rolls gently into carves, sinks on landings,
 // drops low in a tuck, backs off in the air and under the canopy, and keeps clear of ground, trees and walls.
+// While the player is carried (world.riding), its camera object asks for one of two other views:
+//  - a vehicle: { id, quat, yaw, local, focus, box, look, dist, fov, near, outside }. The eye stays inside `box` (vehicle frame: x0, x1, y0, y1, z0, z1),
+//    behind `focus` and opposite to where the player looks; the look turns with the vehicle. `local` is where the player stands in that frame. `outside` follows from the open air instead.
+//  - a seat: { eye, target, blend }. World points: where the camera rests and what it looks at at first; it gets there in `blend` seconds. The mouse looks around from the eye. Without an eye the chase camera carries on.
 import * as THREE from 'three';
 import { link } from './character.js';
 
@@ -14,17 +18,27 @@ export class ChaseCamera {
     this.camera = camera; this.terrain = terrain; this.yaw = Math.PI / 2; this.pitch = 0.22; this.zoom = 1; this.sinceLook = 10; this.shake = 0; this.time = 0;
     this.target = new V(); this.vel = new V(); this.last = new V(); this.yawRate = 0;
     const s = (x) => ({ x, v: 0 }); this.dist = s(6); this.height = s(1.5); this.fov = s(60); this.roll = s(0); this.lift = s(0); this.boom = s(0); this.dip = s(0); this.clear = 1; this.air = 0; this.fall = 0; this.crash = 0; this.lx = s(0); this.ly = s(0); this.lz = s(0);
-    this._dir = new V(); this._p = new V(); this._focus = new V(); this._look = new V(); this._ahead = new V(); this._d = new V();
+    this._dir = new V(); this._p = new V(); this._focus = new V(); this._look = new V(); this._ahead = new V(); this._d = new V(); this._l = new V(); this._q = new THREE.Quaternion();
+    this.ride = null; this.rideYaw = 0; this.near = camera.near; this.seat = 0; this.from = new V();
   }
   snap(player) {
     this.target.copy(player.pos); this.last.copy(player.pos); this.vel.copy(player.vel); this.yaw = player.yaw; this.sinceLook = 10; this.yawRate = 0; this.clear = 1; this.air = this.fall = 0;
-    for (const s of [this.roll, this.lift, this.boom, this.dip, this.lx, this.ly, this.lz]) s.x = s.v = 0; this.cut = true;
+    for (const s of [this.roll, this.lift, this.boom, this.dip, this.lx, this.ly, this.lz]) s.x = s.v = 0; this.cut = true; this.ride = null;
   }
 
   update(dt, player, input, hints, world) {
     dt = Math.max(dt, 1e-4); this.time += dt; input ||= IDLE; const vis = player.vis || {}, pose = vis.pose, calm = still && still.matches ? 0.25 : 1, k = (r) => damp(r, dt);
     if (input.lookX || input.lookY) this.sinceLook = 0; else this.sinceLook += dt;
     this.yaw -= input.lookX; this.pitch = clamp(this.pitch + input.lookY, -1.35, 1.45); this.zoom = clamp(this.zoom * (1 + input.wheel * 0.12), 0.45, 4);
+
+    // --- carried: turn with the vehicle, and sit inside it unless asked to look from outside
+    if (hints.box) {
+      if (this.ride !== hints.id) { this.ride = hints.id; this.yaw = hints.yaw + hints.look[0]; this.pitch = hints.look[1]; this.zoom = 1; this.cut = true; this.out = !!hints.outside; } else this.yaw += wrap(hints.yaw - this.rideYaw);
+      if (this.out !== !!hints.outside) { this.out = !!hints.outside; this.cut = true; this.last.copy(player.pos); this.target.copy(player.pos); this.vel.copy(player.vel); this.pitch = this.out ? 0.16 : hints.look[1]; }
+      this.rideYaw = hints.yaw; if (!this.out) return this._inside(player, hints);
+    } else if (hints.eye) return this._seated(dt, player, hints);
+    else if (this.ride) { this.ride = null; this.cut = true; this.last.copy(player.pos); this.target.copy(player.pos); this.vel.copy(player.vel); }
+    if (this.camera.near !== this.near) { this.camera.near = this.near; this.camera.updateProjectionMatrix(); }
 
     // --- where the rider is and how it moves, taken from what is drawn: no lag at speed, no drift while paused
     const d = this._d.subVectors(player.pos, this.last); this.last.copy(player.pos);
@@ -50,7 +64,7 @@ export class ChaseCamera {
     spring(this.dist, dist * this.zoom, stiff, dt); spring(this.height, height, stiff + 1, dt); spring(this.fov, clamp(fov, 40, 82), 3.5, dt); spring(this.dip, 0, 9, dt);
 
     // --- swing round behind the direction of travel once the player lets go of the mouse
-    if (hints.autoYaw != null && this.sinceLook > 1.4 && !crashed) {
+    if (hints.autoYaw != null && !hints.box && this.sinceLook > 1.4 && !crashed) {
       const w = (hints.autoRate ?? 2) * 1.5 * smooth(this.sinceLook, 1.4, 2.6), e = wrap(this.yaw - hints.autoYaw), q = (this.yawRate + w * e) * dt, x = Math.exp(-w * dt); this.yawRate = (this.yawRate - w * q) * x; this.yaw = hints.autoYaw + (e + q) * x;
       if (hints.autoPitch != null) this.pitch += ((chute ? clamp(hints.autoPitch, 0.02, 0.3) : hints.autoPitch - 0.07 * tuck) - this.pitch) * k(1.6);
     } else this.yawRate = 0;
@@ -77,6 +91,29 @@ export class ChaseCamera {
     if (Math.abs(c.fov - this.fov.x) > 0.02) { c.fov = this.fov.x; c.updateProjectionMatrix(); }
     c.updateMatrixWorld(); this.cut = false;
     if (link.rider) link.rider.root.visible = pos.distanceToSquared(focus) > 0.8; // pressed right against a wall: look past the rider, not from inside it
+  }
+
+  _lens(fov, near) { const c = this.camera; if (Math.abs(c.fov - fov) > 0.02 || c.near !== near) { c.fov = fov; c.near = near; c.updateProjectionMatrix(); } this.fov.x = fov; this.fov.v = 0; }
+
+  /** Inside a vehicle: from the focus, back against the view until a wall, so the whole width of the windows is in the picture. */
+  _inside(player, hints) {
+    const c = this.camera, cp = Math.cos(this.pitch), f = this._dir.set(Math.sin(this.yaw) * cp, -Math.sin(this.pitch), Math.cos(this.yaw) * cp), l = this._l.copy(f).applyQuaternion(this._q.copy(hints.quat).invert()), [fx, fy, fz] = hints.focus, b = hints.box;
+    let t = hints.dist * this.zoom; const wall = (v, p, lo, hi) => { if (v > 1e-4) t = Math.min(t, (p - lo) / v); else if (v < -1e-4) t = Math.min(t, (p - hi) / v); };
+    wall(l.x, fx, b[0], b[1]); wall(l.y, fy, b[2], b[3]); wall(l.z, fz, b[4], b[5]); t = Math.max(0, t);
+    const p = c.position.set(fx - l.x * t, fy - l.y * t, fz - l.z * t).sub(hints.local).applyQuaternion(hints.quat).add(player.pos); p.y = Math.max(p.y, hints.open ? this.terrain.height(p.x, p.z) + 0.5 : -1e9);
+    this._lens(hints.fov * (this.zoom < 1 ? 0.6 + 0.4 * this.zoom : 1), hints.near); c.up.set(0, 1, 0); c.lookAt(this._look.copy(p).add(f)); c.updateMatrixWorld(); this.last.copy(player.pos); this.target.copy(player.pos); this.vel.copy(player.vel); this.roll.x = this.roll.v = 0;
+    if (link.rider) link.rider.root.visible = this._look.copy(player.pos).setY(player.pos.y + hints.head).distanceToSquared(p) > 0.3; // never from inside the head
+  }
+
+  /** In a chair somewhere: glide to the given eye, then look around from it. */
+  _seated(dt, player, hints) {
+    const c = this.camera, d = this._dir.copy(hints.target || player.pos).sub(hints.eye), flat = Math.max(1e-3, Math.hypot(d.x, d.z));
+    if (this.ride !== hints.eye) { this.ride = hints.eye; this.seat = 0; this.from.copy(c.position); this.yaw0 = this.yaw; this.pitch0 = this.pitch; this.sinceLook = 10; }
+    const was = this.seat; this.seat = Math.min(1, this.seat + dt / Math.max(0.05, hints.blend ?? 1.2)); const k = this.seat * this.seat * (3 - 2 * this.seat);
+    if (was < 1) { this.yaw = this.yaw0 + wrap(Math.atan2(d.x, d.z) - this.yaw0) * k; this.pitch = this.pitch0 + (-Math.atan2(d.y, flat) - this.pitch0) * k; }
+    this.pitch = clamp(this.pitch, -1.2, 1.2); const cp = Math.cos(this.pitch), p = c.position.lerpVectors(this.from, hints.eye, k); if (k < 1) p.y = Math.max(p.y, this.terrain.height(p.x, p.z) + 0.4);
+    spring(this.fov, clamp((hints.fov ?? 55) * Math.min(1.15, 0.5 + 0.5 * this.zoom), 25, 75), 4, dt); this._lens(this.fov.x, 0.12); c.up.set(0, 1, 0); c.lookAt(this._look.set(p.x + Math.sin(this.yaw) * cp, p.y - Math.sin(this.pitch), p.z + Math.cos(this.yaw) * cp)); c.updateMatrixWorld();
+    this.last.copy(player.pos); this.target.copy(player.pos); this.vel.set(0, 0, 0); if (link.rider) link.rider.root.visible = true;
   }
 
   /** Fraction of the boom that is clear. A slope only lifts the camera (see floor); a cliff, a wall or a roof in the way shortens the boom. */
