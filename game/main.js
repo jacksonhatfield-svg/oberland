@@ -176,7 +176,7 @@ export async function start(host) {
     });
     if (game.paused && !hud.mapOpen) { chase.yaw += dt * 0.05; }
 
-    shared.uTime.value = time;
+    shared.uTime.value = time; shared.uFocus.value.copy(player.pos);
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     terrain.update(camera); trees.update(camera.position, frustum); lifts.update(time);
     particles.update(dt, sky); sky.update(dt, focus.copy(player.pos), time); sky.sky.position.copy(camera.position);
