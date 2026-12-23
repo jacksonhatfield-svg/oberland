@@ -8,7 +8,7 @@ const _n = new THREE.Vector3(), _m = new THREE.Matrix4(), _x = new THREE.Vector3
 export const fwd = (yaw, out = new THREE.Vector3()) => out.set(Math.sin(yaw), 0, Math.cos(yaw));
 /** The rider's right-hand side for a heading. */
 export const right = (yaw, out = new THREE.Vector3()) => out.set(-Math.cos(yaw), 0, Math.sin(yaw));
-export const lerpAngle = (a, b, t) => a + (((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * t;
+export const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 export const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 export const clamp = THREE.MathUtils.clamp;
 

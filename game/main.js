@@ -14,7 +14,8 @@ import { ChaseCamera } from './camera.js';
 import { Particles } from './particles.js';
 import { GameAudio } from './audio.js';
 import { Hud } from './hud.js';
-import { SPORTS, sportById } from './sports/index.js';
+import { SPORTS, sportById, initWorld, afterStep } from './sports/index.js';
+import { Fx } from './fx.js';
 import { groundAt, keepInside } from './sports/common.js';
 import { PLACES, nearestPlace } from './places.js';
 
@@ -73,6 +74,8 @@ export async function start(host) {
   hud.buildMapImage(data, terrain);
 
   const world = (game.world = { terrain, buildings, particles, events: game.events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
+  initWorld(world, data);
+  const fx = new Fx(scene, world, data);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
   const chase = (game.chase = new ChaseCamera(camera, terrain));
   let spawn = null;
@@ -137,7 +140,7 @@ export async function start(host) {
   document.addEventListener('pointerlockchange', onLock);
 
   let raf, last = performance.now(), frame = 0, time = 0, fpsAcc = 0, fpsN = 0, photo = false, muted = false;
-  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), focus = new THREE.Vector3();
+  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), focus = new THREE.Vector3(), pivot = new THREE.Vector3();
   const loop = () => {
     raf = requestAnimationFrame(loop);
     const now = performance.now(); let dt = (now - last) / 1000; last = now;
@@ -160,26 +163,28 @@ export async function start(host) {
       for (let i = 0; i < steps; i++) {
         const sub = i === 0 ? inp : { ...inp, pressed: new Set(), released: new Set() };
         player.vis.sole = undefined; player.vis.squash = 1;
-        game.sport.update(player, sub, dt / steps, world);
+        game.sport.update(player, sub, dt / steps, world); afterStep(player, world, dt / steps);
         if (keepInside(world, player) && frame % 120 === 0) hud.toast('Edge of the map');
       }
     }
     const v = player.vis; v.time = time; v.speed = player.vel.length();
     character.root.position.copy(player.pos); character.root.quaternion.copy(player.quat);
     if (v.anchor === 'hips' && v.pose) character.root.position.y += player.onGround ? 0.9 : 0;
+    // flips and spins turn around the body, not the feet
+    if (v.pivot) { pivot.set(0, v.pivot, 0); character.root.position.y += v.pivot; character.root.position.sub(pivot.applyQuaternion(player.quat)); }
     character.update(dt, v);
 
     const cam = game.sport.camera, hs = Math.hypot(player.vel.x, player.vel.z);
     chase.update(dt, player, game.paused ? { lookX: 0, lookY: 0, wheel: 0 } : inp, {
       ...cam, autoYaw: cam.follow && hs > 4 ? Math.atan2(player.vel.x, player.vel.z) : null, autoRate: cam.follow,
       autoPitch: cam.follow && hs > 4 ? THREE.MathUtils.clamp(0.2 - player.vel.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null,
-    });
+    }, world);
     if (game.paused && !hud.mapOpen) { chase.yaw += dt * 0.05; }
 
     shared.uTime.value = time;
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     terrain.update(camera); trees.update(camera.position, frustum); lifts.update(time);
-    particles.update(dt, sky); sky.update(dt, focus.copy(player.pos), time); sky.sky.position.copy(camera.position);
+    particles.update(dt, sky); fx.update(dt, player, world, sky, camera); sky.update(dt, focus.copy(player.pos), time); sky.sky.position.copy(camera.position);
     audio.update(player.vel.length(), world.carve || 0);
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     hud.update(dt, frame);
@@ -197,7 +202,7 @@ export async function start(host) {
       const inp = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, lookX: 0, lookY: 0, wheel: 0, ...held, pressed: new Set(first ? pressOnce : []), released: new Set() };
       first = false; world.camYaw = held.camYaw ?? chase.yaw; world.camPitch = held.camPitch ?? 0;
       player.vis.sole = undefined; player.vis.squash = 1;
-      game.sport.update(player, inp, dt, world); keepInside(world, player);
+      game.sport.update(player, inp, dt, world); afterStep(player, world, dt); keepInside(world, player);
     }
     chase.snap(player);
     return { sport: game.sport.id, x: +player.pos.x.toFixed(0), y: +player.pos.y.toFixed(0), z: +player.pos.z.toFixed(0), kmh: +(player.vel.length() * 3.6).toFixed(0), vy: +player.vel.y.toFixed(1), ground: player.onGround, mode: player.mode, agl: +(player.pos.y - terrain.height(player.pos.x, player.pos.z)).toFixed(1), stun: +player.stun.toFixed(1) };

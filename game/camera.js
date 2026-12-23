@@ -1,7 +1,7 @@
 // Third-person chase camera: mouse/stick orbit, terrain avoidance, speed-dependent field of view.
 import * as THREE from 'three';
 
-const lerpAngle = (a, b, t) => a + (((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * t;
+const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 export class ChaseCamera {
   constructor(camera, terrain) {
@@ -11,7 +11,7 @@ export class ChaseCamera {
     this.shake = 0;
   }
   snap(player) { this.target.copy(player.pos); this.yaw = player.yaw; this.sinceLook = 10; }
-  update(dt, player, input, hints) {
+  update(dt, player, input, hints, world) {
     if (input.lookX || input.lookY) this.sinceLook = 0; else this.sinceLook += dt;
     this.yaw -= input.lookX; this.pitch = THREE.MathUtils.clamp(this.pitch + input.lookY, -1.35, 1.45);
     this.zoom = THREE.MathUtils.clamp(this.zoom * (1 + input.wheel * 0.12), 0.45, 4);
