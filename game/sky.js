@@ -49,8 +49,8 @@ const DOME_FRAG = /* glsl */ `
   }`;
 // Ambient light: clouds and the far valley side whiten and fill what would otherwise be deep blue shade.
 const ENV_FRAG = /* glsl */ `
-  varying vec3 vDir; uniform vec3 uGround; ${SKY_GLSL}
-  void main(){ vec3 d = normalize(vDir); vec3 s = skyColor(d); s = mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, 0.55) * 1.25; gl_FragColor = vec4(mix(uGround, s, smoothstep(-0.12, 0.10, d.y)), 1.0); }`;
+  varying vec3 vDir; uniform vec3 uGround; uniform vec3 uTint; uniform float uVivid; ${SKY_GLSL}
+  void main(){ vec3 d = normalize(vDir); vec3 s = skyColor(d); s = mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, uVivid) * uTint; gl_FragColor = vec4(mix(uGround, s, smoothstep(-0.12, 0.10, d.y)), 1.0); }`;
 
 export class SkySystem {
   constructor(scene, renderer, terrain) {
@@ -75,7 +75,7 @@ export class SkySystem {
     scene.add(this.sun, this.sun.target);
 
     this.envScene = new THREE.Scene(); this.envGround = new THREE.Color();
-    this.envScene.add(dome(ENV_FRAG, { uSkyLut: shared.uSkyLut, uGround: { value: this.envGround } }));
+    this.envScene.add(dome(ENV_FRAG, { uSkyLut: shared.uSkyLut, uGround: { value: this.envGround }, uVivid: (this.envVivid = { value: 0.55 }), uTint: { value: (this.envTint = new THREE.Color()) } }));
     this.pmrem = new THREE.PMREMGenerator(renderer); this.envTarget = null;
     this._x = new THREE.Vector3(); this._y = new THREE.Vector3(); this._up = new THREE.Vector3(0, 1, 0);
     this.adapt = 1; this._tick = 0; this._target = 1; this._last = new THREE.Vector3(1e9, 0, 0);
@@ -110,7 +110,7 @@ export class SkySystem {
     const alt = (this.altitude = this._direction(this.hour, 12.4, 4 * RAD, this.sunDir)), deg = alt / RAD; // early spring; local solar noon is about 12:25
     const moonAlt = this._direction(this.hour, 0.6, 12 * RAD, this.moonDir);
     this.day = smoothstep(alt, -0.10, 0.06); this.warm = 1 - smoothstep(alt, 0.0, 0.42);
-    const night = smoothstep(-deg, 4.5, 10), moon = 0.62 * night * smoothstep(moonAlt, 0.02, 0.2);
+    const night = smoothstep(-deg, 3.5, 9), moon = 0.62 * night * smoothstep(moonAlt, 0.02, 0.2);
 
     // Real light drops a thousandfold through dusk. The eye adapts; here part of that is built into the light itself, the rest is exposure.
     const T = transmittance(2.8, this.sunDir.y, [0, 0, 0]), sky = this.lut; sky.fill(0);
@@ -118,14 +118,15 @@ export class SkySystem {
     const irr = skyIrradiance(sky), physical = lum(T) * SUN_POWER * Math.max(this.sunDir.y, 0.3) + Math.PI * lum(irr);
     const wanted = deg > 6 ? 0 : lerp(0.30, 2.8, smoothstep(deg, -3.5, 7)) * smoothstep(deg, -11, -5);
     const boost = clamp(wanted / Math.max(physical, 1e-6), deg > -4 ? 1 : 0, 900);
+    const fill = Math.max(boost, Math.min(900, lerp(0.3, 0.5, smoothstep(deg, -6, 1)) * smoothstep(deg, -11, -5) / Math.max(Math.PI * lum(irr), 1e-6))); // with the sun on the horizon the valley lies in shade, so the sky alone must carry it
     // after sunset ozone turns everything but the glow low in the west deep blue
     const dusk = smoothstep(-deg, -1, 4.5), hs = Math.hypot(this.sunDir.x, this.sunDir.z) || 1;
     for (let j = 0, o = 0; j < LUT_H; j++) for (let i = 0; i < LUT_W; i++, o += 4) {
       const az = (i + 0.5) / LUT_W * 2 * Math.PI, west = Math.max(0, (Math.sin(az) * this.sunDir.x + Math.cos(az) * this.sunDir.z) / hs) ** 2 * (1 - smoothstep(j / (LUT_H - 1), 0.15, 0.55)), k = dusk * (1 - west * 0.85), l = sky[o] * 0.2126 + sky[o + 1] * 0.7152 + sky[o + 2] * 0.0722;
-      sky[o] = lerp(sky[o], l * 0.62, k) * boost; sky[o + 1] = lerp(sky[o + 1], l * 0.95, k) * boost; sky[o + 2] = lerp(sky[o + 2], l * 2.3, k) * boost;
+      sky[o] = lerp(sky[o], l * 0.62, k) * fill; sky[o + 1] = lerp(sky[o + 1], l * 0.95, k) * fill; sky[o + 2] = lerp(sky[o + 2], l * 2.3, k) * fill;
     }
     if (moon > 0) addSky(sky, this.moonDir, moon * 1.5);
-    for (let i = 0; i < sky.length; i += 4) { sky[i] += 0.0022 * night; sky[i + 1] += 0.0034 * night; sky[i + 2] += 0.0068 * night; }
+    for (let i = 0; i < sky.length; i += 4) { sky[i] += 0.0062 * night; sky[i + 1] += 0.0098 * night; sky[i + 2] += 0.0185 * night; }
     for (let i = 0; i < sky.length; i++) this.lut16[i] = THREE.DataUtils.toHalfFloat(Math.min(sky[i], 6e4));
     this.lutTex.needsUpdate = true; skyIrradiance(sky, irr);
 
@@ -144,11 +145,12 @@ export class SkySystem {
     u.uCloudSun.value.setRGB(lerp(ct[0], lum(ct), 0.2) + moon * 0.10, lerp(ct[1], lum(ct), 0.2) + moon * 0.13, lerp(ct[2], lum(ct), 0.2) + moon * 0.17);
     const grey = lum(irr); u.uCloudAmb.value.setRGB(lerp(irr[0], grey, 0.5) * 1.1, lerp(irr[1], grey, 0.5) * 1.1, lerp(irr[2], grey, 0.5) * 1.1);
     u.uDisc.value.setRGB(T[0], T[1], T[2]).multiplyScalar(260 * Math.min(boost, 2)); u.uStars.value = smoothstep(-deg, 5, 11);
-    this.haze = lum(irr); this.exposure = Math.pow(10 / clamp(this.sun.intensity * Math.max(this.lightDir.y, 0.3) + Math.PI * lum(irr), 0.3, 10), 0.2) * (1 + 0.35 * moon);
+    this.haze = lum(irr); this.exposure = Math.pow(10 / clamp(this.sun.intensity * Math.max(this.lightDir.y, 0.3) + Math.PI * lum(irr), 0.3, 10), 0.2) * (1 + 0.5 * night);
 
+    const glow = this.warm * smoothstep(deg, -6, 0); this.envVivid.value = 0.55 + 0.35 * glow; this.envTint.setRGB(1.25 + 0.34 * glow, 1.25 - 0.03 * glow, 1.25 - 0.02 * glow); // peaks in the last light throw a rose tint into the shade
     this.envTarget?.dispose();
     this.envTarget = this.pmrem.fromScene(this.envScene, 0, 0.1, 10);
-    this.scene.environment = this.envTarget.texture; this.scene.environmentIntensity = 2.0;
+    this.scene.environment = this.envTarget.texture; this.scene.environmentIntensity = 2.0 + 2.2 * night + 0.7 * this.warm * (1 - night); // moonlit rock and the far, sunlit side of the valley both fill the shade
     const step = Math.abs(this.hour - prev); this.terrain.bakeLight(this.lightDir, Math.min(step, 24 - step) > 0.25);
   }
 
@@ -159,7 +161,7 @@ export class SkySystem {
     const jumped = this._last.distanceToSquared(focus) > 1e4; this._last.copy(focus);
     if (jumped || this._tick++ % 12 === 0) {
       const t = this.terrain, y = t.height(focus.x, focus.z), low = 1 - smoothstep(focus.y - y, 60, 500), head = this._x.copy(focus).setY(focus.y + 1.8), shade = solid && focus.y - y < 40 ? 1 - solid.segment(head, this._y.copy(head).addScaledVector(this.lightDir, 70), 0.1) : 0, sun = t.lit(focus, this.lightDir) * (shade > 0 ? 0.25 : 1), snow = t.snowAt(focus.x, focus.z, y);
-      this._target = lerp(1, lerp(1.7, 1, sun), low) * lerp(lerp(1, 0.93, low), lerp(0.92, 0.68, sun), snow);
+      this._target = lerp(1, lerp(1.7 + 0.9 * this.warm * (1 - snow), 1, sun), low) * lerp(lerp(1, 0.93, low), lerp(0.92 - 0.14 * this.warm, 0.68, sun), snow);
     }
     this.adapt += (this._target - this.adapt) * (jumped ? 1 : 1 - Math.exp(-dt * 1.3));
     // keep the shadow box around the player, moving in whole texels across the light's own plane so edges do not crawl
