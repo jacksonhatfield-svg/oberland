@@ -14,7 +14,7 @@ export class Life {
     /** Where living things can be heard: { kind, pos, level }, level 0 to 1 by distance. */
     this.sources = [this.people.talk, this.birds.calls]; const crowd = world.crowd || []; this.people.settle(crowd); this.setQuality(null, game.qualityName);
     S.open((head) => { this.people.open(head); this.skiers.open(head); this.herds.open(head); this.birds.open(head, crowd); this.flyers.open(head); this.sources.push(...this.herds.sources); });
-    world.events.on('spawn', () => { this.skiers.fresh = this.birds.fresh = true; });
+    world.events.on('spawn', () => { this.skiers.fresh = this.birds.fresh = true; }); world.events.on('cheers', () => this.people.cheer(game.player));
   }
   update(dt, time, view, camera) {
     const S = this.stage; if (!S.ready) return; const night = shared.uNight.value; S.begin(camera);

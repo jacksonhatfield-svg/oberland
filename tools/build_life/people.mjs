@@ -32,7 +32,7 @@ const headRegion = (face) => (u, v, r, g, b) => {
 };
 const BODIES = [
   { name: 'man', file: men, body: 'm024_body', head: 'm024_head', cell: [0, 0, 512, 512], face: [0, 512, 512, 512], round: [0.215, 0.4, 0.33],
-    region: (u, v, r, g, b) => { const s = Math.abs(u - 0.5); if (v > 0.835 && s > 0.245) return [SKIN, 1]; if (v < 0.425 && s > 0.19) return [TROUSERS, 1]; if (v > 0.68 && s > 0.1 && s < 0.29 && !(s > 0.2 && v < 0.8)) return [0, 0]; return s < 0.02 && v > 0.49 && v < 0.555 && lum(r, g, b) > 0.35 ? [0, 0] : [JACKET, 1]; } },
+    region: (u, v, r, g, b) => { const s = Math.abs(u - 0.5); if (v > 0.835 && s > 0.245) return [SKIN, 1]; if (v < 0.425 && s > 0.19) return [TROUSERS, 1]; if (v > 0.68 && s > 0.09 && s < 0.29 && r > g * 2.5 && r > 0.05 && !(v > 0.86 && s > 0.17)) return [v > 0.84 ? TROUSERS : JACKET, 1]; if (v > 0.8 && s > 0.1 && s < 0.29) return [0, 0]; if (v > 0.84 && s <= 0.1) return [TROUSERS, 1]; return s < 0.02 && v > 0.49 && v < 0.555 && lum(r, g, b) > 0.35 ? [0, 0] : [JACKET, 1]; } },
   { name: 'elder', file: conform(model('Male_Adult_05.fbx')), body: 'm009_body', head: 'm009_head', cell: [512, 0, 512, 512], face: [512, 512, 512, 512], round: [0.21, 0.38, 0.27],
     region: (u, v, r, g, b) => { const s = Math.abs(u - 0.5); if (v > 0.835 && s > 0.25) return [SKIN, 1]; if (v < 0.42 && s > 0.2) return [TROUSERS, 1]; return r > 0.2 && s < 0.23 && v < 0.8 && r > g * 1.1 ? [JACKET, 1] : [0, 0]; } },
   { name: 'woman', file: conform(model('Female_Adult_04.fbx')), body: 'f004_body', head: 'f004_head', cell: [1024, 0, 512, 512], face: [1024, 512, 512, 512], round: [0.2, 0.42, 0.29],

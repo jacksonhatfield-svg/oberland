@@ -7,7 +7,7 @@ const FABRIC = [0xd8402a, 0xf0b428, 0x2a7ac0, 0x3f9a4a, 0xe8e4da, 0xe06a28, 0x7a
 
 export class Birds {
   constructor(stage, world) {
-    this.stage = stage; this.world = world; this.cast = stage.cast('chough', AIR_LIMIT.high.birds, true); this.eagle = stage.cast('eagle', 2); this.count = AIR_LIMIT.medium.birds; this.home = null; this.homes = []; this.calls = { kind: 'choughs', pos: stage.eye.clone(), level: 0 }; this.fresh = true; this.alarm = 0;
+    this.stage = stage; this.world = world; this.cast = stage.cast('chough', AIR_LIMIT.high.birds); this.eagle = stage.cast('eagle', 2); this.count = AIR_LIMIT.medium.birds; this.home = null; this.homes = []; this.calls = { kind: 'choughs', pos: stage.eye.clone(), level: 0 }; this.fresh = true; this.alarm = 0;
     const r = dice(4242); this.all = Array.from({ length: AIR_LIMIT.high.birds }, (_, i) => ({ ...dress({ flags: SPREAD }), r, i, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, a: r() * TAU, wide: 0.55 + r() * 0.75, high: r(), turn: r() < 0.5 ? 1 : -1, beat: r() * 9, flap: 0, sit: 0, perch: null, wait: r() * 20, fright: 0, size: 0.95 + r() * 0.12 }));
     this.pair = [0, 1].map((i) => ({ ...dress(), a: i * 2.1, x: 0, y: 0, z: 0, flap: 0 }));
   }
@@ -16,7 +16,7 @@ export class Birds {
     // the flock knows where people eat: with a terrace on the cliff, that is where it hangs about
     const bar = crowd.filter((c) => c.prop === 'beer'); if (bar.length > 2) { const x = bar.reduce((s, c) => s + c.x, 0) / bar.length, y = bar.reduce((s, c) => s + c.y, 0) / bar.length, z = bar.reduce((s, c) => s + c.z, 0) / bar.length, near = this.homes.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z) ? a : b)); this.homes.push({ x: x + 34, y: y + 9, z, at: Math.hypot(near.x - x, near.z - z) < 350 ? near.at : [] }); }
   }
-  settle(b, h) { b.x = h.x + Math.sin(b.a) * 22 * b.wide; b.z = h.z + Math.cos(b.a) * 22 * b.wide; b.y = h.y + b.high * 16; b.vx = Math.cos(b.a) * 9 * b.turn; b.vz = -Math.sin(b.a) * 9 * b.turn; b.vy = 0; if (b.perch) b.perch.taken = false; b.perch = null; b.sit = 0; b.fright = 0; b.wait = 3 + b.r() * 22; if (b.i < h.at.length * 0.7 && !h.at[b.i].taken) { b.perch = h.at[b.i]; b.perch.taken = true; b.sit = 1; b.x = b.perch.x; b.y = b.perch.y; b.z = b.perch.z; b.yaw = b.a; b.wait = 15 + b.r() * 40; } }
+  settle(b, h) { b.x = h.x + Math.sin(b.a) * 14 * b.wide; b.z = h.z + Math.cos(b.a) * 14 * b.wide; b.y = h.y + b.high * 9; b.vx = Math.cos(b.a) * 9 * b.turn; b.vz = -Math.sin(b.a) * 9 * b.turn; b.vy = 0; if (b.perch) b.perch.taken = false; b.perch = null; b.sit = 0; b.fright = 0; b.wait = 3 + b.r() * 22; if (b.i < h.at.length * 0.7 && !h.at[b.i].taken) { b.perch = h.at[b.i]; b.perch.taken = true; b.sit = 1; b.x = b.perch.x; b.y = b.perch.y; b.z = b.perch.z; b.yaw = b.a; b.wait = 15 + b.r() * 40; } }
   leave(b) { b.sit = 0; if (b.perch) b.perch.taken = false; b.perch = null; b.wait = 14 + b.r() * 26; b.vy = 3.2; b.vx = Math.sin(b.yaw) * 3; b.vz = Math.cos(b.yaw) * 3; }
   fly(b, h, you, speed, time, dt, still) {
     const S = this.stage, dx = b.x - you.pos.x, dy = b.y - you.pos.y - 1, dz = b.z - you.pos.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.01; b.fright = Math.max(0, b.fright - dt);
@@ -24,8 +24,8 @@ export class Birds {
     b.wait -= dt;
     if (b.sit) { if (b.wait < 0 && !still) this.leave(b); else { b.flags = PERCHED; b.mix = 0; b.row = S.row('choughsit', time * 0.8 + b.beat * 3); b.pitch = b.roll = 0; b.y = b.perch.y; return; } }
     if (b.wait < 0 && !b.perch && !b.fright) { const p = h.at[Math.floor(b.r() * h.at.length)]; if (p && !p.taken && Math.hypot(p.x - you.pos.x, p.z - you.pos.z) > 9) { b.perch = p; p.taken = true; } else b.wait = 6 + b.r() * 10; }
-    // a point running round the home, high and low and wide by turns, which each bird chases in its own time
-    b.a += b.turn * dt * 0.42 / b.wide; const wide = 24 * b.wide * (1 + 0.35 * Math.sin(time * 0.11 + b.i)); let tx = h.x + Math.sin(b.a) * wide, tz = h.z + Math.cos(b.a) * wide * 1.4, ty = h.y + b.high * 15 + 6 * Math.sin(time * 0.23 + b.i * 1.7), pull = 1.1, top = 11;
+    // the flock wanders about its home together, and inside it each bird chases a point of its own
+    b.a += b.turn * dt * 0.75 / b.wide; const wide = 9 * b.wide * (1 + 0.35 * Math.sin(time * 0.11 + b.i)); let tx = h.x + Math.sin(time * 0.17) * 20 + Math.sin(b.a) * wide, tz = h.z + Math.cos(time * 0.13) * 30 + Math.cos(b.a) * wide * 1.3, ty = h.y + 5 * Math.sin(time * 0.21) + b.high * 8 + 2.5 * Math.sin(time * 0.5 + b.i * 1.7), pull = 1.4, top = 11;
     if (b.perch && !b.fright) { tx = b.perch.x; ty = b.perch.y + 0.03; tz = b.perch.z; const l = Math.hypot(tx - b.x, tz - b.z); ty += Math.min(6, l * 0.28); top = clamp(l * 1.1, 1.2, 10); pull = 2.6; if (l < 0.5 && b.y - b.perch.y < 0.4) { b.sit = 1; b.vx = b.vy = b.vz = 0; b.x = tx; b.z = tz; b.wait = 12 + b.r() * 40; return; } }
     const ax = tx - b.x, ay = ty - b.y, az = tz - b.z, l = Math.sqrt(ax * ax + ay * ay + az * az) + 0.01, go = b.fright ? 14 : Math.min(top, 5 + l * 0.35), k = ease(b.fright ? 0.7 : pull, dt); if (b.perch && !b.fright) { b.vx += (ax / l * Math.min(go, top) - b.vx) * k; b.vz += (az / l * Math.min(go, top) - b.vz) * k; } else { b.vx += (ax / l * go - b.vx) * k; b.vz += (az / l * go - b.vz) * k; } b.vy += (clamp(ay * 0.8, -5, 3.4) - b.vy) * k;
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; const floor = this.world.terrain.height(b.x, b.z) + (b.perch ? 0.02 : 2.5); if (b.y < floor) { b.y += (floor - b.y) * ease(8, dt); b.vy = Math.max(b.vy, 1); }
@@ -39,7 +39,7 @@ export class Birds {
     if (h && night < 0.6) {
       if (h !== this.home && (!this.home || this.fresh || S.far2(this.home.x, this.home.y, this.home.z) > 500 * 500)) { this.home = h; for (const b of this.all) this.settle(b, h); }
       const speed = you.vel.length(), H = this.home; let x = 0, y = 0, z = 0;
-      for (let i = 0; i < this.count; i++) { const b = this.all[i]; this.fly(b, H, you, speed, time, dt, dt === 0); x += b.x; y += b.y; z += b.z; if (S.far2(b.x, b.y, b.z) < 480 * 480 && S.sees(b.x, b.y, b.z, 1.5)) this.cast.add(b.x, b.y, b.z, b.yaw, b.pitch, b.roll, b.size * 1.05, b); }
+      for (let i = 0; i < this.count; i++) { const b = this.all[i]; this.fly(b, H, you, speed, time, dt, dt === 0); x += b.x; y += b.y; z += b.z; if (S.far2(b.x, b.y, b.z) < 480 * 480 && S.sees(b.x, b.y, b.z, 1.5)) this.cast.add(b.x, b.y, b.z, b.yaw, b.pitch, b.roll, b.size * 1.1, b); }
       this.calls.pos.set(x / this.count, y / this.count, z / this.count); this.calls.level = clamp(1.1 - Math.sqrt(S.far2(this.calls.pos.x, this.calls.pos.y, this.calls.pos.z)) / 260, 0, 1) * (0.5 + 0.5 * this.alarm);
     } else if (!h) this.home = null;
     this.fresh = false;

@@ -27,17 +27,19 @@ export class People {
     this.places = crowd.map((c, i) => {
       const p = person(i + 101), beer = c.prop === 'beer', skis = c.prop === 'skis', stand = p.body === 'woman' ? 'standf' : 'stand'; if (beer) p.flags |= BEER; if (skis) p.flags |= UPRIGHT;
       p.clip = c.pose === 'sit' ? (beer ? 'sitbeer' : 'sit') : c.pose === 'lean' ? (beer ? 'leanbeer' : 'lean') : c.pose === 'cheers' || beer ? 'cheers' : skis ? 'skis' : c.group && i % 2 ? 'talk' : stand;
-      if (c.pose === 'cheers') p.flags |= BEER; return Object.assign(p, { x: c.x, y: c.y, z: c.z, yaw: c.yaw || 0, strolls: c.pose === 'walk'});
+      if (c.pose === 'cheers') p.flags |= BEER; return Object.assign(p, { x: c.x, y: c.y, z: c.z, yaw: c.yaw || 0, strolls: c.pose === 'walk', toast: -1});
     });
   }
   open(head) {
     this.towns = head.streets.map((s, t) => {
       const ways = s.ways.map((w) => { const p = w.p, n = p.length / 2, x = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = p[i * 2] / 10; z[i] = p[i * 2 + 1] / 10; } return { a: w.a, b: w.b, x, z, n }; }), from = {};
       ways.forEach((w) => { (from[w.a] ||= []).push(w); (from[w.b] ||= []).push(w); });
-      const walkers = Array.from({ length: PEOPLE_LIMIT.high.walkers }, (_, i) => { const p = person(t * 50 + i + 1), w = ways[(i * 7 + t) % ways.length]; if (p.r() < 0.3) p.flags |= PACK; return Object.assign(p, { way: w, dir: i & 1 ? 1 : -1, s: p.r() * (w.n - 1), dodge: 0, rest: 0, move: 1, walked: p.r() * 9, x: 0, y: 0, z: 0, yaw: 0, set: false }); });
+      const walkers = Array.from({ length: PEOPLE_LIMIT.high.walkers }, (_, i) => { const p = person(t * 50 + i + 1), w = ways[(i * 5 + t) % ways.length]; if (p.r() < 0.3) p.flags |= PACK; return Object.assign(p, { way: w, dir: i & 1 ? 1 : -1, s: p.r() * (w.n - 1), dodge: 0, rest: 0, move: 1, walked: p.r() * 9, x: 0, y: 0, z: 0, yaw: 0, set: false }); });
       return { x: s.x, z: s.z, from, walkers };
     }); this.pet = Object.assign(dress(), { x: 0, y: 0, z: 0, yaw: 0, owner: null, walked: 0, move: 0 });
   }
+  /** You raised your glass: those standing near with one raise theirs, not quite together. */
+  cheer(you) { for (const p of this.places) if (p.clip === 'cheers' && Math.hypot(p.x - you.pos.x, p.z - you.pos.z) < 14) p.toast = p.r() * 0.5; }
   /** Head and shoulders follow a passer-by who is near and roughly in front. */
   notice(p, you, dt) {
     const dx = you.pos.x - p.x, dz = you.pos.z - p.z, d2 = dx * dx + dz * dz; let look = 0;
@@ -50,13 +52,13 @@ export class People {
     // step aside: from someone close, and early from someone coming fast
     let want = 0, stop = p.rest > 0; const room = ROOM + Math.min(9, speed * 0.9);
     if (level && d2 < room * room) { const closing = speed < 1 || you.vel.x * rx + you.vel.z * rz < 0; if (closing) { const right = rz * ux - rx * uz; want = (right > 0 ? -1 : 1) * Math.min(1.6, room - Math.sqrt(d2) + 0.5); if (speed > 4 || d2 < 3.2) stop = true; } }
-    if (want) { const sx = p.x - uz * Math.sign(want) * 0.9, sz = p.z + ux * Math.sign(want) * 0.9; if (this.world.buildings.occupied(sx, sz, 0.5) || Math.abs(T.height(sx, sz) - p.y) > 0.8) want = 0; }
+    if (want) { const g = Math.sign(want), room = this.world.collision.clearance(p.x, p.z, -uz * g, ux * g, 1.6, 0.3); if (room < 0.4 || Math.abs(T.height(p.x - uz * g * 0.9, p.z + ux * g * 0.9) - p.y) > 0.8) want = p.dodge; }
     p.dodge += (want - p.dodge) * ease(want ? 5 : 1.2, dt); p.rest -= dt; p.move += ((stop ? 0 : 1) - p.move) * ease(5, dt);
     const go = p.move * 1.32 * p.pace, step = go * dt; p.s += p.dir * step / l; p.walked += (step + Math.abs(want - p.dodge) * dt * 0.5) / p.size;
     if (p.s <= 0 || p.s >= w.n - 1) { // at a corner: take another street, or stop for a while and turn back
       const end = p.s <= 0 ? w.a : w.b, all = town.from[end], next = all[Math.floor(p.r() * all.length)]; if (next === w || p.r() < 0.25) p.rest = 3 + p.r() * 9; p.way = next; p.dir = next === w ? -p.dir : next.a === end ? 1 : -1; p.s = p.dir > 0 ? 0.001 : next.n - 1.001;
     }
-    const o = 0.75 + p.dodge, tx = cx - uz * o, tz = cz + ux * o, k = p.set ? ease(6, dt) : 1; p.set = true; p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; p.y = T.height(p.x, p.z);
+    const o = 0.5 + p.dodge, tx = cx - uz * o, tz = cz + ux * o, k = p.set ? ease(6, dt) : 1; p.set = true; p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; p.y = T.height(p.x, p.z);
     p.yaw += wrap(Math.atan2(ux, uz) - p.yaw) * (k === 1 ? 1 : ease(4, dt));
     const S = this.stage, stand = p.body === 'woman' ? 'standf' : 'stand', walk = p.body === 'woman' ? 'walkf' : 'walk', c = S.clips[walk], stride = S.stride[walk]; p.row = S.row(stand, time + p.phase); p.row2 = S.row(walk, p.walked / stride * c[1] / c[2]); p.mix = p.move;
   }
@@ -70,7 +72,7 @@ export class People {
     const S = this.stage, L = this.limit, eye = S.eye, list = this.list, order = this.order; let n = 0, near = 0, sum = 0;
     for (const p of this.places) {
       const d = S.far2(p.x, p.y, p.z); if (d > 420 * 420) continue; if (d < 900) sum += 1 - d / 900; if (!S.sees(p.x, p.y + 0.6, p.z, 2.5)) continue;
-      this.notice(p, you, dt); p.mix = 0; p.row = S.row(p.clip, time * p.pace + p.phase); p.d = d; p.px = p.x; p.pz = p.z; p.py = p.yaw;
+      this.notice(p, you, dt); p.mix = 0; p.row = S.row(p.clip, time * p.pace + p.phase); if (p.toast >= 0) { p.toast += dt; p.row2 = S.row('cheers', 7.6 + p.toast); p.mix = clamp(p.toast * 2.5, 0, 1) * clamp((4.4 - p.toast) * 1.5, 0, 1); if (p.toast > 4.4) p.toast = -1; } p.d = d; p.px = p.x; p.pz = p.z; p.py = p.yaw;
       if (p.strolls) { // up and down on the spot they were given, turning round at each end
         const walk = p.body === 'woman' ? 'walkf' : 'walk', u = (time * 0.16 * p.pace + p.phase) % 2, k = u < 1 ? u : 2 - u, c = S.clips[walk], turn = clamp(((u % 1) - 0.93) / 0.07, 0, 1);
         p.px += Math.sin(p.yaw) * (k - 0.5) * STROLL; p.pz += Math.cos(p.yaw) * (k - 0.5) * STROLL; p.py += ((u < 1 ? 0 : 1) + turn) * Math.PI; p.row = S.row(walk, u * STROLL / S.stride[walk] * c[1] / c[2]);

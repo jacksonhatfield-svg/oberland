@@ -11,6 +11,9 @@ const slope = (x, z, d = 2) => Math.hypot(height(x + d, z) - height(x - d, z), h
 
 const lines = await sharp(D + 'lines.png').removeAlpha().raw().toBuffer({ resolveWithObject: true }), L = lines.info.width, mask = (x, z, ch) => lines.data[(clamp(z / 8192 * L | 0, 0, L - 1) * L + clamp(x / 8192 * L | 0, 0, L - 1)) * 3 + ch];
 const inHouse = (() => { const g = new Map(), S = 32; feat.obbs.forEach((o) => { const r = Math.hypot(o[4], o[5]) + 14; for (let j = (o[1] - r) / S | 0; j <= (o[1] + r) / S; j++) for (let i = (o[0] - r) / S | 0; i <= (o[0] + r) / S; i++) { const k = j * 512 + i; g.get(k)?.push(o) || g.set(k, [o]); } }); return (x, z, pad) => (g.get((z / S | 0) * 512 + (x / S | 0)) || []).some((o) => { const dx = x - o[0], dz = z - o[1]; return Math.abs(dx * o[2] + dz * o[3]) < o[4] + pad && Math.abs(-dx * o[3] + dz * o[2]) < o[5] + pad; }); })();
+/** Close to a real wall: half-metre cells along every upright face, since the bounding boxes of houses often reach across the street. */
+const walls = (() => { const b = gunzipSync(readFileSync(D + 'buildings.bin.gz')), nv = b.readUInt32LE(0), P = (i, k) => b.readFloatLE(4 + (i * 3 + k) * 4), set = new Set(); for (let i = 0; i < nv; i += 3) { if (Math.abs(b.readInt8(4 + nv * 12 + i * 3 + 1)) > 40) continue; const y = Math.min(P(i, 1), P(i + 1, 1), P(i + 2, 1)); if (y > height(P(i, 0), P(i, 2)) + 2.2) continue; for (let e = 0; e < 3; e++) { const a = i + e, c = i + (e + 1) % 3, l = Math.hypot(P(c, 0) - P(a, 0), P(c, 2) - P(a, 2)), m = Math.ceil(l / 0.4) || 1; for (let t = 0; t <= m; t++) set.add(((P(a, 2) + (P(c, 2) - P(a, 2)) * t / m) * 2 | 0) * 16384 + ((P(a, 0) + (P(c, 0) - P(a, 0)) * t / m) * 2 | 0)); } }
+  return (x, z, pad) => { const r = Math.ceil(pad * 2), i = x * 2 | 0, j = z * 2 | 0; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (a * a + b * b <= pad * pad * 4 + 0.5 && set.has((j + b) * 16384 + i + a)) return true; return false; }; })();
 const trees = new Uint8Array(1024 * 1024); { const b = gunzipSync(readFileSync(D + 'trees.bin.gz')), o0 = meta.treeChunks ** 2 * 4; for (let o = o0; o + 6 <= b.length; o += 6) { const i = b.readUInt16LE(o) >> 6, j = b.readUInt16LE(o + 2) >> 6; trees[j * 1024 + i]++; } }
 
 /** Cheapest way between two cells of a grid; cost(from, to, step) -> Infinity to forbid. */
@@ -23,10 +26,10 @@ const resample = (p, d) => { const out = [p[0]]; let left = d; for (let i = 1; i
 const deci = (p) => p.flatMap(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]);
 
 /** Streets as a small web: places to turn, and the ways between them. */
-export function streets(cx, cz, R = 270, count = 9) {
-  const N = 2 * R, at = (c) => [cx - R + c % N + 0.5, cz - R + (c / N | 0) + 0.5], ok = new Float32Array(N * N);
-  for (let c = 0; c < N * N; c++) { const [x, z] = at(c); ok[c] = mask(x, z, 0) > 120 && mask(x, z, 1) < 90 && mask(x, z, 2) < 60 && slope(x, z) < 0.36 && !inHouse(x, z, 1.1) && Math.hypot(x - cx, z - cz) < R - 4 ? 1 : 0; }
-  const edge = (c) => { let s = 0; for (const [a, b] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) s += 1 - (ok[c + a + b * N] || 0); return s; }, cost = (a, b, s) => (ok[b] ? s * (1 + 0.35 * edge(b)) : Infinity);
+export function streets(cx, cz, R = 235, count = 12) {
+  const N = 2 * R, at = (c) => [cx - R + c % N + 0.5, cz - R + (c / N | 0) + 0.5], ok = new Float32Array(N * N), steep = new Float32Array(N * N);
+  for (let c = 0; c < N * N; c++) { const [x, z] = at(c); ok[c] = mask(x, z, 0) > 70 && mask(x, z, 2) < 60 && slope(x, z) < 0.55 && !walls(x, z, 0.8) && Math.hypot(x - cx, z - cz) < R - 4 ? 1 : 0; steep[c] = Math.max(0, slope(x, z) - 0.22) * 9 + (walls(x, z, 1.6) ? 1.2 : 0); }
+  const edge = (c) => { let s = 0; for (const [a, b] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) s += 1 - (ok[c + a + b * N] || 0); return s; }, cost = (a, b, s) => (ok[b] ? s * (1 + 0.35 * edge(b) + steep[b]) : Infinity);
   let best = null; for (let k = 0, c0 = 0; k < 40; k++) { let near = Infinity; for (let c = 0; c < N * N; c++) if (ok[c]) { const [x, z] = at(c), d = Math.hypot(x - cx - Math.cos(k) * k * 3, z - cz - Math.sin(k) * k * 3); if (d < near) { near = d; c0 = c; } } const f = flood(N, c0, cost), size = f.d.reduce((s, v) => s + (v < Infinity), 0); if (!best || size > best.size * 1.5) best = { size, c0, f }; }
   const nodes = [best.c0], floods = [best.f], edges = [];
   while (nodes.length < count) { let far = -1, m = 45; for (let c = 0; c < N * N; c++) if (best.f.d[c] < Infinity) { let d = Infinity; for (const f of floods) d = Math.min(d, f.d[c]); if (d > m) { m = d; far = c; } } if (far < 0) break; let from = 0; floods.forEach((f, i) => { if (f.d[far] < floods[from].d[far]) from = i; }); edges.push([from, nodes.length]); nodes.push(far); floods.push(flood(N, far, cost)); }
