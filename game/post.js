@@ -2,27 +2,70 @@
 import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, Effect, EffectAttribute, BloomEffect, SMAAEffect, SMAAPreset } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
-import { shared, ground } from './lighting.js';
+import { shared, ground, LM_BASE } from './lighting.js';
 import { SKY_GLSL } from './atmosphere.js';
 
 // Replaces NaN / infinite pixels with black. The exponent bits are tested because GPU compilers may optimise isnan() away.
 const FINITE_GLSL = 'vec3 finite(highp vec3 c) { return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : c; }';
 
+/**
+ * A sea of cloud in the valley. Its top is a height field read from noise, its density a soft ramp below that, so the light lost along
+ * a stretch of the ray has an exact answer once the height at both ends is known: five stretches are enough, and ground, trees and
+ * peaks sink into it softly without any extra work. 8 texture reads, only while uDeck.z (density per metre) is above zero.
+ */
+const DECK_GLSL = /* glsl */ `
+  uniform vec4 uDeck; uniform vec2 uDeckMove; uniform vec3 uDeckSun, uDeckAmb, uSunTo; uniform sampler2D uFbm, uLightmap; uniform float uWorldSize;
+  const float SOFT = 46.0, FLOOR_SOFT = 90.0;
+  // round heads with creases between them, lumps, and a fine crumble, all from one read
+  float billow(vec2 p, float t) { vec4 n = textureLod(uFbm, p / 4600.0 + uDeckMove, clamp(log2(max(t, 1.0) * 0.0005), 0.0, 5.0)); return uDeck.x + uDeck.w * ((0.8 - n.a) * 2.3 - 0.42 + (n.b - 0.5) * 1.15 + (n.r - 0.5) * 0.34); }
+  float ramp(float u) { return u <= 0.0 ? 0.0 : u < 1.0 ? 0.5 * u * u : u - 0.5; } // integral of clamp(u, 0, 1)
+  float mean(float a, float b) { return abs(b - a) < 1e-3 ? clamp(0.5 * (a + b), 0.0, 1.0) : (ramp(b) - ramp(a)) / (b - a); }
+  // colour in rgb, how much of what lies behind still shows in a, and in 'at' how far away the cloud seems to be
+  vec4 deck(vec3 cam, vec3 dir, float far, out float at) {
+    at = 0.0; float dy = abs(dir.y) < 1e-4 ? 1e-4 : dir.y, hi = uDeck.x + uDeck.w, a = (hi - cam.y) / dy, b = (uDeck.y - cam.y) / dy, t0 = max(min(a, b), 0.0), t1 = min(max(a, b), far); if (t1 <= t0) return vec4(0.0, 0.0, 0.0, 1.0);
+    // the noise only matters near the top; below that the cloud is even
+    float lo = (uDeck.x - uDeck.w - SOFT - cam.y) / dy, n0 = dy < 0.0 ? t0 : clamp(lo, t0, t1), n1 = dy < 0.0 ? clamp(lo, t0, t1) : t1, len = min(n1 - n0, 16000.0), trans = 1.0, w = 0.0, seen = 0.0, deep = 0.0;
+    float s0 = dy < 0.0 ? n1 : t0, s1 = dy < 0.0 ? t1 : n0, under = max(s1 - s0, 0.0) * mean((cam.y + dy * s0 - uDeck.y) / FLOOR_SOFT, (cam.y + dy * s1 - uDeck.y) / FLOOR_SOFT) * uDeck.z;
+    if (dy > 0.0) { float e = 1.0 - exp(-min(under, 30.0)); w = e; at = e * (s0 + min(0.7 / uDeck.z, s1 - s0)); deep = e * uDeck.w * 2.0; trans = 1.0 - e; }
+    if (len > 0.5) {
+      bool above = dy < 0.0 && n0 > 0.0; int last = above ? 5 : 4; // from above the first read is known: eight reads in all either way
+      float t = n0, end = n0 + len, y = cam.y + dy * t, u0 = ((above ? uDeck.x : billow(cam.xz + dir.xz * t, t)) - y) / SOFT;
+      for (int i = 1; i <= last; i++) { // step by the clearance above the cloud, then in short paces through its skin; the last stretch takes the rest
+        float tn = i == last ? end : min(end, t + max(-u0 * SOFT / (abs(dy) + 0.4), 45.0 + 0.07 * t)), span = tn - t; vec2 q = cam.xz + dir.xz * tn; y = cam.y + dy * tn; float u1 = (billow(q, tn) - y) / SOFT;
+        float tau = mean(u0, u1) * span * uDeck.z, e = trans * (1.0 - exp(-min(tau, 30.0))), start = u1 - u0 > 1e-3 ? clamp(-u0 / (u1 - u0), 0.0, 1.0) * span : 0.0; // where in this stretch the cloud begins
+        at += e * (t + start + min(0.7 / uDeck.z, (span - start) * 0.5)); w += e; deep += e * max(0.5 * (u0 + u1), 0.0) * SOFT; trans *= exp(-min(tau, 30.0)); t = tn; u0 = u1;
+      }
+    }
+    if (dy < 0.0) { float e = trans * (1.0 - exp(-min(under, 30.0))); at += e * (s0 + min(0.7 / uDeck.z, s1 - s0)); w += e; deep += e * uDeck.w * 2.0; trans *= exp(-min(under, 30.0)); }
+    if (w < 1e-4) return vec4(0.0, 0.0, 0.0, 1.0);
+    at /= w; deep /= w;
+    // light at the place the eye settles on: sun past the mountains, then the billow's own slope towards it, then what the cloud above lets through
+    vec3 p = cam + dir * at; vec2 toSun = uSunTo.xz / max(length(uSunTo.xz), 1e-3);
+    float h = billow(p.xz, at), slope = (billow(p.xz + toSun * 90.0, at) - h) / 90.0, top = 1.0 - exp(-max(deep, 0.0) / 80.0);
+    float facing = (uSunTo.y - slope * length(uSunTo.xz)) * inversesqrt(1.0 + slope * slope), lit = smoothstep(-0.28, 0.62, facing);
+    vec2 q = p.xz / uWorldSize; vec4 lm = texture2D(uLightmap, clamp(q, 0.0, 1.0)); vec2 edge = smoothstep(vec2(-0.02), vec2(0.03), q) * smoothstep(vec2(1.02), vec2(0.97), q);
+    float open = mix(1.0, smoothstep(-90.0, 90.0, max(p.y, h) - ${LM_BASE.toFixed(1)} - lm.r), edge.x * edge.y), mu = max(dot(dir, uSunTo), 0.0);
+    float hollow = clamp(0.5 + (h - uDeck.x) / (1.6 * uDeck.w), 0.0, 1.0);
+    vec3 c = uDeckAmb * mix(0.50, 1.12, hollow) * (1.0 - clamp(slope, -0.5, 0.5) * 0.45) * mix(1.0, 0.60, top) + uDeckSun * open * (lit * mix(0.62, 1.0, hollow) + 0.7 * pow(mu, 9.0)) * mix(1.0, 0.10, top);
+    return vec4(c, trans);
+  }`;
+
 class AerialPerspective extends Effect {
   constructor(camera) {
     super('AerialPerspective', /* glsl */ `
-      uniform mat4 uProjInv, uViewInv; uniform vec3 uCam, uSun, uGlow, uMistCol; uniform float uDensity, uMist, uMistTop, uExposure;
-      ${FINITE_GLSL} ${SKY_GLSL}
+      uniform mat4 uProjInv, uViewInv; uniform vec3 uCam, uSun, uGlow, uMistCol; uniform float uDensity, uMist, uMistTop, uExposure, uMurk;
+      ${FINITE_GLSL} ${SKY_GLSL} ${DECK_GLSL}
       float path(float k) { return abs(k) < 1e-3 ? 1.0 : (1.0 - exp(-k)) / k; }
       void mainImage(const in vec4 rawColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
         vec3 col = finite(rawColor.rgb);
         vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); v /= v.w;
         vec3 ray = (uViewInv * v).xyz - uCam; float d = max(length(ray), 0.01); vec3 dir = ray / d; float mu = max(dot(dir, uSun), 0.0);
+        vec3 air = vec3(0.0); float lift = uDensity * exp(-(uCam.y - 800.0) / 2600.0); bool sea = uDeck.z > 0.0;
+        if (depth < 1.0 || sea) air = skyColor(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.5 + 0.055, dir.z))) + uGlow * (pow(mu, 10.0) * 0.08 + pow(mu, 80.0) * 0.12);
         if (depth < 1.0) {
           // haze thins with altitude (integrated along the ray) and takes the colour of the sky behind it, so ridges recede into the horizon
-          float tau = uDensity * exp(-(uCam.y - 800.0) / 2600.0) * d * path(clamp(ray.y / 2600.0, -20.0, 20.0));
-          vec3 ext = exp(-tau * vec3(0.42, 0.78, 1.55));
-          vec3 air = skyColor(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.5 + 0.055, dir.z))) + uGlow * (pow(mu, 10.0) * 0.08 + pow(mu, 80.0) * 0.12);
+          float tau = lift * d * path(clamp(ray.y / 2600.0, -20.0, 20.0));
+          vec3 ext = exp(-tau * vec3(0.42, 0.78, 1.55) - uMurk * d);
           col = col * ext + air * (1.0 - ext);
         }
         // morning and evening mist pooled on the valley floor
@@ -31,13 +74,19 @@ class AerialPerspective extends Effect {
           float m = uMist * exp(-max(y0, -3.0)) * far * path(dy); m = 1.0 - exp(-min(m, 6.0));
           col = mix(col, uMistCol + uGlow * pow(mu, 12.0) * 0.1, m * 0.9);
         }
+        if (sea) {
+          float at; vec4 c = deck(uCam, dir, depth < 1.0 ? d : 60000.0, at);
+          vec3 ext = exp(-lift * at * path(clamp(dir.y * at / 2600.0, -20.0, 20.0)) * vec3(0.42, 0.78, 1.55)); col = mix(c.rgb * ext + air * (1.0 - ext), col, c.a);
+        }
         outputColor = vec4(col * uExposure, rawColor.a);
       }`, {
       attributes: EffectAttribute.DEPTH,
       uniforms: new Map([
         ['uProjInv', new THREE.Uniform(camera.projectionMatrixInverse)], ['uViewInv', new THREE.Uniform(camera.matrixWorld)], ['uCam', new THREE.Uniform(camera.position)],
         ['uSun', new THREE.Uniform(new THREE.Vector3())], ['uGlow', new THREE.Uniform(new THREE.Color())], ['uMistCol', new THREE.Uniform(new THREE.Color())], ['uSkyLut', shared.uSkyLut],
-        ['uDensity', new THREE.Uniform(0.00003)], ['uMist', new THREE.Uniform(0)], ['uMistTop', new THREE.Uniform(860)], ['uExposure', new THREE.Uniform(0.3)],
+        ['uDensity', new THREE.Uniform(0.00003)], ['uMist', new THREE.Uniform(0)], ['uMistTop', new THREE.Uniform(860)], ['uExposure', new THREE.Uniform(0.3)], ['uMurk', new THREE.Uniform(0)],
+        ['uDeck', new THREE.Uniform(new THREE.Vector4(1400, 1080, 0, 80))], ['uDeckMove', new THREE.Uniform(new THREE.Vector2())], ['uDeckSun', new THREE.Uniform(new THREE.Vector3())], ['uDeckAmb', new THREE.Uniform(new THREE.Vector3())], ['uSunTo', new THREE.Uniform(new THREE.Vector3(0, 1, 0))],
+        ['uFbm', shared.uFbm], ['uLightmap', shared.uLightmap], ['uWorldSize', shared.uWorldSize],
       ]),
     });
   }
@@ -101,13 +150,14 @@ export class Post {
   }
 
   setSky(sky) {
-    const u = this.aerial.uniforms, g = this.grade.uniforms, { day, warm } = sky, dusk = warm * day, night = 1 - day, h = sky.hour;
+    const u = this.aerial.uniforms, g = this.grade.uniforms, { day, warm } = sky, dusk = warm * day, night = 1 - day, h = sky.shown;
     u.get('uSun').value.copy(sky.lightDir);
     u.get('uGlow').value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * (day * 0.9 + 0.1));
     u.get('uDensity').value = 0.000020 + 0.000014 * dusk;
-    this.sky = sky;
+    this.sky = sky; this.version = sky.version;
+    u.get('uSunTo').value.copy(sky.lightDir); u.get('uDeckSun').value.setFromColor(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.27); { const c = sky.uniforms.uCloudAmb.value; u.get('uDeckAmb').value.set(c.r * 2.4, c.g * 2.4, c.b * 2.45); }
     const b = (a, c, d, e) => THREE.MathUtils.smoothstep(h, a, c) * (1 - THREE.MathUtils.smoothstep(h, d, e)); // mist rises before dawn, burns off by mid-morning, and gathers again at dusk
-    u.get('uMist').value = 0.0016 * b(3, 5.5, 7.4, 9.4) + 0.00035 * b(18.4, 20, 23, 24.5);
+    u.get('uMist').value = (0.0016 * b(3, 5.5, 7.4, 9.4) + 0.00035 * b(18.4, 20, 23, 24.5)) * (1 - sky.cloud);
     const a = sky.uniforms.uCloudAmb.value, s = sky.uniforms.uCloudSun.value; u.get('uMistCol').value.setRGB(a.r * 1.3 + s.r * 0.12, a.g * 1.3 + s.g * 0.12, a.b * 1.3 + s.b * 0.12);
     g.get('uShadow').value.setRGB(1 - 0.02 * dusk - 0.05 * night, 1 - 0.015 * night, 1 + 0.03 * dusk + 0.05 * night); g.get('uLight').value.setRGB(1.0 + 0.05 * dusk, 1.003 - 0.004 * dusk, 1.02 - 0.085 * dusk);
     g.get('uSat').value = 1.22 + 0.16 * dusk - 0.12 * night;
@@ -117,6 +167,8 @@ export class Post {
 
   render(dt) {
     // Depth precision is set almost entirely by the near plane, so push it out as far as the nearest thing (the rider, or the ground) allows.
+    if (this.sky && this.sky.version !== this.version) this.setSky(this.sky);
+    if (this.sky) { const u = this.aerial.uniforms, d = this.sky.deck; u.get('uMurk').value = this.sky.murk; u.get('uDeck').value.set(d.top, d.base, d.density, d.billow); u.get('uDeckMove').value.set(d.x, d.z); }
     if (this.sky) this.aerial.uniforms.get('uExposure').value = 0.56 * this.sky.exposure * this.sky.adapt;
     const c = this.camera, p = c.position, room = Math.min(p.distanceTo(shared.uFocus.value) * 0.16, (p.y - ground.height(p.x, p.z)) * 0.4, 3), near = Math.max(0.4, Math.round(room * 5) / 5);
     if (Math.abs(c.near - near) > 0.15) { c.near = near; c.updateProjectionMatrix(); }
