@@ -420,7 +420,7 @@ const TERRAIN_FRAG = /* glsl */ `
 #else
   snow *= 1.0 - road * 0.85 * (1.0 - smoothstep(1350.0, 1600.0, vWPos.y)); snow *= 1.0 - wet * 0.9;
 #endif
-  snow *= hold * (1.0 - forest * 0.75 * (1.0 - smoothstep(1800.0, 2050.0, vWPos.y)));
+  snow *= hold * (1.0 - forest * 0.75 * (1.0 - smoothstep(sl + 60.0, sl + 260.0, vWPos.y))); // under trees it lies thin near the snow line, then closes over
   snow = clamp(snow, 0.0, 1.0);
   if (snow > 0.004) {
     float fine = 1.0 - smoothstep(25.0, 130.0, dist), wide = 1.0 - smoothstep(350.0, 1500.0, dist); vec2 sg = vec2(0.0); float sc = 0.5;
