@@ -7,6 +7,7 @@ import { Run } from './run.js';
 import { Hud } from './hud.js';
 import { Title, Pause, Sports, Keys, Result, photoTips } from './screens.js';
 import { Journal } from './journal.js';
+import { Shop } from './shop.js';
 import { Settings } from './settings.js';
 import { MapScreen } from './map.js';
 import { SheetStore } from './sheet/store.js';
@@ -21,7 +22,7 @@ export class Ui {
   constructor(host, game) {
     this.game = game; this.settings = game.settings = new Prefs(game); this.store = new SheetStore(); this.loading = Loading.on(host); this.muted = false; this.from = 'title'; this.sub = null; this.screen = null;
     this.root = el('div', 'ui'); this.root.dataset.state = 'loading'; host.insertBefore(this.root, this.loading.root); this.run = new Run(game); this.hud = new Hud(this.root, game);
-    this.screens = { title: new Title(this), paused: new Pause(this), map: new MapScreen(this), sports: new Sports(this), settings: new Settings(this), keys: new Keys(this), stamps: new Journal(this), result: new Result(this) };
+    this.screens = { title: new Title(this), paused: new Pause(this), map: new MapScreen(this), sports: new Sports(this), settings: new Settings(this), keys: new Keys(this), stamps: new Journal(this), result: new Result(this), shop: new Shop(this) };
     for (const s of Object.values(this.screens)) { s.root.hidden = true; this.root.append(s.root); }
     this.root.append(photoTips()); this.message = el('div', 'screen message paper'); this.message.setAttribute('role', 'alertdialog'); this.message.hidden = true; this.root.append(this.message);
     game.events.on('line', (r) => setTimeout(() => { game.pause(); this.screens.result.set(r); this.open('result'); })); // after the physics step that finished it

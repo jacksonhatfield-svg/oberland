@@ -107,6 +107,9 @@ npm run bake
 - [postprocessing](https://github.com/pmndrs/postprocessing) and [n8ao](https://github.com/N8python/n8ao) — bloom, tone mapping, SMAA, ambient occlusion
 - The rider is adapted from the Microsoft Rocketbox avatar library (MIT, notice in `public/models/LICENSE-Microsoft-Rocketbox.txt`);
   `tools/build_rider.mjs` rebuilds `public/models/rider.glb`. Sport poses, gear and crashes are procedural
+- The people, cows, sheep, ibex and dog are adapted from the same library (notice in
+  `public/life/LICENSE-Microsoft-Rocketbox.txt`); `tools/build_life.mjs` rebuilds `public/life`. Birds, paragliders and
+  wingsuits are modelled in code
 - [Next.js](https://nextjs.org) — app shell and static export
 
 ## Data and credits

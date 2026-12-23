@@ -74,6 +74,7 @@ vec2 terrainLight(vec3 p){ vec4 lm = texture2D(uLightmap, clamp(p.xz / uWorldSiz
  */
 export function patchLit(material, extra = {}) {
   patchChunks();
+  if (material.transparent && material.side === THREE.DoubleSide) material.forceSinglePass = true; // three.js would draw glass and ropes twice
   material.defines = { ...(material.defines || {}), USE_SUNMAP: '' };
   const key = extra.key || 'lit', lm = extra.lightmap;
   const lmUniforms = lm ? { uLightmap: lm.texture, uWorldOrg: { value: lm.origin }, uWorldSize: { value: lm.size } } : { uWorldOrg: { value: 0 } };

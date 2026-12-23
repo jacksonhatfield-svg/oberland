@@ -153,7 +153,11 @@ export class Terrain {
   _surface(key, uniforms, vertexPars, chunk, lightmap) {
     return patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
       key, uniforms: { ...uniforms, tRock: { value: this.detail.rock }, tSnowD: { value: this.detail.snow }, tTurf: { value: this.detail.turf } }, vertexPars, lightmap,
-      vertex: `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy;${lightmap ? '' : ' w += step(0.5, w); /* onto the survey points, so the drawn ground is the ground underfoot */'} transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0)${lightmap ? '' : ' - 0.045 * smoothstep(16.0, 5.0, distance(w, uFocus.xz)) /* a flat triangle can stand a hand higher than the ground: keep skis and boots out of it */'}, w.y); }`,
+      vertex: lightmap ? `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0), w.y); }` : /* glsl */ `
+        { vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; w += step(0.5, w); // onto the survey points, so the drawn ground is the ground underfoot
+          float y = hAt(w) - 0.045 * smoothstep(16.0, 5.0, distance(w, uFocus.xz)); // a flat triangle can stand a hand higher than the ground: keep skis and boots out of it
+          if (position.y < 0.0) { vec2 r = vec2(aOff.z * 4.0, 0.0); y = min(y, min(min(hAt(w + r), hAt(w - r)), min(hAt(w + r.yx), hAt(w - r.yx)))) - 6.0 - aOff.z * 5.0; } // a skirt reaches the lowest ground beside it: on a cliff, chunks two levels of detail apart part by eighty metres
+          transformed = vec3(w.x, y, w.y); }`,
       fragmentPars: (lightmap ? '#define FAR_TERRAIN\n' : '') + TERRAIN_PARS, fragmentColor: TERRAIN_FRAG, fragmentRough: 'roughnessFactor = tRough;',
       fragmentNormal: 'normal = unit( mat3( viewMatrix ) * tN );', fragmentEmissive: TERRAIN_GLOW,
     });
@@ -427,7 +431,8 @@ const TERRAIN_FRAG = /* glsl */ `
   if (rock > 0.004) {
     vec2 aw = abs(nW.xz) + 1e-4; float side = smoothstep(0.32, 0.68, aw.x / (aw.x + aw.y)); // 1: the wall faces east or west
 #ifndef FAR_TERRAIN
-    if (dist < 900.0) nW = unit(mix(nW, unpackN(textureLod(tNormal, uv, 2.3).rg), 0.85 * rock * (1.0 - smoothstep(500.0, 900.0, dist)))); // the 2 m survey only drapes over a wall; keep its broad shape
+    if (dist < 900.0) { vec3 bN = unpackN(textureLod(tNormal, uv, 2.3).rg); // the 2 m survey only drapes over a wall; keep its broad shape
+      nW = unit(mix(nW, bN, 0.85 * rock * (1.0 - smoothstep(500.0, 900.0, dist)) * (1.0 - smoothstep(0.2, 0.45, bN.y - nW.y)))); } // but the two sides of a gully average to level ground, which would grow moss
 #endif
     float bend = (nA.g - 0.5) * 60.0; vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.5, 0.5, 0.5, 0.0); vec3 g = vec3(0.0);
     float close = 1.0 - smoothstep(140.0, 420.0, dist), mid = 1.0 - smoothstep(2500.0, 7000.0, dist);

@@ -1,6 +1,7 @@
 // The valley in plain Node: the real terrain, buildings, trees and handling, without a renderer. Used by accept.mjs and lines.mjs.
 import fs from 'node:fs'; import zlib from 'node:zlib';
 import * as THREE from 'three';
+import { groundworks } from '../game/transit/track.js'; import { Lifts } from '../game/lifts.js'; import { Terrain } from '../game/terrain.js'; import { Trees } from '../game/trees.js';
 
 const DATA = new URL('../public/data/', import.meta.url);
 const read = (f) => fs.readFileSync(new URL(f, DATA)), share = (a) => { const s = new a.constructor(new SharedArrayBuffer(a.byteLength)); s.set(a); return s; };
@@ -11,12 +12,15 @@ export function decode() {
   for (let r = 0, i = 0; r < n; r++) for (let c = 0; c < n; c++, i++) { const v = ((raw[i] | (raw[n * n + i] << 8)) + (c ? q[i - 1] : 0) + (r ? q[i - n] : 0) - (r && c ? q[i - n - 1] : 0)) & 0xffff; q[i] = v; h[i] = meta.min + v * meta.step; }
   const b = zlib.gunzipSync(read('buildings.bin.gz')), bb = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), nv = new DataView(bb).getUint32(0, true);
   const t = zlib.gunzipSync(read('trees.bin.gz')), tb = t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength), nc = meta.treeChunks ** 2;
-  return { meta, h, position: share(new Float32Array(bb.slice(4, 4 + nv * 12))), info: share(new Float32Array(bb.slice(4 + nv * 15, 4 + nv * 31))), nv, counts: share(new Uint32Array(tb.slice(0, nc * 4))), records: share(new Uint8Array(tb, nc * 4)) };
+  const counts = new Uint32Array(tb.slice(0, nc * 4)), records = new DataView(tb, nc * 4), offsets = new Uint32Array(nc); for (let i = 1; i < nc; i++) offsets[i] = offsets[i - 1] + counts[i - 1];
+  const data = { meta, heights: h, features: JSON.parse(read('features.json')), trees: { counts, records, chunks: meta.treeChunks }, buildings: { count: nv, position: new Float32Array(bb.slice(4, 4 + nv * 12)), info: new Float32Array(bb.slice(4 + nv * 15, 4 + nv * 31)) } }; groundworks(data); // the ground as the stations and railways leave it
+  const terrain = Object.assign(Object.create(Terrain.prototype), { n, cell: meta.cell, size: meta.size, h, snowLine: 1560 }); Trees.prototype.clearFor.call({ terrain, counts, records, offsets, cleared: 0 }, { inRiver: () => false, falls: [], outlines: [] }, new Lifts(data, terrain), []); // and the forest as the ropes and rails leave it
+  const { count, position, info } = data.buildings; return { meta, h, position: share(position), info: share(info), nv: count, counts: share(counts), records: share(new Uint8Array(tb, nc * 4)) };
 }
 
 /** Build the world from `decode()`. `G()` then makes a game in it, `plane(degrees, extra)` an analytic slope to put under one. */
 export async function valley(D) {
-  const { Terrain } = await import('../game/terrain.js'), { sportById, initWorld, afterStep, rewind } = await import('../game/sports/index.js'), C = await import('../game/sports/common.js');
+  const { sportById, initWorld, afterStep, rewind } = await import('../game/sports/index.js'), C = await import('../game/sports/common.js');
   const { PLACES } = await import('../game/places.js'), { Flow } = await import('../game/flow.js'), { Rewind } = await import('../game/rewind.js');
   const terrain = Object.assign(Object.create(Terrain.prototype), { n: D.meta.n, cell: D.meta.cell, size: D.meta.size, h: D.h, snowLine: 1560 });
   const data = { meta: D.meta, buildings: { count: D.nv, position: D.position, info: D.info }, trees: { counts: D.counts, records: new DataView(D.records.buffer), chunks: D.meta.treeChunks } };

@@ -11,7 +11,7 @@ const data = { meta, heights: h, features: JSON.parse(read('features.json')), bu
 const natural = h.slice(), before = data.buildings.count, w0 = performance.now(), tracks = groundworks(data), works = performance.now() - w0;
 const terrain = Object.assign(Object.create(Terrain.prototype), { n, cell: meta.cell, size: meta.size, h, snowLine: 1560 }), lifts = new Lifts(data, terrain);
 const { counts, records } = data.trees, offsets = new Uint32Array(nc); for (let i = 1; i < nc; i++) offsets[i] = offsets[i - 1] + counts[i - 1];
-Trees.prototype.clearFor.call({ terrain, counts, records, offsets, _p: new THREE.Vector3(), cleared: 0 }, { inRiver: () => false, falls: [] }, lifts, []);
+Trees.prototype.clearFor.call({ terrain, counts, records, offsets, _p: new THREE.Vector3(), cleared: 0 }, { inRiver: () => false, falls: [], outlines: [] }, lifts, []);
 const log = [], events = { h: {}, on(t, f) { (this.h[t] ||= []).push(f); }, emit(t, d) { log.push({ t, ...d }); for (const f of this.h[t] || []) f(d); if (t === 'want') game.want = d.sport; } };
 const world = { terrain, buildings: null, lifts, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0, crowd: [] }; initWorld(world, data);
 const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: { gear: null } }, game = { player, want: null }, transit = new Transit(null, world, data, game), { rail } = lifts;

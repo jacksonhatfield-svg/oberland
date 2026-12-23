@@ -138,6 +138,7 @@ export class Post {
 
   /** Turn ambient occlusion and edge smoothing on or off without a reload. `quality`: { ao: null | 'Low' | 'Medium' | ..., smaa } */
   setQuality(quality) {
+    if (this.composer.getRenderer().getContext().isContextLost()) return; // a pass cannot be added now; the game asks again once the card is back
     if (quality.ao && !this.ao) {
       this.ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
       Object.assign(this.ao.configuration, { aoRadius: 2.2, distanceFalloff: 1.2, intensity: 2.0, halfRes: true, depthAwareUpsampling: true, screenSpaceRadius: false, color: new THREE.Color(0x05070c), gammaCorrection: false });
