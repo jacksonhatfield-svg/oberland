@@ -25,7 +25,7 @@ export class MapScreen {
       el('aside', '', el('h2', '', 'Oberland'), el('p', '', 'Lauterbrunnen valley, winter'), this.lines, el('h3', 'legend-head', 'Legend'), this.legend, this.scaleBar, this.back)); this.root.setAttribute('aria-label', 'Map'); this._mouse();
   }
   layout(m) {
-    this.m = m; const side = m.small ? Math.max(168, m.w * 0.27) : 334 * m.u, box = m.small ? { x: 12, y: 12, w: m.w - side - 24, h: m.h - 24 } : { x: 44 * m.u, y: 44 * m.u, w: m.w - side - 50 * m.u, h: m.h - 89 * m.u }; for (const k of Object.keys(box)) box[k] = Math.round(box[k]);
+    this.m = m; const side = m.small ? Math.max(168, m.w * 0.27) : 334 * m.u, box = m.small ? { x: 12, y: 12, w: m.w - side - 24, h: m.h - 24 } : { x: Math.max(43, 44 * m.u), y: Math.max(36, 44 * m.u), w: m.w - side - 6 * m.u - Math.max(43, 44 * m.u), h: m.h - 45 * m.u - Math.max(36, 44 * m.u) }; for (const k of Object.keys(box)) box[k] = Math.round(box[k]);
     for (const k of ['x', 'y', 'w', 'h']) this.root.style.setProperty(`--${k}`, `${box[k]}px`); this.sheet.figures = !m.small; const s = this.sheet.s; this.sheet.resize(m.w, m.h, box, m.u); if (!this.opened) this.sheet.look(4170, 3900, box.w / 7540); else if (s !== this.sheet.s) this._pins();
   }
   /** Draw the usual opening view ahead of time, so the map opens finished. */
@@ -42,7 +42,7 @@ export class MapScreen {
   }
   _choose(place, spot) {
     const t = this.ui.game.terrain, at = place || spot, near = nearestPlace(at.x, at.z); this.target = { place, spot }; this.name.set(place ? place.name : near ? `Near ${near.name}` : 'Open ground', place?.alt || t.height(at.x, at.z)); this.go.note.textContent = nameOf(place ? place.sport : this.ui.game.sport.id);
-    for (const b of this.pins) b.classList.toggle('is', b.place === place); this.sign.hidden = false; this.sign.style.animation = 'none'; void this.sign.offsetWidth; this.sign.style.animation = ''; this._pins(); this._into(at);
+    for (const b of this.pins) b.classList.toggle('is', b.place === place); this.sign.hidden = false; this.sign.classList.toggle('spot', !place); this.sign.style.animation = 'none'; void this.sign.offsetWidth; this.sign.style.animation = ''; this._pins(); this._into(at);
   }
   /** Move the sheet only as far as it takes to have the chosen spot and its sign in full view. */
   _into({ x, z }) {
@@ -76,8 +76,8 @@ export class MapScreen {
     };
     f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
     this.root.addEventListener('wheel', (e) => { e.preventDefault(); this.sheet.zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.005)), e.clientX, e.clientY); }, { passive: false });
-    this.root.addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') this.sheet.zoom(1.6); else if (e.key === '-') this.sheet.zoom(1 / 1.6); });
   }
+  key(e) { if (e.key === '+' || e.key === '=') this.sheet.zoom(1.6); else if (e.key === '-') this.sheet.zoom(1 / 1.6); }
   /** The right stick moves the sheet and the triggers zoom it. */
   _poll() {
     this.pad = requestAnimationFrame((t) => { const p = navigator.getGamepads?.().find((q) => q?.connected && q.mapping === 'standard'); if (p) { const dt = Math.min(0.05, (t - (this.padT || t)) / 1000), [x, y] = [p.axes[2], p.axes[3]].map((v) => (Math.abs(v) < 0.15 ? 0 : v)), z = p.buttons[7].value - p.buttons[6].value; if (x || y) this.sheet.drag(-x * 900 * dt, -y * 900 * dt); if (Math.abs(z) > 0.1) this.sheet.zoom(Math.exp(z * 1.6 * dt)); } this.padT = t; this._poll(); });

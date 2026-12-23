@@ -82,7 +82,7 @@ export class Ui {
   // --- moving around without a mouse
   _pad(on) { if (this.pad === on) return; this.pad = on; if (this.screen) labelKeys(this.screen.root, on); }
   _key(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return; this._pad(false); if (!this.screen) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return; this._pad(false); if (!this.screen) return; this.screen.key?.(e);
     if (ARROWS[e.key]) this._arrow(e); else if (this.sub === 'sports' && this.screens.sports.arms[e.key - 1]) this.screens.sports.arms[e.key - 1].click(); else if (this.sub === 'result' && e.code === 'KeyR') this.screens.result.again.click();
   }
   _arrow(e) { const at = document.activeElement, sideways = e.key === 'ArrowLeft' || e.key === 'ArrowRight'; if (sideways && at instanceof HTMLInputElement) return; e.preventDefault(); this._move(ARROWS[e.key]); }
