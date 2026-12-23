@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 // gauge: half the distance between lanes. hang: lowest point of the vehicle below the rope. clear: rope height kept above ground and roofs mid-line.
 // end: rope height above a levelled station site. pad: that site in the station's own frame [half width, from, to].
-export const CAR = { gauge: 3.5, hang: 7.15, clear: 10.5, end: 6.97, sag: 0.02, start: 10.4, dock: 4.6, minPylon: 14, speed: 8, accel: 0.8, dwell: 24, pad: [7.8, -3.5, 15.5] };
+export const CAR = { gauge: 3.5, hang: 7.15, clear: 10.5, end: 7.02, sag: 0.02, start: 10.4, dock: 4.6, minPylon: 14, speed: 8, accel: 0.8, dwell: 24, pad: [7.8, -3.5, 15.5] };
 export const CHAIR = { gauge: 2.3, hang: 3.6, clear: 5.6, end: 3.75, sag: 0.012, start: 6.5, dock: 0, minPylon: 7, speed: 2.4, gap: 17, load: 5.4, pad: [6.8, -5, 11] };
 export const specOf = (a) => (a.c === 'chair_lift' ? CHAIR : CAR);
 /** The survey calls the lift out of Lauterbrunnen by the name of the whole railway; its stations have names of their own. */
