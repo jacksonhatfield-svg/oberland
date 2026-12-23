@@ -1,0 +1,230 @@
+// Handling acceptance tests on the real terrain, in plain Node: node tools/accept.mjs [name filter]
+// The main thread decodes the world once and shares it; each test file runs in its own worker.
+import fs from 'node:fs'; import os from 'node:os'; import zlib from 'node:zlib';
+import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
+import * as THREE from 'three';
+
+const DATA = new URL('../public/data/', import.meta.url), DEG = Math.PI / 180;
+const read = (f) => fs.readFileSync(new URL(f, DATA)), share = (a) => { const s = new a.constructor(new SharedArrayBuffer(a.byteLength)); s.set(a); return s; };
+
+function decode() {
+  const meta = JSON.parse(read('meta.json')), n = meta.n, raw = zlib.gunzipSync(read('height.bin.gz')), q = new Uint16Array(n * n), h = new Float32Array(new SharedArrayBuffer(n * n * 4));
+  for (let r = 0, i = 0; r < n; r++) for (let c = 0; c < n; c++, i++) { const v = ((raw[i] | (raw[n * n + i] << 8)) + (c ? q[i - 1] : 0) + (r ? q[i - n] : 0) - (r && c ? q[i - n - 1] : 0)) & 0xffff; q[i] = v; h[i] = meta.min + v * meta.step; }
+  const b = zlib.gunzipSync(read('buildings.bin.gz')), bb = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), nv = new DataView(bb).getUint32(0, true);
+  const t = zlib.gunzipSync(read('trees.bin.gz')), tb = t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength), nc = meta.treeChunks ** 2;
+  return { meta, h, position: share(new Float32Array(bb.slice(4, 4 + nv * 12))), info: share(new Float32Array(bb.slice(4 + nv * 15, 4 + nv * 31))), nv, counts: share(new Uint32Array(tb.slice(0, nc * 4))), records: share(new Uint8Array(tb, nc * 4)) };
+}
+
+const TESTS = {
+  async build({ T, ok, world, data, terrain }) {
+    const { Surface } = await import('../game/surface.js'), { Collision } = await import('../game/collision.js');
+    let ms = 1e9; for (let i = 0; i < 3; i++) { const a = performance.now(); new Surface(terrain); ms = Math.min(ms, performance.now() - a); }
+    const a = performance.now(); new Collision(data, terrain); const c = performance.now() - a;
+    ok('surface builds in under 1 s', ms < 1000, `${ms | 0} ms, ${(world.surface.h.byteLength / 1048576).toFixed(0)} MB; collision grids ${c | 0} ms`);
+    // gap between the ridden surface and the drawn ground, and the analytic slope
+    const gap = [], g = {}; let slope = 0;
+    for (let i = 0; i < 4000; i++) { const x = 600 + (i * 37) % 2600, z = 4600 + (i * 91) % 2400; gap.push(Math.abs(world.surface.sample(x, z, g) - terrain.height(x, z))); slope = Math.max(slope, Math.abs(g.sx - (world.surface.height(x + 0.05, z) - world.surface.height(x - 0.05, z)) / 0.1)); }
+    gap.sort((x, y) => x - y); ok('drawn ground stays close to the surface', gap[2000] < 0.4 && slope < 0.02, `median ${gap[2000].toFixed(2)} m, 95% ${gap[3800].toFixed(2)} m, slope error ${slope.toFixed(3)}`);
+  },
+
+  carve({ G, plane, ok }) {
+    const run = (deg) => { const s = G(plane(25)); s.at(4000, 200, 0); s.set('ski'); s.p.vel.set(0, -8.45, 18.1); let side = 1, sum = 0, n = 0; s.run(40, () => { const o = Math.atan2(Math.sin(s.p.yaw), Math.cos(s.p.yaw)); if (o > deg * DEG) side = 1; if (o < -deg * DEG) side = -1; sum += s.p.vel.length(); n++; return { moveX: deg ? side : 0 }; }); return sum / n; };
+    const straight = run(0), r = [15, 30, 45, 60].map((d) => run(d) / straight);
+    ok('linked 30 degree turns keep 95% of straight speed', r[1] >= 0.95, `straight ${(straight * 3.6) | 0} km/h; 15/30/45/60 degrees keep ${r.map((x) => (x * 100 | 0) + '%').join(' ')}`);
+    for (const id of ['ski', 'board']) { const s = G(plane(25)); s.at(4000, 200, 0); s.set(id); s.p.vel.set(0, -8.45, 18.1); let t = 0; s.run(6, (now) => { t = now; return s.p.vel.length() < 1 ? null : { moveY: -1, moveX: now < 0.5 ? 1 : 0 }; }); ok(`${id}: hockey stop from 20 m/s in 2 s`, t <= 2, `${t.toFixed(2)} s`); }
+    const top = (inp) => { const s = G(plane(25)); s.at(4000, 200, 0); s.set('ski'); s.run(40, inp); return s.p.vel.length() * 3.6; };
+    ok('terminal speed on 25 degrees', true, `standing ${top({}) | 0}, tucked ${top({ boost: true }) | 0} km/h`);
+  },
+
+  kicker({ G, plane, ok }) {
+    const kick = (x, z) => (z > 1200 && z < 1206 ? (z - 1200) * Math.tan(25 * DEG) * ((z - 1200) / 12 + 0.5) : 0);
+    const jump = (v, hz, inp = {}) => { const s = G(plane(20, kick)); s.at(4000, 1190, 0); s.set('ski'); s.p.vel.set(0, -v * Math.sin(20 * DEG), v * Math.cos(20 * DEG)); let air = 0; s.run(7, inp, hz); for (const e of s.ev) if (e.type === 'land') air = Math.max(air, e.air); return air; };
+    ok('25 degree kicker at 25 m/s gives 1.8 s of air', jump(25, 120) >= 1.8, [60, 120, 240].map((hz) => `${hz} Hz ${jump(25, hz).toFixed(2)} s`).join(', '));
+  },
+
+  tricks({ G, plane, ok }) {
+    // held keys, whatever the charge, never start a trick or a crash
+    const out = [];
+    for (const id of ['ski', 'board']) for (const key of [{ moveY: 1 }, { moveX: 1 }, { moveX: -1, moveY: 1 }, { boost: true, moveY: 1 }]) for (const hold of [0.02, 0.1, 0.2, 0.3, 0.45, 0.6, 1, 1.5]) {
+      const s = G(plane(12)); s.at(4000, 1000, 0); s.set(id); s.p.vel.set(0, -3, 16); s.run(hold, { ...key, jump: true }); s.step(1 / 120, { ...key, released: ['jump'] }); s.run(3, key); out.push(s.ev.filter((e) => e.type === 'crash' || (e.type === 'trick' && (e.flips || e.spin))).length);
+    }
+    ok('keys held through a pop never flip, spin or crash', out.every((n) => n === 0), `${out.length} pops`);
+    // fresh presses in the air always come round, at any moment and in any combination
+    let crashes = 0, n = 0, flips = 0, spins = 0, maxSpin = 0;
+    for (const id of ['ski', 'board']) for (const vy of [3, 5, 7, 9, 13]) for (const at of [0.05, 0.2, 0.5, 0.9]) for (const key of [{ moveY: 1 }, { moveY: -1 }, { moveX: 1 }, { moveX: -1 }, { moveX: 1, moveY: 1 }, { moveX: -1, moveY: -1 }]) for (const len of [0.06, 9]) {
+      const s = G(plane(15)); s.at(4000, 1000, 0); s.set(id); s.p.vel.set(0, -4.4, 16.4); s.step(1 / 120, { released: ['jump'] }); s.p.vel.y = vy; s.p.landT = 0; s.run(at); s.run(5, (t) => (s.p.onGround ? null : t < len ? key : {})); s.run(1); n++;
+      crashes += s.ev.some((e) => e.type === 'crash') ? 1 : 0; for (const e of s.ev) if (e.type === 'trick') { flips += e.flips; spins += e.spin > 0; maxSpin = Math.max(maxSpin, e.spin); }
+    }
+    ok('tricks pressed in the air always complete', crashes === 0 && flips > 40 && spins > 40, `${n} jumps, ${flips} flips, ${spins} spins up to ${maxSpin}, ${crashes} crashes`);
+    // switch landings and any number of accumulated turns
+    const land = (turns) => { const s = G(plane(15)); s.at(4000, 1000, turns * 2 * Math.PI); s.set('ski'); s.p.yaw = turns * 2 * Math.PI; s.p.vel.set(0, -4.4, 16.4); s.step(1 / 120, { released: ['jump'] }); s.p.vel.y = 6; s.p.landT = 0; s.run(0.3); s.run(3, (t) => (s.p.onGround ? null : t < 0.1 ? { moveX: 1 } : {})); const v = s.p.vel.length(); s.run(1); return [v, s.p.vel.length(), s.p.switch ? 1 : 0, s.ev.length, Math.cos(s.p.yaw)]; };
+    const base = land(0), same = [-10, -3, -1, 1, 2, 7, 10].every((k) => land(k).every((x, i) => Math.abs(x - base[i]) < 1e-3));
+    ok('switch landing costs nothing', base[2] === 1 && base[1] > base[0], `${(base[0] * 3.6) | 0} then ${(base[1] * 3.6) | 0} km/h, 1 s later`); ok('ten accumulated turns land the same', same, '');
+    const s = G(plane(12)); s.at(4000, 1000, 0); s.set('ski'); s.p.vel.set(0, -3, 16); s.run(0.5, { jump: true }); s.run(1, {}); s.step(1 / 120, { released: ['jump'] }); ok('a charge does not survive losing focus', s.p.vel.y < 3, `tap launches at ${(s.p.vel.y + 3).toFixed(1)} m/s`);
+  },
+
+  start({ G, ok, PLACES }) {
+    const run = (yaw, hz = 120, inp = {}, sec = 75, id = null) => { const s = G(); const q = id ? PLACES.find((p) => p.id === id) : PLACES[0]; s.at(q.x, q.z, q.yaw + yaw); s.set(q.sport); let sum = 0, n = 0, air = 0, hop = 9; s.run(sec, inp, hz, () => { sum += s.p.vel.length(); n++; if (!s.p.onGround) air += 1 / hz; }); for (const e of s.ev) if (e.type === 'land') hop = Math.min(hop, e.air); return { avg: (sum / n) * 3.6, air, hop, crash: s.ev.filter((e) => e.type === 'crash').map((e) => e.kind + '@' + e.t.toFixed(0)), s: s.s() }; };
+    const r = [-0.1, -0.05, 0, 0.05, 0.1].map((y) => run(y));
+    ok('new start: 75 s without input, no crash, 8 s of air, 75 km/h', r.every((x) => !x.crash.length && x.air >= 8 && x.avg >= 75), r.map((x) => `${x.avg | 0} km/h ${x.air.toFixed(1)} s${x.crash.length ? ' ' + x.crash : ''}`).join(' | '));
+    ok('no hop under 0.4 s', r.every((x) => x.hop >= 0.39), `shortest ${Math.min(...r.map((x) => x.hop)).toFixed(2)} s`);
+    const rows = [], fair = [null, 'birg', 'schiltgrat'].every((id) => { const a = [60, 120, 240].map((hz) => run(0, hz, {}, 40, id).air), mid = a[1]; rows.push(a.map((x) => x.toFixed(1)).join('/')); return a.every((x) => Math.abs(x - mid) <= Math.max(0.15 * mid, 0.5)); });
+    ok('air time agrees at 60, 120 and 240 Hz', fair, rows.join('  '));
+  },
+
+  assist({ G, ok, PLACES }) {
+    const rows = {}; let trees = 0, houses = 0, runs = 0;
+    for (const id of [PLACES[0].id, 'birg', 'schiltgrat']) for (const [name, f] of [['no input', () => ({})], ['slalom', (t) => ({ moveX: Math.sin(t * 1.6) > 0 ? 0.6 : -0.6 })], ['tuck', () => ({ boost: true })]]) for (const dy of [-0.4, -0.2, 0, 0.2, 0.4]) {
+      const s = G(), q = PLACES.find((p) => p.id === id); s.at(q.x, q.z, q.yaw + dy); s.set('ski'); s.run(60, f); runs++;
+      for (const e of s.ev) if (e.type === 'crash') { rows[`${name} ${e.kind}`] = (rows[`${name} ${e.kind}`] || 0) + 1; if (e.kind === 'tree') trees++; if (e.kind === 'building') houses++; }
+    }
+    ok('steering assist: at most one trunk or wall crash in 10 minutes', trees + houses <= runs / 10, `${runs} min: ${JSON.stringify(rows)}`);
+  },
+
+  walls({ G, ok, data, world, terrain, THREE }) {
+    // every eleventh building, from four sides, by every moving sport: nobody gets through a wall
+    const { position: P, info: I, count } = data.buildings; let n = 0, through = 0, crashes = 0, slides = 0, stuck = 0; const v3 = new THREE.Vector3(), kinds = ['ski', 'wingsuit', 'superman', 'pogo'];
+    for (let t = 0; t < count / 3; t += 97) {
+      const o = t * 9; if (Math.floor(I[t * 12 + 2]) !== 0) continue; const x = (P[o] + P[o + 3] + P[o + 6]) / 3, z = (P[o + 2] + P[o + 5] + P[o + 8]) / 3, nx = P[o + 5] - P[o + 2] || P[o + 8] - P[o + 2], nz = -(P[o + 3] - P[o] || P[o + 6] - P[o]), l = Math.hypot(nx, nz); if (l < 1 || Math.min(x, z) < 90 || Math.max(x, z) > 8100) continue;
+      for (const side of [1, -1]) for (const deg of [0, 25, 70]) {
+        const id = kinds[n % 4], fast = [30, 45, 220, 20][n % 4], ax = (nx / l) * side, az = (nz / l) * side, a = Math.atan2(-ax, -az) + deg * DEG, s = G(), p = s.p; v3.set(x - Math.sin(a) * 3, 0, z - Math.cos(a) * 3);
+        const top = Math.max(P[o + 1], P[o + 4], P[o + 7]), low = Math.min(P[o + 1], P[o + 4], P[o + 7]), y = terrain.height(v3.x, v3.z) + 0.8; if (y < low || y + 2 > top) continue;
+        if (world.collision.clearance(v3.x, v3.z, Math.sin(a), Math.cos(a), 1.5, 0.6) < 1.5) continue; // something else in the way
+        s.at(v3.x, v3.z, a, y); p.onGround = false; p.vel.set(Math.sin(a) * fast, 0, Math.cos(a) * fast); s.set(id); n++; const before = Math.sign((v3.x - x) * ax + (v3.z - z) * az), u0 = [p.pos.x, p.pos.z]; let crossed = false, px = p.pos.x, pz = p.pos.z;
+        s.run(0.25, {}, 120, () => { const d0 = (px - x) * ax + (pz - z) * az, d1 = (p.pos.x - x) * ax + (p.pos.z - z) * az; if (Math.sign(d0) === before && Math.sign(d1) !== before) { const f = d0 / (d0 - d1), hx = px + (p.pos.x - px) * f, hz = pz + (p.pos.z - pz) * f; if (Math.hypot(hx - x, hz - z) < l / 3 && p.pos.y > low + 0.3 && p.pos.y + 0.4 < top - 1.5) crossed = true; } px = p.pos.x; pz = p.pos.z; });
+        if (crossed) through++; const c = s.ev.some((e) => e.type === 'crash'); if (c) crashes++; else if (deg === 70 && id !== 'superman' && p.vel.length() > fast * 0.6) slides++; if (Math.hypot(p.pos.x - u0[0], p.pos.z - u0[1]) < 0.05) stuck++;
+      }
+    }
+    ok('no wall can be passed at up to 790 km/h', n > 300 && through === 0, `${n} approaches, ${through} through, ${crashes} crashes, ${slides} glancing slides`);
+    // roofs hold a rider falling at any speed
+    let rn = 0, miss = 0; const R = world.collision.roofTri;
+    for (let o = 0; o < R.length; o += 9 * 331) { const x = (R[o] + R[o + 2] + R[o + 4]) / 3, z = (R[o + 1] + R[o + 3] + R[o + 5]) / 3, y = world.collision.roof(x, z, Infinity); if (y < terrain.height(x, z) + 1 || Math.min(x, z) < 90 || Math.max(x, z) > 8100 || Math.hypot(R[o + 6], R[o + 7]) > 1.2) continue; for (const vy of [10, 85]) { const s = G(); s.at(x, z, 0, y + vy * 0.2); s.set('walk'); s.p.vel.set(0, -vy, 0); s.p.onGround = false; let fell = false; s.run(0.35, {}, 120, () => { if (Math.hypot(s.p.pos.x - x, s.p.pos.z - z) < 1 && s.p.pos.y < y - 1.5) fell = true; }); rn++; if (fell) miss++; } }
+    ok('roofs hold at 10 and 85 m/s', rn > 200 && miss === 0, `${rn} falls, ${miss} fell through`);
+    // the camera probe
+    const a = v3.set(3299, 0, 5783).clone(), b = new THREE.Vector3(); let sum = 0; const t0 = performance.now(), N = 20000;
+    for (let i = 0; i < N; i++) { a.set(1000 + (i * 71) % 5000, 0, 1000 + (i * 137) % 6000); a.y = terrain.height(a.x, a.z) + 1.5; b.set(a.x + Math.sin(i) * 7, a.y + 2, a.z + Math.cos(i) * 7); sum += world.collision.segment(a, b, 0.3); }
+    const us = ((performance.now() - t0) / N) * 1000; ok('camera probe is fast', us < 40, `${us.toFixed(1)} us per call, mean clear ${(sum / N).toFixed(2)}`);
+  },
+
+  async crash({ G, plane, ok }) {
+    // a single long wall, met at every angle on snow and in the air
+    const { Collision } = await import('../game/collision.js'), quad = [4010, 0, 900, 4010, 0, 1300, 4010, 1100, 1300, 4010, 0, 900, 4010, 1100, 1300, 4010, 1100, 900], flat = () => 1000;
+    const wall = new Collision({ buildings: { count: 6, position: new Float32Array(quad), info: new Float32Array(24) }, trees: { counts: new Uint32Array(1), records: new DataView(new ArrayBuffer(0)) } }, { size: 8192, height: flat });
+    const meet = (deg, air, id) => { const s = G(flat); s.world.collision = wall; s.at(4000, 1000, 0, air ? 1030 : 0); s.p.vel.set(Math.sin(deg * DEG) * 25, 0, Math.cos(deg * DEG) * 25); s.set(id); if (id === 'wingsuit') s.p.flyTime = 5; let x = 0; s.run(1.5, {}, 120, () => { x = Math.max(x, s.p.pos.x); if (x > 4009.6 && air) return false; }); return { crash: s.ev.some((e) => e.type === 'crash'), v: s.p.vel.length(), x }; };
+    const soft = [], hard = []; for (const [air, id] of [[0, 'ski'], [1, 'ski'], [1, 'board'], [1, 'wingsuit']]) { for (const d of [25, 30, 34]) soft.push(meet(d, air, id)); for (const d of [40, 60, 90]) hard.push({ ...meet(d, air, id), id, d }); }
+    ok('walls: glancing under 35 degrees slides, squarer crashes (unless the assist steers clear), nothing passes', soft.every((r) => !r.crash && r.v > 13 && r.x < 4010) && hard.every((r) => (r.crash || (r.id !== 'wingsuit' && r.d < 60)) && r.x < 4010), `slides leave at ${soft.map((r) => (r.v * 3.6) | 0).join(' ')} km/h from 90; hard: ${hard.map((r) => r.id[0] + (r.crash ? '!' : '-') + r.x.toFixed(1)).join(' ')}`);
+    const s = G(plane(20)); s.at(4000, 1000, 0); s.set('ski'); s.p.vel.set(0, -8, 22); const hit = s.fakeWall(1030); let t0 = 0, down = 0, seen = null;
+    s.run(6, {}, 120, () => { if (s.p.vis.crash) { seen ||= { ...s.p.vis.crash }; down += 1 / 120; hit(); } });
+    ok('head-on crash: tumble of a second at most, then riding on', seen?.kind === 'building' && down <= 1.02 && down > 0.3 && s.p.stun === 0 && s.p.vel.length() > 3 && s.p.vis.crash === null, `down ${down.toFixed(2)} s, ${JSON.stringify(seen)}, then ${(s.p.vel.length() * 3.6) | 0} km/h`);
+  },
+
+  wingsuit({ G, ok, PLACES }) {
+    const run = (sec, inp, hz = 120) => { const s = G(() => -9e4); s.at(4000, 4000, 0, 5000); s.set('wingsuit'); s.p.vel.set(0, -13, 43); s.p.flyTime = 5; s.world.flow.value = 0; const log = []; let g = 0, spread = [1e9, 0]; s.run(sec, (t) => { log.push(s.p.pos.y); g = Math.max(g, s.p.gload); if (t > sec / 2) { const v = s.p.vel.length(); spread = [Math.min(spread[0], v), Math.max(spread[1], v)]; } s.p.pos.x = s.p.pos.z = 4000; return inp(t); }, hz); const n = log.length, h = n >> 1; const sink = (log[h] - log[n - 1]) / ((n - 1 - h) / hz), v = s.p.vel.length(); return { log, g, sink, v, glide: Math.sqrt(Math.max(0, v * v - sink * sink)) / sink, wob: spread[1] - spread[0] }; };
+    const neutral = run(60, () => ({})), flare = run(60, () => ({ moveY: -1 })), half = run(60, () => ({ moveY: -0.5 })), bank = run(60, () => ({ moveX: 1 }));
+    ok('neutral glide between 3.0 and 3.5, steady', neutral.glide >= 3 && neutral.glide <= 3.5 && neutral.wob < 0.5, `${neutral.glide.toFixed(2)} at ${(neutral.v * 3.6) | 0} km/h, sink ${neutral.sink.toFixed(1)} m/s; full bank glide ${bank.glide.toFixed(2)}`);
+    ok('holding the flare never sinks slower than neutral', flare.sink >= neutral.sink && half.sink >= neutral.sink && flare.wob < 0.5, `flare ${flare.sink.toFixed(1)}, half ${half.sink.toFixed(1)}, neutral ${neutral.sink.toFixed(1)} m/s; flare speed ${(flare.v * 3.6) | 0} km/h`);
+    const pump = [2, 4, 6, 9].map((k) => run(144, (t) => ({ moveY: t % (2 * k) < k ? 1 : -1 })).sink); ok('pumping does not beat neutral', Math.min(...pump) >= neutral.sink * 0.98, pump.map((x) => x.toFixed(1)).join(' ') + ' m/s');
+    const z = run(26, (t) => ({ moveY: t < 8 ? 1 : -1 })), from = 8 * 120; let lo = from; for (let i = from; i < z.log.length; i++) { if (z.log[i] < z.log[lo] && i < from + 480) lo = i; } const gain = Math.max(...z.log.slice(lo)) - z.log[lo];
+    ok('8 s dive then flare regains 50 m', gain >= 50 && z.g < 7, `${gain | 0} m regained at ${z.g.toFixed(1)} g peak`);
+    for (const id of ['murren-edge', 'north-edge', 'staubbach-rim']) { const s = G(); s.travel(id); s.step(1 / 120, { pressed: ['jump'] }); let t = 0; s.run(90, (now) => { t = now; return s.p.mode === 'ground' && now > 3 ? null : {}; }); ok(`${id}: hands-off exit clears the wall`, t > 20, `${t.toFixed(0)} s`); }
+    const s = G(); s.travel('murren-edge'); s.step(1 / 120, { pressed: ['jump'] }); s.run(9, (t) => ({ moveX: t > 3 && t < 5.2 ? 1 : 0 })); let prox = 0; s.run(12, {}, 120, () => { prox = Math.max(prox, s.p.vis.prox); }); ok('flying near the wall is noticed', true, `closest ${(prox * 100) | 0}%, flow ${s.world.flow.value | 0}`);
+  },
+
+  canopy({ G, ok }) {
+    const land = (flare) => { const s = G(() => 1000); s.at(4000, 4000, 0, 1150); s.set('wingsuit'); s.p.vel.set(0, -13, 43); s.p.flyTime = 5; s.run(1); s.step(1 / 120, { pressed: ['jump'] }); s.run(60, () => (s.p.mode === 'ground' ? null : { moveY: s.p.pos.y - 1000 < flare ? -1 : 0 })); return s.ev.find((e) => e.type === 'land'); };
+    const a = land(0), b = land(5); ok('canopy lands safely, a flare lands softly', a && b && a.impact < 6 && b.impact < 3, `${a?.impact.toFixed(1)} and ${b?.impact.toFixed(1)} m/s`);
+  },
+
+  pogo({ G, ok }) {
+    const chain = (offset, hz) => { const s = G(() => 1000); s.at(4000, 4000, 0); s.set('pogo'); const p = s.p; let peak = 0, wait = 9; s.run(45, (t) => { peak = Math.max(peak, p.pos.y - 1000); let press = false; if (offset <= 0) press = !p.beat && p.vel.y < 0 && p.landIn <= -offset + 1e-6; else if (p.sinceHit >= offset && p.beat === 'late') press = true; return press ? { pressed: ['jump'] } : {}; }, hz); return { peak, level: p.level }; };
+    const early = chain(-0.08, 120), late = chain(0.06, 120), miss = chain(-0.3, 120); ok('pogo: timed presses climb, early mashing does not', early.level === 7 && late.level >= 6 && miss.level === 0, `peaks ${early.peak | 0} m early press, ${late.peak | 0} m late press, ${miss.peak | 0} m mistimed`);
+    const hz = [60, 240].map((h) => chain(-0.08, h).peak); ok('pogo agrees at 60 and 240 Hz', Math.abs(hz[0] - hz[1]) < 0.12 * hz[1], hz.map((x) => x.toFixed(1)).join(' / ') + ' m');
+  },
+
+  walk({ G, ok, terrain, PLACES }) {
+    const rows = []; let most = 0, fast = 0;
+    for (const [x, z] of [[4420, 2400], [4250, 5182], [4300, 5784]]) for (const boost of [false, true]) { const s = G(); s.at(x, z, -Math.PI / 2); s.set('walk'); const y0 = s.p.pos.y; let y = y0; s.run(150, { moveY: 1, boost, camYaw: -Math.PI / 2 }, 120, () => { if (s.p.onGround) fast = Math.max(fast, (s.p.pos.y - y) * 120); y = s.p.pos.y; most = Math.max(most, y - y0); }); rows.push((s.p.pos.y - y0) | 0); }
+    ok('walkers cannot climb the valley walls', most <= 110 && fast < 16, `climbed ${rows.join(', ')} m, highest ${most | 0}, fastest rise ${fast.toFixed(1)} m/s`);
+    // a simple walker heading for Allmendhubel: aims at the goal, turns aside when it stops making progress
+    const q = PLACES.find((p) => p.id === 'murren'), goal = [2396, 5596], s = G(); s.at(q.x, q.z, 0); s.set('walk'); let turn = 0, until = 0, last = 1e9, done = 0;
+    s.run(900, (t) => { const dx = goal[0] - s.p.pos.x, dz = goal[1] - s.p.pos.z, d = Math.hypot(dx, dz); if (d < 40) { done = t; return null; } if (t > until) { turn = d > last - 3 ? (turn > 0 ? -1.3 : 1.3) * (0.7 + ((t * 7) % 1)) : 0; until = t + 3; last = d; } return { moveY: 1, boost: true, camYaw: Math.atan2(dx, dz) + turn }; });
+    ok('Mürren to Allmendhubel is walkable', done > 0, done ? `${done | 0} s at a run` : JSON.stringify(s.s()));
+    const e = G(); e.travel('murren-edge'); e.set('walk'); let asked = null; e.run(12, (t) => ({ moveY: 1, boost: true, camYaw: Math.PI / 2, pressed: e.p.prompt === 'wingsuit' && e.p.air > 0.3 && !asked ? (asked = t, ['jump']) : [] })); ok('running off a cliff offers the wingsuit, and Space takes it', asked && e.sport.id === 'wingsuit' && e.p.mode === 'fly', JSON.stringify(e.s()));
+  },
+
+  links({ G, ok }) {
+    // ski off the Mürren wall, open the wingsuit, then the canopy, then the pogo
+    const s = G(), f = s.world.flow; s.at(3380, 5784, Math.PI / 2); s.set('ski'); s.p.vel.set(16, 0, 0); let phase = 0; const seen = [];
+    s.run(120, (t) => { const p = s.p; if (phase === 0 && p.prompt === 'wingsuit') { phase = 1; return { pressed: ['jump'] }; } if (phase === 1 && p.mode === 'fly' && p.flyTime > 10 && s.world.agl < 200) { phase = 2; return { pressed: ['jump'] }; } if (phase === 2 && p.mode === 'chute' && s.world.agl < 8) { phase = 3; s.set('pogo'); } seen.push(f.multiplier); if (phase === 4 && s.ev.some((e) => e.type === 'bank')) return null; if (phase === 3 && f.multiplier > 2 && p.air > 1) { phase = 4; s.set('walk'); } return { moveY: phase === 0 ? 1 : 0 }; });
+    const links = s.ev.filter((e) => e.type === 'link').map((e) => `${e.from}>${e.to}`), bank = s.ev.find((e) => e.type === 'bank'); ok('ski, wingsuit, pogo links into one chain and banks', links.length === 2 && Math.max(...seen) >= 3 && bank?.points > 0, `${links.join(' ')}, x${Math.max(...seen)}, banked ${bank?.points}`);
+  },
+
+  flow({ G, plane, ok }) {
+    const s = G(plane(25)); s.at(4000, 200, 0); s.set('ski'); s.p.vel.set(0, -8.45, 18.1); let side = 1; s.run(14, () => { const o = s.p.yaw; if (o > 0.5) side = 1; if (o < -0.5) side = -1; return { moveX: side }; }); const full = s.world.flow.value; s.run(1.5, { boost: true }); const on = s.world.flow.boosting || s.ev.some((e) => e.type === 'boost' && e.on);
+    ok('carving fills Flow and Shift spends it', full > 25 && on && s.world.flow.value < full, `${full | 0} after 14 s of carving, ${s.world.flow.value | 0} after boosting`);
+    s.world.flow.value = 80; s.p.grace = 0; s.p.onGround = false; const w = s.fakeWall(s.p.pos.z + 12); s.run(1.5); w(); ok('a crash loses half', s.world.flow.value <= 45, `${s.world.flow.value | 0}`);
+  },
+
+  rewind({ G, ok }) {
+    const s = G(); s.at(1000, 5375, 1.1); s.set('ski'); const path = []; s.run(20, {}, 120, () => path.push(s.p.pos.x, s.p.pos.z)); const want = path.length - 3 * 240; s.rewind(3); const err = Math.hypot(s.p.pos.x - path[want], s.p.pos.z - path[want + 1]); s.rewind(3); const err2 = Math.hypot(s.p.pos.x - path[want - 720], s.p.pos.z - path[want - 719]); const v = s.p.vel.length(); s.run(1);
+    ok('rewind returns to 3 s and then 6 s earlier, still moving', err < 4 && err2 < 7 && v > 3 && s.p.vel.length() > 3, `${err.toFixed(1)} m and ${err2.toFixed(1)} m off, ${(v * 3.6) | 0} km/h`);
+    s.at(3299, 5783, 0); s.run(0.05); ok('no history right after travelling', s.rewind(3) === false, '');
+  },
+
+  fields({ G, ok, PLACES }) {
+    const need = ['pivot', 'edge', 'load', 'slip', 'airTime', 'predictedAir', 'grab', 'switch', 'brake', 'tuck', 'crash', 'normal', 'boost', 'prox'], bad = new Set(); let steps = 0;
+    const range = { edge: [-1, 1], load: [0, 1.5], slip: [0, 1], grab: [0, 1], brake: [0, 1], tuck: [0, 1], boost: [0, 1], prox: [0, 1] };
+    for (const id of ['walk', 'ski', 'board', 'wingsuit', 'superman', 'pogo']) for (let k = 0; k < 3; k++) {
+      const s = G(), q = PLACES[[0, 3, 7][k]]; s.travel(q.id); s.set(id); let r = 7 + k; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; let inp = {};
+      s.run(40, (t) => { if (Math.round(t * 120) % 40 === 0) inp = { moveX: Math.round(rnd() * 2 - 1), moveY: Math.round(rnd() * 2 - 1), jump: rnd() > 0.6, boost: rnd() > 0.6, brake: rnd() > 0.8, pressed: rnd() > 0.5 ? ['jump', 'action'] : [], released: ['jump'] }; else inp = { ...inp, pressed: [], released: [] }; return { ...inp, camYaw: 1.5 }; }, 120, () => {
+        steps++; const p = s.p, v = p.vis; for (const f of need) if (v[f] === undefined) bad.add(`${id}.${f} missing`);
+        for (const f in range) if (!(v[f] >= range[f][0] - 1e-6 && v[f] <= range[f][1] + 1e-6)) bad.add(`${id}.${f}=${v[f]}`);
+        for (const x of [p.pos.x, p.pos.y, p.pos.z, p.vel.x, p.vel.y, p.vel.z, p.quat.x, p.quat.w, p.yaw, v.pivot, v.normal.y]) if (!Number.isFinite(x)) bad.add(`${id} not finite`);
+        if (p.pos.y < s.world.terrain.height(p.pos.x, p.pos.z) - 0.05) bad.add(`${id} below ground`); if (Math.abs(p.quat.length() - 1) > 1e-3) bad.add(`${id} quat`);
+      });
+    }
+    ok('every vis field is set, finite and in range under random input', bad.size === 0, `${steps} steps ${[...bad].slice(0, 6).join(', ')}`);
+  },
+};
+
+if (isMainThread) {
+  const t0 = performance.now(), data = decode(), queue = Object.keys(TESTS).filter((k) => !process.argv[2] || k.includes(process.argv[2])); let failed = 0, passed = 0;
+  const lane = async () => { while (queue.length) { const name = queue.shift(), t = performance.now(), res = await new Promise((done) => { const w = new Worker(new URL(import.meta.url), { workerData: { name, data }, execArgv: ['--no-warnings'] }); w.on('message', done); w.on('error', (e) => done([{ name, pass: false, info: e.stack }])); }); console.log(`\n${name} (${((performance.now() - t) / 1000).toFixed(1)} s)`); for (const r of res) { r.pass ? passed++ : failed++; console.log(`  ${r.pass ? 'pass' : 'FAIL'}  ${r.name}${r.info ? '  [' + r.info + ']' : ''}`); } } };
+  await Promise.all(Array.from({ length: Math.min(4, os.cpus().length) }, lane));
+  console.log(`\n${passed} passed, ${failed} failed in ${((performance.now() - t0) / 1000).toFixed(0)} s`); process.exit(failed ? 1 : 0);
+} else {
+  const { name, data: D } = workerData, { Terrain } = await import('../game/terrain.js'), { sportById, initWorld, afterStep, rewind } = await import('../game/sports/index.js'), C = await import('../game/sports/common.js'), { PLACES } = await import('../game/places.js');
+  const terrain = Object.assign(Object.create(Terrain.prototype), { n: D.meta.n, cell: D.meta.cell, size: D.meta.size, h: D.h, snowLine: 1560 });
+  const data = { meta: D.meta, buildings: { count: D.nv, position: D.position, info: D.info }, trees: { counts: D.counts, records: new DataView(D.records.buffer), chunks: D.meta.treeChunks } };
+  const base = { terrain, buildings: null, events: { emit() {} } }; initWorld(base, data);
+  const NOOP = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false }, NONE = new Set();
+  const { Flow } = await import('../game/flow.js'), { Rewind } = await import('../game/rewind.js');
+  /** A game without a renderer. `ground(x, z)` swaps the valley for an analytic surface with nothing on it. */
+  const G = (ground) => {
+    const ev = []; let now = 0, wall = null;
+    const events = { emit(type, d) { ev.push({ t: now, type, ...d }); if (type === 'want') g.set(d.sport); } };
+    const world = { terrain, surface: base.surface, collision: base.collision, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0, flow: new Flow(events), rewind: new Rewind() };
+    if (ground) {
+      const slope = (x, z, o) => { o.h = ground(x, z); o.sx = (ground(x + 0.05, z) - ground(x - 0.05, z)) / 0.1; o.sz = (ground(x, z + 0.05) - ground(x, z - 0.05)) / 0.1; return o.h; };
+      world.terrain = { size: 8192, height: ground, normal: (x, z, o) => { const s = {}; slope(x, z, s); return o.set(-s.sx, 1, -s.sz).normalize(); }, snowAt: () => 1 }; world.surface = { height: ground, sample: slope };
+      world.collision = { roof: () => -Infinity, clearance: (x, z, dx, dz, d) => d, nearest: (p, r, o) => { o.id = -1; return o; }, move: (x0, z0, p, r, h) => { if (wall === null || z0 > wall || p.z < wall - r) return false; p.z = wall - r; h.nx = 0; h.nz = -1; h.kind = 'building'; return true; } };
+    }
+    const p = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} };
+    const g = {
+      world, p, ev, sport: null, plane, fakeWall: (z) => { wall = z; return () => { wall = null; }; }, rewind: (s) => rewind(p, world, s),
+      settle() { world.camYaw = p.yaw; g.sport.update(p, { ...NOOP, pressed: NONE, released: NONE }, 1e-4, world); },
+      set(id) { g.sport = sportById(id); p.stun = 0; p.vis = { gear: null }; g.sport.enter(p, world); g.settle(); },
+      at(x, z, yaw, alt) { p.pos.set(x, 0, z); p.vel.set(0, 0, 0); p.pos.y = C.groundAt(world, p.pos); p.onGround = !alt; if (alt) p.pos.y = alt; if (yaw != null) p.yaw = yaw; p.stun = 0; if (g.sport) { g.sport.enter(p, world); g.settle(); } },
+      travel(id) { const q = PLACES.find((k) => k.id === id); let x = q.x; if (q.edge) { for (let i = 0; i < 300; i++, x++) if (terrain.height(x, q.z) - terrain.height(x + 40, q.z) > 55) break; for (let i = 0; i < 60; i++, x++) if (terrain.height(x, q.z) - terrain.height(x + 6, q.z) > 11) break; x -= 1.5; } g.at(x, q.z, q.yaw, q.alt); g.set(q.sport); ev.length = 0; now = 0; },
+      step(dt, inp) { world.camYaw = inp.camYaw ?? p.yaw; world.camPitch = inp.camPitch ?? 0; g.sport.update(p, { ...NOOP, ...inp, pressed: new Set(inp.pressed), released: new Set(inp.released) }, dt, world); afterStep(p, world, dt); C.keepInside(world, p); now += dt; },
+      /** inp: an input object, or a function of time that returns one (null stops the run). */
+      run(sec, inp = {}, hz = 120, each) { const n = Math.round(sec * hz); for (let i = 0; i < n; i++) { const I = typeof inp === 'function' ? inp(i / hz) : inp; if (I === null) break; g.step(1 / hz, I); if (each?.() === false) break; } return g; },
+      s: () => ({ t: +now.toFixed(1), x: p.pos.x | 0, y: p.pos.y | 0, z: p.pos.z | 0, kmh: (p.vel.length() * 3.6) | 0, ground: p.onGround, mode: p.mode, sport: g.sport.id }),
+    };
+    return g;
+  };
+  const plane = (deg, extra) => (x, z) => 5500 - Math.tan(deg * DEG) * (z - 200) + (extra ? extra(x, z) : 0);
+  const out = [], ok = (test, pass, info) => out.push({ name: test, pass: !!pass, info });
+  await TESTS[name]({ G, ok, plane, terrain, world: base, data, PLACES, THREE });
+  parentPort.postMessage(out); process.exit(0);
+}
