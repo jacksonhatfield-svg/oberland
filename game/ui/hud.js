@@ -1,0 +1,100 @@
+// What shows while you ride. Plates are small, white and brief; numbers change by moving digits, never by laying out text.
+import { SPORTS } from '../sports/index.js';
+import { Digits, arm, cap, el, flag, labelKeys, metres, namePlate, points, post, put } from './dom.js';
+import { RockLine } from './rock.js';
+
+const MPH = 0.621371, PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman']);
+const RIDE_KEYS = {
+  walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Tuck']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
+  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
+};
+const AIR_KEYS = [[['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
+const TIMES = 2; // how often each set of keys is shown before it is taken as known
+
+export class Hud {
+  constructor(host, game) {
+    this.game = game; this.known = {};
+    this.place = namePlate(); this.speed = new Digits(3); this.unit = el('span', 'unit', 'km/h'); this.flow = new Digits(3); this.bar = el('i', 'fill'); this.agl = new Digits(4);
+    this.flowCell = el('div', 'cell flow', el('div', '', el('span', '', 'Flow'), this.flow.el), el('div', 'bar', this.bar, el('i', 'ticks')));
+    this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
+    this.main = el('div', 'plate main', el('div', 'cell speed', this.speed.el, this.unit), this.flowCell, this.aglCell);
+    this.promptKey = el('span', 'caps'); this.promptText = el('b'); this.promptNote = el('span', 'note'); this.hold = el('i', 'hold'); this.prompt = el('div', 'arm prompt', el('i', 'tip face'), this.hold, el('span', 'on', this.promptKey, this.promptText, this.promptNote));
+    this.keys = el('div', 'plate keys-plate'); this.trickName = el('b'); this.trickPoints = el('span'); this.trickTimes = el('b'); this.trickTotal = el('span'); this.trickMult = el('div', 'times', this.trickTimes, this.trickTotal);
+    this.trick = el('div', 'plate trick', el('div', 'did', this.trickName, this.trickPoints), this.trickMult); this.toastEl = el('div', 'plate toast'); this.toastEl.setAttribute('role', 'status'); this.fps = el('div', 'plate fps');
+    this.switch = post(...SPORTS.map((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.tabIndex = -1; return a; })); this.switch.classList.add('switch');
+    this.root = el('div', 'ride', this.place, this.trick, this.toastEl, el('div', 'low', this.main, el('div', 'say', this.prompt, this.keys)), this.switch, this.fps); this.root.inert = true;
+    this.rock = new RockLine(this.root, game); host.append(this.root);
+    this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
+    const on = (type, fn) => game.events.on(type, fn);
+    on('spawn', () => { this.nearId = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
+    on('trick', (t) => { if (t.name) this.did(t.name, t.points); });
+    on('land', (l) => { if (l.chute) this.toast(l.clean === false ? 'Hard landing' : 'Down safely'); });
+    on('link', () => this.did('Sport linked', this._newest()));
+    on('near', (n) => { if (n.kind !== 'rock' && this.trickT < 0.8) this.did('Near miss', this._newest()); });
+    on('bank', (b) => { if (b.points > 0) this.did('Kept', b.points, true); });
+    on('boost', (b) => flag(this.flowCell, 'spending', b.on)); on('setting', () => this.settings()); this.settings();
+  }
+  _newest() { const c = this.game.world.flow?.chain; return c?.length ? c[c.length - 1].points : 0; }
+  settings() { const s = this.game.settings; this.mph = s.get('units') === 'mph'; put(this.unit, s.get('units')); this.root.dataset.size = s.get('plateSize'); flag(this.root, 'off', !s.get('plates')); this.showFps = s.get('frameRate'); flag(this.fps, 'on', this.showFps); }
+
+  /** Name something just done, with what it is worth. It goes again in under two seconds. */
+  did(name, worth, final = false) {
+    const flow = this.game.world.flow, times = final ? 1 : flow?.multiplier || 1; put(this.trickName, name); put(this.trickPoints, worth ? points(worth) : '');
+    flag(this.trickMult, 'none', times < 2); if (times > 1) { put(this.trickTimes, `×${times}`); put(this.trickTotal, points((flow.points || worth) * times)); }
+    this.trickT = 1.9; this._replay(this.trick);
+  }
+  /** Flip a plate over again when its text changes while it is already up. */
+  _replay(node) { flag(node, 'on', true); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) node.animate([{ transform: 'perspective(700px) rotateX(-62deg)' }, { transform: 'perspective(700px) rotateX(9deg)', offset: 0.7 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
+  toast(text, seconds = 1.8) { if (!text) return; put(this.toastEl, text); this.toastT = seconds; this._replay(this.toastEl); }
+
+  sport(id, playing) {
+    const s = SPORTS.find((q) => q.id === id); this.id = id; this.rock.reset(); this.lipT = 0; if (!s) return;
+    flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id));
+    SPORTS.forEach((q, i) => flag(this.switch.children[i + 1], 'is', q === s)); if (playing) this.switchT = 1.2;
+    this._teach(id, RIDE_KEYS[id], 5.5);
+  }
+  _teach(id, keys, seconds) {
+    if (!keys || (this.known[id] || 0) >= TIMES) return; this.known[id] = (this.known[id] || 0) + 1; this.keysT = seconds;
+    this.keys.replaceChildren(...keys.map(([caps, does]) => el('span', '', ...caps.map(cap), el('span', '', does)))); labelKeys(this.keys, this.game.input.usingPad);
+  }
+  /** The one thing worth pressing right now, if any. */
+  _wanted(p, dt) {
+    const mode = p.mode, { input, world } = this.game;
+    if (this.crashT > 0) return ['R', 'Rewind', 'hold to start again'];
+    if (p.prompt === 'canopy') return ['Space', 'Open the parachute'];
+    if (p.prompt === 'wingsuit') return ['Space', 'Open the wingsuit'];
+    if (mode === 'chute' && world.agl < 25) return ['S', 'Slow down to land'];
+    if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go at the lip']; }
+    if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
+    if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0) return ['Space', 'Jump off an edge'];
+    return this.freeT > 1.5 && this.keysT <= 0 ? ['Click', 'Look around'] : null;
+  }
+  _say(want, dt) {
+    const text = want?.[1] || null;
+    if (text !== this.saying) { // a wish has to last a moment before it is shown, and then stays long enough to read
+      this.askT = (this.asked === text ? this.askT : 0) + dt; this.asked = text; this.promptT -= dt; if (this.askT < 0.12 || (this.promptT > 0 && !want)) return;
+      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, want[1]); put(this.promptNote, want[2] || ''); this.promptKey.replaceChildren(cap(want[0])); labelKeys(this.prompt, this.game.input.usingPad); }
+      flag(this.prompt, 'on', !!want);
+    } else { this.asked = text; this.askT = 0; this.promptT -= dt; }
+  }
+  setHold(f) { if (f !== this._hold) { this._hold = f; this.hold.style.transform = `scaleX(${f})`; if (f > 0) this.crashT = Math.max(this.crashT, 0.3); } }
+
+  update(dt) {
+    const g = this.game, p = g.player, flow = g.world.flow, pad = g.input.usingPad;
+    this.speed.set(p.vel.length() * 3.6 * (this.mph ? MPH : 1));
+    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } }
+    if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
+    this.rock.update(dt);
+
+    this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 5) - dt : 5; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
+    if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 2.2); } if (p.onGround) this.aired = false;
+    if (pad !== this._pad) { this._pad = pad; labelKeys(this.root, pad); }
+    this._say(this._wanted(p, dt), dt);
+    this.keysT -= dt; flag(this.keys, 'on', this.keysT > 0 && !this.saying); this.toastT -= dt; if (this.toastT <= 0) flag(this.toastEl, 'on', false); this.trickT -= dt; if (this.trickT <= 0) flag(this.trick, 'on', false);
+    this.switchT -= dt; flag(this.switch, 'on', this.switchT > 0); this.placeT -= dt; flag(this.place, 'on', this.placeT > 0);
+    if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }
+    if ((this.slow -= dt) > 0) return; this.slow = 0.25; const near = g.nearest;
+    if (near && near.id !== this.nearId) { this.nearId = near.id; put(this.place.firstChild, near.name); this.placeT = PLACE_FOR; }
+    if (this.placeT > 0) put(this.place.lastChild, metres(p.pos.y));
+  }
+}
