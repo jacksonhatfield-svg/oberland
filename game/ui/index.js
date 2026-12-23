@@ -56,8 +56,8 @@ export class Ui {
   }
   /** Open a screen that belongs to the interface alone: sports, settings, keys or a result. */
   open(name) { this.under ||= []; if (!this.sub) this.under.length = 0; this.under.push([this.sub, document.activeElement]); this.sub = name; this._put(this.screens[name]); }
-  /** One step back within the interface. False when there was nothing of its own to close, so the game should act. */
-  back() { if (!this.sub || this.sub === 'result') return false; const [sub, from] = this.under.pop(); this.sub = sub; this._put(this.screens[sub || this.game.state] || null); if (this.screen?.root.contains(from)) from.focus({ preventScroll: true }); return true; }
+  /** One step back within the interface. False when there was nothing of its own to close, or the screen says `back = true`, so the game should act. */
+  back() { if (!this.sub || this.sub === 'result' || this.screens[this.sub].back === true) return false; const [sub, from] = this.under.pop(); this.sub = sub; this._put(this.screens[sub || this.game.state] || null); if (this.screen?.root.contains(from)) from.focus({ preventScroll: true }); return true; }
   closeMap() { this.game.closeMap(); }
   start() { if (!this.screens.title.again.hidden) this.game.travel(); this.game.play(); }
   leave() { const g = this.game; this.setContinue(g.nearest?.name || `${metres(g.player.pos.y)} up`); g.toTitle(); }

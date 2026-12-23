@@ -17,7 +17,7 @@ export class Journal {
   _fill(stamps) {
     const { terrain } = this.ui.game, height = (x, z) => terrain.height(x, z); this.height = height;
     if (!this.cells.size) for (const kinds of ROWS) this.page.append(el('div', 'line-of', ...kinds.map((k) => el('div', '', el('h3', '', KINDS[k]), el('div', 'set', ...stamps.filter((s) => s.kind === k).map((s) => {
-      const b = el('button', 'spot'); b.type = 'button'; b.stamp = s; b.setAttribute('aria-label', s.name); b.addEventListener('focus', () => this._choose(s)); b.addEventListener('pointermove', () => { if (document.activeElement !== b) b.focus({ preventScroll: true }); }); b.addEventListener('click', () => this.find.focus({ preventScroll: true })); this.cells.set(s.id, b); return b;
+      const b = el('button', 'frame'); b.type = 'button'; b.stamp = s; b.setAttribute('aria-label', s.name); b.addEventListener('focus', () => this._choose(s)); b.addEventListener('pointermove', () => { if (document.activeElement !== b) b.focus({ preventScroll: true }); }); b.addEventListener('click', () => this.find.focus({ preventScroll: true })); this.cells.set(s.id, b); return b;
     }))))));
     for (const s of stamps) { const b = this.cells.get(s.id); if (b.drawn === !!s.got) continue; b.drawn = !!s.got; b.innerHTML = stampArt(s, height); b.classList.toggle('empty', !s.got); if (!s.got) b.append(el('span', '', s.name)); }
   }

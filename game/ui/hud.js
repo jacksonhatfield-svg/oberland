@@ -21,7 +21,7 @@ export class Hud {
     this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
     this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
     this.main = el('div', 'plate main', el('div', 'cell speed', this.speed.el, this.unit), this.flowCell, this.aglCell, this.downCell);
-    this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar)));
+    this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), (this.trip = el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar))));
     this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), this.gate, this.gap);
     this.stampArt = el('div', 'art'); this.stampNote = el('span'); this.stamp = el('div', 'plate stamped paper', this.stampArt, this.stampNote);
     this.promptKey = el('span', 'caps'); this.promptText = el('b'); this.promptNote = el('span', 'note'); this.hold = el('i', 'hold'); this.prompt = el('div', 'arm prompt', el('i', 'tip face'), this.hold, el('span', 'on', this.promptKey, this.promptText, this.promptNote));
@@ -102,7 +102,7 @@ export class Hud {
   _show(node, want) { const on = want && this.room > 0; if (on) this.room--; flag(node, 'on', on); }
   /** In a cabin, on a chair or on a train: its name, where it is going and how long that takes, instead of the speed. */
   _riding(r) {
-    flag(this.seat, 'gone', !r); flag(this.main, 'gone', !!r); if (!r) return; put(this.rideName, r.name || ''); put(this.rideTo, r.to ? `to ${r.to}` : ''); this.rideBar.style.transform = `scaleX(${Math.max(0, Math.min(1, r.progress || 0)).toFixed(3)})`;
+    flag(this.seat, 'gone', !r); flag(this.main, 'gone', !!r); if (!r) return; put(this.rideName, r.name || ''); put(this.rideTo, r.to ? `to ${r.to}` : ''); flag(this.trip, 'gone', !r.to); if (!r.to) return; this.rideBar.style.transform = `scaleX(${Math.max(0, Math.min(1, r.progress || 0)).toFixed(3)})`;
     const s = Math.max(0, Math.ceil(r.eta || 0)); if (s !== this._eta) { this._eta = s; put(this.rideEta, s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`); }
   }
   /** The clock of a timed line, or how far The Descent has come. */
