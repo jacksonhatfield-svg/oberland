@@ -44,12 +44,12 @@ function nearMiss(p, world, dt) {
 }
 
 /**
- * Put the player back where they were `seconds` ago. Returns false if there is no history.
+ * Put the player back where they were `seconds` ago, or on safe ground before a crash. Returns how far back that was, or false if there is no history.
  * If the sport has changed since, the current one carries on from the old place and speed.
  */
 export function rewind(p, world, seconds = 3) {
   const s = world.rewind.back(p, world.flow, seconds); if (!s) return false;
   if (s.sport !== p.sportId) sportById(p.sportId).enter(p, world);
-  world.events.emit('rewind', { seconds, sport: s.sport });
-  return true;
+  world.events.emit('rewind', { seconds: s.ago, sport: s.sport });
+  return s.ago;
 }

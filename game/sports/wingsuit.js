@@ -29,6 +29,8 @@ function skim(p, dt, world) {
     if (d < SKIM && was < SKIM) { const k = 1 - d / SKIM; world.flow.add('skim', 'Skim', (120 * k * k) / 30, (20 * k * k) / 30, true); }
     // seconds to impact on the present course
     p.landIn = 6; for (let t = 0.25; t <= 6; t += 0.25) if (p.pos.y + p.vel.y * t < world.surface.height(p.pos.x + p.vel.x * t, p.pos.z + p.vel.z * t)) { p.landIn = t; break; }
+    // suggest the canopy once the ground has been in the way for 0.4 s, and stop once it has been clear for as long; the first seconds off an edge always point at the ground
+    p.low = p.flyTime < 5 ? 0 : clamp(p.low + (p.landIn < 4 ? 1 / 30 : p.landIn > 5 ? -1 / 30 : 0), 0, 0.41); if (p.low >= 0.4) p.pull = true; else if (p.low <= 0) p.pull = false;
   }
   p.callT -= dt; p.prox += (clamp(1 - p.rockD / SKIM, 0, 1) - p.prox) * damp(6, dt);
 }
@@ -62,7 +64,7 @@ function fly(p, inp, dt, world) {
     const scrape = !(p.touch > 0); p.touch = 0.3; if (into > 0) vel.addScaledVector(p.normal, into * 1.15); if (scrape && !leaving) vel.multiplyScalar(0.85); // belly skim
     if (!leaving && V < (p.normal.y > 0.75 ? 24 : 8)) { pos.y = g.d; p.onGround = true; p.mode = 'ground'; vel.multiplyScalar(0.4); vel.y = 0; world.events.emit('land', { impact: Math.max(3, into), air: p.flyTime }); return; }
   }
-  skim(p, dt, world); if (p.landIn < 4 || (p.rockD < SKIM && pos.y - g.d < 60 && vel.y < -6)) p.prompt = 'canopy';
+  skim(p, dt, world); if (p.pull) p.prompt = 'canopy';
   if (p.flyTime > 0.6 && (inp.pressed.has('jump') || inp.pressed.has('action'))) { p.mode = 'chute'; p.flareLeft = 1; world.flow.boost(false, 0, 0); world.events.emit('chute', {}); }
 
   world.agl = pos.y - g.d; world.glide = hs / Math.max(0.5, -vel.y);
@@ -98,7 +100,7 @@ export const wingsuit = {
   hint: 'On a cliff: Space to jump · W dive for speed · S swap speed for height · A/D bank · Shift boost · Space or E canopy',
   camera: { dist: 8.5, height: 0.6, fov: 68, fovKick: 0.22, follow: 3.2 },
   enter(p, world) {
-    p.sportId = 'wingsuit'; p.vis.gear = 'wing'; p.stun = 0; p.roll = p.stick = p.flyTime = p.prox = p.proxT = p.callT = p.air = 0; p.rockD = p.rockMin = SKIM; p.flareLeft = 1; p.landIn = 6; p.gload = 1; world.carve = 0;
+    p.sportId = 'wingsuit'; p.vis.gear = 'wing'; p.stun = 0; p.roll = p.stick = p.flyTime = p.prox = p.proxT = p.callT = p.air = p.low = 0; p.pull = false; p.rockD = p.rockMin = SKIM; p.flareLeft = 1; p.landIn = 6; p.gload = 1; world.carve = 0;
     p.mode = !p.onGround && (p.pos.y - world.terrain.height(p.pos.x, p.pos.z) > 6 || fallTime(world, p.pos.x, Math.max(p.pos.y, world.surface.height(p.pos.x, p.pos.z)) + 0.5, p.pos.z, p.vel, p.vel.y, 3) > 1.5) ? 'fly' : 'ground';
     const hs = Math.hypot(p.vel.x, p.vel.z);
     if (p.mode === 'fly' && hs > 3) {
@@ -118,7 +120,7 @@ export const wingsuit = {
       const jump = p.onGround && inp.pressed.has('jump');
       if (jump) { p.vel.addScaledVector(fwd(p.yaw, tmp), 9); p.vel.y = 4.2; p.onGround = false; p.air = 0; world.events.emit('jump', {}); }
       walkStep(p, inp, dt, world, NO_JUMP); p.vis.gear = 'wing'; p.prompt = null;
-      if (!p.onGround && p.vel.y < -2 && p.stun <= 0 && p.pos.y - world.terrain.height(p.pos.x, p.pos.z) > 6) { p.mode = 'fly'; p.flyTime = p.roll = p.stick = 0; p.rockD = p.rockMin = SKIM; world.events.emit('exit', {}); }
+      if (!p.onGround && p.vel.y < -2 && p.stun <= 0 && p.pos.y - world.terrain.height(p.pos.x, p.pos.z) > 6) { p.mode = 'fly'; p.flyTime = p.roll = p.stick = p.low = 0; p.pull = false; p.rockD = p.rockMin = SKIM; world.events.emit('exit', {}); }
     }
     if (p.stun > 0) tumble(p, inp, 0, world);
   },

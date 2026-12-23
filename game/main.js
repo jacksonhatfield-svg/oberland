@@ -100,7 +100,7 @@ function run(host, params, game, data, character) {
   const audio = (game.audio = new GameAudio(load('mute') === '1')); hud.setMuted(audio.muted);
 
   // --- game state: loading → title → playing ⇄ paused / map / photo
-  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, snapPicture = false, wanted = null;
+  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, snapPicture = false, wanted = null, pace = 1;
   Object.defineProperty(game, 'paused', { get: () => frozen || game.state !== 'playing', set: (v) => { frozen = !!v; } }); // scripts freeze the physics with game.paused = true
   const go = (state) => {
     const from = game.state; if (from === state || lost) return;
@@ -184,10 +184,10 @@ function run(host, params, game, data, character) {
   game.travelTo = (x, z, alt, yaw = player.yaw) => place({ x: clamp(x, 60, terrain.size - 60), z: clamp(z, 60, terrain.size - 60), yaw, sport: game.sport.id, alt });
   game.respawn = () => place(spawn);
   const goBack = () => {
-    const seconds = Math.min(3, sinceSpawn - 0.1); // never further back than the start of this run
-    if (seconds < 0.5 || !rewind(player, world, seconds)) return game.respawn();
+    const ago = sinceSpawn > 0.6 && rewind(player, world, Math.min(3, sinceSpawn - 0.1)); // never further back than the start of this run
+    if (!ago) return game.respawn();
     if (player.sport !== game.sport.id) { game.sport = sportById(player.sport); hud.setSport(player.sport); }
-    sinceSpawn -= seconds; clock.reset(); chase.snap(view);
+    sinceSpawn = Math.max(0.2, sinceSpawn - ago); pace = 0; clock.reset(); chase.snap(view);
   };
   const persist = () => {
     if (game.scripted || !game.sport) return;
@@ -290,7 +290,10 @@ function run(host, params, game, data, character) {
     hud.setHold(rHeld > 0.12 ? rHeld / HOLD_TO_RESPAWN : 0);
 
     time += worldDt; edgeT -= dt; world.camYaw = chase.yaw; world.camPitch = chase.pitch;
-    if (running) { clock.advance(dt, liveStep); if ((saveT -= dt) < 0) { saveT = 10; persist(); } } else clock.reset();
+    if (running) {
+      pace = Math.min(1, pace + dt / 1.8); clock.advance(dt * (0.12 + 0.88 * pace * pace), liveStep); // after a rewind time picks up slowly, so there is a moment to steer
+      if ((saveT -= dt) < 0) { saveT = 10; persist(); }
+    } else clock.reset();
     drawRider(still ? 0 : dt);
     if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') views.title(dt); else if (state === 'photo') views.photo(dt, look);
 

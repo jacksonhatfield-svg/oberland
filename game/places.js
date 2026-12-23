@@ -1,10 +1,10 @@
 // Named places: spawn points for fast travel, and labels for the HUD. Coordinates are metres from the map's NW corner.
 // The first entry is where a new game starts: a line that flows for over a minute even hands-off (tools/accept.mjs checks it).
 export const PLACES = [
-  { id: 'below-birg', name: 'Below Birg', x: 1300, z: 4780, sport: 'ski', yaw: 1.14, blurb: 'Open snow, the longest flowing run' },
-  { id: 'above-murren', name: 'Above Mürren', x: 2940, z: 5505, sport: 'ski', yaw: 1.57, blurb: 'Short runs into the village' },
-  { id: 'birg', name: 'Birg', x: 700, z: 5440, sport: 'board', yaw: 2.2, blurb: '2,670 m, the long run down' },
-  { id: 'schiltgrat', name: 'Schiltgrat', x: 1578, z: 6682, sport: 'ski', yaw: 1.2, blurb: 'Steeper lines to Gimmelwald' },
+  { id: 'below-birg', name: 'Below Birg', x: 1333, z: 4812, sport: 'ski', speed: 8, yaw: 1.12, blurb: 'Open snow, the longest flowing run' },
+  { id: 'above-murren', name: 'Above Mürren', x: 2940, z: 5505, sport: 'ski', speed: 7, yaw: 1.57, blurb: 'Short runs into the village' },
+  { id: 'birg', name: 'Birg', x: 700, z: 5440, sport: 'board', speed: 7, yaw: 2.2, blurb: '2,670 m, the long run down' },
+  { id: 'schiltgrat', name: 'Schiltgrat', x: 1720, z: 6332, sport: 'ski', speed: 7, yaw: 0.62, blurb: 'Steeper lines to Gimmelwald' },
   { id: 'murren-edge', name: 'Mürren cliff edge', x: 3545, z: 5784, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: '700 m straight down' },
   { id: 'north-edge', name: 'Mürrenfluh', x: 3670, z: 5182, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: 'The big wall north of the village' },
   { id: 'staubbach-rim', name: 'Staubbach rim', x: 3930, z: 2628, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: 'Exit beside the waterfall' },

@@ -50,11 +50,14 @@ function makeSlide(cfg) {
     const most = Math.min(cfg.turn * (brake ? 1.45 : 1) * (inp.boost ? 0.8 : 1), (cfg.lat * (brake ? 1.3 : 1)) / Math.max(v, 1));
     p.steer += (assist(p, world, inp.moveX, dir, v, most, dt) - p.steer) * damp(12, dt);
     const rate = p.steer * most; p.yaw -= rate * dt;
-    const grade = Math.hypot(g.sx, g.sz);
-    if (v < 4 && Math.abs(inp.moveX) < 0.1 && grade > 0.04 && !brake) { // at rest, let the tips drift downhill so you always get going
+    const grade = Math.hypot(g.sx, g.sz), steering = Math.abs(inp.moveX) >= 0.1;
+    if (v < 4 && (!steering || p.touch > 0) && grade > 0.04 && !brake) { // at rest, let the tips drift downhill so you always get going
       let to = Math.atan2(-g.sx, -g.sz);
       if (p.touch > 0) { const a = Math.atan2(p.wallX, p.wallZ), side = Math.sign(wrap(to - a)) || 1; if (Math.abs(wrap(to - a)) > PI / 2) to = a + side * 1.45; } // round the wall you are leaning on
-      p.yaw = lerpAngle(p.yaw, to, damp(2.5, dt));
+      p.yaw = lerpAngle(p.yaw, to, damp(steering ? 6 : 2.5, dt));
+    }
+    if (steering && !brake && inp.moveY <= 0 && v < 14 && grade > 0.04 && !(p.touch > 0)) { // too slow to carry a turn uphill: a held key becomes a traverse, not a pirouette
+      const fall = Math.atan2(-g.sx, -g.sz), o = wrap(p.yaw - fall), most = 1.15 + Math.max(0, v - 7) * 0.28; if (Math.abs(o) > most) p.yaw = fall + Math.sign(o) * Math.max(most, Math.abs(o) - 5 * dt);
     }
     const off = wrap(p.yaw - dir), grip = brake && v > 4 ? cfg.grip * 0.4 : cfg.grip, swing = off * damp(grip, dt); dir += swing;
     const dx = Math.sin(dir), dz = Math.cos(dir), rise = g.sx * dx + g.sz * dz, c = 1 / Math.hypot(1, rise), skid = Math.max(0, Math.abs(off) - 0.3);
@@ -72,7 +75,7 @@ function makeSlide(cfg) {
     const mu = cfg.muGrass + (cfg.muSnow - cfg.muGrass) * snow, drag = cfg.drag + (cfg.dragTuck - cfg.drag) * p.tuck;
     let a = -G * rise * c - mu * G * c - drag * v * v - 12 * Math.sin(Math.min(skid, 1.5));
     if (brake) { a -= 14 * (0.4 + 0.6 * snow); if (inp.brake && cfg.drift && side && v > 9) { a += 7; world.flow.fill(9 * dt); } }
-    a -= 11 * p.hemmed; if (boost) a += 6; if (inp.moveY > 0 && v < 8) a += 4;
+    a -= 11 * p.hemmed; if (boost) a += 6; if ((inp.moveY > 0 || steering && !brake) && v < 8) a += 4; // skating
     v = Math.max(0, v + a * dt);
 
     // launch: fly the velocity we arrived with forward against the ground ahead
