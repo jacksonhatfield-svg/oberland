@@ -1,6 +1,6 @@
 // What fills the space between houses: balconies, wood stacks, benches, lamps that come on at dusk, field fences and yellow hiking signs.
 import * as THREE from 'three';
-import { patchLit } from './lighting.js';
+import { patchLit, shared } from './lighting.js';
 import { PAINT, STEEL, TIMBER, SLATS, LOGS, LAMP } from './kit.js';
 import { PLACES } from './places.js';
 
@@ -11,8 +11,8 @@ const hash = (a, b = 0) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 4375
 export function addVillageProps(B, data, storey) {
   dressWalls(B, storey);
   const lamps = []; for (const [x, z, size] of VILLAGES) alongRoads(B, data.lines, x, z, size, lamps);
-  if (lamps.length) B.group.add(lightPools(lamps, B.terrain));
-  addSigns(B);
+  const pools = lightPools(lamps, B.terrain), signs = addSigns(B); B.group.add(pools, signs);
+  signs.onBeforeRender = () => { pools.visible = shared.uNight.value > 0.02; }; // nothing to draw by day
 }
 
 /** Balconies on the sunny gable, firewood under the eaves, a bench by the door. */
@@ -127,5 +127,5 @@ function addSigns(B) {
   const uv2 = []; for (let i = 0; i < uv.length; i += 3) { const row = uv[i + 1]; uv2.push((Math.floor(row / per) + 0.006 + uv[i] * 0.988) / cols, 1 - ((row % per) + 0.96 - uv[i + 2] * 0.92) / per); }
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv2, 2)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, patchLit(new THREE.MeshStandardMaterial({ map, roughness: 0.5 }), { key: 'sign' })); m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false; B.group.add(m);
+  const m = new THREE.Mesh(g, patchLit(new THREE.MeshStandardMaterial({ map, roughness: 0.5 }), { key: 'sign' })); m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false; return m;
 }

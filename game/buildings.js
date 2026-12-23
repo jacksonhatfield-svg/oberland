@@ -4,7 +4,7 @@ import { patchLit } from './lighting.js';
 import { Kit, kitMaterial, STONE, TIMBER } from './kit.js';
 import { addVillageProps } from './props.js';
 
-const STOREY = 2.75, ROOF = 0.24, BASE_CELL = 512, DETAIL_CELL = 256, DETAIL_RANGE = 640;
+const STOREY = 2.75, ROOF = 0.24, BASE_CELL = 1024, DETAIL_CELL = 256, DETAIL_RANGE = 560;
 const TILES = 0, FASCIA = 1, SOFFIT = 2, SNOW_EDGE = 3;
 const fract = (x) => x - Math.floor(x);
 
@@ -17,11 +17,12 @@ vec3 timberTone( float h ) { return h < 0.4 ? mix( vec3( 0.085, 0.045, 0.024 ), 
 // vInfo: distance along the wall, height above the building's datum, kind + seed, wall length. vTop: wall-top height at the start, peak and end, and where the peak is. vGnd: ground at both ends, building height.
 const WALL_FRAG = /* glsl */ `
 {
-  float kind = floor( vInfo.z + 0.001 ), seed = fract( vInfo.z ), hgt = vGnd.z, u = vInfo.x, v = vInfo.y, W = max( vInfo.w, 0.5 );
+  float kind = floor( vInfo.z + 0.0005 ), seed = floor( fract( vInfo.z ) * 1024.0 + 0.5 ) / 1024.0, hgt = vGnd.z, u = vInfo.x, v = vInfo.y, W = max( vInfo.w, 0.5 );
   bool church = mod( kind, 8.0 ) >= 4.0, open = kind >= 8.0, barn = hgt < 4.6 || open;
   float h1 = fract( seed * 17.31 ), h2 = fract( seed * 53.7 ), h3 = fract( seed * 91.3 );
   vec2 fw = max( vec2( fwidth( u ), fwidth( v ) ), vec2( 0.002 ) ); float top = wallTop( u, W ), ground = mix( vGnd.x, vGnd.y, clamp( u / W, 0.0, 1.0 ) );
   vec4 nz = texture2D( uNoise, vec2( u, v ) * 0.7 / 256.0 + seed ); bRough = 0.88; bMetal = 0.0; bEmit = vec3( 0.0 ); bTilt = vec2( 0.0 );
+  float wall = floor( vTop.x * 10.0 + 0.5 ) + floor( W * 20.0 + 0.5 ) * 0.37; // rounded, because interpolated values wobble in the last digits and would make the hashes flicker
 
   // --- timber: planks with their own tone, grooves, log ends at the corners, silvered by weather towards the bottom
   float pv = v / 0.18, plank = floor( pv ), fineF = 1.0 - smoothstep( 0.25, 0.8, fw.y / 0.18 ), gx = fract( pv );
@@ -46,10 +47,10 @@ const WALL_FRAG = /* glsl */ `
   // --- windows, laid out to fit each wall and each gable
   if ( !barn && W > 2.4 && v > 0.0 ) {
     float st = church ? 6.0 : STOREY, sIdx = floor( v / st ), sv = v - sIdx * st, room = W - 1.0, n = max( 1.0, floor( room / ( church ? 3.4 : hotel ? 2.5 : 2.7 ) ) ), sp = room / n;
-    float cell = clamp( floor( ( u - 0.5 ) / sp ), 0.0, n - 1.0 ), mid = 0.5 + ( cell + 0.5 ) * sp, du = u - mid, id = dot( vec3( cell, sIdx, floor( vTop.x * 9.0 + W * 31.0 ) ), vec3( 12.9898, 78.233, 3.71 ) ) + seed * 37.7;
+    float cell = clamp( floor( ( u - 0.5 ) / sp ), 0.0, n - 1.0 ), mid = 0.5 + ( cell + 0.5 ) * sp, du = u - mid, id = dot( vec3( cell, sIdx, wall ), vec3( 12.9898, 78.233, 0.371 ) ) + seed * 37.7;
     float r1 = h11( id ), r2 = h11( id + 1.7 ), hw = church ? 0.5 : min( mix( 0.46, 0.68, h2 ), sp * 0.5 - 0.62 ), wb = church ? 1.3 : 0.92, wt = church ? 4.2 : 2.14;
     float topHere = min( wallTop( mid - hw - 0.3, W ), wallTop( mid + hw + 0.3, W ) ), gHere = mix( vGnd.x, vGnd.y, mid / W );
-    bool door = sIdx < 0.5 && !church && abs( gHere ) < 0.55 && cell == floor( h11( seed * 77.0 + floor( W * 7.0 ) ) * n ) && W > 5.0; if ( door ) { wb = 0.0; wt = 2.12; hw = 0.52; }
+    bool door = sIdx < 0.5 && !church && abs( gHere ) < 0.55 && cell == floor( h11( seed * 77.0 + wall ) * n ) && W > 5.0; if ( door ) { wb = 0.0; wt = 2.12; hw = 0.52; }
     if ( hw > 0.2 && r1 > 0.12 && sIdx * st + wt + 0.28 < topHere && ( door || sIdx * st + wb - 0.15 > gHere ) ) {
       vec3 N = vWNrm, T = vec3( -N.z, 0.0, N.x ), V = normalize( vWPos - cameraPosition ); float vn = max( -dot( V, N ), 0.12 ); vec2 slide = vec2( dot( V, T ), V.y ) / vn;
       float farK = smoothstep( 0.22, 0.8, max( fw.x, fw.y ) ), wx = fw.x * 0.8, wy = fw.y * 0.8;
@@ -60,7 +61,7 @@ const WALL_FRAG = /* glsl */ `
       float frame = clamp( max( fr, bar ), 0.0, 1.0 ), curtain = r2 > 0.35 ? smoothstep( hw * mix( 0.45, 0.75, r1 ) - 0.03, hw * mix( 0.45, 0.75, r1 ) + 0.03, abs( p.x ) ) : 0.0;
       vec3 frameCol = h1 > 0.45 || hotel ? vec3( 0.66, 0.65, 0.61 ) : timberTone( h2 * 0.7 ) * 1.2, shutCol = h2 < 0.3 ? vec3( 0.045, 0.12, 0.07 ) : h2 < 0.55 ? vec3( 0.23, 0.035, 0.03 ) : timberTone( h3 ) * 1.1;
       vec3 back = vec3( p + slide * 1.6, 0.0 ); float lamp = exp( -1.3 * dot( back.xy - vec2( ( r1 - 0.5 ) * 0.8, wt - 0.5 ), back.xy - vec2( ( r1 - 0.5 ) * 0.8, wt - 0.5 ) ) );
-      float lit = step( hotel ? 0.35 : 0.5, h11( id * 1.31 + 4.0 ) ); vec3 glow = mix( vec3( 1.0, 0.50, 0.19 ), vec3( 1.0, 0.74, 0.44 ), r2 ) * ( 0.45 + 2.6 * lamp ) * mix( 0.8, 1.5, r1 ) * mix( vec3( 1.0 ), mix( vec3( 0.75, 0.55, 0.4 ), vec3( 0.9, 0.85, 0.75 ), h1 ), curtain );
+      float lit = step( hotel ? 0.35 : 0.5, h11( id * 1.31 + 4.0 ) ); vec3 glow = mix( vec3( 1.0, 0.40, 0.11 ), vec3( 1.0, 0.62, 0.30 ), r2 ) * ( 0.35 + 1.5 * lamp ) * mix( 0.8, 1.5, r1 ) * mix( vec3( 1.0 ), mix( vec3( 0.75, 0.55, 0.4 ), vec3( 0.9, 0.85, 0.75 ), h1 ), curtain );
       vec3 pane = mix( vec3( 0.06, 0.07, 0.075 ), vec3( 0.36, 0.34, 0.31 ), curtain * 0.5 ); float glass = inside * ( 1.0 - frame ) * hole;
       if ( door ) { float leaf = step( p.y, 1.45 ); pane = mix( pane, timberTone( h2 * 0.5 ) * 1.3 * ( 0.7 + 0.5 * step( 0.12, fract( p.x * 6.0 ) ) ), leaf ); glass *= 1.0 - leaf; frameCol = timberTone( h2 * 0.5 ); }
       vec3 reveal = col * 0.42, win = mix( reveal, mix( pane, frameCol, frame ), inside );
@@ -70,7 +71,7 @@ const WALL_FRAG = /* glsl */ `
       col *= 1.0 - 0.4 * ( 1.0 - farK ) * shutters * band( sx, -0.02, hw * 0.86 + 0.07, wx + 0.03 ) * band( sv, wb - 0.14, wt + 0.02, wy + 0.03 ); // shutters stand off the wall and shade it
       col = mix( col, sc3, shut ); float sill = door ? 0.0 : band( du, -hw - 0.08, hw + 0.08, wx ) * band( sv, wb - 0.1, wb, wy ); col = mix( col, frameCol * 0.9, sill ); col *= 1.0 - 0.4 * band( du, -hw - 0.06, hw + 0.06, wx ) * band( sv, wb - 0.24, wb - 0.1, wy + 0.02 ) * ( 1.0 - farK );
       col = mix( col, win, hole ); bRough = mix( bRough, 0.06, glass ); bMetal = 0.75 * glass; bTilt = ( vec2( r1, r2 ) - 0.5 ) * 0.05 * glass;
-      bEmit = glow * glass * lit * smoothstep( 0.25, 0.9, uNight ) * 1.5;
+      bEmit = glow * glass * lit * smoothstep( 0.25, 0.9, uNight ) * 1.1;
     }
   }
   col *= mix( 0.45, 1.0, smoothstep( 0.0, 1.25, top - v ) ); // deep shade under the eaves
@@ -161,10 +162,10 @@ export class Buildings {
     // walls: measure each flat face so the shader can fit windows to it
     const datum = planes.size ? P[planes.values().next().value.i[0] * 3 + 1] - I[planes.values().next().value.i[0] * 4 + 1] : o[6];
     for (const w of planes.values()) {
-      const tx = -w.nz, tz = w.nx, U = w.i.map((i) => P[i * 3] * tx + P[i * 3 + 2] * tz), Y = w.i.map((i) => P[i * 3 + 1] - datum), u0 = Math.min(...U), W = Math.max(...U) - u0; if (W < 0.05) continue;
+      const tx = -w.nz, tz = w.nx, U = w.i.map((i) => P[i * 3] * tx + P[i * 3 + 2] * tz), Y = w.i.map((i) => P[i * 3 + 1] - datum), u0 = Math.min(...U), W = Math.round((Math.max(...U) - u0) * 20) / 20; if (W < 0.1) continue;
       let l = -1e9, r = -1e9, pk = -1e9, up = W / 2; U.forEach((u, i) => { u -= u0; if (u < 0.15) l = Math.max(l, Y[i]); if (u > W - 0.15) r = Math.max(r, Y[i]); if (Y[i] > pk) { pk = Y[i]; up = u; } });
       if (pk < Math.max(l, r) + 0.15) { up = W / 2; pk = (l + r) / 2; }
-      up = Math.min(W - 0.05, Math.max(0.05, up));
+      l = Math.round(l * 10) / 10; up = Math.min(W - 0.05, Math.max(0.05, up));
       const i0 = w.i[0], ax = P[i0 * 3] - (U[0] - u0) * tx, az = P[i0 * 3 + 2] - (U[0] - u0) * tz, gl = T.height(ax, az) - datum, gr = T.height(ax + tx * W, az + tz * W) - datum;
       const seen = new Map(), nrm = [w.nx * 127, 0, w.nz * 127, 0], top = [l, pk, r, up], gnd = [gl, gr, hgt];
       w.i.forEach((i, j) => { const k = Math.round((U[j] - u0) * 50) * 65536 + Math.round(Y[j] * 50); if (!seen.has(k)) seen.set(k, base.wall.vert(v3(i), nrm, [U[j] - u0, Y[j], sort + seed, W], top, gnd)); base.wall.idx.push(seen.get(k)); });

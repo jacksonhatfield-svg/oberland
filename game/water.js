@@ -80,7 +80,7 @@ export class Water {
     if (river) {
       // level across the flow: take the lowest ground of each cross-section, then smooth it down the river
       for (const r of rows) for (let u = -0.8; u <= 0.81; u += 0.4) { const o = u < 0 ? u * r.l : u * r.r; r.y = Math.min(r.y, T.height(r.x + r.nx * o, r.z + r.nz * o)); }
-      const y = avg('y', 3), l = avg('l', 3), rr = avg('r', 3); let low = Infinity; rows.forEach((r, i) => { low = Math.min(low, y[i]); r.y = low; r.l = l[i] + 0.7; r.r = rr[i] + 0.7; });
+      const y = avg('y', 3), l = avg('l', 7), rr = avg('r', 7), wl = avg('l', 40), wr = avg('r', 40); let low = Infinity; rows.forEach((r, i) => { low = Math.min(low, y[i]); r.y = low; r.l = l[i] + 0.7; r.r = rr[i] + 0.7; r.wide = (wl[i] + wr[i]) / 2; });
     }
     const cols = river ? [-1, -0.72, -0.36, 0, 0.36, 0.72, 1] : [-1, 1], nc = cols.length, base = out.pos.length / 3, foam = rows.map((r) => cols.map(() => r.foam));
     if (river) for (let i = 4; i < m - 8; i++) {
@@ -93,7 +93,7 @@ export class Water {
     rows.forEach((r, i) => {
       cols.forEach((u, c) => {
         const o = u < 0 ? u * r.l : u * r.r, x = r.x + r.nx * o, z = r.z + r.nz * o, y = river ? r.y + 0.12 : r.y + THREE.MathUtils.clamp(T.height(x, z) - r.y, -0.5, 0.25) + 0.08;
-        T.normal(r.x, r.z, v, 3); if (river) v.set(0, 1, 0); out.pos.push(x, y, z); out.nrm.push(v.x, v.y, v.z); out.flow.push(u, r.tau, (r.l + r.r) / 2, foam[i][c] * smooth(Math.min(i, m - 1 - i), -1, 2));
+        T.normal(r.x, r.z, v, 3); if (river) v.set(0, 1, 0); out.pos.push(x, y, z); out.nrm.push(v.x, v.y, v.z); out.flow.push(u, r.tau, r.wide || (r.l + r.r) / 2, foam[i][c] * smooth(Math.min(i, m - 1 - i), -1, 2));
       });
       if (i) for (let c = 0; c < nc - 1; c++) { const a = base + (i - 1) * nc + c; out.idx.push(a, a + 1, a + nc, a + 1, a + nc + 1, a + nc); }
     });
@@ -118,7 +118,7 @@ export class Water {
     this.falls.push(fall);
     // three layers that always face the viewer: the falling water, a broad thin curtain, and drifting spray
     const seed = rand() * 60;
-    for (const [layer, wMul, grow] of drop > 60 ? [[0, 1, 0.015], [1, 1.5, 0.028], [2, 1.5, 0.06]] : [[0, 1, 0.02], [1, 1.5, 0.035]]) {
+    for (const [layer, wMul, grow] of drop > 60 ? [[0, 1, 0.015], [1, 1.5, 0.028], [2, 1.5, 0.042]] : [[0, 1, 0.02], [1, 1.5, 0.035]]) {
       const base = veil.pos.length / 3, nc = 5;
       path.forEach(([x, y, z, t, fallen], i) => {
         const hw = wide * wMul + fallen * grow * (0.75 + 0.25 * wide);
@@ -158,9 +158,9 @@ export class Water {
   _addRocks(rocks) {
     if (!rocks.length) return;
     const ball = new THREE.IcosahedronGeometry(1, 1).attributes.position, mat = kitMaterial();
-    for (let o = 0; o < rocks.length; o += 60) {
+    for (let o = 0; o < rocks.length; o += 150) {
       const k = new Kit(), v = new THREE.Vector3(); k.mat(ROCK, 0x6f6c66, { rough: 0.85 });
-      for (const [x, y, z, s] of rocks.slice(o, o + 60)) {
+      for (const [x, y, z, s] of rocks.slice(o, o + 150)) {
         const f = rand() * 40, sx = s * (0.8 + rand() * 0.6), sy = s * 0.75; k.at(x, y, z, rand() * 6);
         for (let i = 0; i < ball.count; i++) { v.fromBufferAttribute(ball, i); const d = 1 + 0.16 * Math.sin(v.x * 3.1 + f) + 0.13 * Math.sin(v.y * 4.3 + f * 1.7) + 0.12 * Math.sin(v.z * 3.7 - f); const nx = v.x / sx, ny = v.y / sy, nz = v.z / s, l = Math.hypot(nx, ny, nz); k.i.push(k._vert(v.x * d * sx, v.y * d * sy, v.z * d * s, nx / l, ny / l, nz / l)); }
       }
@@ -194,7 +194,7 @@ export class Water {
             float rocket = f * f * ( 1.0 - smoothstep( 0.9, 1.0, f ) ) * smoothstep( 0.0, 0.75, lat );
             alpha = mix( smoothstep( 0.38, 0.72, a * 0.6 + b * 0.4 ) * 0.55 + rocket * ( 0.55 + 0.7 * b ), 0.72 + 0.35 * a, solid * 0.9 ) * mix( 1.0, 0.62, far );
           } else if ( layer < 1.5 ) alpha = smoothstep( 0.30, 0.85, a * 0.65 + c * 0.35 ) * mix( 0.42, 0.34, far ) * smoothstep( 2.0, 25.0, down );
-          else alpha = smoothstep( 0.32, 0.8, c * 0.6 + a * 0.4 ) * 0.20 * smoothstep( 0.12, 0.6, far );
+          else alpha = smoothstep( 0.32, 0.8, c * 0.6 + a * 0.4 ) * 0.20 * smoothstep( 0.12, 0.6, far ) * smoothstep( 15.0, 90.0, distance( vWPos, cameraPosition ) );
           vec3 ray = normalize( vWPos - cameraPosition ); vBow = bow( ray ) * ( 0.25 + 0.75 * far ) * step( 0.5, layer );
           diffuseColor = vec4( vec3( 0.88, 0.915, 0.94 ), clamp( alpha * ragged, 0.0, 0.96 ) * smoothstep( 0.6, 6.0, distance( vWPos, cameraPosition ) ) * smoothstep( 0.0, 1.5, down ) * ( 1.0 - smoothstep( vFall.w + 1.0, vFall.w + 8.0, down ) ) );
           diffuseColor.rgb *= 1.0 + vBow * 0.9 * lmSun * ( 1.0 - uNight ); }`,

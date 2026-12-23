@@ -212,7 +212,8 @@ function ropeMesh(ropes) {
 /** Square lattice tower with a two-lane saddle head, for the cable cars. */
 function latticeTower(k, { p, yaw, h, spec }, terrain) {
   k.at(p.x, p.y, p.z, yaw); const top = -1.1, bottom = -h, half = (y) => 0.75 + (top - y) * 0.062, G = spec.gauge;
-  k.mat(...concrete); for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const q = half(bottom); k.box(sx * q, bottom - 0.9, sz * q, 1.5, 3.2, 1.5); }
+  k.mat(...concrete); const cy = Math.cos(yaw), sy = Math.sin(yaw), q = half(bottom);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const g = Math.min(bottom, terrain.height(p.x + (sx * cy + sz * sy) * q, p.z + (sz * cy - sx * sy) * q) - p.y) - 1.2, t = bottom + 0.6; k.box(sx * q, (g + t) / 2, sz * q, 1.4, t - g, 1.4); }
   k.mat(...steel);
   const n = Math.max(3, Math.round((h + top) / 3.4)); let y0 = bottom;
   for (let i = 0; i < n; i++) {
@@ -265,6 +266,10 @@ function carStation(k, e, terrain) {
   k.box(0, 1.5, 0, 2 * W, 3, 0.16); k.box(0, roof - 1.2, 0, 2 * W, 2.2, 0.16);
   k.mat(GLASS, 0x0d1519); for (const s of [-1, 1]) k.box(s * W, (roof + 0.7) / 2, D / 2, 0.06, roof - 5.2, D); k.box(0, (roof + 0.7) / 2, 0, 2 * W, roof - 5.2, 0.06);
   k.mat(...dark); for (const s of [-1, 1]) for (let z = 1.5; z < D; z += 1.55) k.box(s * W, (roof + 0.7) / 2, z, 0.12, roof - 5.2, 0.08);
+  for (let x = -W + 1.55; x < W - 1; x += 1.55) k.box(x, (roof + 0.7) / 2, -0.02, 0.08, roof - 5.2, 0.12);
+  k.mat(TIMBER, 0x6b4a30, { rough: 0.85, snow: false }); for (let z = 0.8; z < D; z += 1.04) for (const s of [-1, 1]) { k.box(s * (W + 0.09), 1.5, z, 0.05, 3, 0.09); k.box(s * (W + 0.09), roof - 1.2, z, 0.05, 2.2, 0.09); }
+  k.mat(PAINT, 0x8f1014, { rough: 0.5, snow: false }); k.box(0, 1.1, -0.11, 2.1, 2.2, 0.06); k.mat(GLASS, 0x0d1519); for (const s of [-1, 1]) k.box(s * 0.5, 1.45, -0.15, 0.7, 1.1, 0.03);
+  k.mat(...concrete); k.box(0, -0.14, -1.1, 3.4, 0.28, 1.9); k.box(0, (low - 1.4) / 2 - 0.2, -1.1, 3.4, 1.4 - low - 0.1, 1.9);
   // roof: shallow gable with deep eaves and a white fascia board
   const R = W + 1.1, z0 = -0.9, z1 = D + 1.5, y0 = roof + 0.15, rise = 1.25;
   for (const s of [-1, 1]) {
