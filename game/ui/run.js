@@ -5,6 +5,7 @@ export class Run {
   constructor(game) {
     this.game = game; this.last = null; this._begin();
     game.events.on('spawn', () => { if (this.distance > 60) this.last = this.summary(); this._begin(); });
+    game.events.on('alight', () => this._begin()); // a lift is not part of the ride
     game.events.on('rewind', ({ seconds }) => this._undo(seconds));
     game.events.on('trick', (t) => { if ((t.points || 0) > (this.best?.points || 0)) this.best = { name: t.name, points: t.points || 0 }; });
   }
@@ -19,5 +20,5 @@ export class Run {
   _undo(seconds) { this.time = Math.max(0, this.time - seconds); while (this.at.length > 1 && this.at[this.at.length - 1].t > this.time) this.at.pop(); this.distance = this.at[this.at.length - 1]?.d || 0; }
   /** The line as [x, z, …] with the rider's own position on the end. */
   get line() { const out = this.at.flatMap((q) => [q.x, q.z]), p = this.game.player?.pos; if (p && out.length) out.push(p.x, p.z); return out; }
-  summary() { const a = this.at[0], y = this.game.player.pos.y; return { line: this.at.flatMap((q) => [q.x, q.z]), profile: this.at.map((q) => [q.d, q.y]), distance: this.distance, drop: a ? Math.max(0, a.y - Math.min(y, this.low)) : 0, top: this.top, air: this.air, link: this.link, best: this.best?.name || null, time: this.time }; }
+  summary() { const a = this.at[0], y = this.game.player.pos.y; return { line: this.at.flatMap((q) => [q.x, q.z]), profile: this.at.map((q) => [q.d, q.y, q.v]), distance: this.distance, drop: a ? Math.max(0, a.y - Math.min(y, this.low)) : 0, top: this.top, air: this.air, link: this.link, best: this.best?.name || null, time: this.time }; }
 }

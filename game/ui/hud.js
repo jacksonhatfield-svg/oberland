@@ -2,6 +2,7 @@
 import { SPORTS } from '../sports/index.js';
 import { Digits, arm, cap, el, flag, labelKeys, metres, namePlate, points, post, put } from './dom.js';
 import { RockLine } from './rock.js';
+import { stampArt } from './stamps.js';
 
 const MPH = 0.621371, PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman']);
 const RIDE_KEYS = {
@@ -9,6 +10,7 @@ const RIDE_KEYS = {
   wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
 };
 const AIR_KEYS = [[['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
+const PLATES = 3, STAMP_FOR = 3.4; // plates at once, and seconds a new stamp stays
 const TIMES = 2; // how often each set of keys is shown before it is taken as known
 
 export class Hud {
@@ -17,14 +19,18 @@ export class Hud {
     this.place = namePlate(); this.speed = new Digits(3); this.unit = el('span', 'unit', 'km/h'); this.flow = new Digits(3); this.bar = el('i', 'fill'); this.agl = new Digits(4);
     this.flowCell = el('div', 'cell flow', el('div', '', el('span', '', 'Flow'), this.flow.el), el('div', 'bar', this.bar, el('i', 'ticks')));
     this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
-    this.main = el('div', 'plate main', el('div', 'cell speed', this.speed.el, this.unit), this.flowCell, this.aglCell);
+    this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
+    this.main = el('div', 'plate main', el('div', 'cell speed', this.speed.el, this.unit), this.flowCell, this.aglCell, this.downCell);
+    this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar)));
+    this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), this.gate, this.gap);
+    this.stampArt = el('div', 'art'); this.stampNote = el('span'); this.stamp = el('div', 'plate stamped paper', this.stampArt, this.stampNote);
     this.promptKey = el('span', 'caps'); this.promptText = el('b'); this.promptNote = el('span', 'note'); this.hold = el('i', 'hold'); this.prompt = el('div', 'arm prompt', el('i', 'tip face'), this.hold, el('span', 'on', this.promptKey, this.promptText, this.promptNote));
     this.keys = el('div', 'plate keys-plate'); this.trickName = el('b'); this.trickPoints = el('span'); this.trickTimes = el('b'); this.trickTotal = el('span'); this.trickMult = el('div', 'times', this.trickTimes, this.trickTotal);
     this.trick = el('div', 'plate trick', el('div', 'did', this.trickName, this.trickPoints), this.trickMult); this.toastEl = el('div', 'plate toast'); this.toastEl.setAttribute('role', 'status'); this.fps = el('div', 'plate fps');
     this.switch = post(...SPORTS.map((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.tabIndex = -1; return a; })); this.switch.classList.add('switch');
-    this.root = el('div', 'ride', this.place, this.trick, this.toastEl, el('div', 'low', this.main, el('div', 'say', this.prompt, this.keys)), this.switch, this.fps); this.root.inert = true;
+    this.root = el('div', 'ride', this.place, this.clock, this.stamp, this.trick, this.toastEl, el('div', 'low', this.main, this.seat, el('div', 'say', this.prompt, this.keys)), this.switch, this.fps); this.root.inert = true;
     this.rock = new RockLine(this.root, game); host.append(this.root);
-    this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
+    this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => { this.nearId = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
     on('trick', (t) => { if (t.name) this.did(t.name, t.points); });
@@ -33,7 +39,16 @@ export class Hud {
     on('exit', () => this._teach('wingsuit', RIDE_KEYS.wingsuit, 5.5));
     on('near', (n) => { if (n.kind !== 'rock' && this.trickT < 0.8) this.did('Near miss', this._newest()); });
     on('bank', (b) => { if (b.points > 0) this.did('Kept', b.points, true); });
+    on('gate', (g) => { if (g.missed) this._gap('Missed, 3 seconds', true); else if (g.delta != null) this._gap(`${g.delta < 0 ? '−' : '+'}${Math.abs(g.delta).toFixed(1)}`, g.delta > 0); });
+    on('stamp', ({ stamp }) => this._found(stamp));
     on('boost', (b) => flag(this.flowCell, 'spending', b.on)); on('setting', () => this.settings()); this.settings();
+  }
+  /** How far behind or ahead of your best, at the gate just passed. */
+  _gap(text, late) { put(this.gap, text); flag(this.gap, 'late', late); flag(this.gap, 'on', true); this.gapT = 2.2; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.gap.animate([{ transform: 'translateY(-60%)' }, { transform: 'none' }], { duration: 130, easing: 'ease-out' }); }
+  /** A card drops in, and the stamp comes down on it hard. */
+  _found(s) {
+    const { game: g } = this, all = g.explore.stamps; this.stampArt.innerHTML = stampArt(s, (x, z) => g.terrain.height(x, z)); put(this.stampNote, `${all.filter((q) => q.got).length} of ${all.length} stamps`); this.stampT = STAMP_FOR; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const turn = `rotate(${(s.x % 13) - 6}deg)`; this.stampArt.animate([{ transform: `scale(2.1) ${turn}`, opacity: 0 }, { transform: `scale(1.7) ${turn}`, opacity: 0.25, offset: 0.55 }, { transform: `scale(0.96) ${turn}`, opacity: 1, offset: 0.8 }, { transform: turn, opacity: 1 }], { duration: 420, delay: 160, fill: 'both', easing: 'ease-in' }); setTimeout(() => { g.audio?.land(7, 0); g.audio?.chime(3); }, 490);
   }
   _newest() { const c = this.game.world.flow?.chain; return c?.length ? c[c.length - 1].points : 0; }
   settings() { const s = this.game.settings; this.mph = s.get('units') === 'mph'; put(this.unit, s.get('units')); this.root.dataset.size = s.get('plateSize'); flag(this.root, 'off', !s.get('plates')); this.showFps = s.get('frameRate'); flag(this.fps, 'on', this.showFps); }
@@ -55,7 +70,8 @@ export class Hud {
     if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], 5.5); // on a cliff edge the only thing to know is how to jump
   }
   _teach(id, keys, seconds) {
-    if (!keys || (this.known[id] || 0) >= TIMES) return; this.known[id] = (this.known[id] || 0) + 1; this.keysT = seconds;
+    if (!keys || (this.known[id] || 0) >= TIMES || ((id === 'ski' || id === 'board') && this.game.explore?.lessons.basics === false && !this.game.scripted)) return; // the first runs are taught one thing at a time instead
+    this.known[id] = (this.known[id] || 0) + 1; this.keysT = seconds;
     this.keys.replaceChildren(...keys.map(([caps, does]) => el('span', '', ...caps.map(cap), el('span', '', does)))); labelKeys(this.keys, this.game.input.usingPad);
   }
   /** The one thing worth pressing right now, if any. */
@@ -65,20 +81,35 @@ export class Hud {
     if (p.prompt === 'canopy') return ['Space', 'Open the parachute'];
     if (p.prompt === 'wingsuit') return ['Space', 'Open the wingsuit'];
     if (mode === 'chute' && world.agl < 25) return ['S', 'Slow down to land'];
+    const { transit, village, explore } = this.game, near = transit?.prompt || village?.prompt || explore?.prompt; if (near) return near;
     if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go at the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
     if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0) return ['Space', 'Jump off an edge'];
+    if (explore?.lesson) return explore.lesson;
     return this.freeT > 1.5 && this.keysT <= 0 ? ['Click', 'Look around'] : null;
   }
   _say(want, dt) {
-    const text = want?.[1] || null;
+    const text = want ? want.text || want[1] : null, note = want ? want.note ?? want[2] ?? '' : ''; if (want && text === this.saying) put(this.promptNote, note);
     if (text !== this.saying) { // a wish has to last a moment before it is shown, and then stays long enough to read
       this.askT = (this.asked === text ? this.askT : 0) + dt; this.asked = text; this.promptT -= dt; if (this.askT < 0.12 || (this.promptT > 0 && !want)) return;
-      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, want[1]); put(this.promptNote, want[2] || ''); this.promptKey.replaceChildren(cap(want[0])); labelKeys(this.prompt, this.game.input.usingPad); }
+      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, text); put(this.promptNote, note); this.promptKey.replaceChildren(cap(want.key || want[0]), want.key2 ? cap(want.key2) : ''); labelKeys(this.prompt, this.game.input.usingPad); }
       flag(this.prompt, 'on', !!want);
     } else { this.asked = text; this.askT = 0; this.promptT -= dt; }
   }
   setHold(f) { if (f !== this._hold) { this._hold = f; this.hold.style.transform = `scaleX(${f})`; if (f > 0) this.crashT = Math.max(this.crashT, 0.3); } }
+
+  /** Let a plate be seen if there is room left for it. They are asked in order of importance. */
+  _show(node, want) { const on = want && this.room > 0; if (on) this.room--; flag(node, 'on', on); }
+  /** In a cabin, on a chair or on a train: its name, where it is going and how long that takes, instead of the speed. */
+  _riding(r) {
+    flag(this.seat, 'gone', !r); flag(this.main, 'gone', !!r); if (!r) return; put(this.rideName, r.name || ''); put(this.rideTo, r.to ? `to ${r.to}` : ''); this.rideBar.style.transform = `scaleX(${Math.max(0, Math.min(1, r.progress || 0)).toFixed(3)})`;
+    const s = Math.max(0, Math.ceil(r.eta || 0)); if (s !== this._eta) { this._eta = s; put(this.rideEta, s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`); }
+  }
+  /** The clock of a timed line, or how far The Descent has come. */
+  _line(x, dt) {
+    const run = x?.run; this.timing = !!run; const fall = !run && x?.descent; flag(this.downCell, 'gone', !fall); if (fall) { this.down.set(fall.drop); const f = Math.round(fall.progress * 200) / 200; if (f !== this._down) { this._down = f; this.downBar.style.transform = `scaleX(${f})`; } }
+    if (!run) { this.gapT = 0; flag(this.gap, 'on', false); return; } const t = Math.floor(run.time * 10 + 1e-6); this.min.set(Math.floor(t / 600)); this.sec.set(Math.floor(t / 10) % 60); this.tenth.set(t % 10); if (run.next !== this._next) { this._next = run.next; put(this.gate, `Gate ${run.next + 1} of ${x.active.gates.length}`); } if ((this.gapT -= dt) <= 0) flag(this.gap, 'on', false);
+  }
 
   update(dt) {
     const g = this.game, p = g.player, flow = g.world.flow, pad = g.input.usingPad;
@@ -87,12 +118,13 @@ export class Hud {
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt);
 
+    this._riding(g.world.riding); this._line(g.explore, dt);
     this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 0.4) - dt : 0.4; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 2.2); } if (p.onGround) this.aired = false;
     if (pad !== this._pad) { this._pad = pad; labelKeys(this.root, pad); }
     this._say(this._wanted(p, dt), dt);
-    this.keysT -= dt; flag(this.keys, 'on', this.keysT > 0 && !this.saying); this.toastT -= dt; if (this.toastT <= 0) flag(this.toastEl, 'on', false); this.trickT -= dt; if (this.trickT <= 0) flag(this.trick, 'on', false);
-    this.switchT -= dt; flag(this.switch, 'on', this.switchT > 0); this.placeT -= dt; flag(this.place, 'on', this.placeT > 0);
+    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0);
+    this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing);
     if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }
     if ((this.slow -= dt) > 0) return; this.slow = 0.25; const near = g.nearest;
     if (near && near.id !== this.nearId) { this.nearId = near.id; put(this.place.firstChild, near.name); this.placeT = PLACE_FOR; }

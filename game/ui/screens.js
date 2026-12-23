@@ -4,10 +4,11 @@ import { PLACES } from '../places.js';
 import { REGION } from './contours.js';
 import { titleView } from './layout.js';
 import { Sheet, drawScale } from './sheet/view.js';
-import { arm, cap, el, length, metres, namePlate, post } from './dom.js';
+import { arm, cap, el, length, metres, namePlate, points, post } from './dom.js';
 
 export const CREDIT = 'Terrain and buildings © swisstopo. Streams, roads and lifts © OpenStreetMap contributors.';
 const HOW = { walk: 'on foot', ski: 'on skis', board: 'on a snowboard', wingsuit: 'in a wingsuit', superman: 'flying', pogo: 'on a pogo stick' };
+const CHAIN = { walk: 'On foot', ski: 'Ski', board: 'Snowboard', wingsuit: 'Wingsuit', pogo: 'Pogo' };
 const SETTLEMENTS = new Set(['murren', 'trummelbach', 'birg', 'schiltgrat', 'lauterbrunnen', 'gimmelwald', 'stechelberg', 'wengen']);
 const table = (rows) => el('dl', 'table', ...rows.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v))));
 export const minutes = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
@@ -19,7 +20,7 @@ export class Title {
     this.sheet = new Sheet(canvas, ui.store, { minor: () => 40, only: (n) => n.kind === 'water' || SETTLEMENTS.has(n.id), onMove: (v, whole) => { if (!v.small) drawScale(v.ctx, v.box.x, v.box.y + v.box.h + 24 * v.k, v.s, v.k); if (whole && ui.store.ready) this.drawn?.(); } });
     this.name = el('h2', 'range', ...'Oberland'.split('').map((c) => el('span', '', c))); this.name.setAttribute('aria-label', 'Oberland'); this.name.setAttribute('role', 'heading');
     this.plate = namePlate(); this.start = arm('Start', () => ui.start(), { size: 'l', cls: 'primary', note: 'Ski to Mürren' }); this.again = arm('Continue', () => ui.game.play()); this.again.hidden = true;
-    this.root = el('section', 'screen title paper', canvas, this.name, post(this.plate, this.start, this.again, arm('Map', () => ui.game.openMap(), {}), arm('Settings', () => ui.open('settings'), {})), el('p', 'credit', CREDIT)); this.root.setAttribute('aria-label', 'Title');
+    this.root = el('section', 'screen title paper', canvas, this.name, post(this.plate, this.start, this.again, arm('Map', () => ui.game.openMap()), arm('Stamps', () => ui.open('stamps')), arm('Settings', () => ui.open('settings'))), el('p', 'credit', CREDIT)); this.root.setAttribute('aria-label', 'Title');
   }
   layout(m) { this.m = m; this.sheet.small = m.small; this.sheet.resize(m.w, m.h, m.sheet, m.u); const v = titleView(m.sheet, REGION); this.sheet.figures = !m.small; this.sheet.look(v.cx, v.cz, v.s); this.sheet.avoid = [[v.x0, v.z0, v.x0 + m.sheet.w / v.s, v.z0 + (m.sheet.h * 0.32) / v.s]]; }
   setContinue(place, sport) { this.again.hidden = !place; if (place) this.again.note.textContent = `${place}, ${HOW[sport] || ''}`.replace(/, $/, ''); }
@@ -32,7 +33,7 @@ export class Pause {
   constructor(ui) {
     this.ui = ui; const canvas = el('canvas'), g = ui.game; this.plate = namePlate(); this.sheet = new Sheet(canvas, ui.store, { minor: () => 20, frame: false }); this.stats = el('div'); this.holder = el('div', 'inset', canvas);
     this.primary = arm('Resume', () => g.play(), { size: 'l', key: 'Esc', cls: 'primary' });
-    this.root = el('section', 'screen pause', post(this.plate, this.primary, arm('Map', () => g.openMap(), { key: 'M' }), arm('Change sport', () => ui.open('sports')), arm('Start this run again', () => { g.respawn(); g.play(); }), arm('Settings', () => ui.open('settings')), arm('Take a photo', () => ui.photo(), { key: 'P' }), arm('Leave the valley', () => ui.leave(), { left: true, cls: 'leave' })),
+    this.root = el('section', 'screen pause', post(this.plate, this.primary, arm('Map', () => g.openMap(), { key: 'M' }), arm('Stamps', () => ui.open('stamps'), { key: 'J' }), arm('Change sport', () => ui.open('sports')), arm('Start this run again', () => { g.respawn(); g.play(); }), arm('Settings', () => ui.open('settings')), arm('Take a photo', () => ui.photo(), { key: 'P' }), arm('Leave the valley', () => ui.leave(), { left: true, cls: 'leave' })),
       el('aside', 'side paper', this.holder, el('div', 'facts', el('h2', '', 'This run'), this.stats))); this.root.setAttribute('aria-label', 'Paused');
   }
   layout(m) { this.m = m; if (this.sheet.visible) this._size(); }
@@ -57,9 +58,9 @@ export class Sports {
 }
 
 const KEYS = [
-  ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['R', 'Rewind, hold to start again']]],
+  ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats and start posts'], ['R', 'Rewind, hold to start again']]],
   ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['Space', 'Open the wingsuit or parachute'], ['Q', 'Brake or drift']]],
-  ['Any time', [['1 6', 'Change sport'], ['M', 'Map'], ['P', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off']]],
+  ['Any time', [['1 6', 'Change sport'], ['M', 'Map'], ['J', 'Stamps'], ['P', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off']]],
 ];
 export class Keys {
   constructor(ui) {
@@ -74,17 +75,27 @@ export class Keys {
 /**
  * The end of a timed line. `game.events.emit('line', result)` opens it, with
  * { id, name, time, previous, line: [x, z, …], profile: [[distance, height, km/h], …], distance, drop, air, link, best, next }.
+ * A line adds medal ('gold', 'silver', 'bronze' or null), medals: [gold, silver, bronze] in seconds, and missed, the gates left out. The Descent
+ * adds score and chain: [{ sport, drop }], and its `previous` is a score.
  */
 export class Result {
   constructor(ui) {
-    this.ui = ui; const canvas = el('canvas'); this.holder = el('div', 'inset', canvas); this.sheet = new Sheet(canvas, ui.store, { minor: () => 40, frame: false }); this.head = el('h2'); this.time = el('b', 'time'); this.word = el('p'); this.left = el('div'); this.right = el('div'); this.graph = el('div', 'graph');
+    this.ui = ui; const canvas = el('canvas'); this.holder = el('div', 'inset', canvas); this.sheet = new Sheet(canvas, ui.store, { minor: () => 40, frame: false }); this.head = el('h2'); this.time = el('b', 'time'); this.medal = el('i', 'medal'); this.word = el('p'); this.left = el('div'); this.right = el('div'); this.graph = el('div', 'graph');
     this.again = arm('Again', () => ui.game.startLine(this.result.id), { key: 'R' }); this.next = arm('Next line', () => ui.game.startLine(this.result.next)); this.map = arm('Map', () => ui.game.openMap());
-    this.root = el('section', 'screen result', el('div', 'panel paper', this.holder, el('div', 'facts', el('header', '', el('div', '', this.head, this.word), this.time), this.graph, el('div', 'pair', this.left, this.right), el('div', 'arms', this.again, this.next, this.map)))); this.root.setAttribute('aria-label', 'Line finished');
+    this.root = el('section', 'screen result', el('div', 'panel paper', this.holder, el('div', 'facts', el('header', '', el('div', '', this.head, this.word), el('div', 'timed', this.medal, this.time)), this.graph, el('div', 'pair', this.left, this.right), el('div', 'arms', this.again, this.next, this.map)))); this.root.setAttribute('aria-label', 'Line finished');
   }
   set(r) {
-    this.result = r; const gain = r.previous == null ? null : r.previous - r.time; this.head.textContent = r.name; this.time.textContent = minutes(r.time); this.next.hidden = !r.next;
-    this.word.textContent = gain == null ? 'Your first time on this line' : gain > 0 ? `Your best time by ${gain.toFixed(1)} seconds` : `${(-gain).toFixed(1)} seconds off your best`;
-    this.left.replaceChildren(table([['Drop', metres(r.drop)], ['Distance', length(r.distance)], ['Previous best', r.previous == null ? 'None yet' : minutes(r.previous)]])); this.right.replaceChildren(table([['Time in the air', `${r.air.toFixed(1)} s`], ['Longest link', `×${r.link}`], ['Best trick', r.best || 'None']])); this._graph(r);
+    this.result = r; const { medal } = r; this.head.textContent = r.name; this.time.textContent = minutes(r.time); this.next.hidden = !r.next; this.medal.className = `medal ${medal || 'none'}`; this.medal.hidden = !medal; this.root.classList.toggle('chained', !!r.chain);
+    const rows = r.chain ? this._descent(r) : this._timed(r); this.left.replaceChildren(table(rows[0])); this.right.replaceChildren(table(rows[1])); this._graph(r);
+  }
+  _timed(r) {
+    const gain = r.previous == null ? null : r.previous - r.time, more = r.missed ? `, with ${r.missed === 1 ? 'a gate' : `${r.missed} gates`} missed` : '', at = r.medals ? r.medals.filter((m) => r.time > m).pop() : null;
+    this.word.textContent = (gain == null ? 'Your first time on this line' : gain > 0 ? `Your best time by ${gain.toFixed(1)} seconds` : `${(-gain).toFixed(1)} seconds off your best`) + more;
+    return [[['Drop', metres(r.drop)], ['Distance', length(r.distance)], ['Previous best', r.previous == null ? 'None yet' : minutes(r.previous)]], [['Time in the air', `${r.air.toFixed(1)} s`], ['Best trick', r.best || 'None'], at ? [`For ${['gold', 'silver', 'bronze'][r.medals.indexOf(at)]}`, minutes(at)] : ['Longest link', `×${r.link}`]]];
+  }
+  _descent(r) {
+    const gain = r.previous == null ? null : r.score - r.previous; this.word.textContent = `${points(r.score)} points${gain == null ? '' : gain > 0 ? `, your best by ${points(gain)}` : `, ${points(-gain)} off your best`}`;
+    return [[['Drop', metres(r.drop)], ['Distance', length(r.distance)], ['Time in the air', `${r.air.toFixed(1)} s`]], r.chain.slice(-4).map((c) => [CHAIN[c.sport], metres(c.drop)])];
   }
   /** Height against distance, with the fastest moment marked. */
   _graph(r) {

@@ -47,11 +47,11 @@ choice.n = 0;
 
 /** A right-aligned number whose digits are columns moved by transforms: changing it costs no layout and touches only what changed. */
 export class Digits {
-  constructor(n) { this.el = el('span', 'digits'); this.el.setAttribute('aria-hidden', 'true'); this.cells = Array.from({ length: n }, () => { const c = el('i', '', '0123456789'.split('').join('\n')); this.el.append(el('span', '', c)); return c; }); this.now = new Array(n).fill(-1); this.value = null; }
+  constructor(n, zeros = false) { this.zeros = zeros; this.el = el('span', 'digits'); this.el.setAttribute('aria-hidden', 'true'); this.cells = Array.from({ length: n }, () => { const c = el('i', '', '0123456789'.split('').join('\n')); this.el.append(el('span', '', c)); return c; }); this.now = new Array(n).fill(-1); this.value = null; }
   set(value) {
     value = Math.max(0, Math.round(value)); if (value === this.value) return; this.value = value;
     for (let i = this.cells.length - 1, v = value, first = true; i >= 0; i--, first = false) {
-      const d = v > 0 || first ? v % 10 : -2; v = Math.floor(v / 10); if (d === this.now[i]) continue;
+      const d = v > 0 || first || this.zeros ? v % 10 : -2; v = Math.floor(v / 10); if (d === this.now[i]) continue;
       const s = this.cells[i].style; if (d < 0) s.opacity = 0; else { if (this.now[i] < 0) s.opacity = 1; s.transform = `translateY(${d * -10}%)`; } this.now[i] = d;
     }
   }
