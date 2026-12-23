@@ -107,19 +107,19 @@ grid(28, 12, (u, w) => { const a = (u - 0.5) * 3.7, back = Math.cos(a * 0.5), t 
 // neck tube: a soft cylinder from inside the collar to just under the lower lip
 grid(36, 9, (u, w) => { const th = u * TAU, c = Math.cos(th), y = mix(mix(1.5, 1.49, w), mix(1.61, 1.63, step(-0.2, 1, c)), 1 - w), up = 1 - w;
   const rx = mix(0.071, 0.081, up), rz = c > 0 ? mix(0.084, 0.136, step(0.3, 0.8, up)) : 0.078, zc = 0.012, fold = 0.0022 * Math.sin(w * 19 + Math.sin(th * 2) * 1.5) * (1 - up * 0.4);
-  return { p: new V(Math.sin(th) * (rx + fold), y - 0.004 * Math.cos(th * 3) * up, zc + c * (rz + fold)), uv: [1030 + u * 500, 900 + w * 118] }; }, PART.tube, { [B.Neck]: 0.45, [B.Head]: 0.55 }, verts, tris, true);
-for (const q of verts) if (q.part === PART.tube && q.uv[0] > 1024) { const t = step(1.52, 1.6, q.p.y); q.w = { [B.Neck]: 1 - t, [B.Head]: t }; }
+  const deep = step(0.72, 1, w); return { p: new V(Math.sin(th) * (rx + fold + 0.045 * deep), y - 0.075 * deep - 0.004 * Math.cos(th * 3) * up, zc + c * (rz + fold + (c > 0 ? 0.016 : 0.03) * deep)), uv: [1030 + u * 500, 900 + w * 118] }; }, PART.tube);
+for (const q of verts) if (q.part === PART.tube && q.uv[0] > 1024) { const t = step(1.52, 1.6, q.p.y); const d = step(1.5, 1.45, q.p.y); q.w = d > 0 ? { [B.Neck]: 1 - d, [B.Spine2]: d } : { [B.Neck]: 1 - t, [B.Head]: t }; }
 // a dark plug closes the tube and the helmet opening, so nobody can look through a hollow head
 grid(20, 1, (u, w) => { const th = u * TAU; return { p: new V(Math.sin(th) * 0.09 * w, 1.6 + 0.012 * (1 - w), 0.02 + Math.cos(th) * (Math.cos(th) > 0 ? 0.09 : 0.075) * w), uv: [1440 + Math.sin(th) * w * 12, 410 + Math.cos(th) * w * 12], w: HEAD }; }, PART.frame);
 grid(24, 1, (u, w) => { const th = -u * TAU; return { p: new V(Math.sin(th) * 0.095 * w, 1.655, -0.005 + Math.cos(th) * 0.115 * w), uv: [1480 + Math.sin(th) * w * 12, 410 + Math.cos(th) * w * 12] }; }, PART.frame);
 // drop skin hidden by the helmet, goggles and tube
-const hidden = (q) => { const { p } = verts[q], th = Math.atan2(p.x, p.z - HC.z), a = Math.abs(th); return p.y > brim(th) + 0.012 || (a > 1.05 && p.y > 1.63) || (a < 1.0 && p.y > 1.668 && p.y < 1.725) || p.y < 1.575; };
+const hidden = (q) => { const { p } = verts[q], th = Math.atan2(p.x, p.z - HC.z), a = Math.abs(th); return p.y > brim(th) + 0.012 || (a > 1.3 && p.y > 1.63) || (a < 1.0 && p.y > 1.668 && p.y < 1.725) || p.y < 1.575; };
 tris = tris.filter((t) => verts[t[0]].part !== PART.face || !t.every(hidden));
 for (const q of verts) if (q.part === PART.face && q.p.y < 1.62) q.p.addScaledVector(q.n, -0.006 * step(1.62, 1.6, q.p.y));
 
 // ---------------------------------------------------------------- ambient occlusion per vertex
 {
-  const all = tris.map((t) => t.map((i) => verts[i].p)), e1 = new V(), e2 = new V(), h = new V(), s = new V(), q = new V(), dir = new V(), at = new Map();
+  const all = tris.map((t) => t.map((i) => verts[i].p)), e1 = new V(), e2 = new V(), h = new V(), s = new V(), q = new V(), at = new Map();
   const boxes = all.map((t) => { const b = new THREE.Box3().setFromPoints(t); return [b.getCenter(new V()), b.getSize(new V()).length() / 2]; });
   const dirs = Array.from({ length: 40 }, (_, i) => { const y = 1 - (i + 0.5) / 20, r = Math.sqrt(1 - y * y), a = i * 2.39996; return new V(Math.cos(a) * r, y, Math.sin(a) * r); });
   const MAX = 0.3;

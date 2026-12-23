@@ -9,7 +9,7 @@ function puffSheet(size = 256) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = (x % half) / half * 2 - 1, v = (y % half) / half * 2 - 1, o = (x < half ? 0 : 37) + (y < half ? 0 : 91), r = Math.hypot(u, v);
     let f = 0, a = 0.5, k = 3; for (let i = 0; i < 5; i++) { f += a * noise(u * k + o + 20, v * k + o * 1.7 + 20); a *= 0.55; k *= 2.1; }
-    const edge = Math.max(0, 1 - r * (1.06 + 0.5 * (f - 0.5))), dens = Math.min(1, Math.max(0, (f - 0.27) * 2.4)) * Math.min(1, edge * 1.9), i4 = (y * size + x) * 4;
+    const dens = Math.min(1, Math.max(0, (f + 0.3 - r * 0.85) * 2)) * Math.min(1, Math.max(0, 1 - r) * 3), i4 = (y * size + x) * 4;
     d[i4] = 255 * dens; d[i4 + 1] = 255 * noise(u * 30 + 50 + o, v * 30 + 50); d[i4 + 3] = 255;
   }
   const t = new THREE.DataTexture(d, size, size); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
@@ -27,10 +27,10 @@ export class Particles {
         uniform float uScale, uWorldSize; uniform sampler2D uLightmap; uniform vec3 uSunView; varying vec4 vP; varying vec3 vS; varying float vGrain;
         void main() {
           vec4 mv = modelViewMatrix * vec4( position, 1.0 ); gl_Position = projectionMatrix * mv; float age = 1.0 - aData.x, z = max( -mv.z, 0.05 ); vGrain = step( 2.0, aData.w );
-          float size = aData.y * mix( 0.45 + 1.25 * sqrt( max( age, 0.0 ) ), 1.0, vGrain ), px = uScale * size / z;
+          float size = aData.y * mix( 0.45 + 1.05 * sqrt( max( age, 0.0 ) ), 1.0, vGrain ), px = uScale * size / z;
           // crystals below a pixel keep their size and lose brightness; nothing is allowed to fill the lens
           gl_PointSize = aData.x <= 0.0 ? 0.0 : clamp( px, 1.4, 420.0 );
-          float a = mix( aData.w * smoothstep( 0.0, 0.06, age ) * aData.x * sqrt( max( aData.x, 0.0 ) ), min( 1.0, aData.x * 2.5 ) * min( 1.0, px / 1.4 ), vGrain ) * smoothstep( 0.9, 3.6, z );
+          float a = mix( aData.w * smoothstep( 0.0, 0.06, age ) * aData.x * aData.x, min( 1.0, aData.x * 2.5 ) * min( 1.0, px / 1.4 ), vGrain ) * mix( smoothstep( 1.5, 7.5, z ), smoothstep( 0.8, 2.5, z ), vGrain );
           vec3 V = normalize( mv.xyz ); float mu = max( dot( V, uSunView ), 0.0 ); float ground = texture2D( uLightmap, clamp( position.xz / uWorldSize, 0.0, 1.0 ) ).r;
           float r = aData.z * 6.2832 + age * ( aData.z - 0.5 ) * 2.4; vP = vec4( cos( r ), sin( r ), a, floor( aData.z * 3.999 ) ); vS = vec3( ground, mu * mu * mu * mu, aData.z );
         }`,
