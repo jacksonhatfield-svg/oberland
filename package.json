@@ -1,0 +1,25 @@
+{
+  "name": "oberland",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-world extreme sports in a 1:1 Lauterbrunnen valley, in the browser.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "npx serve out",
+    "bake": "python3 tools/bake_swiss.py && python3 tools/bake_overture.py && python3 tools/bake_world.py"
+  },
+  "dependencies": {
+    "n8ao": "^2.1.2",
+    "next": "^16.5.3",
+    "postprocessing": "^6.39.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
+  }
+}

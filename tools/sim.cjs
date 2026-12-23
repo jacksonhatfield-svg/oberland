@@ -1,0 +1,35 @@
+// Headless physics checks: node tools/sim.cjs  (needs the dev server on :3000)
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await browser.newPage({ viewport: { width: 320, height: 200 } });
+  page.on('pageerror', (e) => console.log('[pageerror]', e.message.slice(0, 600)));
+  await page.goto('http://localhost:3000/?auto=1&q=low', { waitUntil: 'load' });
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
+  const run = async (label, js) => console.log(label.padEnd(34), JSON.stringify(await page.evaluate(js)));
+  const g = 'const g = window.__game; g.paused = true;';
+  await run('ski: start', `${g} g.travel('allmendhubel'); [g.world.buildings.obbs.filter(o => Math.hypot(o[0]-g.player.pos.x, o[1]-g.player.pos.z) < 40).length, g.sim(0.5, {})]`);
+  await run('ski: straight-line 20 s', `${g} g.sim(20, {})`);
+  await run('ski: +10 s tucked', `${g} g.sim(10, { boost: true })`);
+  await run('ski: carve right 3 s', `${g} g.sim(3, { moveX: 1 })`);
+  await run('ski: brake 4 s', `${g} g.sim(4, { moveY: -1 })`);
+  await run('wingsuit: jump', `${g} g.travel('murren-edge'); g.sim(0.1, {camYaw: 1.57}, ['jump']); g.sim(3, {})`);
+  await run('wingsuit: glide 10 s', `${g} g.sim(10, {})`);
+  await run('wingsuit: dive 4 s', `${g} g.sim(4, { moveY: 1 })`);
+  await run('wingsuit: flare 3 s', `${g} g.sim(3, { moveY: -1 })`);
+  await run('wingsuit: bank right 5 s', `${g} g.sim(5, { moveX: 1 })`);
+  await run('wingsuit: chute', `${g} g.sim(0.1, {}, ['jump']); g.sim(8, {})`);
+  await run('wingsuit: chute to ground', `${g} g.sim(200, {})`);
+  await run('north edge: jump + 12 s', `${g} g.travel('north-edge'); g.sim(0.1, {camYaw: 1.57}, ['jump']); g.sim(12, {})`);
+  await run('staubbach rim: jump + 8 s', `${g} g.travel('staubbach-rim'); g.sim(0.1, {camYaw: 1.57}, ['jump']); g.sim(8, {})`);
+  await run('sky drop: glide 20 s', `${g} g.travel('sky'); g.sim(20, {})`);
+  await run('fly: forward 5 s', `${g} g.travel('murren'); g.setSport('superman'); g.sim(1, { jump: true }); g.sim(5, { moveY: 1, camYaw: 1.57, camPitch: -0.2 })`);
+  await run('fly: boost 5 s', `${g} g.sim(5, { moveY: 1, boost: true, camYaw: 1.57, camPitch: -0.2 })`);
+  await run('fly: stop 4 s', `${g} g.sim(4, {})`);
+  await run('fly: descend into ground', `${g} g.sim(60, { sink: true })`);
+  await run('pogo: idle 5 s', `${g} g.travel('lauterbrunnen'); g.sim(5, {})`);
+  await run('pogo: charged', `${g} g.sim(3, { jump: true }); g.sim(1.2, {})`);
+  await run('pogo: absurd', `${g} g.sim(3, { jump: true, boost: true }); g.sim(2.5, {})`);
+  await run('pogo: travel 10 s', `${g} g.sim(10, { moveY: 1, camYaw: 3.3 })`);
+  await browser.close();
+})();

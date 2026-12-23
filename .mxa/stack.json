@@ -1,0 +1,12 @@
+{
+  "for": "internal",
+  "engagement": "prototype",
+  "build": {
+    "framework": "next (app router, static export)",
+    "rendering": "three.js + postprocessing + n8ao (deliberate override: a WebGL game, not a UI project)",
+    "styling": "plain CSS for the HUD (override: no design-system tokens yet)",
+    "language": "TypeScript shell, JavaScript game modules"
+  },
+  "hosting": "any static host; `next build` writes ./out",
+  "notes": "No backend, accounts or user data. Settings are kept in localStorage only."
+}
