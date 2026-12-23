@@ -1,0 +1,93 @@
+// The people of the villages: those with a place (at the bar, on a bench, waiting at a station) and those out for a walk, one of them with a dog.
+import { ink, dress, dice, clamp, ease, wrap } from './stage.js';
+
+const HAT = 2, BOBBLE = 4, SCARF = 8, LONG = 16, BEER = 32, UPRIGHT = 64, PACK = 128;
+const JACKETS = [0x22314a, 0x8c3b22, 0x3d5140, 0xa87a2a, 0x5a2030, 0x4c5358, 0x2f5f66, 0x1f2124, 0x9a9384, 0x6b7f8c, 0x7a2f1c, 0x35456b, 0xb8ab90, 0x465a34].map(ink), TROUSERS = [0x2b3648, 0x1c1d20, 0x3a3a3c, 0x6d5f4a, 0x3c4433, 0x27303f, 0x4a4038].map(ink);
+const HAIR = [0x2a1c12, 0x17120e, 0x4a3220, 0x7a5a34, 0x5a2f18, 0x9a7a4c].map(ink), GREY = [0x8a8884, 0x6a6764, 0xb4b1ab].map(ink), SKIN = [0xd9a387, 0xcf9678, 0xe0b096, 0xb67d5c, 0x8a5a3e, 0x5c3a28].map(ink), WOOL = [0xb03a2a, 0xd8d0be, 0x2f4a6a, 0xc79a3c, 0x3a5a44, 0x7a7f86, 0x8a2f3f].map(ink);
+const pick = (r, l) => l[Math.floor(r() * l.length)];
+
+/** A made-up person: body, clothes, height and habits, always the same for the same number. */
+export function person(seed) {
+  const r = dice(seed * 7919 + 13); r(); r(); const k = r(), body = k < 0.42 ? 'woman' : k < 0.78 ? 'man' : 'elder', light = r(), skin = SKIN[light < 0.72 ? Math.floor(r() * 3) : light < 0.86 ? 3 : light < 0.95 ? 4 : 5];
+  const hat = r() < 0.55, flags = (hat ? HAT | (r() < 0.4 ? BOBBLE : 0) : 0) | (r() < 0.45 ? SCARF : 0) | (body === 'woman' && r() < 0.6 ? LONG : 0);
+  return { ...dress(), body, flags, accent: pick(r, WOOL), tint: [pick(r, JACKETS), pick(r, TROUSERS), body === 'elder' && r() < 0.75 ? pick(r, GREY) : pick(r, HAIR), skin], size: (body === 'woman' ? 0.945 : 0.985) + (r() - 0.5) * 0.09, phase: r() * 40, pace: 0.92 + r() * 0.22, r };
+}
+
+export const PEOPLE_LIMIT = { low: { near: 6, far: 40, walkers: 8, close: 26 }, medium: { near: 12, far: 70, walkers: 14, close: 38 }, high: { near: 18, far: 90, walkers: 20, close: 55 } };
+const STROLL = 7, ROOM = 3; // how near you may come before someone makes way
+
+export class People {
+  constructor(stage, world) {
+    this.stage = stage; this.world = world; this.near = { man: stage.cast('man', 24), woman: stage.cast('woman', 24), elder: stage.cast('elder', 24) }; this.far = stage.cast('far', 240, true); this.dog = stage.cast('dog', 2, true); this.towns = []; this.limit = PEOPLE_LIMIT.medium;
+    const mesh = this.far.mesh; mesh.onBeforeShadow = () => { mesh.count = this.far.n; }; mesh.onAfterShadow = () => { mesh.count = this.far.shown; }; // those close by have a detailed body, but share the simple one's shadow
+    this.places = []; this.list = []; this.order = []; this.talk = { kind: 'voices', pos: stage.eye.clone(), level: 0 };
+  }
+  /** Where the village and the stations asked for people. */
+  settle(crowd) {
+    this.places = crowd.map((c, i) => {
+      const p = person(i + 101), beer = c.prop === 'beer', skis = c.prop === 'skis', stand = p.body === 'woman' ? 'standf' : 'stand'; if (beer) p.flags |= BEER; if (skis) p.flags |= UPRIGHT;
+      p.clip = c.pose === 'sit' ? (beer ? 'sitbeer' : 'sit') : c.pose === 'lean' ? (beer ? 'leanbeer' : 'lean') : c.pose === 'cheers' || beer ? 'cheers' : skis ? 'skis' : c.group && i % 2 ? 'talk' : stand;
+      if (c.pose === 'cheers') p.flags |= BEER; return Object.assign(p, { x: c.x, y: c.y, z: c.z, yaw: c.yaw || 0, strolls: c.pose === 'walk'});
+    });
+  }
+  open(head) {
+    this.towns = head.streets.map((s, t) => {
+      const ways = s.ways.map((w) => { const p = w.p, n = p.length / 2, x = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = p[i * 2] / 10; z[i] = p[i * 2 + 1] / 10; } return { a: w.a, b: w.b, x, z, n }; }), from = {};
+      ways.forEach((w) => { (from[w.a] ||= []).push(w); (from[w.b] ||= []).push(w); });
+      const walkers = Array.from({ length: PEOPLE_LIMIT.high.walkers }, (_, i) => { const p = person(t * 50 + i + 1), w = ways[(i * 7 + t) % ways.length]; if (p.r() < 0.3) p.flags |= PACK; return Object.assign(p, { way: w, dir: i & 1 ? 1 : -1, s: p.r() * (w.n - 1), dodge: 0, rest: 0, move: 1, walked: p.r() * 9, x: 0, y: 0, z: 0, yaw: 0, set: false }); });
+      return { x: s.x, z: s.z, from, walkers };
+    }); this.pet = Object.assign(dress(), { x: 0, y: 0, z: 0, yaw: 0, owner: null, walked: 0, move: 0 });
+  }
+  /** Head and shoulders follow a passer-by who is near and roughly in front. */
+  notice(p, you, dt) {
+    const dx = you.pos.x - p.x, dz = you.pos.z - p.z, d2 = dx * dx + dz * dz; let look = 0;
+    if (d2 < 100 && Math.abs(you.pos.y - p.y) < 4) { const a = wrap(Math.atan2(dx, dz) - p.yaw); if (Math.abs(a) < 1.9) look = clamp(a, -1.15, 1.15); }
+    p.look += (look - p.look) * ease(4, dt); return d2;
+  }
+  walk(p, town, you, dt, time) {
+    const T = this.world.terrain, w = p.way, i = Math.min(w.n - 2, p.s | 0), f = p.s - i, dx = (w.x[i + 1] - w.x[i]) * p.dir, dz = (w.z[i + 1] - w.z[i]) * p.dir, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, cx = w.x[i] + (w.x[i + 1] - w.x[i]) * f, cz = w.z[i] + (w.z[i + 1] - w.z[i]) * f;
+    const d2 = this.notice(p, you, dt), rx = you.pos.x - p.x, rz = you.pos.z - p.z, level = Math.abs(you.pos.y - p.y) < 3.5, speed = Math.hypot(you.vel.x, you.vel.z);
+    // step aside: from someone close, and early from someone coming fast
+    let want = 0, stop = p.rest > 0; const room = ROOM + Math.min(9, speed * 0.9);
+    if (level && d2 < room * room) { const closing = speed < 1 || you.vel.x * rx + you.vel.z * rz < 0; if (closing) { const right = rz * ux - rx * uz; want = (right > 0 ? -1 : 1) * Math.min(1.6, room - Math.sqrt(d2) + 0.5); if (speed > 4 || d2 < 3.2) stop = true; } }
+    if (want) { const sx = p.x - uz * Math.sign(want) * 0.9, sz = p.z + ux * Math.sign(want) * 0.9; if (this.world.buildings.occupied(sx, sz, 0.5) || Math.abs(T.height(sx, sz) - p.y) > 0.8) want = 0; }
+    p.dodge += (want - p.dodge) * ease(want ? 5 : 1.2, dt); p.rest -= dt; p.move += ((stop ? 0 : 1) - p.move) * ease(5, dt);
+    const go = p.move * 1.32 * p.pace, step = go * dt; p.s += p.dir * step / l; p.walked += (step + Math.abs(want - p.dodge) * dt * 0.5) / p.size;
+    if (p.s <= 0 || p.s >= w.n - 1) { // at a corner: take another street, or stop for a while and turn back
+      const end = p.s <= 0 ? w.a : w.b, all = town.from[end], next = all[Math.floor(p.r() * all.length)]; if (next === w || p.r() < 0.25) p.rest = 3 + p.r() * 9; p.way = next; p.dir = next === w ? -p.dir : next.a === end ? 1 : -1; p.s = p.dir > 0 ? 0.001 : next.n - 1.001;
+    }
+    const o = 0.75 + p.dodge, tx = cx - uz * o, tz = cz + ux * o, k = p.set ? ease(6, dt) : 1; p.set = true; p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; p.y = T.height(p.x, p.z);
+    p.yaw += wrap(Math.atan2(ux, uz) - p.yaw) * (k === 1 ? 1 : ease(4, dt));
+    const S = this.stage, stand = p.body === 'woman' ? 'standf' : 'stand', walk = p.body === 'woman' ? 'walkf' : 'walk', c = S.clips[walk], stride = S.stride[walk]; p.row = S.row(stand, time + p.phase); p.row2 = S.row(walk, p.walked / stride * c[1] / c[2]); p.mix = p.move;
+  }
+  walkDog(dt, time) {
+    const d = this.pet, o = d.owner; if (!o) return; const S = this.stage, tx = o.x + Math.cos(o.yaw) * 0.8 + Math.sin(o.yaw) * 0.5, tz = o.z - Math.sin(o.yaw) * 0.8 + Math.cos(o.yaw) * 0.5, dx = tx - d.x, dz = tz - d.z, l = Math.hypot(dx, dz);
+    if (l > 8) { d.x = tx; d.z = tz; d.yaw = o.yaw; } else { const v = clamp((l - 0.12) * 2.4, 0, 3); if (l > 0.12) { d.x += dx / l * v * dt; d.z += dz / l * v * dt; } d.move += ((v > 0.25 ? 1 : 0) - d.move) * ease(7, dt); d.walked += v * dt; if (v > 0.25) d.yaw += wrap((v > 1.6 ? Math.atan2(dx, dz) : o.yaw) - d.yaw) * ease(5, dt); }
+    d.y = this.world.terrain.height(d.x, d.z); const c = S.clips.dogwalk; d.row = S.row('dogstand', time); d.row2 = S.row('dogwalk', d.walked / 0.95 * c[1] / c[2]); d.mix = d.move;
+    if (S.sees(d.x, d.y, d.z, 3) && S.far2(d.x, d.y, d.z) < 150 * 150) this.dog.add(d.x, d.y, d.z, d.yaw, 0, 0, 0.92, d);
+  }
+  update(dt, time, you, night) {
+    const S = this.stage, L = this.limit, eye = S.eye, list = this.list, order = this.order; let n = 0, near = 0, sum = 0;
+    for (const p of this.places) {
+      const d = S.far2(p.x, p.y, p.z); if (d > 420 * 420) continue; if (d < 900) sum += 1 - d / 900; if (!S.sees(p.x, p.y + 0.6, p.z, 2.5)) continue;
+      this.notice(p, you, dt); p.mix = 0; p.row = S.row(p.clip, time * p.pace + p.phase); p.d = d; p.px = p.x; p.pz = p.z; p.py = p.yaw;
+      if (p.strolls) { // up and down on the spot they were given, turning round at each end
+        const walk = p.body === 'woman' ? 'walkf' : 'walk', u = (time * 0.16 * p.pace + p.phase) % 2, k = u < 1 ? u : 2 - u, c = S.clips[walk], turn = clamp(((u % 1) - 0.93) / 0.07, 0, 1);
+        p.px += Math.sin(p.yaw) * (k - 0.5) * STROLL; p.pz += Math.cos(p.yaw) * (k - 0.5) * STROLL; p.py += ((u < 1 ? 0 : 1) + turn) * Math.PI; p.row = S.row(walk, u * STROLL / S.stride[walk] * c[1] / c[2]);
+      }
+      list[n++] = p;
+    }
+    this.pet.owner = null;
+    for (const t of this.towns) {
+      if ((t.x - eye.x) ** 2 + (t.z - eye.z) ** 2 > 760 * 760) continue; const out = Math.round(L.walkers * (night > 0.5 ? 0.5 : 1));
+      for (let i = 0; i < out; i++) { const p = t.walkers[i]; this.walk(p, t, you, dt, time); if (!i) this.pet.owner = p; const d = S.far2(p.x, p.y, p.z); if (d < 420 * 420 && S.sees(p.x, p.y + 0.8, p.z, 2.5)) { p.d = d; p.px = p.x; p.pz = p.z; p.py = p.yaw; list[n++] = p; } }
+    }
+    // the closest few get the full body, everyone else the simple one; insertion sort, since the order hardly changes
+    for (let i = 0; i < n; i++) { const p = list[i]; let j = i; for (; j > 0 && order[j - 1].d > p.d; j--) order[j] = order[j - 1]; order[j] = p; }
+    const close = L.close * L.close; while (near < n && near < L.near && order[near].d < close) near++;
+    for (let i = near; i < Math.min(n, near + L.far); i++) { const p = order[i]; this.far.add(p.px, p.y, p.pz, p.py, 0, 0, p.size, p); }
+    this.far.shadowsOnly();
+    for (let i = 0; i < near; i++) { const p = order[i]; this.near[p.body].add(p.px, p.y, p.pz, p.py, 0, 0, p.size, p); this.far.add(p.px, p.y, p.pz, p.py, 0, 0, p.size, p); }
+    this.walkDog(dt, time); this.talk.level = Math.min(1, sum / 4); if (sum) this.talk.pos.copy(eye);
+  }
+}
