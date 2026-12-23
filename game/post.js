@@ -28,9 +28,10 @@ const DECK_GLSL = /* glsl */ `
     float s0 = dy < 0.0 ? n1 : t0, s1 = dy < 0.0 ? t1 : n0, under = max(s1 - s0, 0.0) * mean((cam.y + dy * s0 - uDeck.y) / FLOOR_SOFT, (cam.y + dy * s1 - uDeck.y) / FLOOR_SOFT) * uDeck.z;
     if (dy > 0.0) { float e = 1.0 - exp(-min(under, 30.0)); w = e; at = e * (s0 + min(0.7 / uDeck.z, s1 - s0)); deep = e * uDeck.w * 2.0; trans = 1.0 - e; }
     if (len > 0.5) {
-      float t = n0, end = n0 + len, y = cam.y + dy * t, u0 = ((dy < 0.0 && t > 0.0 ? uDeck.x : billow(cam.xz + dir.xz * t, t)) - y) / SOFT;
-      for (int i = 1; i <= 5; i++) { // step by the clearance above the cloud, then in short paces through its skin; the last stretch takes the rest
-        float tn = i == 5 ? end : min(end, t + max(-u0 * SOFT / (abs(dy) + 0.4), 45.0 + 0.07 * t)), span = tn - t; vec2 q = cam.xz + dir.xz * tn; y = cam.y + dy * tn; float u1 = (billow(q, tn) - y) / SOFT;
+      bool above = dy < 0.0 && n0 > 0.0; int last = above ? 5 : 4; // from above the first read is known: eight reads in all either way
+      float t = n0, end = n0 + len, y = cam.y + dy * t, u0 = ((above ? uDeck.x : billow(cam.xz + dir.xz * t, t)) - y) / SOFT;
+      for (int i = 1; i <= last; i++) { // step by the clearance above the cloud, then in short paces through its skin; the last stretch takes the rest
+        float tn = i == last ? end : min(end, t + max(-u0 * SOFT / (abs(dy) + 0.4), 45.0 + 0.07 * t)), span = tn - t; vec2 q = cam.xz + dir.xz * tn; y = cam.y + dy * tn; float u1 = (billow(q, tn) - y) / SOFT;
         float tau = mean(u0, u1) * span * uDeck.z, e = trans * (1.0 - exp(-min(tau, 30.0))), start = u1 - u0 > 1e-3 ? clamp(-u0 / (u1 - u0), 0.0, 1.0) * span : 0.0; // where in this stretch the cloud begins
         at += e * (t + start + min(0.7 / uDeck.z, (span - start) * 0.5)); w += e; deep += e * max(0.5 * (u0 + u1), 0.0) * SOFT; trans *= exp(-min(tau, 30.0)); t = tn; u0 = u1;
       }
