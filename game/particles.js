@@ -8,9 +8,9 @@ export class Particles {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aLife', new THREE.BufferAttribute(this.attr, 2).setUsage(THREE.DynamicDrawUsage));
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uColor: { value: new THREE.Color(1, 1, 1) }, uScale: { value: 500 } },
+      transparent: true, depthWrite: false, uniforms: { uColor: { value: new THREE.Color(1, 1, 1) }, uScale: { value: 230 } },
       vertexShader: 'attribute vec2 aLife; uniform float uScale; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4( position, 1.0 ); gl_Position = projectionMatrix * mv; gl_PointSize = aLife.x <= 0.0 ? 0.0 : uScale * aLife.y * ( 1.6 - aLife.x ) / -mv.z; vA = aLife.x; }',
-      fragmentShader: 'uniform vec3 uColor; varying float vA; void main(){ float d = length( gl_PointCoord - 0.5 ); gl_FragColor = vec4( uColor, smoothstep( 0.5, 0.1, d ) * min( vA * 1.4, 1.0 ) * 0.55 ); }',
+      fragmentShader: 'uniform vec3 uColor; varying float vA; void main(){ float d = length( gl_PointCoord - 0.5 ); gl_FragColor = vec4( uColor, smoothstep( 0.5, 0.1, d ) * min( vA * 1.4, 1.0 ) * 0.4 ); }',
     }));
     this.points.frustumCulled = false; this.points.renderOrder = 4;
   }
@@ -28,6 +28,6 @@ export class Particles {
       vel[i * 3] *= k; vel[i * 3 + 2] *= k; pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
     }
     this.points.geometry.attributes.position.needsUpdate = true; this.points.geometry.attributes.aLife.needsUpdate = true;
-    if (sky) this.points.material.uniforms.uColor.value.setRGB(0.95, 0.97, 1).multiplyScalar(0.3 + 2.2 * sky.day);
+    if (sky) this.points.material.uniforms.uColor.value.setRGB(0.95, 0.97, 1).multiplyScalar(0.5 + 4.6 * sky.day);
   }
 }

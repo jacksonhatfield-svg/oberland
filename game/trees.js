@@ -20,7 +20,7 @@ function conifer(tiers, seg, withTrunk) {
     for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) { const k = 0.82 + 0.36 * Math.abs(Math.sin(i * 12.9898 + t * 7.1)); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); p.setY(i, p.getY(i) - 0.012 * (1 - f)); }
     c.translate(0, y0 + hgt / 2, 0);
     const top = y0 + hgt;
-    parts.push(paint(c, (x, y) => { const s = 0.5 + 0.5 * ((y - y0) / hgt); const sh = (0.62 + 0.5 * f) * (0.55 + 0.6 * s); return [0.034 * sh, 0.055 * sh, 0.03 * sh]; }));
+    parts.push(paint(c, (x, y) => { const s = 0.5 + 0.5 * ((y - y0) / hgt); const sh = (0.62 + 0.5 * f) * (0.55 + 0.6 * s); return [0.021 * sh, 0.036 * sh, 0.019 * sh]; }));
   }
   const g = mergeGeometries(parts); g.computeVertexNormals();
   const n = g.attributes.normal; // lift normals so crowns catch the sky rather than going black on the shaded side
@@ -36,7 +36,7 @@ function broadleaf(detail, withTrunk) {
     const s = new THREE.IcosahedronGeometry(r, detail); const p = s.attributes.position;
     for (let i = 0; i < p.count; i++) { const k = 0.86 + 0.28 * Math.abs(Math.sin(p.getX(i) * 91.7 + p.getY(i) * 37.3 + p.getZ(i) * 53.1)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 1.1, p.getZ(i) * k); }
     s.translate(x, y, z);
-    parts.push(paint(s, (px, py) => { const sh = 0.55 + 0.9 * py; return [0.075 * sh, 0.09 * sh, 0.04 * sh]; }));
+    parts.push(paint(s, (px, py) => { const sh = 0.55 + 0.9 * py; return [0.05 * sh, 0.062 * sh, 0.028 * sh]; }));
   }
   const g = mergeGeometries(parts.map((q) => (q.index ? q.toNonIndexed() : q))); g.computeVertexNormals();
   return g;
@@ -54,13 +54,16 @@ export class Trees {
     const mat = (hi) => patchLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }), {
       key: 'tree' + hi,
       uniforms: { uTreeFar: this.uniforms.uTreeFar, uHiDist: this.uniforms.uHiDist, uHi: { value: hi } },
-      vertexPars: 'uniform float uTreeFar, uHiDist, uHi;',
+      vertexPars: 'uniform float uTreeFar, uHiDist, uHi; uniform vec3 uFocus;',
       vertex: /* glsl */ `
         #ifdef USE_INSTANCING
         { vec3 ip = ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz; float fd = distance( ip, cameraPosition );
           float fade = uHi > 0.5 ? 1.0 - step( uHiDist, fd ) : step( uHiDist, fd ) * ( 1.0 - smoothstep( uTreeFar * 0.82, uTreeFar, fd ) );
           float sway = sin( uTime * 1.1 + ip.x * 0.21 + ip.z * 0.17 ) * 0.010 + sin( uTime * 2.7 + ip.x * 0.5 ) * 0.004;
           transformed.xz += sway * transformed.y * transformed.y * 3.0;
+          // keep the line of sight from the camera to the rider clear of trunks and crowns
+          vec2 sa = cameraPosition.xz, sb = uFocus.xz - sa; float st = clamp( dot( ip.xz - sa, sb ) / max( dot( sb, sb ), 1e-3 ), 0.0, 1.0 );
+          fade *= smoothstep( 2.5, 6.0, distance( ip.xz, sa + sb * st ) );
           transformed *= fade; }
         #endif`,
       fragmentColor: /* glsl */ `

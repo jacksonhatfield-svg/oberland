@@ -11,6 +11,7 @@ export const shared = {
   uNoise: { value: null },
   uSunDir: { value: new THREE.Vector3(0.5, 0.6, 0.3).normalize() },
   uNight: { value: 0 },
+  uFocus: { value: new THREE.Vector3() },
 };
 
 let chunksPatched = false;
