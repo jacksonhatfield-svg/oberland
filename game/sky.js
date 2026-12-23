@@ -6,7 +6,7 @@ import { daylight, sunAt, moonAt, moonlit, lum } from './daylight.js';
 import { LightMaps } from './lightmaps.js';
 
 const { smoothstep, lerp, clamp } = THREE.MathUtils;
-const LEAP = 0.2; // hours: anything further is a jump and happens at once, anything less glides
+const LEAP = 0.45; // hours: anything further is a jump and happens at once, anything less glides
 const STEP = { hour: 0.4, grey: 0.15 }; // the furthest one cross-fade may reach
 // where each value sits in a look: everything about the light of one moment that can be cross-faded
 const SUN = 0, DISC = 3, CLOUD = 6, AMB = 9, FLOOR = 12, TINT = 15, STARS = 18, NIGHT = 19, DAY = 20, WARM = 21, VIVID = 22, ENV = 23, EXPOSURE = 24, HOUR = 25, GREY = 26, LEVEL = 27, SIZE = 28;
@@ -109,7 +109,7 @@ export class SkySystem {
   /** Ask for a time of day. A small step glides there without holding up a frame; a jump, or `now`, is applied at once. `hour` is the time asked for, `shown` the time in the sky. */
   setHour(hour, now = false) {
     hour = ((hour % 24) + 24) % 24; const was = this.hour, t = performance.now(), since = (t - this._asked) / 1000; this.hour = hour; this._asked = t;
-    if (now || !this.look || Math.abs(hour - was) >= LEAP || Math.abs(hour - this.shown) > 1.5) return this._jump();
+    if (now || !this.look || Math.abs(hour - was) >= LEAP || Math.abs(hour - this.shown) > 3) return this._jump();
     this.period = Math.abs(hour - was) < 0.05 ? clamp(since, 0.4, 6) : 0.4; // a running clock asks every few seconds: take that long to get there
   }
   /** How far the sky is closed by cloud, 0..1. */
@@ -131,15 +131,15 @@ export class SkySystem {
     }
     const p = this.plan, n = this.next;
     if (!n) {
-      const dh = clamp(this.hour - p.hour, -STEP.hour, STEP.hour), dg = clamp(this.grey - p.grey, -STEP.grey, STEP.grey), moved = Math.abs(dh) > 1e-4; if (!moved && (Math.abs(dg) < 0.01 && (this.grey !== 0 && this.grey !== 1 || !dg))) return;
-      this.plan = { hour: p.hour + dh, grey: p.grey + dg }; this.next = { ...this.plan, moved, light: moved ? null : this.light };
+      const reach = clamp(Math.abs(this.hour - p.hour) * 0.6, STEP.hour, 0.8), dh = clamp(this.hour - p.hour, -reach, reach), dg = clamp(this.grey - p.grey, -STEP.grey, STEP.grey), moved = Math.abs(dh) > 1e-4; if (!moved && (Math.abs(dg) < 0.01 && (this.grey !== 0 && this.grey !== 1 || !dg))) return;
+      this.plan = { hour: p.hour + dh, grey: p.grey + dg }; this.next = { ...this.plan, moved, age: 0, light: moved ? null : this.light };
       if (moved) { this._ask(this.next); this._direct(this.plan.hour, this._ahead); this.maps.begin(this._ahead); }
       return;
     }
-    const ready = (!n.moved || this.maps.strip()) && n.light; if (!ready || this.to) return;
+    n.age += dt; const ready = (!n.moved || this.maps.strip()) && n.light; if (!ready || this.to) return;
     const [a, b] = this.pair; a.v.set(this.look.v); a.lut.set(this.look.lut); this._compose((this.light = n.light), n.grey, b);
     this._environment(b); a.v[LEVEL] = this.level; this.level = b.v[LEVEL]; if (n.moved) this.maps.swap();
-    this.to = { a, b, moved: n.moved, period: n.moved ? this.period : 0.5 }; this.t = 0; this.next = null;
+    this.to = { a, b, moved: n.moved, period: n.moved ? Math.max(this.period, Math.min(n.age, 2)) : 0.5 }; this.t = 0; this.next = null;
   }
   _ask(n) {
     if (this.worker === undefined) {
