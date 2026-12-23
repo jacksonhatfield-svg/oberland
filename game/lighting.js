@@ -55,6 +55,7 @@ export function makeNoiseTexture(size = 256) {
 export const NOISE_GLSL = /* glsl */ `
 uniform sampler2D uNoise, uFbm;
 float fbm(vec2 p){ return texture2D(uFbm, p / 64.0).r; }
+vec3 unit(vec3 v){ return v * inversesqrt(max(dot(v, v), 1e-12)); } // normalize() that survives a zero vector
 `;
 
 /**

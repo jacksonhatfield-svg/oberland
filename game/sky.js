@@ -49,7 +49,7 @@ const DOME_FRAG = /* glsl */ `
   }`;
 const ENV_FRAG = /* glsl */ `
   varying vec3 vDir; uniform vec3 uGround; ${SKY_GLSL}
-  void main(){ vec3 d = normalize(vDir); vec3 s = skyColor(d); s = mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, 0.60); gl_FragColor = vec4(mix(uGround, s, smoothstep(-0.12, 0.10, d.y)), 1.0); }`;
+  void main(){ vec3 d = normalize(vDir); vec3 s = skyColor(d); s = mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, 0.74); gl_FragColor = vec4(mix(uGround, s, smoothstep(-0.12, 0.10, d.y)), 1.0); }`;
 
 export class SkySystem {
   constructor(scene, renderer, terrain) {
@@ -143,7 +143,7 @@ export class SkySystem {
     u.uCloudSun.value.setRGB(lerp(ct[0], lum(ct), 0.2) + moon * 0.10, lerp(ct[1], lum(ct), 0.2) + moon * 0.13, lerp(ct[2], lum(ct), 0.2) + moon * 0.17);
     const grey = lum(irr); u.uCloudAmb.value.setRGB(lerp(irr[0], grey, 0.5) * 1.1, lerp(irr[1], grey, 0.5) * 1.1, lerp(irr[2], grey, 0.5) * 1.1);
     u.uDisc.value.setRGB(T[0], T[1], T[2]).multiplyScalar(260 * Math.min(boost, 2)); u.uStars.value = smoothstep(-deg, 5, 11);
-    this.haze = lum(irr); this.exposure = Math.pow(10 / clamp(this.sun.intensity * Math.max(this.lightDir.y, 0.3) + Math.PI * lum(irr), 0.3, 10), 0.2);
+    this.haze = lum(irr); this.exposure = Math.pow(10 / clamp(this.sun.intensity * Math.max(this.lightDir.y, 0.3) + Math.PI * lum(irr), 0.3, 10), 0.2) * (1 + 0.35 * moon);
 
     this.envTarget?.dispose();
     this.envTarget = this.pmrem.fromScene(this.envScene, 0, 0.1, 10);
@@ -157,7 +157,7 @@ export class SkySystem {
     const jumped = this._last.distanceToSquared(focus) > 1e4; this._last.copy(focus);
     if (jumped || this._tick++ % 12 === 0) {
       const t = this.terrain, y = t.height(focus.x, focus.z), low = 1 - smoothstep(focus.y - y, 60, 500), sun = t.lit(focus, this.lightDir), snow = t.snowAt(focus.x, focus.z, y);
-      this._target = lerp(1, lerp(2.0, 1, sun), low) * lerp(lerp(1, 1.12, low), lerp(0.92, 0.78, sun), snow);
+      this._target = lerp(1, lerp(1.7, 1, sun), low) * lerp(lerp(1, 0.93, low), lerp(0.90, 0.66, sun), snow);
     }
     this.adapt += (this._target - this.adapt) * (jumped ? 1 : 1 - Math.exp(-dt * 1.3));
     // keep the shadow box around the player, moving in whole texels across the light's own plane so edges do not crawl

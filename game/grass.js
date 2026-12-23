@@ -48,8 +48,8 @@ export class Grass {
           if (grow < 0.02) transformed = vec3(w.x, y - 5.0, w.y);
           vTint = mix(vec3(lum), turfColor(nA, nB, y) * clamp(lum / 0.085, 0.45, 1.7), 0.92) * mix(0.38, 1.70, tip) * (0.78 + 0.5 * r.w);
           if (flower && tip > 0.4) vTint = r2.y > 0.6 ? vec3(0.75, 0.74, 0.68) : r2.y > 0.25 ? vec3(0.72, 0.50, 0.03) : vec3(0.36, 0.20, 0.55); }`,
-      fragmentPars: 'varying vec3 vTint;', fragmentColor: 'diffuseColor.rgb = vTint;', fragmentNormal: 'normal = normalize(vNormal);',
-      fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLightCol * lmSun * 0.10 * smoothstep(0.0, 1.0, dot(normalize(vWPos - cameraPosition), uLightDir));',
+      fragmentPars: 'varying vec3 vTint;', fragmentColor: 'diffuseColor.rgb = vTint;', fragmentNormal: 'normal = unit(vNormal);',
+      fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLightCol * lmSun * 0.10 * smoothstep(0.0, 1.0, dot(unit(vWPos - cameraPosition), uLightDir));',
     }));
     this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.matrixAutoUpdate = false;
   }

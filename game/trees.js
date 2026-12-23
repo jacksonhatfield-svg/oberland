@@ -32,10 +32,10 @@ function spruceNear() {
   const s = new Soup(), R = rand(7), levels = 18;
   trunk(s, 0.016, 0.7, 5);
   for (let l = 0; l < levels; l++) {
-    const f = l / (levels - 1), y0 = 0.085 + 0.85 * Math.pow(f, 0.92), n = Math.round(7.6 - 3.4 * f), turn = R() * 6.28;
+    const f = l / (levels - 1), y0 = 0.075 + 0.875 * f, n = Math.round(7.2 - 2.4 * f), turn = R() * 6.28;
     for (let b = 0; b < n; b++) {
-      const a = turn + (b + (R() - 0.5) * 0.55) / n * 6.2832, L = crown(y0) * (0.74 + R() * 0.52) + 0.012, y = y0 + (R() - 0.5) * 0.035;
-      const o = [Math.cos(a), Math.sin(a)], t = [-o[1], o[0]], lift = 0.10 * (f - 0.25), droop = L * (0.50 - 0.42 * f) * (0.8 + R() * 0.5), wide = L * (0.25 + R() * 0.10) + 0.004, crease = L * (0.10 + R() * 0.07);
+      const a = turn + (b + (R() - 0.5) * 0.55) / n * 6.2832, L = crown(y0) * (0.74 + R() * 0.50) + 0.016, y = y0 + (R() - 0.5) * 0.045 * (1 - f * 0.6);
+      const o = [Math.cos(a), Math.sin(a)], t = [-o[1], o[0]], lift = 0.10 * (f - 0.25), droop = L * (0.50 - 0.42 * f) * (0.8 + R() * 0.5), wide = L * (0.27 + 0.16 * f + R() * 0.10) + 0.004, crease = L * (0.10 + R() * 0.07);
       const at = (r, h, side) => [o[0] * r + t[0] * side, y + h, o[1] * r + t[1] * side], nrm = (up, side) => [o[0] * 0.55 + t[0] * side, up, o[1] * 0.55 + t[1] * side];
       const root = [at(0, 0.004, 0), nrm(0.8, 0), DARK, 0, 0], mid = [at(L * 0.55, lift * L - droop * 0.30 + crease, 0), nrm(1, 0), NEEDLE, 0.55, 0], tip = [at(L, lift * L - droop, 0), nrm(0.7, 0), TIP, 1, 0];
       const left = [at(L * 0.52, lift * L - droop * 0.42 - crease, -wide), nrm(0.8, -0.6), mix3(NEEDLE, TIP, 0.6), 0.5, -1], right = [at(L * 0.52, lift * L - droop * 0.42 - crease, wide), nrm(0.8, 0.6), mix3(NEEDLE, TIP, 0.6), 0.5, 1];
@@ -47,10 +47,10 @@ function spruceNear() {
 }
 
 /** Overlapping ragged skirts; `teeth` is how strongly the hem alternates between long and short branches. */
-function spruceTiers(tiers, seg, teeth, seed) {
+function spruceTiers(tiers, seg, teeth, seed, overlap) {
   const s = new Soup(), R = rand(seed);
   for (let t = 0; t < tiers; t++) {
-    const f = t / tiers, y0 = 0.07 + 0.86 * f, y1 = t === tiers - 1 ? 1 : Math.min(1, y0 + 1.75 / tiers), turn = R() * 6.28, ring = [];
+    const f = t / tiers, y0 = 0.07 + 0.86 * f, y1 = t === tiers - 1 ? 1 : Math.min(1, y0 + overlap / tiers), turn = R() * 6.28, ring = [];
     for (let i = 0; i < seg; i++) { const a = turn + (i + (R() - 0.5) * 0.4) / seg * 6.2832, k = crown(y0) * ((i & 1 ? 1 - teeth : 1 + teeth * 0.55) + (R() - 0.5) * 0.2); ring.push([Math.cos(a) * k, y0 - (i & 1 ? 0 : 0.035 * (1 - f)), Math.sin(a) * k]); }
     for (let i = 0; i < seg; i++) {
       const A = ring[i], B = ring[(i + 1) % seg], c = (P, j) => mix3(NEEDLE, TIP, j & 1 ? 0.1 : 0.75), n = (P) => { const l = Math.hypot(P[0], P[2]) || 1; return [P[0] / l, 0.62, P[2] / l]; };
@@ -65,11 +65,11 @@ const LOBES = [[0, 0.63, 0, 0.27], [0.19, 0.50, 0.06, 0.20], [-0.16, 0.54, 0.13,
 /** Maple, ash and birch: a dark core with clusters of leaves scattered over it. */
 function broadNear() {
   const s = new Soup(), R = rand(21); trunk(s, 0.022, 0.62, 5);
-  const core = broadFar(1, 0.80), cp = core.attributes.position, cn = core.attributes.normal;
+  const core = broadFar(1, 0.66), cp = core.attributes.position, cn = core.attributes.normal;
   for (let i = 0; i < cp.count; i++) s.v([cp.getX(i), cp.getY(i), cp.getZ(i)], [cn.getX(i), cn.getY(i), cn.getZ(i)], LEAF_DARK, 0, 999);
-  for (let i = 0; i < 84; i++) {
+  for (let i = 0; i < 100; i++) {
     const L = LOBES[i % LOBES.length], cy = R() * 1.7 - 0.7, sy = Math.sqrt(1 - cy * cy), a = R() * 6.2832, d = [sy * Math.cos(a), cy, sy * Math.sin(a)], r = L[3] * (0.86 + R() * 0.28), c = [L[0] + d[0] * r, L[1] + d[1] * r, L[2] + d[2] * r];
-    const z = new THREE.Vector3(d[0] + (R() - 0.5) * 1.3, d[1] + (R() - 0.5) * 1.3, d[2] + (R() - 0.5) * 1.3).normalize(), x = new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).cross(z).normalize(), y = z.clone().cross(x), k = 0.085 + R() * 0.045;
+    const z = new THREE.Vector3(d[0] + (R() - 0.5) * 1.3, d[1] + (R() - 0.5) * 1.3, d[2] + (R() - 0.5) * 1.3).normalize(), x = new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).cross(z).normalize(), y = z.clone().cross(x), k = 0.090 + R() * 0.05;
     const col = mix3(LEAF_DARK, LEAF, 0.45 + 0.55 * (d[1] * 0.5 + 0.5) + R() * 0.25), q = (u, v) => [[c[0] + (x.x * u + y.x * v) * k, c[1] + (x.y * u + y.y * v) * k, c[2] + (x.z * u + y.z * v) * k], [d[0], d[1] + 0.35, d[2]], col, i * 3 + 2 + u, v];
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) s.v(...q(u, v));
   }
@@ -95,10 +95,10 @@ export class Trees {
     this.n = chunks; this.cs = terrain.size / chunks; this.counts = counts; this.records = records;
     this.offsets = new Uint32Array(counts.length); for (let i = 1; i < counts.length; i++) this.offsets[i] = this.offsets[i - 1] + counts[i - 1];
     this.chunks = new Array(counts.length).fill(null);
-    this.cleared = this._clearLines(data.lines);
+    this.cleared = this._clearStrays(data.lines);
     this.uniforms = { uNear: { value: 0 }, uMid: { value: 0 }, uFar: { value: 0 } };
     this.materials = [NEAR, MID, FAR].map((level) => this._material(level));
-    this.geo = [[spruceNear(), broadNear()], [spruceTiers(6, 10, 0.24, 3), broadFar(1)], [spruceTiers(3, 5, 0.12, 5), broadFar(0)]];
+    this.geo = [[spruceNear(), broadNear()], [spruceTiers(9, 7, 0.20, 3, 1.45), broadFar(1)], [spruceTiers(3, 5, 0.12, 5, 2.5), broadFar(0)]];
     this.rings = [NEAR, MID].map((level) => [0, 1].map((type) => this._ring(level, type, 1024)));
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3(); this._c = new THREE.Color();
     this._up = new THREE.Vector3(0, 1, 0); this._box = new THREE.Box3(); this._at = new THREE.Vector3(1e9, 0, 0);
@@ -112,8 +112,11 @@ export class Trees {
     this.terrain.uniforms.uTreeFar.value = this.far; this._at.x = 1e9;
   }
 
-  /** The surface model cannot tell a tree from a branch over the road: drop trunks standing on roads, rails or in streams (height 0 marks them for everyone). */
-  _clearLines(img) {
+  /**
+   * The surface model cannot tell a tree from a branch over the road, and reads the foot of a cliff as a very tall crown.
+   * Drop trunks standing on roads, rails, in streams, on faces steeper than 60 degrees or over 42 m tall; height 0 marks them for everyone who reads the records.
+   */
+  _clearStrays(img) {
     const N = 4096, band = 512, cv = document.createElement('canvas'); cv.width = N; cv.height = band + 2;
     const cx = cv.getContext('2d', { willReadFrequently: true }), dv = this.records, total = this.offsets.at(-1) + this.counts.at(-1); let gone = 0;
     for (let b = 0; b < N / band; b++) {
@@ -122,7 +125,8 @@ export class Trees {
       for (let k = 0; k < total; k++) {
         const o = k * 6, j = dv.getUint16(o + 2, true) >> 4; if (j / band >> 0 !== b) continue;
         const i = Math.min(N - 2, Math.max(1, dv.getUint16(o, true) >> 4)), p = ((j - b * band + 1) * N + i) * 4;
-        if (Math.max(px[p], px[p + 1], px[p + 2]) > 80 || px[p + 6] > 80 || px[p - 2] > 80 || px[p + 2 + N * 4] > 80 || px[p + 2 - N * 4] > 80) { dv.setUint8(o + 4, 0); gone++; }
+        const x = (i + 0.5) * 2, z = (j + 0.5) * 2, T = this.terrain, dx = T.height(x + 3, z) - T.height(x - 3, z), dz = T.height(x, z + 3) - T.height(x, z - 3);
+        if (dv.getUint8(o + 4) > 168 || dx * dx + dz * dz > 108 || Math.max(px[p], px[p + 1], px[p + 2]) > 80 || px[p + 6] > 80 || px[p - 2] > 80 || px[p + 2 + N * 4] > 80 || px[p + 2 - N * 4] > 80) { dv.setUint8(o + 4, 0); gone++; }
       }
     }
     return gone;
@@ -152,22 +156,22 @@ export class Trees {
           float show = min(vFade, min(smoothstep(3.5, 9.0, length(rel)), smoothstep(1.0, 3.6, length(rel - eye * s) + max(0.0, s - 0.75) * 9.0)));
           if (show <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
           if (vLeaf.y < 5.0 && vLeaf.x <= 1.001) { // needle twigs along a branch
-            float a = abs(vLeaf.y), rag = fbm(vWPos.xz * 7.0 + vWPos.y * 5.0) - 0.5, w = vLeaf.x * 13.0 - a * 3.6 + rag * 3.2, w2 = vLeaf.x * 47.0 + a * 17.0;
-            float cut = mix(abs(fract(w) - 0.5) * 2.0, 0.5, smoothstep(0.35, 0.8, fwidth(w))) + mix(abs(fract(w2) - 0.5) * 0.9, 0.22, smoothstep(0.3, 0.7, fwidth(w2))) + rag * 0.8;
-            if (a > 0.04 + 0.80 * cut) discard; twig = 0.45 + 0.75 * cut;
+            float a = abs(vLeaf.y), rag = fbm(vWPos.xz * 6.0 + vWPos.y * 4.0) - 0.5, w = vLeaf.x * 15.0 - a * 4.2 + rag * 2.2, w2 = vLeaf.x * 70.0 + a * 31.0;
+            float gap = mix(1.0 - abs(fract(w) - 0.5) * 2.0, 0.5, smoothstep(0.35, 0.8, fwidth(w))), fuzz = mix(abs(fract(w2) - 0.5) * 2.0, 0.5, smoothstep(0.3, 0.7, fwidth(w2)));
+            if (a > 0.05 + 0.05 * fuzz && gap > 0.86 - 0.62 * a + (fuzz - 0.5) * 0.5 + rag * 1.2) discard; twig = 1.35 - 0.95 * gap;
           } else if (vLeaf.y < 5.0) { // a spray of leaves
             vec2 q = vec2(fract((vLeaf.x - 1.0) / 3.0) * 3.0 - 1.0, vLeaf.y); if (texture2D(uFbm, vec2(vLeaf.x, vLeaf.y) * 0.075).r < 0.40 + dot(q, q) * 0.17) discard; }
           side = gl_FrontFacing ? 1.0 : 0.30;` : level === MID ? /* glsl */ `
-          if (vLeaf.y < 200.0) { float w = vLeaf.y * 3.0, w2 = vLeaf.y * 7.0 + 0.3, tooth = mix(abs(fract(w) - 0.5) * 1.3 + abs(fract(w2) - 0.5) * 0.7, 0.5, smoothstep(0.4, 0.9, fwidth(w2))); twig = 0.62 + 0.62 * tooth;
+          if (vLeaf.y < 200.0) { float w = vLeaf.y * 2.0, w2 = vLeaf.y * 5.0 + 0.3, tooth = mix(abs(fract(w) - 0.5) * 1.3 + abs(fract(w2) - 0.5) * 0.7, 0.5, smoothstep(0.4, 0.9, fwidth(w2))); twig = 0.62 + 0.62 * tooth;
             if (vLeaf.x > 0.60 + 0.46 * tooth) discard; }
           if (vFade < 0.999 && vFade <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;` : ''}
           float n = fbm(vWPos.xz * 1.3 + vWPos.y * 0.9);
           diffuseColor.rgb *= twig * (0.55 + 0.9 * n) * mix(0.75, 1.0, side);
           // snow goes on last, over needle and leaf colour alike: on the upper side of branches, heavier with height
           float sn = smoothstep(uSnowLine - 170.0, uSnowLine + 130.0, vWPos.y + (n - 0.5) * 160.0) * smoothstep(${level === FAR ? '-0.35, 0.95' : '0.05, 0.75'}, vWNrm.y + (n - 0.5) * 0.9) * side;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.91), sn * ${level === NEAR ? '0.82' : '0.60'}); }`,
-      fragmentNormal: 'normal = normalize(vNormal);', // foliage is lit as a volume, so the back of a branch is not flipped
-      fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLightCol * lmSun * 0.045 * smoothstep(-0.2, 1.0, dot(normalize(vWPos - cameraPosition), uLightDir));',
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.91), sn * ${level === NEAR ? '0.82' : level === MID ? '0.55' : '0.48'}); }`,
+      fragmentNormal: 'normal = unit(vNormal);', // foliage is lit as a volume, so the back of a branch is not flipped
+      fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLightCol * lmSun * 0.045 * smoothstep(-0.2, 1.0, dot(unit(vWPos - cameraPosition), uLightDir));',
     });
   }
 

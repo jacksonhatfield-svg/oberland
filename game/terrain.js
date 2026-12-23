@@ -135,7 +135,7 @@ export class Terrain {
       key, uniforms: { ...uniforms, tRock: { value: this.detail.rock }, tSnowD: { value: this.detail.snow }, tTurf: { value: this.detail.turf } }, vertexPars, lightmap,
       vertex: `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0), w.y); }`,
       fragmentPars: (lightmap ? '#define FAR_TERRAIN\n' : '') + TERRAIN_PARS, fragmentColor: TERRAIN_FRAG, fragmentRough: 'roughnessFactor = tRough;',
-      fragmentNormal: 'normal = normalize( mat3( viewMatrix ) * tN );', fragmentEmissive: TERRAIN_GLOW,
+      fragmentNormal: 'normal = unit( mat3( viewMatrix ) * tN );', fragmentEmissive: TERRAIN_GLOW,
     });
   }
 
@@ -199,8 +199,9 @@ export class Terrain {
         return v / max(wt, 1e-5); }
       void main(){
         vec2 w = uOrg + vUv * uSpan; float e = 40.0, h = base(w); vec2 g = vec2(base(w + vec2(e, 0)) - base(w - vec2(e, 0)), base(w + vec2(0, e)) - base(w - vec2(0, e))) / (2.0 * e);
-        float s = length(g), steep = smoothstep(0.12, 0.75, s), amp = 74.0, freq = 1.0 / 620.0; vec2 dir = g / max(s, 0.08); float r = 0.0;
-        for (int k = 0; k < 5; k++){ vec3 n = gully(w * freq + float(k) * 7.3, vec2(dir.y, -dir.x)); r += (n.x - 0.25) * amp; dir += n.yz * 0.55 * steep; dir /= max(length(dir), 1.0); freq *= 1.95; amp *= 0.47; }
+        float s = length(g), steep = smoothstep(0.12, 0.75, s), amp = 66.0, freq = 1.0 / 560.0; vec3 q = gully(w / 1300.0, vec2(0.8, 0.6)), q2 = gully(w / 410.0 + 3.7, vec2(-0.5, 0.9)); // bend the gullies so they never run as parallel stripes
+        float turn = q.x * 0.55 + q2.x * 0.40; vec2 dir = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * g / max(s, 0.08), wp = w + q.yz * 90.0 + q2.zy * 42.0; float r = 0.0;
+        for (int k = 0; k < 5; k++){ vec3 n = gully(wp * freq + float(k) * 7.3, vec2(dir.y, -dir.x)); r += (n.x - 0.25) * amp; dir += n.yz * 0.55 * steep; dir /= max(length(dir), 1.0); freq *= 1.95; amp *= 0.52; }
         float relief = r * steep * smoothstep(900.0, 1900.0, h);
         // meet the detailed valley exactly along its border
         vec2 near = clamp(w, vec2(0.0), vec2(uSize)); float out_ = length(w - near), blend = smoothstep(700.0, 0.0, out_);
@@ -309,7 +310,7 @@ function gridWithSkirt(cells) {
 
 // spring grass: fresh in the hay meadows, straw where the snow has just gone, olive on the high pasture
 export const TURF_GLSL = /* glsl */ `
-vec3 turfColor(vec4 nA, vec4 nB, float y){ vec3 g = mix(vec3(0.078, 0.138, 0.026), vec3(0.135, 0.168, 0.044), smoothstep(0.42, 0.66, nB.b));
+vec3 turfColor(vec4 nA, vec4 nB, float y){ vec3 g = mix(vec3(0.060, 0.122, 0.018), vec3(0.104, 0.146, 0.026), smoothstep(0.42, 0.66, nB.b));
   return mix(g, vec3(0.15, 0.135, 0.062), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }`;
 
 const TERRAIN_PARS = /* glsl */ `
@@ -351,16 +352,16 @@ const TERRAIN_FRAG = /* glsl */ `
   float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 500.0 ? textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b : 0.5;
   float lum = dot(alb, vec3(0.3, 0.55, 0.15));
   float forest0 = smoothstep(0.15, 0.75, cov.r), green = smoothstep(0.0, 0.18, (alb.g - max(alb.r, alb.b)) / max(lum, 0.01));
-  if (rock < 0.99 && near > 0.0) {
-    vec4 t = textureGrad(tTurf, vWPos.xz / 1.5, px.xz / 1.5, py.xz / 1.5); t.rg = mix(vec2(0.5), t.rg, 0.35 + 0.65 * green); vec2 b = textureGrad(tTurf, vWPos.zx / 11.0, px.zx / 11.0, py.zx / 11.0).rg * 2.0 - 1.0;
+  if (rock < 0.99 && near > 0.0 && vWPos.y < uSnowLine + 420.0) {
+    vec4 t = textureGrad(tTurf, vWPos.xz / 0.95, px.xz / 0.95, py.xz / 0.95); t.rg = mix(vec2(0.5), t.rg, 0.35 + 0.65 * green); vec2 b = textureGrad(tTurf, vWPos.zx / 11.0, px.zx / 11.0, py.zx / 11.0).rg * 2.0 - 1.0;
     turfH = mix(0.5, t.b, near); peb = mix(0.4, t.a, near);
-    tN = normalize(nW - (vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.5 + vec3(b.y, 0.0, b.x) * 0.45) * near * (1.0 - rock));
+    tN = unit(nW - (vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.5 + vec3(b.y, 0.0, b.x) * 0.45) * near * (1.0 - rock));
   }
   vec3 grass = turfColor(nA, nB, vWPos.y);
   float tone = clamp(lum / 0.085, 0.45, 1.7);
   vec3 col = mix(mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), grass * tone, green * 0.88);
   float bare = (1.0 - green) * (1.0 - forest0); col *= 1.0 + bare * (worn - 0.5) * 1.5; turfH = mix(turfH, 0.2 + 0.75 * peb, bare);
-  col *= (0.84 + 0.32 * nB.g) * (0.30 + 1.40 * turfH);
+  col *= (0.84 + 0.32 * nB.g) * (0.50 + 1.00 * turfH);
   col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * 0.6);
   float forest = forest0, farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
   col = mix(col, mix(vec3(0.062, 0.046, 0.028), vec3(0.035, 0.050, 0.020), smoothstep(0.4, 0.6, nB.b)) * (0.35 + 1.3 * turfH), forest * 0.88);
@@ -372,14 +373,14 @@ const TERRAIN_FRAG = /* glsl */ `
   vec3 paved = mix(vec3(0.115, 0.112, 0.110) * (0.85 + 0.3 * nB.r), vec3(0.27, 0.245, 0.205) * (0.45 + 1.1 * peb), track);
   col = mix(col, paved * (0.45 + 1.1 * worn), road * 0.95); col = mix(col, vec3(0.15, 0.135, 0.12) * (0.3 + 1.6 * peb), rail);
   col = mix(col, vec3(0.13, 0.13, 0.125) * (0.35 + 1.2 * peb), wet * 0.85);
-  tN = normalize(mix(tN, nW, road * (1.0 - track) * 0.85)); tRough = mix(tRough, 0.55, wet * 0.7);
+  tN = unit(mix(tN, nW, road * (1.0 - track) * 0.85)); tRough = mix(tRough, 0.55, wet * 0.7);
 #endif
 
   // --- limestone: bedded walls, read side-on across the face at up to three scales
   if (rock > 0.004) {
     vec2 aw = abs(nW.xz) + 1e-4; float side = smoothstep(0.32, 0.68, aw.x / (aw.x + aw.y)); // 1: the wall faces east or west
 #ifndef FAR_TERRAIN
-    if (dist < 900.0) nW = normalize(mix(nW, unpackN(textureLod(tNormal, uv, 2.3).rg), 0.85 * rock * (1.0 - smoothstep(500.0, 900.0, dist)))); // the 2 m survey only drapes over a wall; keep its broad shape
+    if (dist < 900.0) nW = unit(mix(nW, unpackN(textureLod(tNormal, uv, 2.3).rg), 0.85 * rock * (1.0 - smoothstep(500.0, 900.0, dist)))); // the 2 m survey only drapes over a wall; keep its broad shape
 #endif
     float bend = (nA.g - 0.5) * 60.0; vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.5, 0.5, 0.5, 0.0); vec3 g = vec3(0.0);
     float close = 1.0 - smoothstep(140.0, 420.0, dist), mid = 1.0 - smoothstep(2500.0, 7000.0, dist);
@@ -395,17 +396,17 @@ const TERRAIN_FRAG = /* glsl */ `
       r0 += s0 * k; r1 += s1 * k; r2 = mix(r2, s2, k); vec2 q = (s0.rg * 0.9 + s1.rg * 1.1 * mid + s2.rg * 1.5 * close - (0.45 + 0.55 * mid + 0.75 * close)) * 2.0; g += vec3(q, 0.0) * k; }
     r1 = mix(vec4(0.5, 0.5, 0.5, 0.0), r1, mid);
     float cav = r0.b * 0.40 + r1.b * 0.40 + mix(0.5, r2.b, close) * 0.20;
-    vec3 rN = normalize(nW + vec3(0.0, 0.12, 0.0) - g * 0.85);
+    vec3 rN = unit(nW + vec3(0.0, 0.12, 0.0) - g * 0.85);
     vec3 lime = mix(vec3(0.225, 0.207, 0.183), vec3(0.45, 0.402, 0.325), smoothstep(0.30, 0.68, r0.b * 0.55 + nB.b * 0.45));
     lime = mix(lime, vec3(0.42, 0.315, 0.20), smoothstep(0.56, 0.74, nB.g * 0.6 + nA.b * 0.4) * 0.65);       // iron-stained patches
     lime = mix(lime, vec3(0.20, 0.215, 0.235), smoothstep(0.54, 0.70, nA.g) * 0.55);                       // blue-grey marl
     float stain = smoothstep(0.25, 0.9, r0.a * 0.75 + r1.a * 0.55) * smoothstep(0.32, 0.55, slope);
-    lime *= (0.30 + 1.40 * cav) * mix(1.0, 0.44, stain * 0.8);
+    lime *= vec3(1.05, 1.0, 0.93) * (0.30 + 1.40 * cav) * mix(1.0, 0.44, stain * 0.8);
     // grass and shrubs hold on wherever a ledge is wide enough, thinning out with height
     float moss = smoothstep(0.30, 0.50, rN.y + (0.5 - cav) * 0.9 + (nB.r - 0.5) * 0.3) * smoothstep(1950.0, 1350.0, vWPos.y + (nA.b - 0.5) * 500.0) * (1.0 - stain);
     lime = mix(lime, vec3(0.070, 0.078, 0.032) * (0.3 + 1.4 * r2.b), moss * 0.80);
     ao = mix(1.0, clamp(0.35 + 1.3 * cav, 0.0, 1.0), rock); shelf = mix(shelf, rN.y + (cav - 0.5) * 0.4, rock);
-    col = mix(col, lime, rock); tN = normalize(mix(tN, rN, rock)); tRough = mix(tRough, 0.80 - 0.35 * stain, rock);
+    col = mix(col, lime, rock); tN = unit(mix(tN, rN, rock)); tRough = mix(tRough, 0.80 - 0.35 * stain, rock);
   }
 
   // --- snow: lies on anything flat enough, higher on sunny southern slopes, blown thin on ribs and deep in hollows
@@ -423,12 +424,12 @@ const TERRAIN_FRAG = /* glsl */ `
   if (snow > 0.004) {
     float fine = 1.0 - smoothstep(25.0, 130.0, dist), wide = 1.0 - smoothstep(350.0, 1500.0, dist); vec2 sg = vec2(0.0); float sc = 0.5;
     if (wide > 0.0) { vec2 w1 = mat2(0.86, -0.51, 0.51, 0.86) * vWPos.xz, a = mat2(0.86, -0.51, 0.51, 0.86) * px.xz, b = mat2(0.86, -0.51, 0.51, 0.86) * py.xz;
-      vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * 0.38 * wide; sc = mix(0.5, s1.b, wide);
-      if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * 0.34 * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine); }
+      vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * 0.62 * wide; sc = mix(0.5, s1.b, wide);
+      if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * 0.42 * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine); }
       sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
-    vec3 sN = normalize(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x, 0.0, sg.y));
+    vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x, 0.0, sg.y));
     col = mix(col, vec3(0.86, 0.885, 0.915) * (0.90 + 0.16 * sc) * (0.95 + 0.1 * nA.b), snow);
-    tN = normalize(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
+    tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }
   tSnow = snow; lmSky *= ao;
   diffuseColor.rgb = col;
@@ -441,7 +442,7 @@ if (tSnow > 0.01) {
   totalEmissiveRadiance += uLightCol * vec3(0.016, 0.030, 0.052) * tSnow * (0.25 + 0.75 * lmSun) * smoothstep(-0.55, 0.05, nl) * smoothstep(0.85, 0.05, nl);
   if (tDist < 60.0 && lmSun > 0.2 && nl > 0.0) {
     float lod = exp2(ceil(log2(max(length(dFdx(vWPos)), 0.002)))); ivec2 c = ivec2(floor(vWPos.xz / lod)); vec4 r = texelFetch(uNoise, c & 255, 0);
-    vec3 hv = uLightDir + normalize(cameraPosition - vWPos), facet = normalize(vec3(r.x - 0.5, 0.55, r.y - 0.5));
+    vec3 hv = uLightDir + unit(cameraPosition - vWPos), facet = unit(vec3(r.x - 0.5, 0.55, r.y - 0.5));
     float gl = smoothstep(0.9965, 0.9995, dot(facet, hv) * inversesqrt(max(dot(hv, hv), 1e-4)));
     totalEmissiveRadiance += uLightCol * gl * step(0.72, r.z) * tSnow * nl * 0.8 * (1.0 - smoothstep(20.0, 60.0, tDist));
   }

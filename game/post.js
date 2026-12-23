@@ -106,10 +106,10 @@ export class Post {
     u.get('uDensity').value = 0.000020 + 0.000014 * dusk;
     this.sky = sky;
     const b = (a, c, d, e) => THREE.MathUtils.smoothstep(h, a, c) * (1 - THREE.MathUtils.smoothstep(h, d, e)); // mist rises before dawn, burns off by mid-morning, and gathers again at dusk
-    u.get('uMist').value = 0.0011 * b(3, 5.5, 7.4, 9.4) + 0.00035 * b(18.4, 20, 23, 24.5);
+    u.get('uMist').value = 0.0016 * b(3, 5.5, 7.4, 9.4) + 0.00035 * b(18.4, 20, 23, 24.5);
     const a = sky.uniforms.uCloudAmb.value, s = sky.uniforms.uCloudSun.value; u.get('uMistCol').value.setRGB(a.r * 1.3 + s.r * 0.12, a.g * 1.3 + s.g * 0.12, a.b * 1.3 + s.b * 0.12);
-    g.get('uShadow').value.setRGB(1 - 0.02 * dusk - 0.05 * night, 1 - 0.015 * night, 1 + 0.03 * dusk + 0.05 * night); g.get('uLight').value.setRGB(1.0 + 0.012 * dusk, 1.003, 1.02 - 0.025 * dusk);
-    g.get('uSat').value = 1.22 + 0.10 * dusk - 0.12 * night;
+    g.get('uShadow').value.setRGB(1 - 0.02 * dusk - 0.05 * night, 1 - 0.015 * night, 1 + 0.03 * dusk + 0.05 * night); g.get('uLight').value.setRGB(1.0 + 0.05 * dusk, 1.003 - 0.004 * dusk, 1.02 - 0.085 * dusk);
+    g.get('uSat').value = 1.22 + 0.16 * dusk - 0.12 * night;
   }
 
   setSize(w, h) { this.composer.setSize(w, h); }
