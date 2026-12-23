@@ -2,11 +2,18 @@
 import * as THREE from 'three';
 import { patchLit } from './lighting.js';
 import { Kit, kitMaterial, ROCK } from './kit.js';
+import { batch } from './horizon.js';
+import { ORDER } from './terrain.js';
 
 const G = 9.81, VT = 34; // gravity, and the terminal speed of a falling curtain of water
 const MIN_FALL = 25, BIG_FALLS = 24;
 const WIDE = { 'Weisse Lütschine': 4.6, 'Sefinen-Lütschine': 2.6, Sousbach: 1.9, Trümmelbach: 1.7, Staubbach: 1.5, Mürrenbach: 1.4, Schiltbach: 1.4 };
+const SHORE = 2.8, PIECE = 48; // metres of gravel on either side of the river, and rows of water culled as one
 const smooth = THREE.MathUtils.smoothstep;
+/** Buffer geometry from plain arrays: { name: [numbers, per vertex] }. */
+const geometry = (attrs, idx) => { const g = new THREE.BufferGeometry(); for (const k in attrs) g.setAttribute(k, new THREE.Float32BufferAttribute(...attrs[k])); g.setIndex(idx); return g; };
+/** See-through sheets have no inside to draw first: once is enough. */
+const sheet = (params) => { const m = new THREE.MeshStandardMaterial({ metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...params }); m.forceSinglePass = true; return m; };
 let seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // the same boulders every visit
 
 // Water lies almost on the ground, which is drawn more coarsely with distance: sliding it along the line of sight keeps its place on screen and wins the depth test.
@@ -21,7 +28,7 @@ export class Water {
   constructor(data, terrain) {
     this.group = new THREE.Group(); this.terrain = terrain; this.falls = [];
     this.outlines = data.features.water.filter((w) => w.poly && (w.c === 'river' || w.c === 'stream')).map((w) => ({ p: w.p, box: new THREE.Box2().setFromPoints(w.p.map(([x, z]) => new THREE.Vector2(x, z))) }));
-    const ribbon = { pos: [], nrm: [], flow: [], idx: [] }, rocks = [], veil = { pos: [], fall: [], shape: [], idx: [] };
+    const ribbon = [], rocks = [], veil = [];
     for (const w of data.features.water) if (!w.poly) this._stream(w, ribbon, rocks, veil);
     this.falls.sort((a, b) => b.drop - a.drop); this.falls = this.falls.slice(0, BIG_FALLS);
     this._addRibbon(ribbon); this._addRocks(rocks); this._addVeils(veil); this._addWetRock(); this._addSpray(); this._addPonds(data.features.water);
@@ -71,7 +78,7 @@ export class Water {
       i = e;
     }
     // walk down the line, a row of points every few metres of water
-    let rows = [], tau = rand() * 50, since = 99, prev = null, foot = -1e4; const step = river ? 2.5 : 3.5;
+    let rows = [], tau = rand() * 50, since = 99, prev = null, foot = -1e4; const step = 3.5;
     const flush = () => { if (rows.length > 2) this._ribbon(rows, river, ribbon, rocks); rows = []; prev = null; since = 99; };
     for (let i = 0; i < n; i++) {
       if (gap[i]) { flush(); foot = i; continue; }
@@ -89,23 +96,32 @@ export class Water {
     if (river) {
       // level across the flow: take the lowest ground of each cross-section, then smooth it down the river
       for (const r of rows) for (let u = -0.8; u <= 0.81; u += 0.4) { const o = u < 0 ? u * r.l : u * r.r; r.y = Math.min(r.y, T.height(r.x + r.nx * o, r.z + r.nz * o)); }
-      const y = avg('y', 3), l = avg('l', 7), rr = avg('r', 7), wl = avg('l', 40), wr = avg('r', 40); let low = Infinity; rows.forEach((r, i) => { low = Math.min(low, y[i]); r.y = low; r.l = l[i] + 0.7; r.r = rr[i] + 0.7; r.wide = (wl[i] + wr[i]) / 2; });
+      const y = avg('y', 3), l = avg('l', 7), rr = avg('r', 7), wl = avg('l', 40), wr = avg('r', 40); let low = Infinity; rows.forEach((r, i) => { low = Math.min(low, y[i]); r.y = low; r.l = l[i] + 0.4; r.r = rr[i] + 0.4; r.wide = (wl[i] + wr[i]) / 2; });
     }
-    const cols = river ? [-1, -0.72, -0.36, 0, 0.36, 0.72, 1] : [-1, 1], nc = cols.length, base = out.pos.length / 3, foam = rows.map((r) => cols.map(() => r.foam));
+    const cols = river ? [-2, -1, -0.66, -0.3, 0, 0.3, 0.66, 1, 2] : [-1, 1], nc = cols.length, foam = rows.map((r) => cols.map(() => r.foam)); // two half-widths out stands for the top of the bank
+    const across = (r, u) => (Math.abs(u) > 1 ? Math.sign(u) * ((u < 0 ? r.l : r.r) + SHORE) : u * (u < 0 ? r.l : r.r));
     if (river) for (let i = 4; i < m - 8; i++) {
-      if (rand() > 0.16 + rows[i].foam * 0.25) continue; // boulders, each trailing white water
-      const c = 1 + Math.floor(rand() * (nc - 2)), r = rows[i], u = cols[c] + (rand() - 0.5) * 0.2, o = u < 0 ? u * r.l : u * r.r, s = 0.35 + rand() ** 2 * 1.3;
+      for (const side of [-1, 1]) for (let k = 0; k < 2; k++) if (rand() < 0.55) { // stones along both banks, a few of them large
+        const r = rows[i], o = side * ((side < 0 ? r.l : r.r) + (rand() - 0.35) * SHORE * 0.8), x = r.x + r.nx * o + (rand() - 0.5) * 3, z = r.z + r.nz * o + (rand() - 0.5) * 3, y = T.height(x, z); if (y < r.y + 1.6) rocks.push([x, Math.max(y, r.y), z, 0.14 + rand() ** 4 * 1.0]);
+      }
+      if (rand() > 0.22 + rows[i].foam * 0.3) continue; // boulders, each trailing white water
+      const c = 2 + Math.floor(rand() * (nc - 4)), r = rows[i], o = across(r, cols[c] + (rand() - 0.5) * 0.2), s = 0.35 + rand() ** 2 * 1.3;
       rocks.push([r.x + r.nx * o, r.y + 0.1, r.z + r.nz * o, s]);
-      for (let k = 0; k < 6; k++) foam[i + k][c] = Math.min(1.3, foam[i + k][c] + s * (1 - k / 6));
+      for (let k = 0; k < 4; k++) foam[i + k][c] = Math.min(1.3, foam[i + k][c] + s * (1 - k / 4));
     }
     const v = new THREE.Vector3();
-    rows.forEach((r, i) => {
-      cols.forEach((u, c) => {
-        const o = u < 0 ? u * r.l : u * r.r, x = r.x + r.nx * o, z = r.z + r.nz * o, y = river ? r.y + 0.12 : r.y + THREE.MathUtils.clamp(T.height(x, z) - r.y, -0.5, 0.25) + 0.08;
-        T.normal(r.x, r.z, v, 3); if (river) v.set(0, 1, 0); out.pos.push(x, y, z); out.nrm.push(v.x, v.y, v.z); out.flow.push(u, r.tau, r.wide || (r.l + r.r) / 2, foam[i][c] * smooth(Math.min(i, m - 1 - i), -1, 2));
-      });
-      if (i) for (let c = 0; c < nc - 1; c++) { const a = base + (i - 1) * nc + c; out.idx.push(a, a + 1, a + nc, a + 1, a + nc + 1, a + nc); }
-    });
+    for (let from = 0; from < m - 1; from += PIECE) {
+      const pos = [], nrm = [], flow = [], deep = [], idx = [], to = Math.min(m - 1, from + PIECE);
+      for (let i = from; i <= to; i++) {
+        const r = rows[i]; T.normal(r.x, r.z, v, 3); if (river) v.set(0, 1, 0);
+        cols.forEach((u, c) => {
+          const o = across(r, u), x = r.x + r.nx * o, z = r.z + r.nz * o, g = T.height(x, z), y = !river ? r.y + THREE.MathUtils.clamp(g - r.y, -0.5, 0.25) + 0.08 : Math.max(r.y + 0.12, g + 0.08), half = r.wide || (r.l + r.r) / 2;
+          pos.push(x, y, z); nrm.push(v.x, v.y, v.z); deep.push(river ? r.y + 0.12 - g : 1); flow.push(Math.abs(u) > 1 ? Math.sign(u) * (1 + SHORE / half) : u, r.tau, half, foam[i][c] * smooth(Math.min(i, m - 1 - i), -1, 2));
+          if (i > from && c) { const b = pos.length / 3 - 1; idx.push(b - nc - 1, b - nc, b - 1, b - nc, b, b - 1); }
+        });
+      }
+      out.push({ geo: geometry({ position: [pos, 3], normal: [nrm, 3], aFlow: [flow, 4], aDeep: [deep, 1] }, idx), range: rows[from].l * 1400 }); // beyond that it is thinner than a pixel
+    }
   }
 
   /** A fall from `lip` to `foot`: the path a sheet of water takes, never inside the rock. */
@@ -126,62 +142,71 @@ export class Water {
     const fall = { x: end[0], y: T.height(end[0], end[2]), z: end[2], drop, name: w.n, lip: { x: lip.x, y: lip.y, z: lip.z }, dir: { x: dir.x, z: dir.y }, wide, reach: s };
     this.falls.push(fall);
     // three layers that always face the viewer: the falling water, a broad thin curtain, and drifting spray
-    const seed = rand() * 60;
+    const seed = rand() * 60, nc = 3, pos = [], at = [], shape = [], idx = [];
     for (const [layer, wMul, grow] of drop > 60 ? [[0, 1, 0.015], [1, 1.5, 0.028], [2, 1.5, 0.042]] : [[0, 1, 0.02], [1, 1.5, 0.035]]) {
-      const base = veil.pos.length / 3, nc = 5;
+      const base = pos.length / 3;
       path.forEach(([x, y, z, t, fallen], i) => {
         const hw = wide * wMul + fallen * grow * (0.75 + 0.25 * wide);
-        for (let c = 0; c < nc; c++) { veil.pos.push(x, y, z); veil.fall.push(c / (nc - 1) * 2 - 1, t, fallen, drop); veil.shape.push(hw, layer, seed + layer * 17, 0); }
-        if (i) for (let c = 0; c < nc - 1; c++) { const a = base + (i - 1) * nc + c; veil.idx.push(a, a + nc, a + 1, a + 1, a + nc, a + nc + 1); }
+        for (let c = 0; c < nc; c++) { pos.push(x, y, z); at.push(c / (nc - 1) * 2 - 1, t, fallen, drop); shape.push(hw, layer, seed + layer * 17, 0); }
+        if (i) for (let c = 0; c < nc - 1; c++) { const a = base + (i - 1) * nc + c; idx.push(a, a + nc, a + 1, a + 1, a + nc, a + nc + 1); }
       });
     }
+    veil.push({ geo: geometry({ position: [pos, 3], normal: [new Float32Array(pos.length).fill(0.577), 3], aFall: [at, 4], aShape: [shape, 4] }, idx), range: drop * 70 });
   }
 
-  _addRibbon({ pos, nrm, flow, idx }) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 4)); g.setIndex(idx);
-    const mat = patchLit(new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide }), {
-      key: 'water', vertexPars: `attribute vec4 aFlow; varying vec4 vFlow;\n${PULL}`, vertex: 'vFlow = aFlow; transformed = pullToCam( transformed, 0.02 );',
-      fragmentPars: 'varying vec4 vFlow; float wWhite; vec2 wTilt;',
+  _addRibbon(parts) {
+    const mat = patchLit(sheet({ roughness: 0.15 }), {
+      key: 'water', vertexPars: `attribute vec4 aFlow; attribute float aDeep; varying vec4 vFlow; varying float vDepth;\n${PULL}`, vertex: 'vFlow = aFlow; vDepth = aDeep; transformed = pullToCam( transformed, 0.02 );',
+      fragmentPars: 'varying vec4 vFlow; varying float vDepth; float wWhite; float wRough; vec2 wTilt;',
       fragmentColor: /* glsl */ `
         { // the texture moves with travel time, so patterns stretch where the river runs fast and bunch up where it slows
           float hw = max( vFlow.z, 0.3 ), big = smoothstep( 1.9, 3.2, hw ), fine = mix( 2.6, 1.0, big ), x = vFlow.x * hw * fine, q = ( vFlow.y - uTime ) * fine, rush = clamp( vFlow.w, 0.0, 1.3 );
           float a = texture2D( uNoise, vec2( x * 0.35, q * 0.4 ) / 256.0 ).r; vec2 pb = vec2( x * 2.1 + a * 3.0, q * 2.2 + a * 2.0 ) / 256.0; float b = texture2D( uNoise, pb ).g;
-          float c = texture2D( uNoise, vec2( x * 6.5 + b * 1.5, q * 6.0 - a ) / 256.0 ).r, still = texture2D( uNoise, vWPos.xz * 0.45 * fine / 256.0 ).b; // waves that stand behind stones on the bed
+          float c = texture2D( uFbm, vec2( x * 3.2 + b * 1.5, q * 2.8 - a ) / 64.0 ).r, still = texture2D( uNoise, vWPos.xz * 0.45 * fine / 256.0 ).b; // waves that stand behind stones on the bed
           wTilt = vec2( texture2D( uNoise, pb + vec2( 0.0035, 0.0 ) ).g - b, texture2D( uNoise, pb + vec2( 0.0, 0.0035 ) ).g - b );
           // foam: fine lace, gathered into patches by the slow noise and by whatever stands in the current
           float edge = 1.0 - abs( vFlow.x ), patchy = clamp( rush * 0.95 + ( a * 0.6 + still * 0.4 - 0.62 ) * 1.5, 0.0, 1.0 );
-          wWhite = patchy * smoothstep( 0.66 - 0.34 * patchy, 0.95 - 0.25 * patchy, b * 0.55 + c * 0.45 + 0.08 );
-          wWhite = clamp( wWhite + big * 0.3 * smoothstep( 0.10, 0.02, edge ) * step( 0.5, c ), 0.0, 1.0 );
-          vec3 milky = mix( vec3( 0.13, 0.225, 0.225 ), vec3( 0.25, 0.36, 0.345 ), a * 0.6 + 0.4 * c ), clear = vec3( 0.055, 0.075, 0.07 ) * ( 0.7 + 0.6 * b );
-          diffuseColor.rgb = mix( mix( clear, milky, big ), vec3( 0.78, 0.83, 0.85 ), wWhite );
-          float bank = mix( 0.75, 0.16, big ), snowy = smoothstep( uSnowLine - 100.0, uSnowLine + 200.0, vWPos.y ) * ( 1.0 - big );
-          diffuseColor.a = smoothstep( 0.0, bank, edge - ( 0.25 + 0.35 * snowy ) * ( still - 0.35 ) * ( 1.0 - big * 0.8 ) ) * mix( mix( 0.70, 0.95, big ), mix( 0.85, 0.96, big ), wWhite ); }`,
-      fragmentRough: 'roughnessFactor = mix( 0.1, 0.75, wWhite );',
+          wWhite = patchy * smoothstep( 0.62 - 0.34 * patchy, 1.0 - 0.25 * patchy, b * 0.55 + c * 0.45 + 0.06 );
+          float in_ = edge * hw - max( 0.10 - vDepth, 0.0 ) * 9.0 + ( still - 0.5 ) * 1.0, wet = smoothstep( 0.0, 0.22, in_ ), deep = smoothstep( 0.1, 2.4, in_ ); // metres in from the water's edge, less where a bar of gravel rises
+          wWhite = clamp( wWhite * mix( 1.0, wet, big ) + big * 0.55 * smoothstep( 0.45, 0.10, abs( in_ - 0.15 ) ) * step( 0.52, c ), 0.0, 1.0 );
+          vec3 milky = mix( vec3( 0.085, 0.140, 0.135 ), vec3( 0.17, 0.245, 0.235 ), a * 0.6 + 0.4 * c ), clear = vec3( 0.055, 0.075, 0.07 ) * ( 0.7 + 0.6 * b );
+          wRough = mix( 0.1, 0.75, wWhite );
+          if ( big > 0.5 ) { // cobbles on the bank and on the bed, which the cold water shows for a stride or two; ice along the edge in winter
+            float s1 = vnoise( vWPos.xz * 2.3 ), s2 = vnoise( vWPos.zx * 5.7 + 9.0 ), pebble = s1 * 0.6 + s2 * 0.4;
+            vec3 bed = mix( vec3( 0.040, 0.039, 0.036 ), vec3( 0.170, 0.163, 0.150 ), smoothstep( 0.25, 0.75, pebble ) ) * ( 0.75 + 0.5 * vnoise( floor( vWPos.xz * 3.1 ) ) );
+            float damp = smoothstep( -1.0, 0.0, in_ ), cold = smoothstep( uSnowLine - 420.0, uSnowLine - 60.0, vWPos.y );
+            vec3 water = mix( bed * vec3( 0.42, 0.62, 0.60 ), milky, deep ), ground = bed * mix( 1.0, 0.5, damp );
+            float ice = cold * smoothstep( 1.5, 0.9, in_ + ( pebble - 0.5 ) * 1.6 ), shore = smoothstep( -${SHORE.toFixed(1)}, -${(SHORE * 0.45).toFixed(2)}, in_ + ( pebble - 0.6 ) * 2.2 );
+            diffuseColor.rgb = mix( mix( ground, water, wet ), vec3( 0.80, 0.85, 0.88 ), wWhite ); diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.52, 0.66, 0.70 ), vec3( 0.86, 0.89, 0.93 ), smoothstep( 1.0, 0.0, in_ ) ), ice );
+            wRough = mix( mix( 0.95 - 0.45 * damp, mix( 0.09, 0.7, wWhite ), wet ), 0.45, ice ); wTilt *= wet * ( 1.0 - ice );
+            diffuseColor.a = shore * mix( mix( 0.92, 0.95, wet ), 1.0, ice );
+          } else {
+            diffuseColor.rgb = mix( clear, vec3( 0.78, 0.83, 0.85 ), wWhite ); float snowy = smoothstep( uSnowLine - 100.0, uSnowLine + 200.0, vWPos.y );
+            diffuseColor.a = smoothstep( 0.0, 0.75, edge - ( 0.25 + 0.35 * snowy ) * ( still - 0.35 ) ) * mix( 0.70, 0.85, wWhite );
+          } }`,
+      fragmentRough: 'roughnessFactor = wRough;',
       fragmentNormal: '{ vec3 wn = vWNrm + vec3( wTilt.x, 0.0, wTilt.y ) * 0.4 * smoothstep( 900.0, 60.0, distance( vWPos, cameraPosition ) ); normal = normalize( mat3( viewMatrix ) * wn ); }',
     });
-    const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.matrixAutoUpdate = false; this.group.add(mesh);
+    this.group.add(batch(this.terrain, parts, mat, { order: 1 }));
   }
 
-  /** River boulders: squashed, dented balls, grouped so that far reaches are culled. */
+  /** River boulders and the stones of the banks: squashed, dented balls, grouped so that far reaches are culled. */
   _addRocks(rocks) {
     if (!rocks.length) return;
-    const ball = new THREE.IcosahedronGeometry(1, 1).attributes.position, mat = kitMaterial();
-    for (let o = 0; o < rocks.length; o += 150) {
+    const balls = [0, 1].map((d) => new THREE.IcosahedronGeometry(1, d).attributes.position), parts = []; // pebbles make do with fewer sides
+    for (let o = 0; o < rocks.length; o += 90) {
       const k = new Kit(), v = new THREE.Vector3(); k.mat(ROCK, 0x6f6c66, { rough: 0.85 });
-      for (const [x, y, z, s] of rocks.slice(o, o + 150)) {
-        const f = rand() * 40, sx = s * (0.8 + rand() * 0.6), sy = s * 0.75; k.at(x, y, z, rand() * 6);
+      for (const [x, y, z, s] of rocks.slice(o, o + 90)) {
+        const ball = balls[s > 0.4 ? 1 : 0], f = rand() * 40, sx = s * (0.8 + rand() * 0.6), sy = s * 0.75; k.at(x, y, z, rand() * 6);
         for (let i = 0; i < ball.count; i++) { v.fromBufferAttribute(ball, i); const d = 1 + 0.16 * Math.sin(v.x * 3.1 + f) + 0.13 * Math.sin(v.y * 4.3 + f * 1.7) + 0.12 * Math.sin(v.z * 3.7 - f); const nx = v.x / sx, ny = v.y / sy, nz = v.z / s, l = Math.hypot(nx, ny, nz); k.i.push(k._vert(v.x * d * sx, v.y * d * sy, v.z * d * s, nx / l, ny / l, nz / l)); }
       }
-      const m = new THREE.Mesh(k.build(), mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m);
+      parts.push({ geo: k.build(), range: 600 });
     }
+    this.group.add(batch(this.terrain, parts, kitMaterial(), { order: ORDER.houses, cast: true }));
   }
 
-  _addVeils({ pos, fall, shape, idx }) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aFall', new THREE.Float32BufferAttribute(fall, 4)); g.setAttribute('aShape', new THREE.Float32BufferAttribute(shape, 4)); g.setIndex(idx);
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0.577), 3));
-    const mat = patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide }), {
+  _addVeils(parts) {
+    const mat = patchLit(sheet({ roughness: 1 }), {
       key: 'veil', vertexPars: `attribute vec4 aFall; attribute vec4 aShape; varying vec4 vFall; varying vec3 vShape;\n${PULL}`,
       vertex: /* glsl */ `
         { vFall = aFall; vShape = aShape.xyz; float t = aFall.y, loose = aFall.z / 100.0, layer = aShape.y;
@@ -210,14 +235,14 @@ export class Water {
       // spray scatters light every way: light it as if it always faced the sun and the sky
       fragmentNormal: 'normal = normalize( mat3( viewMatrix ) * ( uLightDir * 0.7 + vec3( 0.0, 0.75, 0.0 ) ) );',
     });
-    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; this.group.add(mesh);
+    this.group.add(batch(this.terrain, parts, mat, { order: 5, pad: 25 }));
   }
 
   /** Dark, glistening rock behind and around the big falls: the ground's own 2 m triangles, drawn again as a stain. */
   _addWetRock() {
-    const T = this.terrain, pos = [], nrm = [], wet = [], idx = [], v = new THREE.Vector3(), c = T.cell || 2;
+    const T = this.terrain, parts = [], v = new THREE.Vector3(), c = T.cell || 2;
     for (const f of this.falls) {
-      const ids = new Map(), R = Math.ceil((f.reach + 26) / c), cx = Math.round(f.lip.x / c), cz = Math.round(f.lip.z / c);
+      const pos = [], nrm = [], wet = [], idx = [], ids = new Map(), R = Math.ceil((f.reach + 26) / c), cx = Math.round(f.lip.x / c), cz = Math.round(f.lip.z / c);
       const id = (i, j) => {
         const k = i * 8192 + j; if (ids.has(k)) return ids.get(k);
         const n = pos.length / 3, x = i * c, z = j * c, a = stain(x, z, T.height(x, z)); T.normal(x, z, v, 2); pos.push(x, T.height(x, z), z); nrm.push(v.x, v.y, v.z); wet.push(a, across); ids.set(k, n); return n;
@@ -231,9 +256,8 @@ export class Water {
         const q = [id(i, j), id(i, j + 1), id(i + 1, j), id(i + 1, j + 1)];
         idx.push(q[0], q[1], q[2], q[2], q[1], q[3]);
       }
+      if (idx.length) parts.push({ geo: geometry({ position: [pos, 3], normal: [nrm, 3], aWet: [wet, 2] }, idx), range: Infinity });
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aWet', new THREE.Float32BufferAttribute(wet, 2)); g.setIndex(idx);
     const mat = patchLit(new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0, transparent: true, depthWrite: false }), {
       key: 'wetrock', vertexPars: `attribute vec2 aWet; varying vec2 vWet;\n${PULL}`, vertex: 'vWet = aWet; transformed = pullToCam( transformed, 0.15 );', fragmentPars: 'varying vec2 vWet; float wShine;',
       fragmentColor: /* glsl */ `
@@ -241,7 +265,7 @@ export class Water {
           diffuseColor = vec4( mix( vec3( 0.022, 0.024, 0.023 ), vec3( 0.03, 0.045, 0.025 ), run ), smoothstep( 0.05, 0.75, vWet.x + ( run - 0.5 ) * 0.7 * step( 0.01, vWet.x ) ) * 0.8 ); }`,
       fragmentRough: 'roughnessFactor = mix( 0.9, 0.42, wShine );',
     });
-    const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = 0; mesh.matrixAutoUpdate = false; this.group.add(mesh);
+    this.group.add(batch(T, parts, mat));
   }
 
   /** Billowing mist and thrown droplets at the foot of each big fall. */
@@ -254,7 +278,7 @@ export class Water {
     }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('aBase', new THREE.InstancedBufferAttribute(new Float32Array(base), 4)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seed), 4)); g.instanceCount = base.length / 4;
-    const mat = patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide }), {
+    const mat = patchLit(sheet({ roughness: 1 }), {
       key: 'spray', vertexPars: 'attribute vec4 aBase; attribute vec4 aSeed; varying vec4 vPuff; varying vec2 vQuad;',
       vertex: /* glsl */ `
         { float big = 1.0 - aSeed.w, t = fract( uTime * mix( 0.45, 0.07, big ) * ( 0.7 + 0.6 * aSeed.x ) + aSeed.y ), ang = aSeed.z * 6.2832, S = aBase.w;

@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 
 const W = 1024, H = 512, HALF = W / 2, STRIP = 24;
-/** u and v of a bark vertex; the shaders treat everything in the strip as solid. */
-export const BARK_UV = [0.5, 1 - STRIP / 2 / H], SOLID = 1 - STRIP / H;
+/** u and v of a bark vertex, and of solid foliage; the shaders treat everything in the strip as solid. */
+export const BARK_UV = [0.5, 1 - STRIP / 2 / H], HEART_UV = [0.95, 1 - STRIP / 2 / H], SOLID = 1 - STRIP / H;
 /** Texture coordinates of a bough: `side` -1..1 across it, `along` 0 at the trunk to 1 at the tip. */
 export const boughUv = (side, along) => [0.25 + side * 0.245, 0.01 + along * (SOLID - 0.03)];
 /** Texture coordinates of a leaf spray, both -1..1. */
@@ -27,17 +27,17 @@ export function makeFoliageTexture() {
       px = clip(nx); py = ny;
     }
   };
-  for (let i = 0; i < 18; i++) for (const s of [-1, 1]) {
-    const t = Math.min(0.97, (i + r(0.1, 0.9)) / 18), reach = (t < 0.28 ? 0.50 + 1.75 * t : 1.32 * Math.pow(1 - t, 0.85)) * r(0.74, 1.04), y = root - t * len, a = Math.PI / 2 - s * r(0.78, 1.0) * (1 - 0.45 * t), l = Math.max(16, reach * HALF * 0.56);
-    twig(HALF / 2, y, a, l, 0.16 + 0.16 * t);
-    for (const at of [0.35, 0.6]) if (l > 70) twig(HALF / 2 + Math.cos(a) * l * at, y - Math.sin(a) * l * at, a + (R() < 0.5 ? -1 : 1) * r(0.45, 0.7), l * r(0.22, 0.36), 0.34 + 0.4 * at);
+  for (let i = 0; i < 25; i++) for (const s of [-1, 1]) { // twigs fork again and again, so the spray closes up and only its rim is open
+    const t = Math.min(0.97, (i + r(0.1, 0.9)) / 25), reach = (t < 0.28 ? 0.50 + 1.75 * t : 1.32 * Math.pow(1 - t, 0.85)) * r(0.70, 1.04), y = root - t * len, a = Math.PI / 2 - s * r(0.74, 1.0) * (1 - 0.45 * t), l = Math.max(16, reach * HALF * 0.56);
+    for (const at of [0.28, 0.46, 0.64, 0.8]) for (const side of [-1, 1]) if (l * (1 - at) > 14 && R() < 0.86) twig(HALF / 2 + Math.cos(a) * l * at, y - Math.sin(a) * l * at, a + side * r(0.5, 0.85), l * (1 - at) * r(0.42, 0.66), 0.20 + 0.42 * at);
+    twig(HALF / 2, y, a, l, 0.14 + 0.16 * t);
   }
   twig(HALF / 2, root - len * 0.86, Math.PI / 2, len * 0.13, 0.6); line(HALF / 2, root, HALF / 2, tip + 40, 3.2, 0.24);
 
   // --- leaves: small ovals crowded round the middle, thinning to single leaves at the edge
   const cy = (H + STRIP) / 2;
-  for (let i = 0; i < 420; i++) {
-    const a = R() * 6.2832, d = Math.pow(R(), 0.62) * (1 + 0.12 * Math.sin(a * 3 + 1) + 0.10 * Math.sin(a * 7)) * 0.86, x = HALF * 1.5 + Math.cos(a) * d * 232, y = cy + Math.sin(a) * d * 226, turn = R() * Math.PI, big = r(9, 16), v = 0.34 + 0.40 * (i / 420) + r(-0.10, 0.12);
+  for (let i = 0; i < 1150; i++) {
+    const a = R() * 6.2832, d = Math.pow(R(), 0.60) * (1 + 0.12 * Math.sin(a * 3 + 1) + 0.12 * Math.sin(a * 7)) * 0.84, x = HALF * 1.5 + Math.cos(a) * d * 232, y = cy + Math.sin(a) * d * 226, turn = R() * Math.PI, big = r(6, 10.5), v = 0.26 + 0.46 * (i / 1150) + r(-0.09, 0.12);
     for (const [c, col, g] of [[tone, grey(v), 1], [mask, '#fff', 0]]) { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, big + g, big * 0.58 + g, turn, 0, 6.2832); c.fill(); }
     tone.strokeStyle = grey(v * 0.72); tone.lineWidth = 1.2; tone.beginPath(); tone.moveTo(x - Math.cos(turn) * big, y - Math.sin(turn) * big); tone.lineTo(x + Math.cos(turn) * big, y + Math.sin(turn) * big); tone.stroke();
   }
