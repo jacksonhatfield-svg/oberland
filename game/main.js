@@ -328,8 +328,7 @@ function run(host, params, game, data, character) {
   const saved = !params.has('spawn') && !game.scripted && loadPosition(terrain.size, SPORTS.map((s) => s.id));
   if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn'));
   if (SPORTS.some((s) => s.id === params.get('sport'))) game.setSport(params.get('sport'));
-  views.enterTitle(view.pos, sky.sunDir); views.title(0); hud.setProgress(1);
-  loop();
+  views.enterTitle(view.pos, sky.sunDir); views.title(0); hud.setProgress(0.97, 'Preparing the light');
 
   /** Step the physics without rendering, for scripted play-tests. `held` is a set of controls, plus camYaw and camPitch. */
   game.sim = (seconds, held = {}, press = [], release = []) => {
@@ -339,11 +338,26 @@ function run(host, params, game, data, character) {
     clock.reset(); chase.snap(view);
     return { sport: game.sport.id, x: +player.pos.x.toFixed(0), y: +player.pos.y.toFixed(0), z: +player.pos.z.toFixed(0), kmh: +(player.vel.length() * 3.6).toFixed(0), vy: +player.vel.y.toFixed(1), ground: player.onGround, mode: player.mode, agl: +(player.pos.y - terrain.height(player.pos.x, player.pos.z)).toFixed(1), stun: +player.stun.toFixed(1) };
   };
-  window.__game = game;
+
+  /** Build every shader behind the loading screen, so none is built mid-run: one object of each material, hidden or out of view included, is compiled and then drawn once with its shadow. */
+  let gone = false;
+  const warmUp = async () => {
+    const seen = new Set(), was = [];
+    scene.updateMatrixWorld(); scene.traverse((o) => {
+      was.push([o, o.visible, o.frustumCulled]); if (!o.material || o.isScene) { o.visible = true; return; }
+      const key = `${[].concat(o.material).map((m) => m.uuid)} ${o.isInstancedMesh ? !!o.instanceColor : ''} ${o.isSkinnedMesh} ${o.castShadow} ${o.receiveShadow}`;
+      o.visible = !seen.has(key) || o.children.length > 0; o.frustumCulled = false; seen.add(key);
+    });
+    renderer.setRenderTarget(post.composer.inputBuffer); // shaders for a buffer differ from those for the screen
+    const built = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); await built; if (gone) return;
+    renderer.info.reset(); post.render(0); for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
+    hud.setProgress(1); last = performance.now(); window.__game = game; loop();
+  };
+  warmUp().catch((err) => { console.error(err); hud.ask('The valley could not be built', `The graphics card or browser reported a problem: ${err.message}`, 'Reload').then(() => location.reload()); });
 
   return {
     dispose() {
-      cancelAnimationFrame(raf); clearTimeout(rescue); offs.forEach((f) => f()); input.dispose(); audio.dispose(); hud.dispose(); fx.dispose(); renderer.dispose(); canvas.remove(); delete window.__game;
+      gone = true; cancelAnimationFrame(raf); clearTimeout(rescue); offs.forEach((f) => f()); input.dispose(); audio.dispose(); hud.dispose(); fx.dispose(); renderer.dispose(); canvas.remove(); delete window.__game;
     },
   };
 }

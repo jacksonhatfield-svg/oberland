@@ -4,7 +4,7 @@ export const PLACES = [
   { id: 'below-birg', name: 'Below Birg', x: 1333, z: 4812, sport: 'ski', speed: 8, yaw: 1.12, blurb: 'Open snow, the longest flowing run' },
   { id: 'above-murren', name: 'Above Mürren', x: 2940, z: 5505, sport: 'ski', speed: 7, yaw: 1.57, blurb: 'Short runs into the village' },
   { id: 'birg', name: 'Birg', x: 700, z: 5440, sport: 'board', speed: 7, yaw: 2.2, blurb: '2,670 m, the long run down' },
-  { id: 'schiltgrat', name: 'Schiltgrat', x: 1720, z: 6332, sport: 'ski', speed: 7, yaw: 0.62, blurb: 'Steeper lines to Gimmelwald' },
+  { id: 'schiltgrat', name: 'Schiltgrat', x: 1680, z: 6300, sport: 'ski', speed: 7, yaw: 0.6, blurb: 'Steeper lines to Gimmelwald' },
   { id: 'murren-edge', name: 'Mürren cliff edge', x: 3545, z: 5784, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: '700 m straight down' },
   { id: 'north-edge', name: 'Mürrenfluh', x: 3670, z: 5182, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: 'The big wall north of the village' },
   { id: 'staubbach-rim', name: 'Staubbach rim', x: 3930, z: 2628, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: 'Exit beside the waterfall' },

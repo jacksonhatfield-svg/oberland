@@ -174,9 +174,9 @@ export class Trees {
           vec4 spray = texture2D(uFoliage, vLeaf); vec2 tx = dFdx(vLeaf) * vec2(1024.0, 512.0), ty = dFdy(vLeaf) * vec2(1024.0, 512.0); float lod = clamp(0.5 * log2(max(max(dot(tx, tx), dot(ty, ty)), 1e-6)), 0.0, 7.0);
           float solid = step(${SOLID.toFixed(4)}, vLeaf.y), alpha = spray.a * (1.0 + ${near ? '0.07' : '0.17'} * lod);
           // snow lies as a pad along the middle of a bough and bridges its gaps; only the needle tips stay green
-          float pad = height > 0.01 ? sn * smoothstep(0.40, 0.62, texture2D(uFoliage, vLeaf, 3.2).a + (n - 0.5) * 0.35) : 0.0;
+          float pad = height > 0.01 ? sn * smoothstep(0.32, 0.58, texture2D(uFoliage, vLeaf, 3.2).a + (n - 0.5) * 0.35) : 0.0;
           if (solid < 0.5 && max(alpha, pad) < 0.45) discard;
-          diffuseColor.rgb *= solid > 0.5 ? 0.6 + 0.8 * n : mix(0.22 + 1.62 * spray.r, 1.0, ${near ? '0.06' : '0.15'} * lod) * (0.62 + 0.76 * n); sn = max(pad, sn * 0.45) * (1.0 - solid) * (0.80 + 0.30 * spray.r);` : 'diffuseColor.rgb *= 0.62 + 0.76 * n; sn *= 0.48;'}
+          diffuseColor.rgb *= solid > 0.5 ? 0.6 + 0.8 * n : mix(0.22 + 1.62 * spray.r, 1.0, ${near ? '0.06' : '0.15'} * lod) * (0.62 + 0.76 * n); sn = max(pad, sn * 0.66) * (1.0 - solid) * (0.80 + 0.30 * spray.r);` : 'diffuseColor.rgb *= 0.62 + 0.76 * n; sn *= 0.48;'}
           diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.7, 1.0, up), vec3(0.84, 0.87, 0.91), min(sn, 1.0)); }`,
       fragmentNormal: 'normal = unit(vNormal);', // foliage is lit as a volume, so the back of a branch is not flipped
       fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uLightCol * lmSun * 0.055 * smoothstep(-0.2, 1.0, dot(unit(vWPos - cameraPosition), uLightDir));',
