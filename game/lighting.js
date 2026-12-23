@@ -1,5 +1,5 @@
-// Shared lighting hooks: every lit material samples a baked "lightmap" of terrain sun-shadow (R) and
-// sky visibility (G) so that kilometre-long mountain shadows and valley ambient occlusion are consistent
+// Shared lighting hooks: every lit material samples a baked "lightmap" holding the altitude above which the sun is
+// visible (R), how soft that edge is (G) and how much open sky there is (B), so that kilometre-long mountain shadows and valley ambient occlusion are consistent
 // across terrain, trees, buildings and the player without rendering the whole valley into shadow maps.
 import * as THREE from 'three';
 
@@ -9,9 +9,16 @@ export const shared = {
   uSnowLine: { value: 1560 },
   uTime: { value: 0 },
   uNoise: { value: null },
+  uFbm: { value: null }, // r: fine cloudy noise (64 cells per tile), g and b: broad (16 cells), a: ridged (8 cells)
   uSunDir: { value: new THREE.Vector3(0.5, 0.6, 0.3).normalize() },
+  uLightDir: { value: new THREE.Vector3(0.5, 0.6, 0.3).normalize() }, // sun by day, moon by night
+  uLightCol: { value: new THREE.Color(1, 1, 1) },
+  uSkyLut: { value: null },
+  uFocus: { value: new THREE.Vector3() }, // the rider, so foliage in front of the camera can fade out
   uNight: { value: 0 },
 };
+export const ground = { height: () => 0 }; // set by the terrain: height(x, z)
+export const LM_BASE = 2300; // shadow heights are stored relative to this altitude, where half floats are most precise
 
 let chunksPatched = false;
 function patchChunks() {
@@ -46,22 +53,24 @@ export function makeNoiseTexture(size = 256) {
 }
 
 export const NOISE_GLSL = /* glsl */ `
-uniform sampler2D uNoise;
-float vnoise(vec2 p){ return texture2D(uNoise, p / 256.0).r; }
-float fbm(vec2 p){ return vnoise(p) * 0.5 + vnoise(p * 2.03 + 17.3) * 0.25 + vnoise(p * 4.01 + 41.7) * 0.125 + texture2D(uNoise, p * 8.07 / 256.0).g * 0.125; }
+uniform sampler2D uNoise, uFbm;
+float fbm(vec2 p){ return texture2D(uFbm, p / 64.0).r; }
+vec3 unit(vec3 v){ return v * inversesqrt(max(dot(v, v), 1e-12)); } // normalize() that survives a zero vector
 `;
 
 /**
  * Patch a MeshStandardMaterial so it receives the baked terrain shadow / sky visibility.
- * `extra` lets callers add their own vertex/fragment injections: { uniforms, vertexPars, vertex, fragmentPars, fragmentColor, fragmentNormal, fragmentRough, fragmentEmissive }.
+ * `extra` lets callers add their own vertex/fragment injections: { uniforms, vertexPars, vertex, fragmentPars, fragmentColor, fragmentAlbedo, fragmentNormal, fragmentRough, fragmentEmissive }.
+ * fragmentColor runs before vertex and instance colours are applied, fragmentAlbedo after them. `lightmap` replaces the shared map: { texture, origin, size }.
  */
 export function patchLit(material, extra = {}) {
   patchChunks();
   material.defines = { ...(material.defines || {}), USE_SUNMAP: '' };
-  const key = extra.key || 'lit';
+  const key = extra.key || 'lit', lm = extra.lightmap;
+  const lmUniforms = lm ? { uLightmap: lm.texture, uWorldOrg: { value: lm.origin }, uWorldSize: { value: lm.size } } : { uWorldOrg: { value: 0 } };
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, extra.uniforms || {});
+    Object.assign(shader.uniforms, shared, lmUniforms, extra.uniforms || {});
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\nuniform float uTime;\n${extra.vertexPars || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertex || ''}`)
@@ -79,14 +88,16 @@ export function patchLit(material, extra = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWPos; varying vec3 vWNrm;
-        uniform sampler2D uLightmap; uniform float uWorldSize; uniform float uSnowLine; uniform float uTime; uniform vec3 uSunDir; uniform float uNight;
+        uniform sampler2D uLightmap; uniform float uWorldSize, uWorldOrg, uSnowLine, uTime, uNight; uniform vec3 uSunDir, uLightDir, uLightCol, uFocus;
         float lmSun = 1.0; float lmSky = 1.0;
         ${NOISE_GLSL}
         ${extra.fragmentPars || ''}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        { vec2 lmUv = vWPos.xz / uWorldSize;
-          if ( lmUv.x > 0.0 && lmUv.y > 0.0 && lmUv.x < 1.0 && lmUv.y < 1.0 ) { vec4 lm = texture2D( uLightmap, lmUv ); lmSun = lm.r; lmSky = 0.3 + 0.7 * lm.g; } }
+        { vec2 lmUv = ( vWPos.xz - uWorldOrg ) / uWorldSize;
+          if ( lmUv.x > 0.0 && lmUv.y > 0.0 && lmUv.x < 1.0 && lmUv.y < 1.0 ) { vec4 lm = texture2D( uLightmap, lmUv ); float soft = max( lm.g, 0.5 );
+            lmSun = smoothstep( - soft, soft, vWPos.y - ${LM_BASE.toFixed(1)} + 1.2 - lm.r ); lmSky = 0.25 + 0.75 * lm.b; } }
         ${extra.fragmentColor || ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${extra.fragmentAlbedo || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${extra.fragmentRough || ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${extra.fragmentNormal || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${extra.fragmentEmissive || ''}`);

@@ -1,10 +1,16 @@
-// The heightfield: CPU sampling for physics, and a chunked-LOD GPU mesh displaced from a height texture.
+// The heightfield: CPU sampling for physics, and chunked-LOD GPU meshes displaced from height textures: 2 m detail in the
+// valley, and the surrounding peaks out to 16 km with eroded relief added on the graphics card.
 import * as THREE from 'three';
-import { shared, patchLit } from './lighting.js';
+import { shared, ground, patchLit, LM_BASE } from './lighting.js';
+import { DetailTextures } from './detail.js';
+import { Grass } from './grass.js';
 
 const CHUNK = 128; // metres
 const LOD_CELLS = [64, 32, 16, 8, 4]; // quads per chunk side at each LOD
 const LOD_DIST = [260, 620, 1400, 3200, Infinity];
+const FAR_CHUNK = 1024, FAR_CELLS = [32, 16, 8], FAR_DIST = [5200, 11000, Infinity], FAR_RES = 2048;
+const STRIPS = 8; // a light bake can be spread over this many frames
+const QUAD_VERT = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 export class Terrain {
   constructor(data, renderer) {
@@ -15,10 +21,20 @@ export class Terrain {
     this.snowLine = 1560;
     this.renderer = renderer;
     this.group = new THREE.Group();
+    this.detail = new DetailTextures(renderer); shared.uFbm.value = this.detail.fbm; ground.height = (x, z) => this.height(x, z);
+    this._frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._box = new THREE.Box3();
     this._buildTextures(data);
+    this._buildFarRelief();
+    this._buildLightmapper();
     this._buildMesh();
     this._buildFar();
-    this._buildLightmapper();
+    this.grass = new Grass(this); this.group.add(this.grass.mesh);
+  }
+
+  /** Redraw every texture that was made on the graphics card. The caller then re-bakes the light. */
+  rebuild() {
+    this.detail.bake(); this._bakeFarRelief();
+    for (const m of this.lightMaps) this._run(m.skyMat, m.skyTarget);
   }
 
   /** Bilinear terrain height at world (x, z). */
@@ -42,6 +58,13 @@ export class Terrain {
     return t < 0 ? 0 : t > 1 ? 1 : t;
   }
 
+  /** How much direct light reaches a point past the surrounding mountains: 0 in shade, 1 in the open. */
+  lit(p, dir) {
+    const hs = Math.max(Math.hypot(dir.x, dir.z), 1e-4), dx = dir.x / hs, dz = dir.z / hs, rise = dir.y / hs; let clear = 1;
+    for (let t = 25; t < 6000 && clear > 0; t *= 1.09) { const x = p.x + dx * t, z = p.z + dz * t; if (!this.inside(x, z)) break; clear = Math.min(clear, (p.y + 1.5 + t * rise - this.height(x, z)) / (t * 0.02) + 0.5); }
+    return Math.max(0, clear);
+  }
+
   inside(x, z, margin = 0) { return x > margin && z > margin && x < this.size - margin && z < this.size - margin; }
 
   _buildTextures(data) {
@@ -52,7 +75,7 @@ export class Terrain {
     this.tFar = new THREE.DataTexture(this.far, this.farN, this.farN, THREE.RedFormat, THREE.FloatType);
     this.tFar.magFilter = this.tFar.minFilter = THREE.NearestFilter; this.tFar.needsUpdate = true;
 
-    // normal map (x,z of the unit normal) and per-chunk height bounds
+    // normal map (octahedral, so near-vertical faces keep their precision) and per-chunk height bounds
     const nrm = new Uint8Array(n * n * 2), inv = 1 / (2 * this.cell);
     const cpc = CHUNK / this.cell, nc = n / cpc;
     this.chunksPerSide = nc;
@@ -62,8 +85,8 @@ export class Terrain {
       for (let c = 0; c < n; c++) {
         const i = r * n + c, c0 = c > 0 ? c - 1 : c, c1 = c < n - 1 ? c + 1 : c;
         const dx = (h[r * n + c1] - h[r * n + c0]) * inv, dz = (h[r1 * n + c] - h[r0 * n + c]) * inv;
-        const l = 1 / Math.sqrt(dx * dx + dz * dz + 1);
-        nrm[i * 2] = (-dx * l * 0.5 + 0.5) * 255; nrm[i * 2 + 1] = (-dz * l * 0.5 + 0.5) * 255;
+        const l = 1 / (Math.abs(dx) + Math.abs(dz) + 1);
+        nrm[i * 2] = (-(dx + dz) * l * 0.5 + 0.5) * 255 + 0.5; nrm[i * 2 + 1] = ((dz - dx) * l * 0.5 + 0.5) * 255 + 0.5;
         const ci = cr * nc + ((c / cpc) | 0), v = h[i];
         if (v < this.chunkMin[ci]) this.chunkMin[ci] = v;
         if (v > this.chunkMax[ci]) this.chunkMax[ci] = v;
@@ -97,134 +120,172 @@ export class Terrain {
       tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tAlbedo: { value: this.tAlbedo }, tLines: { value: this.tLines }, tCover: { value: this.tCover },
       uTexel: { value: this.cell }, uN: { value: this.n }, uTreeFar: { value: 2600 },
     };
-    const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
-    patchLit(mat, {
-      key: 'terrain', uniforms: this.uniforms,
-      vertexPars: /* glsl */ `
+    const mat = this._surface('terrain', this.uniforms, /* glsl */ `
         uniform highp sampler2D tHeight; uniform float uTexel; uniform float uN;
         attribute vec3 aOff; // chunk x, z, cell size
         float hAt(vec2 w){ vec2 t = clamp(w / uTexel - 0.5, vec2(0.0), vec2(uN - 1.001)); ivec2 i = ivec2(t); vec2 f = t - vec2(i);
           float a = texelFetch(tHeight, i, 0).r, b = texelFetch(tHeight, i + ivec2(1,0), 0).r, c = texelFetch(tHeight, i + ivec2(0,1), 0).r, d = texelFetch(tHeight, i + ivec2(1,1), 0).r;
-          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`,
-      vertex: /* glsl */ `
-        { vec2 w = position.xz * ${CHUNK.toFixed(1)} + aOff.xy; transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0), w.y); }`,
-      fragmentPars: /* glsl */ `
-        uniform sampler2D tNormal, tAlbedo, tLines, tCover; uniform float uTreeFar;
-        vec3 tN; float tRough; float tSnow;`,
-      fragmentColor: TERRAIN_FRAG,
-      fragmentRough: 'roughnessFactor = tRough;',
-      fragmentNormal: 'normal = normalize( mat3( viewMatrix ) * tN );',
-    });
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`, CHUNK);
     this.material = mat;
-    this.lods = LOD_CELLS.map((cells) => {
+    this.lods = this._lods(LOD_CELLS, CHUNK, this.chunksPerSide ** 2, mat);
+  }
+
+  _surface(key, uniforms, vertexPars, chunk, lightmap) {
+    return patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
+      key, uniforms: { ...uniforms, tRock: { value: this.detail.rock }, tSnowD: { value: this.detail.snow }, tTurf: { value: this.detail.turf } }, vertexPars, lightmap,
+      vertex: `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0), w.y); }`,
+      fragmentPars: (lightmap ? '#define FAR_TERRAIN\n' : '') + TERRAIN_PARS, fragmentColor: TERRAIN_FRAG, fragmentRough: 'roughnessFactor = tRough;',
+      fragmentNormal: 'normal = unit( mat3( viewMatrix ) * tN );', fragmentEmissive: TERRAIN_GLOW,
+    });
+  }
+
+  _lods(levels, chunk, max, mat) {
+    return levels.map((cells) => {
       const g = new THREE.InstancedBufferGeometry();
       const { pos, idx } = gridWithSkirt(cells);
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
-      const off = new THREE.InstancedBufferAttribute(new Float32Array(this.chunksPerSide ** 2 * 3), 3); off.setUsage(THREE.DynamicDrawUsage);
+      const off = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); off.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('aOff', off); g.instanceCount = 0;
       const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
-      return { g, off, cell: CHUNK / cells };
+      return { g, off, cell: chunk / cells, count: 0 };
     });
-    this._frustum = new THREE.Frustum(); this._pm = new THREE.Matrix4(); this._box = new THREE.Box3();
   }
 
-  /** Pick a LOD per chunk and fill the instance buffers. */
+  /** Pick a LOD per chunk and fill the instance buffers; also advances a pending light bake by one strip. */
   update(camera) {
-    const nc = this.chunksPerSide, cam = camera.position;
     this._frustum.setFromProjectionMatrix(this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const counts = this.lods.map(() => 0), box = this._box;
-    for (let j = 0; j < nc; j++) {
-      for (let i = 0; i < nc; i++) {
-        const ci = j * nc + i, x0 = i * CHUNK, z0 = j * CHUNK;
-        box.min.set(x0, this.chunkMin[ci] - 20, z0); box.max.set(x0 + CHUNK, this.chunkMax[ci] + 2, z0 + CHUNK);
-        if (!this._frustum.intersectsBox(box)) continue;
-        const d = Math.sqrt(box.distanceToPoint(cam) ** 2);
-        let l = 0; while (d > LOD_DIST[l]) l++;
-        const o = counts[l]++ * 3, a = this.lods[l].off.array;
-        a[o] = x0; a[o + 1] = z0; a[o + 2] = this.lods[l].cell;
-      }
-    }
-    this.lods.forEach((lod, l) => { lod.g.instanceCount = counts[l]; lod.off.needsUpdate = true; });
+    this._select(this.lods, LOD_DIST, CHUNK, this.chunksPerSide, 0, this.chunkMin, this.chunkMax, camera.position);
+    this._select(this.farLods, FAR_DIST, FAR_CHUNK, this.farChunks, this.farOrigin, this.farMin, this.farMax, camera.position);
+    this.grass.update(camera.position);
+    if (this._strip < STRIPS) this._bakeStrip();
   }
 
-  /** Low-detail surrounding mountains (64 m), so the valley sits in its real skyline. */
+  _select(lods, dists, chunk, nc, origin, lo, hi, cam) {
+    const box = this._box; for (const l of lods) l.count = 0;
+    for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) {
+      const ci = j * nc + i, x0 = origin + i * chunk, z0 = origin + j * chunk; if (hi[ci] < lo[ci]) continue;
+      box.min.set(x0, lo[ci] - 20, z0); box.max.set(x0 + chunk, hi[ci] + 2, z0 + chunk);
+      if (!this._frustum.intersectsBox(box)) continue;
+      const d = box.distanceToPoint(cam); let l = 0; while (d > dists[l]) l++;
+      const o = lods[l].count++ * 3, a = lods[l].off.array;
+      a[o] = x0; a[o + 1] = z0; a[o + 2] = lods[l].cell;
+    }
+    for (const l of lods) { l.g.instanceCount = l.count; if (l.count) { l.off.clearUpdateRanges(); l.off.addUpdateRange(0, l.count * 3); l.off.needsUpdate = true; } }
+  }
+
+  /** Surrounding mountains. The survey here is only 64 m, so gullies and ridges are carved into it, following each slope as water and ice would. */
+  _buildFarRelief() {
+    const span = this.farN * this.farCell; this.farOrigin = this.size / 2 - span / 2; this.farSpan = span;
+    const rt = (opts) => new THREE.WebGLRenderTarget(FAR_RES, FAR_RES, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, ...opts });
+    this.farHeightTarget = rt({ format: THREE.RedFormat, type: THREE.FloatType });
+    this.farNormalTarget = rt({ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Math.min(8, this.renderer.capabilities.getMaxAnisotropy()) });
+    const pass = (uniforms, fragmentShader) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, vertexShader: QUAD_VERT, fragmentShader });
+    this._reliefMat = pass({ tFar: { value: this.tFar }, tH: { value: this.tHeight }, uFarN: { value: this.farN }, uCell: { value: this.farCell }, uOrg: { value: this.farOrigin }, uSpan: { value: span }, uSize: { value: this.size }, uN: { value: this.n } }, /* glsl */ `
+      precision highp float; precision highp int; precision highp sampler2D; in vec2 vUv; out vec4 o;
+      uniform sampler2D tFar, tH; uniform float uFarN, uCell, uOrg, uSpan, uSize, uN;
+      float px(ivec2 i){ return texelFetch(tFar, clamp(i, ivec2(0), ivec2(uFarN) - 1), 0).r; }
+      vec4 cub(float f){ return vec4((1.0 - f) * (1.0 - f) * (1.0 - f), 3.0 * f * f * f - 6.0 * f * f + 4.0, 3.0 * f * (1.0 + f - f * f) + 1.0, f * f * f) / 6.0; }
+      float base(vec2 w){ vec2 t = (w - uOrg) / uCell - 0.5; ivec2 i = ivec2(floor(t)); vec2 f = t - floor(t); vec4 a = cub(f.x), b = cub(f.y); float r = 0.0;
+        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) r += a[x] * b[y] * px(i + ivec2(x - 1, y - 1)); return r; }
+      uvec2 pcg(uvec2 v){ v = v * 1664525u + 1013904223u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; return v; }
+      vec2 hash(ivec2 i){ return vec2(pcg(uvec2(i + 40000))) / 4294967295.0; }
+      // wave packets lined up across the slope: value and gradient of one octave of gullies
+      vec3 gully(vec2 p, vec2 across){ ivec2 c = ivec2(floor(p)); vec2 f = p - floor(p); vec3 v = vec3(0.0); float wt = 0.0;
+        for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++){ ivec2 k = ivec2(x, y); vec2 q = f - vec2(k) - hash(c + k) * 0.7; float d = dot(q, q), w = exp(-d * 2.0), m = dot(q, across) * 6.2832;
+          v += vec3(cos(m), -sin(m) * across) * w; wt += w; }
+        return v / max(wt, 1e-5); }
+      void main(){
+        vec2 w = uOrg + vUv * uSpan; float e = 40.0, h = base(w); vec2 g = vec2(base(w + vec2(e, 0)) - base(w - vec2(e, 0)), base(w + vec2(0, e)) - base(w - vec2(0, e))) / (2.0 * e);
+        float s = length(g), steep = smoothstep(0.12, 0.75, s), amp = 66.0, freq = 1.0 / 560.0; vec3 q = gully(w / 1300.0, vec2(0.8, 0.6)), q2 = gully(w / 410.0 + 3.7, vec2(-0.5, 0.9)); // bend the gullies so they never run as parallel stripes
+        float turn = q.x * 0.55 + q2.x * 0.40; vec2 dir = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * g / max(s, 0.08), wp = w + q.yz * 90.0 + q2.zy * 42.0; float r = 0.0;
+        for (int k = 0; k < 5; k++){ vec3 n = gully(wp * freq + float(k) * 7.3, vec2(dir.y, -dir.x)); r += (n.x - 0.25) * amp; dir += n.yz * 0.55 * steep; dir /= max(length(dir), 1.0); freq *= 1.95; amp *= 0.52; }
+        float relief = r * steep * smoothstep(900.0, 1900.0, h);
+        // meet the detailed valley exactly along its border
+        vec2 near = clamp(w, vec2(0.0), vec2(uSize)); float out_ = length(w - near), blend = smoothstep(700.0, 0.0, out_);
+        float edge = texelFetch(tH, clamp(ivec2(near / uSize * uN), ivec2(0), ivec2(uN) - 1), 0).r;
+        o = vec4(h + relief * (1.0 - blend) + (edge - base(near)) * blend, relief, 0.0, 1.0); }`);
+    this._farNormalMat = pass({ tH: { value: this.farHeightTarget.texture }, uStep: { value: span / FAR_RES } }, /* glsl */ `
+      precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tH; uniform float uStep;
+      float H(ivec2 i){ return texelFetch(tH, clamp(i, ivec2(0), ivec2(${FAR_RES - 1})), 0).r; }
+      void main(){ ivec2 i = ivec2(gl_FragCoord.xy); float dx = (H(i + ivec2(1,0)) - H(i - ivec2(1,0))) / (2.0 * uStep), dz = (H(i + ivec2(0,1)) - H(i - ivec2(0,1))) / (2.0 * uStep), l = 1.0 / (abs(dx) + abs(dz) + 1.0);
+        float ring = (H(i + ivec2(5,0)) + H(i - ivec2(5,0)) + H(i + ivec2(0,5)) + H(i - ivec2(0,5))) * 0.25;
+        o = vec4(-(dx + dz) * l * 0.5 + 0.5, (dz - dx) * l * 0.5 + 0.5, clamp(0.5 + (H(i) - ring) / 90.0, 0.0, 1.0), 1.0); }`);
+    this._quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this._quad.frustumCulled = false;
+    this._quadScene = new THREE.Scene(); this._quadScene.add(this._quad); this._quadCam = new THREE.Camera();
+    this._bakeFarRelief();
+  }
+  _bakeFarRelief() { this._run(this._reliefMat, this.farHeightTarget); this._run(this._farNormalMat, this.farNormalTarget); }
+  _run(material, target) {
+    const r = this.renderer, prev = r.getRenderTarget(); this._quad.material = material;
+    r.setRenderTarget(target); r.render(this._quadScene, this._quadCam); r.setRenderTarget(prev);
+  }
+
   _buildFar() {
-    const n = this.farN, cell = this.farCell, half = (n * cell) / 2, c0 = this.size / 2 - half;
-    const g = new THREE.PlaneGeometry(n * cell, n * cell, n - 1, n - 1); g.rotateX(-Math.PI / 2);
-    const p = g.attributes.position, col = new Float32Array(p.count * 3);
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      const i = r * n + c; p.setXYZ(i, c0 + (c + 0.5) * cell, this.far[i], c0 + (r + 0.5) * cell);
+    const nc = (this.farChunks = this.farSpan / FAR_CHUNK), n = this.farN, k = FAR_CHUNK / this.farCell;
+    this.farMin = new Float32Array(nc * nc).fill(1e9); this.farMax = new Float32Array(nc * nc).fill(-1e9);
+    for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) {
+      const x = this.farOrigin + (i + 0.5) * FAR_CHUNK, z = this.farOrigin + (j + 0.5) * FAR_CHUNK; if (this.inside(x, z)) continue; // the detailed terrain covers this one
+      const ci = j * nc + i;
+      for (let b = -1; b <= k; b++) for (let a = -1; a <= k; a++) { const v = this.far[Math.min(n - 1, Math.max(0, j * k + b)) * n + Math.min(n - 1, Math.max(0, i * k + a))]; if (v < this.farMin[ci]) this.farMin[ci] = v; if (v > this.farMax[ci]) this.farMax[ci] = v; }
+      this.farMin[ci] -= 90; this.farMax[ci] += 90;
     }
-    g.computeVertexNormals();
-    const nm = g.attributes.normal;
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i), slope = 1 - nm.getY(i), rnd = (Math.sin(i * 12.9898) * 43758.5453) % 1;
-      const snow = THREE.MathUtils.smoothstep(y + rnd * 120 + nm.getZ(i) * -160, this.snowLine - 80, this.snowLine + 160) * (1 - THREE.MathUtils.smoothstep(slope, 0.38, 0.6));
-      const forest = (1 - THREE.MathUtils.smoothstep(y, 1700, 2000)) * THREE.MathUtils.smoothstep(slope, 0.03, 0.12) * (1 - THREE.MathUtils.smoothstep(slope, 0.3, 0.45));
-      const rock = THREE.MathUtils.smoothstep(slope, 0.25, 0.42);
-      let r = 0.16, gg = 0.24, b = 0.09;
-      r = THREE.MathUtils.lerp(r, 0.05, forest * 0.8); gg = THREE.MathUtils.lerp(gg, 0.085, forest * 0.8); b = THREE.MathUtils.lerp(b, 0.045, forest * 0.8);
-      r = THREE.MathUtils.lerp(r, 0.36, rock); gg = THREE.MathUtils.lerp(gg, 0.35, rock); b = THREE.MathUtils.lerp(b, 0.34, rock);
-      r = THREE.MathUtils.lerp(r, 0.86, snow); gg = THREE.MathUtils.lerp(gg, 0.89, snow); b = THREE.MathUtils.lerp(b, 0.93, snow);
-      col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-    const size = this.size;
-    mat.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFarPos;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFarPos = position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFarPos;')
-        .replace('#include <map_fragment>', `if ( vFarPos.x > 40.0 && vFarPos.z > 40.0 && vFarPos.x < ${(size - 40).toFixed(1)} && vFarPos.z < ${(size - 40).toFixed(1)} ) discard;`);
-    };
-    this.farMesh = new THREE.Mesh(g, mat); this.farMesh.matrixAutoUpdate = false; this.farMesh.frustumCulled = false;
-    this.group.add(this.farMesh);
+    const mat = this._surface('farTerrain', { tHeight: { value: this.farHeightTarget.texture }, tFarNormal: { value: this.farNormalTarget.texture }, uOrg: { value: this.farOrigin }, uTexel: { value: this.farSpan / FAR_RES } }, /* glsl */ `
+        uniform highp sampler2D tHeight; uniform float uTexel, uOrg; attribute vec3 aOff;
+        float hAt(vec2 w){ vec2 t = clamp((w - uOrg) / uTexel - 0.5, vec2(0.0), vec2(${FAR_RES - 1}.0 - 0.001)); ivec2 i = ivec2(t); vec2 f = t - vec2(i);
+          float a = texelFetch(tHeight, i, 0).r, b = texelFetch(tHeight, i + ivec2(1,0), 0).r, c = texelFetch(tHeight, i + ivec2(0,1), 0).r, d = texelFetch(tHeight, i + ivec2(1,1), 0).r;
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`, FAR_CHUNK, { texture: { value: this.lightMaps[1].target.texture }, origin: this.farOrigin, size: this.farSpan });
+    this.farLods = this._lods(FAR_CELLS, FAR_CHUNK, nc * nc, mat);
   }
 
+  /** Two light maps, valley and surroundings. Sky visibility never changes, so it is marched once; the sun part is redone as the sun moves. */
   _buildLightmapper() {
-    const res = 2048;
-    this.lightTarget = new THREE.WebGLRenderTarget(res, res, { depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
-    this.lightTarget.texture.colorSpace = THREE.NoColorSpace;
-    shared.uLightmap.value = this.lightTarget.texture; shared.uWorldSize.value = this.size;
-    this._lmMat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-      uniforms: { tH: { value: this.tHeight }, tFar: { value: this.tFar }, uSun: { value: new THREE.Vector3() }, uSize: { value: this.size }, uN: { value: this.n }, uFarN: { value: this.farN }, uFarCell: { value: this.farCell } },
-      vertexShader: 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: /* glsl */ `
-        precision highp float; precision highp sampler2D;
-        uniform sampler2D tH, tFar; uniform vec3 uSun; uniform float uSize, uN, uFarN, uFarCell;
-        in vec2 vUv; out vec4 outColor;
-        float nearH(vec2 w){ ivec2 i = ivec2(clamp(w / uSize * uN, vec2(0.0), vec2(uN - 1.0))); return texelFetch(tH, i, 0).r; }
-        float farH(vec2 w){ vec2 t = clamp((w - uSize * 0.5) / uFarCell + uFarN * 0.5 - 0.5, vec2(0.0), vec2(uFarN - 1.001)); ivec2 i = ivec2(t); vec2 f = t - vec2(i);
-          return mix(mix(texelFetch(tFar, i, 0).r, texelFetch(tFar, i + ivec2(1,0), 0).r, f.x), mix(texelFetch(tFar, i + ivec2(0,1), 0).r, texelFetch(tFar, i + ivec2(1,1), 0).r, f.x), f.y); }
-        float H(vec2 w){ return (w.x > 0.0 && w.y > 0.0 && w.x < uSize && w.y < uSize) ? nearH(w) : farH(w); }
-        void main(){
-          vec2 w = vUv * uSize; float h0 = nearH(w) + 1.2;
-          // sun: soft shadow march towards the light
-          float vis = 1.0;
-          if (uSun.y > 0.0) {
-            vec2 d = normalize(uSun.xz); float rise = uSun.y / max(length(uSun.xz), 1e-4); float t = 5.0;
-            for (int i = 0; i < 110; i++) { float c = (h0 + t * rise - H(w + d * t)) / t; vis = min(vis, c * 22.0 + 0.55); t += max(4.0, t * 0.055); if (vis <= 0.0) break; }
-          } else vis = 0.0;
-          // sky: horizon in 12 directions
-          float sky = 0.0;
-          for (int a = 0; a < 12; a++) { float ang = float(a) * 0.5236 + 0.2; vec2 d = vec2(cos(ang), sin(ang)); float m = 0.0; float t = 8.0;
-            for (int i = 0; i < 12; i++) { m = max(m, (H(w + d * t) - h0) / t); t *= 1.75; }
-            sky += 1.0 - m / sqrt(1.0 + m * m); }
-          outColor = vec4(clamp(vis, 0.0, 1.0), clamp(sky / 12.0, 0.0, 1.0), 0.0, 1.0);
-        }`,
+    const pars = /* glsl */ `
+      precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o;
+      uniform sampler2D tH, tFar, tSky; uniform vec3 uSun; uniform float uSize, uN, uOrg, uSpan;
+      float farH(vec2 w){ return texelFetch(tFar, ivec2(clamp((w - uOrg) / uSpan, 0.0, 0.9999) * ${FAR_RES}.0), 0).r; }
+      float nearH(vec2 w){ return texelFetch(tH, ivec2(clamp(w / uSize, 0.0, 0.9999) * uN), 0).r; }
+      float H(vec2 w){ return (w.x > 0.0 && w.y > 0.0 && w.x < uSize && w.y < uSize) ? nearH(w) : farH(w); }`;
+    const maps = [{ res: 2048, org: 0, size: this.size, t0: 5, min: 4, grow: 0.055, steps: 110 }, { res: 1024, org: this.farOrigin, size: this.farSpan, t0: 40, min: 24, grow: 0.06, steps: 74 }];
+    this.lightMaps = maps.map((m) => {
+      const target = (opts) => new THREE.WebGLRenderTarget(m.res, m.res, { depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, ...opts });
+      const lightTarget = target({ type: THREE.HalfFloatType }), skyTarget = target({ format: THREE.RedFormat });
+      const uniforms = { tH: { value: this.tHeight }, tFar: { value: this.farHeightTarget.texture }, tSky: { value: skyTarget.texture }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: this.size }, uN: { value: this.n }, uOrg: { value: this.farOrigin }, uSpan: { value: this.farSpan } };
+      const at = `vec2 w = ${m.org.toFixed(1)} + vUv * ${m.size.toFixed(1)}; float h0 = H(w) + 1.2;`;
+      const mat = (body) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, vertexShader: QUAD_VERT, fragmentShader: `${pars} void main(){ ${at} ${body} }` });
+      const skyMat = mat(/* glsl */ `
+        float sky = 0.0;
+        for (int a = 0; a < 12; a++) { float ang = float(a) * 0.5236 + 0.2; vec2 d = vec2(cos(ang), sin(ang)); float m = 0.0, t = ${(m.t0 * 1.6).toFixed(1)};
+          for (int i = 0; i < 12; i++) { m = max(m, (H(w + d * t) - h0) / t); t *= ${m.org ? '1.55' : '1.75'}; }
+          sky += 1.0 - m / sqrt(1.0 + m * m); }
+        o = vec4(sky / 12.0);`);
+      // the altitude at which the sun clears the skyline from here, so walls, trees and anyone in the air are lit correctly at their own height
+      const sunMat = mat(/* glsl */ `
+        vec2 d = uSun.xz / max(length(uSun.xz), 1e-4); float rise = uSun.y / max(length(uSun.xz), 1e-4), top = h0 - 400.0, at = 0.0, t = ${m.t0.toFixed(1)};
+        for (int i = 0; i < ${m.steps}; i++) { float y = H(w + d * t) - t * rise; if (y > top) { top = y; at = t; } t += max(${m.min.toFixed(1)}, t * ${m.grow}); }
+        o = vec4(top - ${LM_BASE.toFixed(1)}, 0.7 + at * 0.007, texelFetch(tSky, ivec2(gl_FragCoord.xy), 0).r, 1.0);`);
+      this._run(skyMat, skyTarget);
+      return { target: lightTarget, skyTarget, skyMat, sunMat, uniforms };
     });
-    this._lmScene = new THREE.Scene(); this._lmCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    this._lmScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this._lmMat));
+    shared.uLightmap.value = this.lightMaps[0].target.texture; shared.uWorldSize.value = this.size;
+    this._strip = STRIPS; this._nextSun = null;
   }
 
-  /** Re-bake terrain shadows for a new sun direction. */
-  bakeLight(sunDir) {
-    this._lmMat.uniforms.uSun.value.copy(sunDir);
-    const r = this.renderer, prev = r.getRenderTarget();
-    r.setRenderTarget(this.lightTarget); r.render(this._lmScene, this._lmCam); r.setRenderTarget(prev);
+  /** Re-bake terrain shadows for a new light direction: at once, or (for small steps) spread over the next few frames. */
+  bakeLight(dir, now = true) {
+    if (!now && this._strip < STRIPS) { (this._nextSun ||= new THREE.Vector3()).copy(dir); return; } // finish the running bake first
+    for (const m of this.lightMaps) m.uniforms.uSun.value.copy(dir);
+    this._nextSun = null; this._strip = 0;
+    if (now) while (this._strip < STRIPS) this._bakeStrip();
+  }
+  _bakeStrip() {
+    for (const m of this.lightMaps) {
+      const t = m.target, n = t.height / STRIPS; t.scissorTest = true; t.scissor.set(0, this._strip * n, t.width, n);
+      this._run(m.sunMat, t);
+    }
+    if (++this._strip === STRIPS && this._nextSun) this.bakeLight(this._nextSun, false);
   }
 }
 
@@ -247,82 +308,142 @@ function gridWithSkirt(cells) {
   return { pos: new Float32Array(verts), idx: verts.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx) };
 }
 
+// spring grass: fresh in the hay meadows, straw where the snow has just gone, olive on the high pasture
+export const TURF_GLSL = /* glsl */ `
+vec3 turfColor(vec4 nA, vec4 nB, float y){ vec3 g = mix(vec3(0.060, 0.122, 0.018), vec3(0.104, 0.146, 0.026), smoothstep(0.42, 0.66, nB.b));
+  return mix(g, vec3(0.15, 0.135, 0.062), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }`;
+
+const TERRAIN_PARS = /* glsl */ `
+${TURF_GLSL}
+#ifdef FAR_TERRAIN
+  uniform sampler2D tFarNormal; uniform float uOrg;
+#else
+  uniform sampler2D tNormal, tAlbedo, tLines, tCover; uniform float uTreeFar;
+#endif
+  uniform sampler2D tRock, tSnowD, tTurf;
+  vec3 tN; float tRough, tSnow, tDist;
+  vec3 unpackN(vec2 e){ e = e * 2.0 - 1.0; vec2 t = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(t.x, max(1.0 - abs(t.x) - abs(t.y), 0.004), t.y)); }`;
+
+// Texture reads happen inside branches (rock only where steep, snow only where white, close-up only when close), so gradients are passed by hand.
 const TERRAIN_FRAG = /* glsl */ `
 {
+  float dist = tDist = distance(vWPos, cameraPosition);
+  vec3 px = dFdx(vWPos), py = dFdy(vWPos);
+  vec2 skew = vWPos.xz + vWPos.y * vec2(0.73, -0.47); // slanted, so noise does not smear down vertical walls
+  vec4 nA = texture2D(uFbm, skew / 4400.0), nB = texture2D(uFbm, skew / 410.0);
+#ifdef FAR_TERRAIN
+  vec4 fn = texture2D(tFarNormal, (vWPos.xz - uOrg) / uWorldSize);
+  vec3 nW = unpackN(fn.rg); float cavity = fn.b;
+  float flank = 1.0 - nW.y, wood = smoothstep(2000.0, 1650.0, vWPos.y + (nA.g - 0.5) * 500.0) * smoothstep(0.06, 0.2, flank + (nB.g - 0.5) * 0.3);
+  vec3 col = mix(vec3(0.085, 0.115, 0.036), vec3(0.13, 0.125, 0.062), smoothstep(1500.0, 2300.0, vWPos.y)) * (0.7 + 0.6 * nB.b);
+  col = mix(col, vec3(0.020, 0.034, 0.019) * (0.5 + nB.g), wood);
+  float forest = wood, farForest = wood, road = 0.0, wet = 0.0, turfH = 0.5;
+#else
   vec2 uv = vWPos.xz / uWorldSize;
-  float dist = distance(vWPos, cameraPosition);
-  vec2 nrg = texture2D(tNormal, uv).rg * 2.0 - 1.0;
-  vec3 nW = normalize(vec3(nrg.x, sqrt(max(1.0 - dot(nrg, nrg), 0.0004)), nrg.y));
-  vec3 alb = texture2D(tAlbedo, uv).rgb;
-  vec4 lines = texture2D(tLines, uv);
-  vec3 cov = texture2D(tCover, uv).rgb;
+  vec3 nW = unpackN(texture2D(tNormal, uv).rg), alb = texture2D(tAlbedo, uv).rgb;
+  vec4 lines = texture2D(tLines, uv); vec3 cov = texture2D(tCover, uv).rgb; float cavity = 0.5;
+#endif
   float slope = 1.0 - nW.y;
-  float nLo = fbm(vWPos.xz / 300.0), nMid = fbm(vWPos.xz / 30.0), nHi = fbm(vWPos.xz / 3.0), nFine = fbm(vWPos.xz * 2.5);
-  float nearF = 1.0 - smoothstep(30.0, 260.0, dist);
-  float midF = 1.0 - smoothstep(200.0, 1800.0, dist);
+  float rock = smoothstep(0.25, 0.40, slope + (nB.g - 0.5) * 0.20);
+  tN = nW; float ao = 1.0, shelf = nW.y; tRough = 0.95;
 
-  // --- ground from the aerial photo, with close-up detail added back in
+#ifndef FAR_TERRAIN
+  // --- turf, soil and forest floor, coloured by the aerial photo
+  float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 500.0 ? textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b : 0.5;
   float lum = dot(alb, vec3(0.3, 0.55, 0.15));
-  vec3 col = mix(vec3(lum), alb, 1.25) * (0.86 + 0.28 * nMid);
-  float green = smoothstep(0.0, 0.06, alb.g - max(alb.r, alb.b) * 0.97);
-  col *= mix(1.0, 0.72 + 0.56 * nFine, nearF * 0.8);
-  col = mix(col, col * vec3(1.08, 1.0, 0.72), green * (nHi - 0.4) * 0.9 * midF);
+  float forest0 = smoothstep(0.15, 0.75, cov.r), green = smoothstep(0.0, 0.18, (alb.g - max(alb.r, alb.b)) / max(lum, 0.01));
+  if (rock < 0.99 && near > 0.0 && vWPos.y < uSnowLine + 420.0) {
+    vec4 t = textureGrad(tTurf, vWPos.xz / 0.95, px.xz / 0.95, py.xz / 0.95); t.rg = mix(vec2(0.5), t.rg, 0.35 + 0.65 * green); vec2 b = textureGrad(tTurf, vWPos.zx / 11.0, px.zx / 11.0, py.zx / 11.0).rg * 2.0 - 1.0;
+    turfH = mix(0.5, t.b, near); peb = mix(0.4, t.a, near);
+    tN = unit(nW - (vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.5 + vec3(b.y, 0.0, b.x) * 0.45) * near * (1.0 - rock));
+  }
+  vec3 grass = turfColor(nA, nB, vWPos.y);
+  float tone = clamp(lum / 0.085, 0.45, 1.7);
+  vec3 col = mix(mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), grass * tone, green * 0.88);
+  float bare = (1.0 - green) * (1.0 - forest0); col *= 1.0 + bare * (worn - 0.5) * 1.5; turfH = mix(turfH, 0.2 + 0.75 * peb, bare);
+  col *= (0.84 + 0.32 * nB.g) * (0.50 + 1.00 * turfH);
+  col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * 0.6);
+  float forest = forest0, farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
+  col = mix(col, mix(vec3(0.062, 0.046, 0.028), vec3(0.035, 0.050, 0.020), smoothstep(0.4, 0.6, nB.b)) * (0.35 + 1.3 * turfH), forest * 0.88);
+  col = mix(col, vec3(0.021, 0.036, 0.019) * (0.45 + 0.7 * nB.g + 0.5 * cov.b), farForest);
 
-  // --- rock on steep ground: banded limestone. Noise is sampled across the face (not from above) so walls are not smeared.
-  float rock = smoothstep(0.27, 0.44, slope + (nMid - 0.5) * 0.14);
-  vec2 tw = nW.xz * nW.xz + 1e-4; tw /= tw.x + tw.y;                 // which way the wall faces: blend two side-on projections
-  vec2 fa = vec2(vWPos.z, vWPos.y), fb = vec2(vWPos.x, vWPos.y);
-  float rHi = tw.x * fbm(fa / 3.0) + tw.y * fbm(fb / 3.0);
-  float rFine = tw.x * fbm(fa * 2.5) + tw.y * fbm(fb * 2.5);
-  float rMid = tw.x * fbm(fa / 24.0) + tw.y * fbm(fb / 24.0);
-  float strata = fbm(vec2((vWPos.x + vWPos.z) / 130.0, vWPos.y / 7.0 + nLo * 5.0));
-  float ledge = smoothstep(0.42, 0.5, fbm(vec2((vWPos.x - vWPos.z) / 60.0, vWPos.y / 2.2)));
-  float streak = tw.x * fbm(vec2(vWPos.z / 2.2, vWPos.y / 55.0)) + tw.y * fbm(vec2(vWPos.x / 2.2, vWPos.y / 55.0));
-  vec3 rockCol = mix(vec3(0.10, 0.098, 0.095), vec3(0.29, 0.265, 0.23), strata * 0.7 + rMid * 0.3);
-  rockCol *= (0.7 + 0.45 * streak) * (0.8 + 0.3 * ledge) * mix(1.0, 0.7 + 0.6 * rHi, midF) * mix(1.0, 0.8 + 0.4 * rFine, nearF);
-  rockCol = mix(rockCol, rockCol * vec3(1.15, 0.98, 0.78), smoothstep(0.5, 0.75, rMid) * 0.55);
-  rockCol = mix(rockCol, rockCol * (0.55 + lum * 1.5), 0.35);
-  col = mix(col, rockCol, rock);
-  nHi = mix(nHi, rHi, rock); nFine = mix(nFine, rFine, rock);
+  // --- roads, tracks, rails and stream beds
+  float edgeN = (turfH - 0.5) * 0.5 + (nB.r - 0.5) * 0.35, road = smoothstep(0.34, 0.60, lines.r + edgeN * near), rail = smoothstep(0.35, 0.7, lines.b), wet = smoothstep(0.15, 0.7, lines.g + edgeN * near);
+  float track = smoothstep(1000.0, 1250.0, vWPos.y); // tarmac in the valley, gravel above
+  vec3 paved = mix(vec3(0.115, 0.112, 0.110) * (0.85 + 0.3 * nB.r), vec3(0.27, 0.245, 0.205) * (0.45 + 1.1 * peb), track);
+  col = mix(col, paved * (0.45 + 1.1 * worn), road * 0.95); col = mix(col, vec3(0.15, 0.135, 0.12) * (0.3 + 1.6 * peb), rail);
+  col = mix(col, vec3(0.13, 0.13, 0.125) * (0.35 + 1.2 * peb), wet * 0.85);
+  tN = unit(mix(tN, nW, road * (1.0 - track) * 0.85)); tRough = mix(tRough, 0.55, wet * 0.7);
+#endif
 
-  // --- forest floor near, canopy colour far (where individual trees are no longer drawn)
-  float forest = smoothstep(0.15, 0.75, cov.r);
-  col = mix(col, vec3(0.055, 0.062, 0.04) * (0.6 + 0.9 * nHi), forest * 0.8 * (1.0 - rock * 0.6));
-  float farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
-  col = mix(col, vec3(0.02, 0.036, 0.021) * (0.55 + 0.9 * nMid + 0.5 * cov.b), farForest);
+  // --- limestone: bedded walls, read side-on across the face at up to three scales
+  if (rock > 0.004) {
+    vec2 aw = abs(nW.xz) + 1e-4; float side = smoothstep(0.32, 0.68, aw.x / (aw.x + aw.y)); // 1: the wall faces east or west
+#ifndef FAR_TERRAIN
+    if (dist < 900.0) nW = unit(mix(nW, unpackN(textureLod(tNormal, uv, 2.3).rg), 0.85 * rock * (1.0 - smoothstep(500.0, 900.0, dist)))); // the 2 m survey only drapes over a wall; keep its broad shape
+#endif
+    float bend = (nA.g - 0.5) * 60.0; vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.5, 0.5, 0.5, 0.0); vec3 g = vec3(0.0);
+    float close = 1.0 - smoothstep(140.0, 420.0, dist), mid = 1.0 - smoothstep(2500.0, 7000.0, dist);
+    if (side > 0.01) { vec2 p = vec2(vWPos.z, vWPos.y + bend), a = vec2(px.z, px.y), b = vec2(py.z, py.y);
+      vec4 s0 = textureGrad(tRock, p / 310.0, a / 310.0, b / 310.0), s1 = vec4(0.5, 0.5, 0.5, 0.0), s2 = s1;
+      if (mid > 0.0) s1 = textureGrad(tRock, p / 67.0 + 0.31, a / 67.0, b / 67.0);
+      if (close > 0.0) s2 = textureGrad(tRock, p / 9.0 + 0.17, a / 9.0, b / 9.0);
+      r0 += s0 * side; r1 += s1 * side; r2 = mix(r2, s2, side); vec2 q = (s0.rg * 0.9 + s1.rg * 1.1 * mid + s2.rg * 1.5 * close - (0.45 + 0.55 * mid + 0.75 * close)) * 2.0; g += vec3(0.0, q.y, q.x) * side; }
+    if (side < 0.99) { float k = 1.0 - side; vec2 p = vec2(vWPos.x + 97.0, vWPos.y + bend), a = px.xy, b = py.xy;
+      vec4 s0 = textureGrad(tRock, p / 310.0, a / 310.0, b / 310.0), s1 = vec4(0.5, 0.5, 0.5, 0.0), s2 = s1;
+      if (mid > 0.0) s1 = textureGrad(tRock, p / 67.0 + 0.31, a / 67.0, b / 67.0);
+      if (close > 0.0) s2 = textureGrad(tRock, p / 9.0 + 0.17, a / 9.0, b / 9.0);
+      r0 += s0 * k; r1 += s1 * k; r2 = mix(r2, s2, k); vec2 q = (s0.rg * 0.9 + s1.rg * 1.1 * mid + s2.rg * 1.5 * close - (0.45 + 0.55 * mid + 0.75 * close)) * 2.0; g += vec3(q, 0.0) * k; }
+    r1 = mix(vec4(0.5, 0.5, 0.5, 0.0), r1, mid);
+    float cav = r0.b * 0.40 + r1.b * 0.40 + mix(0.5, r2.b, close) * 0.20;
+    vec3 rN = unit(nW + vec3(0.0, 0.12, 0.0) - g * 0.85);
+    vec3 lime = mix(vec3(0.225, 0.207, 0.183), vec3(0.45, 0.402, 0.325), smoothstep(0.30, 0.68, r0.b * 0.55 + nB.b * 0.45));
+    lime = mix(lime, vec3(0.42, 0.315, 0.20), smoothstep(0.56, 0.74, nB.g * 0.6 + nA.b * 0.4) * 0.65);       // iron-stained patches
+    lime = mix(lime, vec3(0.20, 0.215, 0.235), smoothstep(0.54, 0.70, nA.g) * 0.55);                       // blue-grey marl
+    float stain = smoothstep(0.25, 0.9, r0.a * 0.75 + r1.a * 0.55) * smoothstep(0.32, 0.55, slope);
+    lime *= vec3(1.05, 1.0, 0.93) * (0.30 + 1.40 * cav) * mix(1.0, 0.44, stain * 0.8);
+    // grass and shrubs hold on wherever a ledge is wide enough, thinning out with height
+    float moss = smoothstep(0.30, 0.50, rN.y + (0.5 - cav) * 0.9 + (nB.r - 0.5) * 0.3) * smoothstep(1950.0, 1350.0, vWPos.y + (nA.b - 0.5) * 500.0) * (1.0 - stain);
+    lime = mix(lime, vec3(0.070, 0.078, 0.032) * (0.3 + 1.4 * r2.b), moss * 0.80);
+    ao = mix(1.0, clamp(0.35 + 1.3 * cav, 0.0, 1.0), rock); shelf = mix(shelf, rN.y + (cav - 0.5) * 0.4, rock);
+    col = mix(col, lime, rock); tN = unit(mix(tN, rN, rock)); tRough = mix(tRough, 0.80 - 0.35 * stain, rock);
+  }
 
-  // --- roads, tracks, rails
-  float road = smoothstep(0.2, 0.7, lines.r);
-  col = mix(col, vec3(0.19, 0.19, 0.2) * (0.8 + 0.4 * nFine), road * 0.92);
-  col = mix(col, vec3(0.11, 0.1, 0.1), smoothstep(0.3, 0.9, lines.b) * 0.8);
-  float wet = smoothstep(0.1, 0.8, lines.g);
-  col = mix(col, vec3(0.09, 0.11, 0.11), wet * 0.75);
-
-  // --- snow
-  float sl = uSnowLine + (nLo - 0.5) * 320.0 + (nMid - 0.5) * 70.0 + nW.z * 130.0;
-  float snow = smoothstep(sl - 60.0, sl + 80.0, vWPos.y);
-  snow = max(snow, smoothstep(sl - 230.0, sl - 20.0, vWPos.y) * smoothstep(0.58, 0.8, nMid + nHi * 0.25) * 0.85); // patchy below the line
-  snow *= 1.0 - smoothstep(0.40, 0.60, slope + (nHi - 0.5) * 0.12);
-  snow *= 1.0 - forest * 0.9 * (1.0 - smoothstep(1800.0, 2050.0, vWPos.y));
-  snow *= 1.0 - road * 0.85 * (1.0 - smoothstep(1350.0, 1600.0, vWPos.y));
-  snow *= 1.0 - wet * 0.9;
+  // --- snow: lies on anything flat enough, higher on sunny southern slopes, blown thin on ribs and deep in hollows
+  float sl = uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0;
+  float snow = smoothstep(sl - 45.0, sl + 60.0, vWPos.y + (0.5 - turfH) * 40.0);
+  snow = max(snow, smoothstep(sl - 260.0, sl - 20.0, vWPos.y) * smoothstep(0.53, 0.60, nB.g + (0.5 - turfH) * 0.1) * 0.92);
+  float hold = mix(smoothstep(0.62, 0.72, nW.y + (nB.g - 0.5) * 0.12), smoothstep(0.50, 0.66, shelf), smoothstep(0.0, 0.5, rock));
+#ifdef FAR_TERRAIN
+  hold = smoothstep(0.60, 0.74, shelf + (cavity - 0.5) * -0.30 + smoothstep(2400.0, 3600.0, vWPos.y) * 0.10);
+#else
+  snow *= 1.0 - road * 0.85 * (1.0 - smoothstep(1350.0, 1600.0, vWPos.y)); snow *= 1.0 - wet * 0.9;
+#endif
+  snow *= hold * (1.0 - forest * 0.75 * (1.0 - smoothstep(1800.0, 2050.0, vWPos.y)));
   snow = clamp(snow, 0.0, 1.0);
-  vec3 snowCol = vec3(0.88, 0.905, 0.94) * (0.95 + 0.05 * nHi);
-  col = mix(col, snowCol, snow);
-  tSnow = snow;
-
-  // --- small-scale relief
-  float bump = mix(nFine * 0.05 + nHi * 0.06, nHi * 0.9 + nFine * 0.18, rock) * (1.0 - snow) + snow * (nHi * 0.10 + nMid * 0.25 + nFine * 0.012);
-  bump = mix(bump, nMid * 1.4 + nHi * 0.5, farForest);
-  bump *= mix(0.25, 1.0, nearF);
-  vec3 dpx = dFdx(vWPos), dpy = dFdy(vWPos); float bx = dFdx(bump), by = dFdy(bump);
-  vec3 r1 = cross(dpy, nW), r2 = cross(nW, dpx); float det = dot(dpx, r1);
-  vec3 grad = sign(det) * (bx * r1 + by * r2);
-  // seen exactly edge-on, or very close up, det and grad both reach zero: normalising that gives NaN, which bloom smears over the whole frame
-  vec3 tB = abs(det) * nW - grad * (1.0 - smoothstep(600.0, 3000.0, dist) * 0.7); float tL = dot(tB, tB);
-  tN = tL > 1e-24 ? tB * inversesqrt(tL) : nW;
-
-  float glint = step(0.93, texture2D(uNoise, vWPos.xz * 0.21).b) * snow * nearF;
-  tRough = mix(mix(0.93, 0.86, rock), 0.62, snow); tRough = mix(tRough, 0.22, max(wet * 0.8, glint));
+  if (snow > 0.004) {
+    float fine = 1.0 - smoothstep(25.0, 130.0, dist), wide = 1.0 - smoothstep(350.0, 1500.0, dist); vec2 sg = vec2(0.0); float sc = 0.5;
+    if (wide > 0.0) { vec2 w1 = mat2(0.86, -0.51, 0.51, 0.86) * vWPos.xz, a = mat2(0.86, -0.51, 0.51, 0.86) * px.xz, b = mat2(0.86, -0.51, 0.51, 0.86) * py.xz;
+      vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * 0.62 * wide; sc = mix(0.5, s1.b, wide);
+      if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * 0.42 * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine); }
+      sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
+    vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x, 0.0, sg.y));
+    col = mix(col, vec3(0.86, 0.885, 0.915) * (0.90 + 0.16 * sc) * (0.95 + 0.1 * nA.b), snow);
+    tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
+  }
+  tSnow = snow; lmSky *= ao;
   diffuseColor.rgb = col;
+}`;
+
+// Light passing through snow just beyond the shadow edge, and single crystals catching the sun as you move.
+const TERRAIN_GLOW = /* glsl */ `
+if (tSnow > 0.01) {
+  float nl = dot(tN, uLightDir);
+  totalEmissiveRadiance += uLightCol * vec3(0.016, 0.030, 0.052) * tSnow * (0.25 + 0.75 * lmSun) * smoothstep(-0.55, 0.05, nl) * smoothstep(0.85, 0.05, nl);
+  if (tDist < 60.0 && lmSun > 0.2 && nl > 0.0) {
+    float lod = exp2(ceil(log2(max(length(dFdx(vWPos)), 0.002)))); ivec2 c = ivec2(floor(vWPos.xz / lod)); vec4 r = texelFetch(uNoise, c & 255, 0);
+    vec3 hv = uLightDir + unit(cameraPosition - vWPos), facet = unit(vec3(r.x - 0.5, 0.55, r.y - 0.5));
+    float gl = smoothstep(0.9965, 0.9995, dot(facet, hv) * inversesqrt(max(dot(hv, hv), 1e-4)));
+    totalEmissiveRadiance += uLightCol * gl * step(0.72, r.z) * tSnow * nl * 0.8 * (1.0 - smoothstep(20.0, 60.0, tDist));
+  }
 }`;
