@@ -4,11 +4,12 @@ import { patchLit } from './lighting.js';
 
 export const PAINT = 0, STEEL = 1, TIMBER = 2, STONE = 3, GLASS = 4, LAMP = 5, ROCK = 6, SLATS = 7, LOGS = 8;
 
-const BOX = [[1, 0, 0, 0, 1, 0, 0, 0, -1], [-1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 1, 0, 0, 0, 1, 1, 0, 0], [0, -1, 0, 0, 0, 1, -1, 0, 0], [0, 0, 1, 0, 1, 0, 1, 0, 0], [0, 0, -1, 0, 1, 0, -1, 0, 0]];
+const BOX = [[1, 0, 0, 0, 1, 0, 0, 0, -1], [-1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 1, 0, 0, 0, 1, -1, 0, 0], [0, -1, 0, 0, 0, 1, 1, 0, 0], [0, 0, 1, 0, 1, 0, 1, 0, 0], [0, 0, -1, 0, 1, 0, -1, 0, 0]];
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Color();
 
 export class Kit {
-  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.at(0, 0, 0, 0); this.mat(PAINT, 0xffffff); }
+  constructor() { this.count = 0; this._grow(512); this.i = []; this.at(0, 0, 0, 0); this.mat(PAINT, 0xffffff); }
+  _grow(cap) { const f = (T, s, old) => { const a = new T(cap * s); if (old) a.set(old); return a; }; this.p = f(Float32Array, 3, this.p); this.n = f(Int8Array, 4, this.n); this.c = f(Uint8Array, 4, this.c); this.cap = cap; }
 
   /** Local frame for everything that follows: origin plus a turn about the vertical (local +z points along yaw). */
   at(x, y, z, yaw = 0) { this.o = [x, y, z, Math.cos(yaw), Math.sin(yaw)]; return this; }
@@ -18,9 +19,10 @@ export class Kit {
     this.m = [Math.sqrt(_c.r) * 255, Math.sqrt(_c.g) * 255, Math.sqrt(_c.b) * 255, kind * 16 + (paint ? 8 : 0) + (snow ? 4 : 0) + Math.round(rough * 3)]; return this;
   }
   _vert(x, y, z, nx, ny, nz) {
-    const [ox, oy, oz, c, s] = this.o, m = this.m;
-    this.p.push(ox + x * c + z * s, oy + y, oz - x * s + z * c); this.n.push((nx * c + nz * s) * 127, ny * 127, (-nx * s + nz * c) * 127, 0); this.c.push(m[0], m[1], m[2], m[3]);
-    return this.p.length / 3 - 1;
+    if (this.count === this.cap) this._grow(this.cap * 2);
+    const o = this.o, c = o[3], s = o[4], m = this.m, k = this.count++, i = k * 3, j = k * 4, P = this.p, N = this.n, C = this.c;
+    P[i] = o[0] + x * c + z * s; P[i + 1] = o[1] + y; P[i + 2] = o[2] - x * s + z * c; N[j] = (nx * c + nz * s) * 127; N[j + 1] = ny * 127; N[j + 2] = (-nx * s + nz * c) * 127; C[j] = m[0]; C[j + 1] = m[1]; C[j + 2] = m[2]; C[j + 3] = m[3];
+    return k;
   }
   /** Four corners, anticlockwise seen from the front. */
   quad(a, b, c, d) {
@@ -31,8 +33,8 @@ export class Kit {
   /** Axis-aligned box in the local frame, given by its centre and full size. */
   box(x, y, z, w, h, d) {
     for (const f of BOX) {
-      const i = this.p.length / 3;
-      for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this._vert(x + (f[0] + f[6] * s + f[3] * t) * w / 2, y + (f[1] + f[7] * s + f[4] * t) * h / 2, z + (f[2] + f[8] * s + f[5] * t) * d / 2, f[0], f[1], f[2]);
+      const i = this.count;
+      for (let c = 0; c < 4; c++) { const s = c === 1 || c === 2 ? 1 : -1, t = c > 1 ? 1 : -1; this._vert(x + (f[0] + f[6] * s + f[3] * t) * w / 2, y + (f[1] + f[7] * s + f[4] * t) * h / 2, z + (f[2] + f[8] * s + f[5] * t) * d / 2, f[0], f[1], f[2]); }
       this.i.push(i, i + 1, i + 2, i, i + 2, i + 3);
     }
     return this;
@@ -49,22 +51,22 @@ export class Kit {
   /** Round bar from a to b with radii r0, r1 and n sides. */
   tube(a, b, r0, r1 = r0, n = 8, caps = true) {
     _a.set(...a); _b.set(...b); const w = new THREE.Vector3().subVectors(_b, _a).normalize(), v = new THREE.Vector3(0, 1, 0); if (Math.abs(w.y) > 0.98) v.set(0, 0, 1);
-    const s = new THREE.Vector3().crossVectors(v, w).normalize(), t = new THREE.Vector3().crossVectors(w, s), base = this.p.length / 3;
+    const s = new THREE.Vector3().crossVectors(v, w).normalize(), t = new THREE.Vector3().crossVectors(w, s), base = this.count;
     for (let k = 0; k <= n; k++) {
       const an = k / n * Math.PI * 2, c = Math.cos(an), d = Math.sin(an), nx = s.x * c + t.x * d, ny = s.y * c + t.y * d, nz = s.z * c + t.z * d;
       this._vert(a[0] + nx * r0, a[1] + ny * r0, a[2] + nz * r0, nx, ny, nz); this._vert(b[0] + nx * r1, b[1] + ny * r1, b[2] + nz * r1, nx, ny, nz);
       if (k) { const o = base + (k - 1) * 2; this.i.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
     }
     if (caps) for (const [e, r, sg] of [[a, r0, -1], [b, r1, 1]]) {
-      const o = this.p.length / 3; for (let k = 0; k < n; k++) { const an = k / n * Math.PI * 2, c = Math.cos(an) * r, d = Math.sin(an) * r; this._vert(e[0] + s.x * c + t.x * d, e[1] + s.y * c + t.y * d, e[2] + s.z * c + t.z * d, w.x * sg, w.y * sg, w.z * sg); }
+      const o = this.count; for (let k = 0; k < n; k++) { const an = k / n * Math.PI * 2, c = Math.cos(an) * r, d = Math.sin(an) * r; this._vert(e[0] + s.x * c + t.x * d, e[1] + s.y * c + t.y * d, e[2] + s.z * c + t.z * d, w.x * sg, w.y * sg, w.z * sg); }
       for (let k = 1; k < n - 1; k++) sg > 0 ? this.i.push(o, o + k, o + k + 1) : this.i.push(o, o + k + 1, o + k);
     }
     return this;
   }
   get empty() { return !this.i.length; }
   build() {
-    const g = new THREE.BufferGeometry(), nv = this.p.length / 3;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.n), 4, true)); g.setAttribute('aKit', new THREE.BufferAttribute(new Uint8Array(this.c), 4));
+    const g = new THREE.BufferGeometry(), nv = this.count;
+    g.setAttribute('position', new THREE.BufferAttribute(this.p.slice(0, nv * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n.slice(0, nv * 4), 4, true)); g.setAttribute('aKit', new THREE.BufferAttribute(this.c.slice(0, nv * 4), 4));
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); g.computeBoundingSphere();
     return g;
   }

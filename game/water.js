@@ -84,7 +84,7 @@ export class Water {
     }
     const cols = river ? [-1, -0.72, -0.36, 0, 0.36, 0.72, 1] : [-1, 1], nc = cols.length, base = out.pos.length / 3, foam = rows.map((r) => cols.map(() => r.foam));
     if (river) for (let i = 4; i < m - 8; i++) {
-      if (rand() > 0.10 + rows[i].foam * 0.25) continue; // boulders, each trailing white water
+      if (rand() > 0.16 + rows[i].foam * 0.25) continue; // boulders, each trailing white water
       const c = 1 + Math.floor(rand() * (nc - 2)), r = rows[i], u = cols[c] + (rand() - 0.5) * 0.2, o = u < 0 ? u * r.l : u * r.r, s = 0.35 + rand() ** 2 * 1.3;
       rocks.push([r.x + r.nx * o, r.y + 0.1, r.z + r.nz * o, s]);
       for (let k = 0; k < 6; k++) foam[i + k][c] = Math.min(1.3, foam[i + k][c] + s * (1 - k / 6));
@@ -137,18 +137,19 @@ export class Water {
       fragmentColor: /* glsl */ `
         { // the texture moves with travel time, so patterns stretch where the river runs fast and bunch up where it slows
           float hw = max( vFlow.z, 0.3 ), big = smoothstep( 1.9, 3.2, hw ), fine = mix( 2.6, 1.0, big ), x = vFlow.x * hw * fine, q = ( vFlow.y - uTime ) * fine, rush = clamp( vFlow.w, 0.0, 1.3 );
-          float a = texture2D( uNoise, vec2( x * 0.4, q * 0.55 ) / 256.0 ).r; vec2 pb = vec2( x * 1.5 + a * 2.5, q * 1.9 + a * 1.5 ) / 256.0; float b = texture2D( uNoise, pb ).g;
-          float still = texture2D( uNoise, vWPos.xz * 0.45 * fine / 256.0 ).b; // waves that stand behind stones on the bed
+          float a = texture2D( uNoise, vec2( x * 0.35, q * 0.4 ) / 256.0 ).r; vec2 pb = vec2( x * 2.1 + a * 3.0, q * 2.2 + a * 2.0 ) / 256.0; float b = texture2D( uNoise, pb ).g;
+          float c = texture2D( uNoise, vec2( x * 6.5 + b * 1.5, q * 6.0 - a ) / 256.0 ).r, still = texture2D( uNoise, vWPos.xz * 0.45 * fine / 256.0 ).b; // waves that stand behind stones on the bed
           wTilt = vec2( texture2D( uNoise, pb + vec2( 0.0035, 0.0 ) ).g - b, texture2D( uNoise, pb + vec2( 0.0, 0.0035 ) ).g - b );
-          float n = a * 0.4 + b * 0.35 + still * 0.25, edge = 1.0 - abs( vFlow.x );
-          wWhite = smoothstep( 0.74 - 0.42 * rush, 0.98 - 0.36 * rush, n + 0.10 * b ) * ( 0.15 + 0.80 * rush );
-          wWhite = clamp( wWhite + big * 0.35 * smoothstep( 0.12, 0.03, edge ) * step( 0.45, b ), 0.0, 1.0 );
-          vec3 milky = mix( vec3( 0.13, 0.225, 0.225 ), vec3( 0.25, 0.36, 0.345 ), a * 0.7 + 0.3 * b ), clear = vec3( 0.055, 0.075, 0.07 ) * ( 0.7 + 0.6 * b );
-          diffuseColor.rgb = mix( mix( clear, milky, big ), vec3( 0.86, 0.90, 0.92 ), wWhite );
+          // foam: fine lace, gathered into patches by the slow noise and by whatever stands in the current
+          float edge = 1.0 - abs( vFlow.x ), patchy = clamp( rush * 0.95 + ( a * 0.6 + still * 0.4 - 0.62 ) * 1.5, 0.0, 1.0 );
+          wWhite = patchy * smoothstep( 0.66 - 0.34 * patchy, 0.95 - 0.25 * patchy, b * 0.55 + c * 0.45 + 0.08 );
+          wWhite = clamp( wWhite + big * 0.3 * smoothstep( 0.10, 0.02, edge ) * step( 0.5, c ), 0.0, 1.0 );
+          vec3 milky = mix( vec3( 0.13, 0.225, 0.225 ), vec3( 0.25, 0.36, 0.345 ), a * 0.6 + 0.4 * c ), clear = vec3( 0.055, 0.075, 0.07 ) * ( 0.7 + 0.6 * b );
+          diffuseColor.rgb = mix( mix( clear, milky, big ), vec3( 0.78, 0.83, 0.85 ), wWhite );
           float bank = mix( 0.75, 0.16, big ), snowy = smoothstep( uSnowLine - 100.0, uSnowLine + 200.0, vWPos.y ) * ( 1.0 - big );
           diffuseColor.a = smoothstep( 0.0, bank, edge - ( 0.25 + 0.35 * snowy ) * ( still - 0.35 ) * ( 1.0 - big * 0.8 ) ) * mix( mix( 0.70, 0.95, big ), mix( 0.85, 0.96, big ), wWhite ); }`,
       fragmentRough: 'roughnessFactor = mix( 0.1, 0.75, wWhite );',
-      fragmentNormal: '{ vec3 wn = vWNrm + vec3( wTilt.x, 0.0, wTilt.y ) * 0.9 * smoothstep( 900.0, 60.0, distance( vWPos, cameraPosition ) ); normal = normalize( mat3( viewMatrix ) * wn ); }',
+      fragmentNormal: '{ vec3 wn = vWNrm + vec3( wTilt.x, 0.0, wTilt.y ) * 0.4 * smoothstep( 900.0, 60.0, distance( vWPos, cameraPosition ) ); normal = normalize( mat3( viewMatrix ) * wn ); }',
     });
     const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.matrixAutoUpdate = false; this.group.add(mesh);
   }
