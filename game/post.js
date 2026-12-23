@@ -3,11 +3,16 @@ import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, Effect, EffectAttribute, BloomEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, SMAAPreset, VignetteEffect, BlendFunction } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 
+// Replaces NaN / infinite pixels with black. The exponent bits are tested because GPU compilers may optimise isnan() away.
+const FINITE_GLSL = 'vec3 finite(highp vec3 c) { return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : c; }';
+
 class AerialPerspective extends Effect {
   constructor(camera) {
     super('AerialPerspective', /* glsl */ `
       uniform mat4 uProjInv; uniform mat4 uViewInv; uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform float uDensity; uniform float uExposure;
-      void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+      ${FINITE_GLSL}
+      void mainImage(const in vec4 rawColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+        vec4 inputColor = vec4(finite(rawColor.rgb), rawColor.a);
         if (depth >= 1.0) { outputColor = vec4(inputColor.rgb * uExposure, inputColor.a); return; }
         vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); v /= v.w;
         vec3 w = (uViewInv * v).xyz; vec3 ray = w - uCam; float d = length(ray); vec3 dir = ray / d;
@@ -47,6 +52,10 @@ export class Post {
     }
     this.aerial = new AerialPerspective(camera);
     this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 6.5, luminanceSmoothing: 0.4, intensity: 0.16, radius: 0.72 });
+    // bloom blurs across the whole frame, so a single bad pixel must never reach it
+    const lum = this.bloom.luminancePass.fullscreenMaterial, read = 'vec4 texel=texture2D(inputBuffer,vUv);';
+    if (!lum.fragmentShader.includes(read)) console.warn('Bloom input guard not applied: the postprocessing shader has changed');
+    lum.fragmentShader = lum.fragmentShader.replace('void main()', `${FINITE_GLSL}\nvoid main()`).replace(read, `${read}texel.rgb=finite(texel.rgb);`);
     this.tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     this.vignette = new VignetteEffect({ darkness: 0.38, offset: 0.32 });
     const effects = [this.aerial, this.bloom, this.vignette, this.tone];

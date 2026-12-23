@@ -318,7 +318,9 @@ const TERRAIN_FRAG = /* glsl */ `
   vec3 dpx = dFdx(vWPos), dpy = dFdy(vWPos); float bx = dFdx(bump), by = dFdy(bump);
   vec3 r1 = cross(dpy, nW), r2 = cross(nW, dpx); float det = dot(dpx, r1);
   vec3 grad = sign(det) * (bx * r1 + by * r2);
-  tN = normalize(abs(det) * nW - grad * (1.0 - smoothstep(600.0, 3000.0, dist) * 0.7));
+  // seen exactly edge-on, or very close up, det and grad both reach zero: normalising that gives NaN, which bloom smears over the whole frame
+  vec3 tB = abs(det) * nW - grad * (1.0 - smoothstep(600.0, 3000.0, dist) * 0.7); float tL = dot(tB, tB);
+  tN = tL > 1e-24 ? tB * inversesqrt(tL) : nW;
 
   float glint = step(0.93, texture2D(uNoise, vWPos.xz * 0.21).b) * snow * nearF;
   tRough = mix(mix(0.93, 0.86, rock), 0.62, snow); tRough = mix(tRough, 0.22, max(wet * 0.8, glint));
