@@ -1,11 +1,12 @@
 // Cable cars and chairlifts on their surveyed lines: real pylon sites, sagging ropes clear of the ground, two lanes that never meet.
 import * as THREE from 'three';
 import { patchLit } from './lighting.js';
+import { CAR, CHAIR, siteOf, roofIndex, liftName } from './transit/site.js';
+import { Timetable } from './transit/timetable.js';
+import { Railway } from './transit/railway.js';
+import { kitGlass, roomMaterial } from './transit/stock.js';
 import { Kit, kitMaterial, pixelSize, trackPixelSize, PAINT, STEEL, TIMBER, STONE, GLASS, LAMP } from './kit.js';
 
-// gauge: half the distance between lanes. hang: lowest point of the vehicle below the rope. clear: rope height kept above ground and roofs mid-line.
-const CAR = { gauge: 3.5, hang: 7.15, clear: 10.5, end: 8.1, sag: 0.02, start: 10.4, dock: 4.6, minPylon: 14, speed: 8, dwell: 24 };
-const CHAIR = { gauge: 2.3, hang: 3.6, clear: 5.6, end: 3.75, sag: 0.012, start: 6.5, dock: 0, minPylon: 7, speed: 2.4, gap: 17 };
 const LIVERY = [0x8f1014, 0xc48a10, 0x173f66, 0x8f1014, 0x1f5a41];
 const steel = [STEEL, 0x656c72, { rough: 0.6 }], dark = [STEEL, 0x2b2f33, { rough: 0.6 }], concrete = [STONE, 0x8d8a84, { rough: 0.9 }];
 const UP = new THREE.Vector3(0, 1, 0);
@@ -26,17 +27,17 @@ class Lane {
 
 export class Lifts {
   constructor(data, terrain) {
-    this.group = new THREE.Group(); this.terrain = terrain; this.time = 0;
-    this._indexRoofs(data.features.obbs);
-    const mat = kitMaterial(), ropes = [], halls = []; let cars = 0;
-    /** One entry per lift: { name, kind, length, stations: [{ name, pos, yaw }], lanes, sample(lane, s, outPos), cabins: [{ pos, yaw, speed, docked, wait, lane, s }] }. */
+    this.group = new THREE.Group(); this.terrain = terrain; this.time = 0; this._roof = roofIndex(data.features.obbs);
+    const mat = (this.plain = kitMaterial()), ropes = []; this.tinted = kitMaterial({ tint: true, side: THREE.DoubleSide }); this.glass = kitGlass(); let cars = 0;
+    /**
+     * One entry per line, ropeways first and then railways: { name, kind: 'cable car' | 'chairlift' | 'train', length, stations: [{ name, pos, yaw }], lanes }.
+     * Cable cars and trains have a `table` (see transit/timetable.js), chairlifts a `loop` with its position `shift` and speed `v`.
+     */
     this.lines = [];
     for (const a of data.features.aerial) {
-      const spec = a.c === 'chair_lift' ? CHAIR : CAR, pts = a.p.filter(([x, z]) => terrain.inside(x, z, 12));
-      const line = this._plan(a, pts, spec); if (!line) continue;
-      const kit = new Kit();
+      const line = this._plan(a); if (!line) continue; const { spec } = line, kit = new Kit();
       line.pylons.forEach((p) => (spec === CAR ? latticeTower : tubePylon)(kit, p, terrain));
-      line.ends.forEach((e) => { (spec === CAR ? carStation : chairStation)(kit, e, terrain); halls.push(e); });
+      line.ends.forEach((e) => (spec === CAR ? carStation : chairStation)(kit, e, terrain));
       const mesh = new THREE.Mesh(kit.build(), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.group.add(mesh);
       if (spec === CAR) {
         for (const lane of line.lanes) { ropes.push([lane.p, 0.032, 0.26, 0], [lane.p, 0.032, -0.26, 0], [lane.p, 0.018, 0, -0.55]); }
@@ -44,42 +45,16 @@ export class Lifts {
       } else ropes.push([line.loop.p, 0.024, 0, 0]);
       this.lines.push(line);
     }
+    this.rail = new Railway(data, terrain, this); this.group.add(this.rail.group); ropes.push(...this.rail.wires); this.lines.push(...this.rail.lines);
+    this.felled = fell(data.trees, terrain, this.lines);
     this.group.add(ropeMesh(ropes));
     this._buildVehicles();
-    this.update(0);
-  }
-
-  /** Roof heights in a coarse grid, so ropes also clear buildings. */
-  _indexRoofs(obbs) {
-    this.obbs = obbs; this.roofGrid = new Map();
-    obbs.forEach((o, i) => { const r = Math.hypot(o[4], o[5]); for (let z = Math.floor((o[1] - r) / 32); z <= Math.floor((o[1] + r) / 32); z++) for (let x = Math.floor((o[0] - r) / 32); x <= Math.floor((o[0] + r) / 32); x++) { const k = z * 4096 + x; if (!this.roofGrid.has(k)) this.roofGrid.set(k, []); this.roofGrid.get(k).push(i); } });
-  }
-  /** Top of the building at (x, z) grown by `pad`, or -Infinity. */
-  _roof(x, z, pad) {
-    let top = -Infinity;
-    for (const i of this.roofGrid.get(Math.floor(z / 32) * 4096 + Math.floor(x / 32)) || []) {
-      const o = this.obbs[i], dx = x - o[0], dz = z - o[1];
-      if (Math.abs(dx * o[2] + dz * o[3]) < o[4] + pad && Math.abs(-dx * o[3] + dz * o[2]) < o[5] + pad) top = Math.max(top, o[7] + 2);
-    }
-    return top;
   }
 
   /** Decide where a lift starts, how high each pylon must be, and lay out its lanes. */
-  _plan(a, pts, spec) {
-    let total = 0; for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-    if (total < 120) return null;
-    const T = this.terrain, car = spec === CAR; let P = pts.map(([x, z]) => new THREE.Vector3(x, 0, z));
-    // stations stand clear of the surveyed buildings: slide each end along the line until its footprint is free
-    const ends = [0, 1].map((k) => {
-      if (k) P.reverse();
-      const d = P[1].clone().sub(P[0]).normalize(), len = car ? 13 : 9, half = car ? 6.5 : 3.6, span = P[1].distanceTo(P[0]); let s = 0;
-      const blocked = (s0) => { for (let u = 0; u <= len; u += 3) for (const v of [-half, 0, half]) if (this._roof(P[0].x + d.x * (s0 + u) - d.z * v, P[0].z + d.z * (s0 + u) + d.x * v, 0.6) > 0) return true; return false; };
-      while (blocked(s) && s < Math.min(70, span - spec.start - 12)) s += 2;
-      if (blocked(s)) s = 0;
-      P[0].addScaledVector(d, s); const front = P[0].clone().addScaledVector(d, spec.start);
-      const e = { back: P[0].clone(), front, dir: d, yaw: Math.atan2(d.x, d.z) }; if (k) P.reverse();
-      return e;
-    });
+  _plan(a) {
+    const T = this.terrain, site = siteOf(a, T.size, (x, z) => T.height(x, z), this._roof); if (!site) return null;
+    const { spec, ends } = site, car = spec === CAR; let P = site.P;
     P = [P[0], ends[0].front, ...P.slice(1, -1).filter((p) => p.distanceTo(P[0]) > spec.start + 14 && p.distanceTo(P[P.length - 1]) > spec.start + 14), ends[1].front, P[P.length - 1]];
     const n = P.length, lat = P.map((_, i) => { const d = P[Math.min(n - 1, i + 1)].clone().sub(P[Math.max(0, i - 1)]); return new THREE.Vector3(-d.z, 0, d.x).normalize(); });
     const ground = (x, z) => T.height(x, z), y = P.map((p, i) => {
@@ -88,7 +63,7 @@ export class Lifts {
     });
     y[0] = y[1] = Math.max(y[0], y[1]); y[n - 1] = y[n - 2] = Math.max(y[n - 1], y[n - 2]);
     // raise whichever support is nearer to the worst point until every span clears
-    const need = (x, z, end) => Math.max(ground(x, z) + spec.hang + (spec.clear - spec.hang) * Math.min(1, end / 40), end > 30 ? this._roof(x, z, 3) + spec.hang + 1 : -1e9);
+    const need = (x, z, end) => Math.max(ground(x, z) + spec.end - 0.2 + (spec.clear - spec.end + 0.2) * Math.min(1, end / 40), end > 30 ? this._roof(x, z, 3) + spec.hang + 1 : -1e9);
     for (let it = 0, ok = false; it < 600 && !ok; it++) {
       ok = true;
       for (let i = 2; i < n - 1; i++) {
@@ -109,20 +84,19 @@ export class Lifts {
       }
       return new Lane(out);
     });
-    const names = (a.n || 'Lift').split(/\s[-–]\s/), low = y[0] <= y[n - 1];
+    const name = liftName(a), names = name.split(/\s[-–]\s/), low = y[0] <= y[n - 1];
     const line = {
-      name: a.n || 'Lift', kind: car ? 'cable car' : 'chairlift', spec, lanes, ends, length: lanes[0].length, cabins: [],
-      stations: ends.map((e, k) => ({ name: names.length > 1 ? names[k] : `${names[0]} ${(k === 0) === low ? 'valley station' : 'top station'}`, pos: new THREE.Vector3().copy(e.back).addScaledVector(e.dir, spec.start * 0.5).setY(e.y - spec.hang), yaw: e.yaw })),
+      name, kind: car ? 'cable car' : 'chairlift', spec, lanes, ends, length: lanes[0].length,
+      stations: ends.map((e, k) => ({ name: names.length > 1 ? names[k] : `${names[0]} ${(k === 0) === low ? 'valley station' : 'top station'}`, pos: new THREE.Vector3().copy(e.back).addScaledVector(e.dir, spec.start * 0.5).setY(e.y - spec.end), yaw: e.yaw, index: k, up: names.length > 1 ? names[1 - k] : null })),
       pylons: P.slice(2, -2).map((p, i) => ({ p, lat: lat[i + 2], yaw: Math.atan2(lat[i + 2].x, lat[i + 2].z) - Math.PI / 2, h: p.y - ground(p.x, p.z), spec })),
-      sample: (lane, s, out) => (line.loop || lanes[lane]).at(s, out),
     };
-    if (car) for (const lane of [0, 1]) line.cabins.push({ lane, s: 0, pos: new THREE.Vector3(), yaw: 0, speed: 0, docked: true, wait: 0 });
+    if (car) line.table = new Timetable([spec.dock, lanes[0].length - spec.dock], [0, 1], spec, this.lines.length * 3 + 1);
     else {
       // one closed loop: up lane 0, round the bullwheel, down lane 1
       const turn = (e, from) => { const c = e.back.clone().setY(e.y), r = from.clone().sub(c), f = e.dir.clone().multiplyScalar(-spec.gauge), pts2 = []; for (let k = 1; k < 8; k++) { const t = k / 8 * Math.PI; pts2.push(c.clone().addScaledVector(r, Math.cos(t)).addScaledVector(f, Math.sin(t))); } return pts2; };
       const up = lanes[0].p, down = [...lanes[1].p].reverse();
       line.loop = new Lane([...up, ...turn(ends[1], up[up.length - 1]), ...down, ...turn(ends[0], down[down.length - 1]), up[0].clone()], true);
-      line.chairs = Math.floor(line.loop.length / spec.gap);
+      line.chairs = Math.floor(line.loop.length / spec.gap); line.gap = line.loop.length / line.chairs; line.shift = 0; line.v = spec.speed; line.fast = 0;
       const box = new THREE.Box3().setFromPoints(up); line.bounds = box.getBoundingSphere(new THREE.Sphere());
     }
     return line;
@@ -133,49 +107,57 @@ export class Lifts {
       const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = !mat.transparent; m.receiveShadow = true;
       if (tint) geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)); this.group.add(m); return m;
     };
-    this.cars = this.lines.filter((l) => l.kind === 'cable car').flatMap((l) => l.cabins.map((c) => ({ line: l, c })));
-    const n = this.cars.length, tinted = kitMaterial({ tint: true, side: THREE.DoubleSide }), glass = kitGlass(), plain = kitMaterial();
-    this.bodies = inst(cabinBody(), tinted, n, true); this.panes = inst(cabinGlass(), glass, n); this.panes.renderOrder = 4; this.trucks = inst(carriage(), plain, n);
+    this.cars = this.lines.filter((l) => l.kind === 'cable car').flatMap((line) => [0, 1].map((i) => ({ line, i, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, speed: 0 })));
+    const n = this.cars.length;
+    this.bodies = inst(cabinBody(), roomMaterial([CW - 0.06, -CAR.hang + 0.1, -CAR.hang + 2.44, CL - 0.06]), n, true); this.panes = inst(cabinGlass(), this.glass, n); this.panes.renderOrder = 4; this.trucks = inst(carriage(), this.plain, n);
     this.cars.forEach(({ line }, i) => line.tint.toArray(this.bodies.geometry.attributes.aTint.array, i * 3));
-    this.maxChairs = 420; this.chairs = inst(chair(), plain, this.maxChairs);
-    this.chairs.onBeforeRender = (r, s, camera) => { this.eye = this.eye || new THREE.Vector3(); this.eye.setFromMatrixPosition(camera.matrixWorld); };
+    this.maxChairs = 420; this.chairs = inst(chair(), this.plain, this.maxChairs); this.guests = inst(guest(), this.tinted, 48, true); const suit = new THREE.Color(), tint = this.guests.geometry.attributes.aTint.array;
+    for (let i = 0; i < 48; i++) suit.set(SUITS[(i * 7) % SUITS.length]).toArray(tint, i * 3);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._p = new THREE.Vector3(); this._f = new THREE.Vector3(); this._one = new THREE.Vector3(1, 1, 1);
   }
 
-  /** Matrix for something riding `lane` at `s`, facing along the rope. Pitch follows the rope when `tilt` is set, otherwise it swings a little. */
-  _ride(lane, s, flip, tilt, sway, out) {
+  /** Orientation of something riding `lane` at `s`, facing along the rope; this._p is left at the rope. Pitch follows the rope when `tilt` is set, otherwise it swings a little. */
+  _hang(lane, s, flip, tilt, sway) {
     const p = this._p, f = this._f; lane.at(s + 1.4, f); lane.at(s - 1.4, p); f.sub(p); lane.at(s, p);
     const yaw = Math.atan2(f.x, f.z) + (flip ? Math.PI : 0), pitch = tilt ? -Math.atan2(f.y, Math.hypot(f.x, f.z)) * (flip ? -1 : 1) : 0;
-    this._e.set(pitch + sway * 0.6, yaw, sway, 'YXZ'); out.compose(p, this._q.setFromEuler(this._e), this._one); return yaw;
+    this._q.setFromEuler(this._e.set(pitch + sway * 0.6, yaw, sway, 'YXZ')); return yaw;
   }
 
-  update(time) {
-    this.time = time; const m = this._m;
-    // jig-back cars: one goes up as the other comes down, with a pause at the platforms
-    for (let i = 0; i < this.cars.length; i++) {
-      const { line, c } = this.cars[i], sp = line.spec, lane = line.lanes[c.lane], run = lane.length - 2 * sp.dock, ramp = 12, trip = run / sp.speed + ramp, half = trip + sp.dwell, t = ((time + i * 37) % (half * 2) + half * 2) % (half * 2), leg = t < half ? 0 : 1, u = t - leg * half;
-      const v = sp.speed; let d, vel = 0;
-      if (u < ramp) { d = v * u * u / (2 * ramp); vel = v * u / ramp; } else if (u < trip - ramp) { d = v * (u - ramp / 2); vel = v; } else if (u < trip) { const w = trip - u; d = run - v * w * w / (2 * ramp); vel = v * w / ramp; } else d = run;
-      const out = (leg === 0) === (c.lane === 0); c.s = sp.dock + (out ? d : run - d); c.speed = out ? vel : -vel; c.docked = u >= trip; c.wait = c.docked ? half - u : 0;
-      const sway = Math.sin(time * 0.9 + i * 2) * 0.012 * (vel / v);
-      this._ride(lane, c.s, c.lane === 1, true, 0, m); this.trucks.setMatrixAt(i, m);
-      c.yaw = this._ride(lane, c.s, c.lane === 1, false, sway, m); this.bodies.setMatrixAt(i, m); this.panes.setMatrixAt(i, m);
-      c.pos.copy(this._p); c.pos.y -= sp.hang - 0.25;
-    }
+  /** Where cabin i of a cable car, or chair i of a chairlift, is: fills out.pos (the rope above it), out.quat, out.yaw, out.speed. */
+  place(line, i, out) {
+    const T = line.table;
+    if (T) { const v = T.velocity(i); out.s = T.at(i); out.yaw = this._hang(line.lanes[i], out.s, i === 1, false, Math.sin(this.time * 0.9 + i * 2) * 0.012 * Math.min(1, Math.abs(v) / line.spec.speed)); out.speed = Math.abs(v); const p = this._p.set(0, 0, 0); for (let k = -3; k <= 3; k++) p.add(line.lanes[i].at(out.s + k * 2, this._f)); p.multiplyScalar(1 / 7); } // eases the kink at each pylon
+    else { out.s = (i * line.gap + line.shift) % line.loop.length; out.yaw = this._hang(line.loop, out.s, false, false, Math.sin(this.time * 1.3 + i * 1.7) * 0.02); out.speed = line.v; }
+    out.pos.copy(this._p); out.quat.copy(this._q); return out;
+  }
+
+  /** The view's clock, for the sway. Transit moves the lines and calls draw. */
+  update(time) { this.time = time; }
+
+  /** Place everything that moves. `ride` is { line, i, shift } while the player is aboard: that vehicle is drawn where the player is drawn. */
+  draw(camera, ride) {
+    const m = this._m, eye = camera.position;
+    this.cars.forEach((c, n) => {
+      this.place(c.line, c.i, c); const at = this._p.copy(c.pos), mine = ride && ride.line === c.line && ride.i === c.i; if (mine) at.add(ride.shift);
+      this.bodies.setMatrixAt(n, m.compose(at, c.quat, this._one)); this.panes.setMatrixAt(n, m); this._hang(c.line.lanes[c.i], c.s, c.i === 1, true, 0); if (mine) this._p.add(ride.shift); this.trucks.setMatrixAt(n, m.compose(this._p, this._q, this._one));
+    });
     this.bodies.instanceMatrix.needsUpdate = this.panes.instanceMatrix.needsUpdate = this.trucks.instanceMatrix.needsUpdate = true;
-    // chairs: only the lifts within sight of the camera
-    let k = 0; const far = 1100;
-    if (this.eye) for (const l of this.lines) {
-      if (!l.loop || l.bounds.center.distanceTo(this.eye) > l.bounds.radius + far) continue;
-      const shift = (time * l.spec.speed) % l.spec.gap, gap = l.loop.length / l.chairs;
+    // chairs: only the lifts within sight of the camera; a few of the nearer ones carry somebody up
+    let k = 0, g = 0; const far = 1100, chair = this._chair || (this._chair = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
+    for (const l of this.lines) {
+      if (!l.loop || l.bounds.center.distanceTo(eye) > l.bounds.radius + far) continue;
       for (let j = 0; j < l.chairs && k < this.maxChairs; j++) {
-        const s = j * gap + shift; l.loop.at(s, this._p); if (this._p.distanceToSquared(this.eye) > far * far) continue;
-        this._ride(l.loop, s, false, false, Math.sin(time * 1.3 + j * 1.7) * 0.02, m); this.chairs.setMatrixAt(k++, m);
+        l.loop.at(j * l.gap + l.shift, this._p); if (this._p.distanceToSquared(eye) > far * far) continue;
+        this.place(l, j, chair); const mine = ride && ride.line === l && ride.i === j; if (mine) chair.pos.add(ride.shift); this.chairs.setMatrixAt(k++, m.compose(chair.pos, chair.quat, this._one));
+        if (!mine && g < 48 && taken(j) && chair.s > 9 && chair.s < l.lanes[0].length - 8 && chair.pos.distanceToSquared(eye) < 490000) this.guests.setMatrixAt(g++, m);
       }
     }
-    this.chairs.count = k; this.chairs.instanceMatrix.needsUpdate = true;
+    this.chairs.count = k; this.chairs.instanceMatrix.needsUpdate = true; this.guests.count = g; this.guests.instanceMatrix.needsUpdate = true;
   }
 }
+/** Chairs with someone on them. */
+export const taken = (j) => (j * 7919) % 11 < 3;
+const SUITS = [0xa83226, 0x23527c, 0xd2a024, 0x2e6b4f, 0x5b4a7a, 0xc9c4b8, 0xb35a24];
 
 // ---------------------------------------------------------------- ropes
 
@@ -352,11 +334,6 @@ function cabinGlass() {
   });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
 }
-function kitGlass() {
-  return patchLit(new THREE.MeshStandardMaterial({ color: 0x16242a, roughness: 0.05, metalness: 0.55, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }), {
-    key: 'glass', fragmentEmissive: 'totalEmissiveRadiance += vec3( 1.0, 0.72, 0.42 ) * uNight * 0.9;',
-  });
-}
 
 function carriage() {
   const k = new Kit(); k.mat(...steel); for (const o of [-0.26, 0.26]) k.box(o, 0.3, 0, 0.09, 0.2, 3.0); k.box(0, 0.32, 0, 0.6, 0.14, 0.5);
@@ -371,4 +348,31 @@ function chair() {
   k.beam([-0.6, Y + 0.86, 0.42], [0.6, Y + 0.86, 0.42], 0.045); k.beam([-0.5, Y + 0.1, 0.62], [0.5, Y + 0.1, 0.62], 0.04);
   k.mat(TIMBER, 0x9a5f2c, { rough: 0.8 }); for (let i = 0; i < 4; i++) k.box(0, Y + 0.54, -0.16 + i * 0.125, 1.2, 0.035, 0.1); for (let i = 0; i < 3; i++) k.box(0, Y + 0.68 + i * 0.13, -0.255 - i * 0.034, 1.2, 0.1, 0.03);
   return k.build();
+}
+
+/** Somebody on a chair, seen from a distance: jacket, helmet, legs and skis. */
+function guest() {
+  const k = new Kit(), Y = -CHAIR.hang + 0.56, x = 0.28, jacket = [PAINT, 0xffffff, { rough: 0.8, paint: true, snow: false }], dark = [PAINT, 0x23272c, { rough: 0.8, snow: false }];
+  k.mat(...jacket); k.tube([x, Y, -0.1], [x, Y + 0.55, -0.12], 0.19, 0.16, 7); for (const s of [-1, 1]) k.beam([x + s * 0.2, Y + 0.45, -0.1], [x + s * 0.17, Y + 0.32, 0.36], 0.1);
+  k.mat(PAINT, 0xd9d5cc, { rough: 0.4, snow: false }); k.tube([x, Y + 0.58, -0.1], [x, Y + 0.84, -0.09], 0.12, 0.09, 7); k.mat(...dark); k.box(x, Y + 0.71, 0.02, 0.18, 0.08, 0.05);
+  for (const s of [-1, 1]) { k.beam([x + s * 0.1, Y + 0.08, 0], [x + s * 0.11, Y + 0.06, 0.42], 0.15); k.beam([x + s * 0.11, Y + 0.06, 0.42], [x + s * 0.11, Y - 0.4, 0.5], 0.13); }
+  k.mat(PAINT, 0x274a63, { rough: 0.4, snow: false }); for (const s of [-1, 1]) k.beam([x + s * 0.11, Y - 0.46, -0.2], [x + s * 0.11, Y - 0.36, 1.3], 0.09, 0.03);
+  return k.build();
+}
+
+/** Fell the trees whose crowns would brush a vehicle. The forest keeps trunks clear of ropes by itself, but branches reach further. */
+export const CROWN = [0.2, 0.46]; // reach of the branches per metre of height: spruce, broadleaf
+function fell({ counts, records }, terrain, lines) {
+  const near = new Map(), key = (x, z) => (z >> 4) * 1024 + (x >> 4), p = new THREE.Vector3(), k = terrain.size / 65535; let total = 0, felled = 0; for (const c of counts) total += c;
+  for (const l of lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 3) {
+    lane.at(s, p); const low = l.track ? p.y - 1 : p.y - l.spec.hang - 0.6, half = l.track ? 1.7 : l.table ? 1.9 : 1.5;
+    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const c = key(p.x + i * 16, p.z + j * 16); if (!near.has(c)) near.set(c, []); near.get(c).push(p.x, low, p.z, half); }
+  }
+  for (let i = 0, o = 0; i < total; i++, o += 6) {
+    const h = records.getUint8(o + 4) / 4, x = records.getUint16(o, true) * k, z = records.getUint16(o + 2, true) * k, way = h ? near.get(key(x, z)) : null; if (!way) continue;
+    const top = terrain.height(x, z) + h * 1.08, r = h * CROWN[records.getUint8(o + 5) ? 1 : 0]; let hit = false;
+    for (let c = 0; c < way.length && !hit; c += 4) hit = top > way[c + 1] && (way[c] - x) ** 2 + (way[c + 2] - z) ** 2 < (way[c + 3] + r) ** 2;
+    if (hit) { records.setUint8(o + 4, 0); felled++; }
+  }
+  return felled;
 }
