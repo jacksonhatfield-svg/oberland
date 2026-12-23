@@ -58,13 +58,22 @@ game/
                       GPU-baked sun-shadow and sky-visibility map for the whole valley
   lighting.js         shared material hooks (every lit object reads the same terrain shadows)
   sky.js, post.js     sun position by time of day, sky and clouds, image-based light, haze, bloom, tone mapping
-  trees.js            instanced forests streamed in chunks, two detail levels
-  buildings.js        buildings (procedural timber, plaster, windows, shutters, snow) and cable cars
-  water.js            streams, waterfalls and mist
-  character.js        rigged rider, procedural pose solver, all the gear
+  trees.js            instanced forests streamed in chunks, three detail levels
+  atmosphere.js       the scattering model behind sun, sky and haze colours
+  detail.js, grass.js rock, snow and turf textures made at load; grass blades near the rider
+  buildings.js        houses (timber, plaster, windows, eaves, roof snow)
+  props.js, kit.js    balconies, signs, lamps, fences, benches; the mesh builder and material they share
+  lifts.js            cable cars and chairlifts, with a path to follow for each cabin
+  water.js            river, streams, waterfalls and spray
+  surface.js          the smoothed ground the physics rides on
+  collision.js        walls, roofs and trunks, for the sports and the camera
+  flow.js, rewind.js  flow meter and combo chain; the last 30 seconds, to step back into
+  character.js        the rider: springs and IK (poses.js), gear (gear.js), wipeouts (ragdoll.js)
+  fx.js, particles.js tracks, spray, contact shadow, wing-tip trails; the snow particle pool
   sports/             one module per sport + shared helpers; sports/index.js is the registry
-  camera.js, input.js, hud.js, audio.js, particles.js, places.js
-tools/                data pipeline (Python) and scripted play-tests (Playwright)
+  camera.js, input.js, hud.js, audio.js, places.js
+tools/                data pipeline (Python) and scripted play-tests (Playwright);
+                      tools/accept.mjs checks the handling in plain Node
 ```
 
 ### Extending it
@@ -78,7 +87,7 @@ tools/                data pipeline (Python) and scripted play-tests (Playwright
   `player.vis` (pose, gear) for the character.
 - **Achievements, scoring, missions**: subscribe to `game.events` (`trick`, `land`, `crash`, `bounce`, `chute`,
   `sport`, or `*` for everything). Nothing in the sports knows about the HUD.
-- **Multiplayer**: a player is `{ pos, vel, quat, yaw, vis }` plus a sport id — all plain data, and `Character`
+- **Multiplayer**: a player is `{ pos, vel, quat, yaw, vis }` plus a sport id, all plain data, and `Character`
   renders any such state, so remote players are extra `Character` instances fed from the network.
 - **Another valley**: change the centre in `tools/common.py` and re-run the bake.
 
@@ -96,7 +105,8 @@ npm run bake
 
 - [three.js](https://threejs.org) — renderer, sky and cloud shader, glTF loader, PMREM image-based lighting
 - [postprocessing](https://github.com/pmndrs/postprocessing) and [n8ao](https://github.com/N8python/n8ao) — bloom, tone mapping, SMAA, ambient occlusion
-- The rider is three.js's example `Xbot` model (Mixamo skeleton) for walk/run; sport poses are solved procedurally
+- The rider is adapted from the Microsoft Rocketbox avatar library (MIT, notice in `public/models/LICENSE-Microsoft-Rocketbox.txt`);
+  `tools/build_rider.mjs` rebuilds `public/models/rider.glb`. Sport poses, gear and crashes are procedural
 - [Next.js](https://nextjs.org) — app shell and static export
 
 ## Data and credits

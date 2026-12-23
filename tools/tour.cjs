@@ -7,9 +7,9 @@ const SHOTS = {
   board: [`t=15.5`, `g.travel('birg'); g.sim(9, {moveX: 0.25});`],
   murren: [`t=17.6`, `g.travel('murren'); g.chase.yaw = 1.2; g.chase.sinceLook = -99;`],
   fly: [`t=8`, `g.travel('trummelbach'); g.setSport('superman'); g.sim(1.5, {jump:true}); g.sim(4, {moveY:1, camYaw: 0, camPitch: -0.15}); g.chase.yaw = 0.3; g.chase.sinceLook=-99;`],
-  ski: [`t=10`, `g.travel('allmendhubel'); g.sim(9, {});`],
-  start: [`x=1`, `g.paused = true; g.hud.showStart(true);`],
-  map: [`x=1`, `g.hud.showMap(true);`],
+  ski: [`t=10`, `g.travel('below-birg'); g.sim(9, {});`],
+  start: [`x=1`, `g.input.usingPad = true; g.play(); g.pause();`],
+  map: [`x=1`, `g.openMap();`],
   overview: [`t=10.75`, `g.travel('trummelbach'); g.setSport('superman'); g.player.pos.y = 1750; g.player.onGround = false; g.sim(0.2, {camYaw: 0}); g.chase.yaw = 3.14; g.chase.pitch = 0.1; g.chase.sinceLook = -99;`],
   night: [`t=19`, `g.travel('wengen'); g.chase.yaw = 3.9; g.chase.pitch = 0.05; g.chase.sinceLook = -99;`],
 };
