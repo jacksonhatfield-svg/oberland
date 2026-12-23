@@ -8,5 +8,16 @@
     "language": "TypeScript shell, JavaScript game modules"
   },
   "hosting": "any static host; `next build` writes ./out",
-  "notes": "No backend, accounts or user data. Settings are kept in localStorage only."
+  "notes": "No backend, accounts or user data. Settings are kept in localStorage only.",
+  "ship": {
+    "deploy": {
+      "host": "vercel",
+      "team": "madebymany",
+      "project": null,
+      "repo": "jacksonhatfield-svg/oberland",
+      "productionBranch": "main",
+      "vcs": "not-connected",
+      "notes": "2026-12-23: connecting failed \u2014 Vercel's GitHub app is not installed on the jacksonhatfield-svg account, so the madebymany team cannot link this repository. Forced, not chosen. Fix: install the Vercel GitHub app on that account (grant this repo), or move the repo to the madebysandbox organisation where it is already installed; then create the project linked to the repo."
+    }
+  }
 }

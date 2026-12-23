@@ -154,7 +154,13 @@ night sky, tests in CI.
 - The default ski start runs through forest; trees are see-through to the camera but still clutter the line.
 - Sky is black after sunset (time is clamped to 19:15); the rider is an untextured mannequin.
 
+**Deploy**: not on Vercel yet. Linking the repo to the `madebymany` Vercel team failed because Vercel's GitHub
+app is not installed on the `jacksonhatfield-svg` account (details in `.mxa/stack.json`). Once the owner installs it
+(or moves the repo to `madebysandbox`), create the project with the Vercel MCP `create_git_project`
+(`deploy: false` while `main` is empty); every pushed branch then gets a preview URL. Put the branch URL in the PR.
+
 **Next three steps**
-1. Play on a real GPU (Vercel preview); fix whatever shows up in frame rate, shadows and controls feel.
+1. Get the Vercel preview connected (blocked on the owner, above), then play on a real GPU and fix whatever shows
+   up in frame rate, shadows and controls feel.
 2. Fold the building-sheet download into `bake_swiss.py` so `npm run bake` is complete from a fresh clone.
 3. Surface detail pass at ground level: cliff and snow close-ups, village streets, stream banks.
