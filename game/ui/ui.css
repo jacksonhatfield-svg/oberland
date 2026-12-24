@@ -168,3 +168,12 @@
 @media (max-width: 1120px) { .low { flex-direction: column-reverse; align-items: flex-start; gap: calc(10px * var(--r)); } } @media (max-width: 1500px) { .ride[data-size='large'] .low { flex-direction: column-reverse; align-items: flex-start; gap: calc(10px * var(--r)); } }
 
 @media (prefers-reduced-motion: reduce) { .ui *, .ui *::before, .ui *::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; } .ui[data-state='photo'] .photo-tips { animation: leave 1ms 4s forwards !important; animation-delay: 4s !important; } }
+
+/* --- phones and tablets, see computer.js; the picture has lettering on it, so it is never cropped --- */
+.computer { --u: 0.84; --t: 17px; z-index: 5; display: flex; flex-direction: column; overflow: auto; pointer-events: auto; }
+.computer img { display: block; flex: none; width: 100%; height: auto; border-bottom: 2px solid var(--ink); }
+.computer main { display: grid; justify-items: start; align-content: start; gap: 18px; max-width: 34em; padding: 30px max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
+.computer h2 { font-size: clamp(30px, 10vw, 60px); text-wrap: balance; } .computer .arm { margin-top: 6px; font-size: 21px; } .computer .or { display: flex; gap: 14px; } .computer .link { min-height: 44px; } .computer .said { color: var(--soft); align-self: center; } .computer .anyway { padding-top: 14px; border-top: 1px solid var(--rule); color: var(--soft); } .computer .anyway[hidden], .computer .link[hidden] { display: none; }
+@media (orientation: landscape) { .computer { flex-direction: row; } .computer img { align-self: center; width: 46%; margin-left: max(24px, env(safe-area-inset-left)); border: 1px solid var(--ink); } .computer main { gap: 12px; align-content: safe center; } .computer h2 { font-size: clamp(32px, 4.6vw, 60px); } }
+@media (min-width: 700px) and (min-height: 700px) { .computer { --u: 1; --t: 20px; } .computer main { gap: 26px; padding: 56px; } .computer .arm { font-size: 26px; } }
+@media (max-width: 359px) { .computer { --t: 16px; } .computer .arm { font-size: 18px; } }
