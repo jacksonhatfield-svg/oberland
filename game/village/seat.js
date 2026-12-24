@@ -9,7 +9,7 @@ const { smoothstep, clamp } = THREE.MathUtils, still = typeof matchMedia !== 'un
 const SIPS = 5, SIP = 2.9, CLINK = 2.3, SIT = 0.8, NEAR = 2.3, NO_KEYS = { pressed: new Set() };
 const GOLD = 17.85, LIGHTS = 19.2; // the last sun on the summits, and the lamps after it
 const _eye = new THREE.Vector3(), _to = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
-const VIEW = 1.5; // where the camera settles: due east, over the valley to the Eiger, the Mönch and the Jungfrau
+const VIEW = 1.5, FROM = { rail: -0.72, corner: 2.86, fire: 0.95 }; // where the camera settles: with the fire or the band in the picture and the glass in reach. While the light changes it turns due east, to the Eiger, the Mönch and the Jungfrau
 const say = (key, text, note) => ({ key, text, note });
 const ASK = say('E', 'Sit down for a drink', NAMES.bar), CHEERS = say('E', 'Touch glasses'), SIPPING = say('E', 'Take a sip'), WAITING = say('Space', 'Stand up', 'Your drink is on its way'), NOTE = { gold: 'Q to wait for sunset, Space to stand up', lights: 'Q to wait for the lights, Space to stand up', none: 'Space to stand up' };
 const DRINKS = [LAGER, DARK_BEER, PUNCH], MORE = ['Order another lager', 'Order a dark beer', 'Order a hot punch'].map((text) => say('E', text, 'Q for something else, Space to stand up'));
@@ -61,7 +61,7 @@ export class Seats {
   /** The next kind of light worth waiting for from here. */
   _next() { const h = this.game.sky.hour; return h > 9 && h < GOLD - 0.35 ? 'gold' : h >= GOLD - 0.35 && h < LIGHTS - 0.3 ? 'lights' : 'none'; }
   _wait(inp, dt) {
-    const { sky } = this.game; if (inp.pressed.has('brake') && !this.wait) { const n = this._next(); if (n !== 'none') { const to = n === 'gold' ? GOLD : LIGHTS; this.wait = { from: sky.hour, to, t: 0, for: 3 + (to - sky.hour) * 1.15, last: sky.hour, since: 0 }; } }
+    const { sky } = this.game; if (inp.pressed.has('brake') && !this.wait) { const n = this._next(); if (n !== 'none') { const to = n === 'gold' ? GOLD : LIGHTS; this.wait = { from: sky.hour, to, t: 0, for: 3 + (to - sky.hour) * 1.15, last: sky.hour, since: 0 }; if (!this.eyes) this.settled = false; } }
     const w = this.wait; if (!w) return; if (Math.abs(sky.hour - w.last) > 0.3) { this.wait = null; return; } // somebody else has turned the clock
     w.t += dt; w.since += dt; const f = Math.min(1, w.t / w.for), h = w.from + (w.to - w.from) * f * f * (3 - 2 * f); // each step bakes all the light again, so a few a second and no more
     if (w.since > 0.16 && (Math.abs(h - w.last) > 0.03 || f === 1)) { w.since = 0; w.last = h; this.game.setHour(h); } if (f === 1) this.wait = null;
@@ -79,13 +79,13 @@ export class Seats {
   /** Settle the picture: over the shoulder with the mountains beside the rider, or through the rider's eyes with the glass in front, and a gentle roll after a few glasses. */
   frame(dt, camera) {
     const { chase } = this.game; if (this.game.state !== 'playing' || !chase) return; const on = !!this.at, rider = link.rider;
-    if (on && !this.settled) { if (chase.sinceLook < 0.1 && this.t > 0.4) this.settled = true; const k = 1 - Math.exp(-3.2 * dt), yaw = this.eyes ? this.at.yaw + 0.02 : VIEW; chase.yaw += wrap(yaw - chase.yaw) * k; chase.pitch += ((this.eyes ? 0.39 : 0.085) - chase.pitch) * k; if (this.t > 2.6) this.settled = true; }
+    if (on && !this.settled) { if (chase.sinceLook < 0.1 && this.t > 0.4) this.settled = true; const k = 1 - Math.exp(-3.2 * dt), yaw = this.eyes ? this.at.yaw - 0.13 : this.wait ? VIEW : FROM[this.at.id]; chase.yaw += wrap(yaw - chase.yaw) * k; chase.pitch += ((this.eyes ? 0.47 : 0.085) - chase.pitch) * k; if (this.t > 2.6 && !this.wait) this.settled = true; }
     this.look += ((this.eyes && on ? 1 : 0) - this.look) * (1 - Math.exp(-5 * dt)); if (!on) this.look = 0;
     this.shift += ((on ? 0.74 : 0) - this.shift) * (1 - Math.exp(-2.6 * dt)); const roll = this.merry > 0 && !this.steady ? Math.min(1, this.merry * 1.4) * 0.016 : 0; if (this.look <= 0.01) this.release(camera);
     if (this.shift < 0.002 && !roll) return; camera.translateX(this.shift);
     if (this.look > 0.01 && rider) { // cap and goggles would hang into the picture, so the head shrinks to nothing
       const yaw = this.at.yaw + clamp(wrap(chase.yaw - this.at.yaw), -1.5, 1.5), drinks = this.game.player.vis.sip || 0, pitch = clamp(chase.pitch + 0.55 * drinks, -0.7, 1.0), c = Math.cos(pitch); rider.bones.Head.getWorldPosition(_eye); _eye.x += Math.sin(this.at.yaw) * 0.11; _eye.z += Math.cos(this.at.yaw) * 0.11; _eye.y += 0.1;
-      _m.lookAt(_eye, _to.set(_eye.x + Math.sin(yaw) * c, _eye.y - Math.sin(pitch), _eye.z + Math.cos(yaw) * c), camera.up); camera.position.lerp(_eye, this.look); camera.quaternion.slerp(_q.setFromRotationMatrix(_m), this.look); camera.near = camera.userData.near = 0.16; this.close = true; rider.bones.Head.scale.setScalar(this.look > 0.4 ? 0.001 : 1); camera.fov = camera.fov + (66 - camera.fov) * this.look; camera.updateProjectionMatrix();
+      _m.lookAt(_eye, _to.set(_eye.x + Math.sin(yaw) * c, _eye.y - Math.sin(pitch), _eye.z + Math.cos(yaw) * c), camera.up); camera.position.lerp(_eye, this.look); camera.quaternion.slerp(_q.setFromRotationMatrix(_m), this.look); camera.near = camera.userData.near = 0.16; this.close = true; rider.bones.Head.scale.setScalar(this.look > 0.4 ? 0.001 : 1); camera.fov = camera.fov + (70 - camera.fov) * this.look; camera.updateProjectionMatrix();
     }
     if (roll) { camera.rotateZ(roll * Math.sin(this.time * 0.9)); camera.rotateX(roll * 0.45 * Math.sin(this.time * 0.63 + 1)); } camera.updateMatrixWorld();
   }
