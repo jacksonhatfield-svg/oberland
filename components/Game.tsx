@@ -20,7 +20,9 @@ export default function Game() {
       })
       .catch((err) => {
         console.error(err);
-        if (!disposed) setFailed(true);
+        if (disposed) return;
+        if (!navigator.onLine) addEventListener('online', () => location.reload(), { once: true }); // what has arrived is in the cache
+        setFailed(true);
       });
     return () => {
       disposed = true;

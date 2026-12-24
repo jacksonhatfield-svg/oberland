@@ -1,6 +1,6 @@
 // Oberland: boot, game states, the main loop and the glue between systems.
 import * as THREE from 'three';
-import { loadWorldData } from './data.js';
+import { letGo, loadLand, loadTrees, peopleArrived } from './data.js';
 import { Progress } from './progress.js';
 import { Loading } from './ui/loading.js';
 import { Stats } from './ui/stats.js';
@@ -64,13 +64,10 @@ export async function start(host) {
     await hud.ask('This browser cannot draw the valley', 'Oberland needs WebGL 2. Turn on graphics acceleration in the browser settings (in Chrome: Settings, System), or try another browser.', 'Try again');
     location.reload(); return { dispose() { hud.dispose(); } };
   }
-  game.display = displayPeriod(); let data, character; const screen = Loading.on(host), progress = (game.progress = new Progress((f, text, info) => screen.progress(f, text, info)));
-  while (!data || !character) {
-    try { [data, character] = await Promise.all([data || loadWorldData(), character || loadCharacter(), loadLife()]); }
-    catch (err) { console.error(err); await hud.ask('The valley did not finish loading', 'Check your connection. Whatever has already arrived is kept.', 'Try again'); }
-  }
-  progress.arrived();
-  try { return await run(host, params, game, data, character); }
+  game.display = displayPeriod(); const screen = Loading.on(host), progress = (game.progress = new Progress((f, text, info) => screen.progress(f, text, info)));
+  const need = async (fn) => { for (;;) try { return await progress.wait(fn()); } catch (err) { console.error(err); await hud.ask('The valley did not finish loading', 'Check your connection. Whatever has already arrived is kept.', 'Try again'); } };
+  const land = await need(loadLand); progress.begin();
+  try { return await run(host, params, game, land, need); }
   catch (err) {
     console.error(err); await hud.ask('The valley could not be built', `The graphics card or browser reported a problem: ${err.message}`, 'Reload');
     location.reload(); return { dispose() { hud.dispose(); } };
@@ -78,7 +75,7 @@ export async function start(host) {
 }
 
 /** Builds the valley a piece at a time, so that the loading screen keeps moving. */
-async function run(host, params, game, data, character) {
+async function run(host, params, game, data, need) {
   const { hud, events, progress } = game, built = (share, text, phase = 'build') => { progress.step(share, phase, text); return nextTask(); };
   let quality = QUALITY[game.qualityName];
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -90,18 +87,18 @@ async function run(host, params, game, data, character) {
   shared.uNoise.value = makeNoiseTexture();
 
   groundworks(data); // stations and railways stand on levelled ground
-  await built(0.04, 'Laying the ground');
+  await built(0.09, 'Laying the ground');
   const terrain = (game.terrain = new Terrain(data, renderer)); scene.add(terrain.group);
   terrain.snowLine = shared.uSnowLine.value = number(params.get('snow') ?? load('snow'), 700, 2600, terrain.snowLine);
-  await built(0.10);
+  await built(0.08, 'Planting the trees'); data.trees = await need(() => loadTrees(data.meta));
   const trees = new Trees(data, terrain, quality); scene.add(trees.group);
-  await built(0.10, 'Planting the trees');
+  await built(0.05, 'Raising the houses');
   const buildings = new Buildings(data, terrain); scene.add(buildings.group);
-  await built(0.10, 'Raising the houses');
+  await built(0.18, 'Stringing the cables');
   const lifts = new Lifts(data, terrain); scene.add(lifts.group);
-  await built(0.03);
+  await built(0.04, 'Filling the rivers');
   const water = (game.water = new Water(data, terrain)); scene.add(water.group);
-  await built(0.08);
+  await built(0.05, 'Preparing the light');
   const cliffLip = (p) => { // walk east to the lip of the big wall
     let x = p.x;
     for (let i = 0; i < 300; i++, x++) if (terrain.height(x, p.z) - terrain.height(x + 40, p.z) > 55) break;
@@ -112,20 +109,22 @@ async function run(host, params, game, data, character) {
   trees.clearFor(water, lifts, PLACES.filter((p) => !p.alt).flatMap((p) => { const x = p.edge ? cliffLip(p) : p.x; return [{ x, z: p.z }, { x: x - Math.sin(p.yaw) * 6, z: p.z - Math.cos(p.yaw) * 6 }]; }));
   const particles = new Particles(); scene.add(particles.points);
   const sky = (game.sky = new SkySystem(scene, renderer, terrain)); sky.setQuality(quality);
-  await built(0.05, 'Preparing the light', 'light');
-  const post = new Post(renderer, scene, camera, quality);
-  const early = Promise.all([buildShaders(renderer, scene, camera, post.composer.inputBuffer), post.compile()]); early.catch(() => {}); // the card gets on with these while the rest is built
+  await built(0.03);
+  const post = new Post(renderer, scene, camera, quality), [character] = await need(() => peopleArrived().then(() => Promise.all([loadCharacter(), loadLife()]))); letGo();
+  await built(0.02);
+  const early = [buildShaders(renderer, scene, camera, post.composer.inputBuffer)]; await built(0.05); early.push(post.compile()); for (const p of early) p.catch(() => {}); // the card gets on with these while the rest is built
+  await built(0.02);
   scene.add(character.root);
   hud.buildMapImage(data, terrain);
-  await built(0.03);
+  await built(0.03, 'Opening the village');
 
   const world = (game.world = { terrain, buildings, lifts, particles, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
   initWorld(world, data);
   const fx = new Fx(scene, world, data);
-  await built(0.08, 'Opening the village');
+  await built(0.04);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
   world.crowd = []; // places for people, filled by the village and the stations before life is made: { x, y, z, yaw, pose, prop }
-  const transit = (game.transit = new Transit(scene, world, data, game)); await built(0.04);
+  const transit = (game.transit = new Transit(scene, world, data, game)); await built(0.02);
   const village = (game.village = new Village(scene, world, data, game)); await built(0.05);
   const life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
@@ -261,7 +260,7 @@ async function run(host, params, game, data, character) {
 
   // --- the window around the game
   const offs = [], listen = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };
-  let resized = false, hadLock = false, rescue;
+  let resized = true, hadLock = false, rescue;
   listen(window, 'resize', () => { resized = true; });
   listen(document, 'pointerlockchange', () => { const has = document.pointerLockElement === canvas; if (hadLock && !has) game.pause(); hadLock = has; });
   const leave = () => { input.releaseAll(); if (!game.scripted) game.pause(); };
@@ -366,7 +365,7 @@ async function run(host, params, game, data, character) {
   const saved = !params.has('spawn') && !game.scripted && loadPosition(terrain.size, SPORTS.map((s) => s.id));
   if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn'));
   if (SPORTS.some((s) => s.id === params.get('sport'))) game.setSport(params.get('sport'));
-  views.enterTitle(view.pos, sky.sunDir); views.title(0); await built(0.04, 'Preparing the light', 'light');
+  views.enterTitle(view.pos, sky.sunDir); views.title(0); await built(0.02, 'Letting the light in', 'light');
 
   /** Step the physics without rendering, for scripted play-tests. `held` is a set of controls, plus camYaw and camPitch. */
   game.sim = (seconds, held = {}, press = [], release = []) => {
@@ -386,7 +385,7 @@ async function run(host, params, game, data, character) {
       const key = `${[].concat(o.material).map((m) => m.uuid)} ${o.isInstancedMesh ? !!o.instanceColor : ''} ${o.isSkinnedMesh} ${o.castShadow} ${o.receiveShadow}`;
       o.visible = !seen.has(key) || o.children.length > 0; o.frustumCulled = false; seen.add(key);
     });
-    await Promise.all([early, buildShaders(renderer, scene, camera, post.composer.inputBuffer), post.compile()]); if (gone) return; await built(0.10);
+    await Promise.all([...early, buildShaders(renderer, scene, camera, post.composer.inputBuffer), post.compile()]); if (gone) return; await built(0.10);
     renderer.info.reset(); post.render(0); for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
     progress.finish(); last = performance.now(); window.__game = game; loop();
   };
