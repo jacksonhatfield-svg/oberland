@@ -5,6 +5,7 @@ import { patchLit } from './lighting.js';
 import { PAINT, STEEL, TIMBER, STONE, SLATS, LOGS, LAMP, ROCK, PAVING, FLOWERS } from './kit.js';
 import { Fittings } from './town/furniture.js';
 import { busStops } from './town/stops.js';
+import { stationYard } from './town/yard.js';
 import { PLACES } from './places.js';
 
 const VILLAGES = [[3300, 5700, 900], [4500, 1450, 900], [5560, 700, 1000], [3290, 7200, 560], [4030, 7300, 560], [4500, 2500, 700]]; // centre and extent
@@ -19,7 +20,7 @@ export function roadMap(T, cx, cz, across) {
 }
 
 export function* addVillageProps(B, storey) {
-  const fit = (B.fit = new Fittings()); dressWalls(B, storey); yield; doorways(B); yield; ornaments(B, storey, fit.paint); shopFronts(B, fit.art); yield; B.stops = busStops(B, fit); yield; dressGround(B); yield;
+  const fit = (B.fit = new Fittings()); dressWalls(B, storey); yield; doorways(B); yield; ornaments(B, storey, fit.paint); shopFronts(B, fit.art); yield; B.stops = busStops(B, fit); stationYard(B, fit); yield; dressGround(B); yield;
   for (const [x, z, size] of VILLAGES) { alongRoads(B, x, z, size, fit.lamps); yield; } B.group.add(addSigns(B));
 }
 
@@ -179,13 +180,14 @@ export function lightPools(all, decks, T) {
   const cell = (x, z) => { const k = `${x >> 8}|${z >> 8}`; if (!cells.has(k)) cells.set(k, { pos: [], pool: [], idx: [] }); return cells.get(k); }, dim = new Set(); // on a deck two sheets lie over each other, so each gives less
   for (const q of decks) { const mx = (q[0][0] + q[2][0]) / 2, mz = (q[0][2] + q[2][2]) / 2, half = Math.hypot(q[0][0] - mx, q[0][2] - mz), up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) > (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]); for (const l of lamps) if (Math.hypot(l[0] - mx, l[1] - mz) < half + R * 0.7) { const [x, z] = l, { pos, pool, idx } = cell(x, z), b = pos.length / 3; for (const c of q) { pos.push(c[0], c[1] + 0.02, c[2]); pool.push((c[0] - x) / R, (c[2] - z) / R, 0.22); } dim.add(l); idx.push(...(up ? [b, b + 1, b + 2, b, b + 2, b + 3] : [b, b + 2, b + 1, b, b + 3, b + 2])); } }
   for (const l of lamps) {
-    const [x, z] = l, { pos, pool, idx } = cell(x, z), b = pos.length / 3, give = dim.has(l) ? 0.35 : 0.9, y = T.height(x, z), rough = [[5, 0], [-5, 0], [0, 5], [0, -5]].reduce((a, [i, j]) => a + Math.abs(T.height(x + i, z + j) + T.height(x - i, z - j) - 2 * y), 0), N = rough > 1.2 ? 16 : 8;
+    const [x, z] = l, { pos, pool, idx } = cell(x, z), b = pos.length / 3, give = dim.has(l) ? 0.35 : 0.9, y = T.height(x, z), rough = [[5, 0], [-5, 0], [0, 5], [0, -5]].reduce((a, [i, j]) => a + Math.abs(T.height(x + i, z + j) + T.height(x - i, z - j) - 2 * y), 0), N = rough > 0.4 ? 16 : 8;
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1, v = j / N * 2 - 1, px = x + u * R, pz = z + v * R; pos.push(px, T.height(px, pz), pz); pool.push(u, v, give); if (i < N && j < N) { const a = b + j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } }
   }
   const parts = [...cells.values()].map(({ pos, pool, idx }) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aPool', new THREE.Float32BufferAttribute(pool, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geo.setIndex(idx); return { geo, range: 1200 }; });
-  const m = patchLit(new THREE.MeshStandardMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, roughness: 1 }), {
+  const m = patchLit(new THREE.MeshStandardMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -40 }), {
     key: 'pool', vertexPars: 'attribute vec3 aPool; varying vec3 vPool;', vertex: '{ vPool = aPool; vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); transformed += d / l * min( 0.09 + l * 0.007, l * 0.3 ); }', fragmentPars: 'varying vec3 vPool;',
-    fragmentEmissive: 'float pl = max( 0.0, 1.0 - length( vPool.xy ) ); totalEmissiveRadiance = vec3( 1.0, 0.60, 0.28 ) * pl * pl * vPool.z * smoothstep( 0.3, 1.0, uNight );',
+    fragmentColor: 'float pl = max( 0.0, 1.0 - length( vPool.xy ) ); diffuseColor.a = min( pl * 3.0, 1.0 );', // haze and sheen would show the sheet itself
+    fragmentEmissive: 'totalEmissiveRadiance = vec3( 1.0, 0.60, 0.28 ) * pl * pl * vPool.z * smoothstep( 0.3, 1.0, uNight );',
   });
   return batch(T, parts, m, { order: 1 });
 }

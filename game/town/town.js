@@ -13,6 +13,7 @@ export class Town {
   constructor(scene, terrain, buildings, lifts) {
     const fits = [buildings.fit, lifts.fit], all = (key) => fits.flatMap((f) => f[key]); this.group = new THREE.Group(); scene.add(this.group);
     const pools = lightPools(all('lamps'), all('decks'), terrain), signs = artMesh(all('art')); this.group.add(pools, signs, artMesh(all('paint'), { blend: true })); signs.frustumCulled = false; signs.onBeforeRender = () => { pools.visible = shared.uNight.value > 0.02; }; // nothing to draw by day
+    const panes = all('panes'), glass = new THREE.BufferGeometry(); glass.setAttribute('position', new THREE.Float32BufferAttribute(panes.flat(2), 3)); glass.setAttribute('normal', new THREE.Float32BufferAttribute(panes.flatMap(([a, b]) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, n = [(a[2] - b[2]) / l, 0, (b[0] - a[0]) / l]; return [n, n, n, n].flat(); }), 3)); glass.setIndex(panes.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((v) => i * 4 + v))); const shelters = new THREE.Mesh(glass, lifts.glass); shelters.frustumCulled = false; shelters.renderOrder = 4; this.group.add(shelters);
     this.solids = [{ walls: all('walls'), floors: [...all('floors'), ...buildings.covers.map((v) => { const y = (v[0][1] + v[1][1] + v[2][1]) / 3 + ROOF; return v.map(([x, , z]) => [x, y, z]); })] }]; this.crowd = all('crowd');
     /** Where no tree should stand: { x, z }. */
     this.spots = buildings.stops.stops.map(({ x, z }) => ({ x, z }));

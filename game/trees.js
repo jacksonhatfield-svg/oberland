@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { patchLit } from './lighting.js';
 import { ORDER } from './terrain.js';
 import { makeFoliageTexture, boughUv, leafUv, BARK_UV, HEART_UV, SOLID } from './foliage.js';
+import { YARD_TREES } from './town/yard.js';
 
 const _foot = new Float32Array(6);
 const rand = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -177,7 +178,7 @@ export class Trees {
         const o = k * 6, j = Math.min((b + 1) * band - 1, Math.max(b * band, dv.getUint16(o + 2, true) >> 4));
         const i = Math.min(N - 2, Math.max(1, dv.getUint16(o, true) >> 4)), p = ((j - b * band + 1) * N + i) * 4;
         const x = (i + 0.5) * 2, z = (j + 0.5) * 2, T = this.terrain, dx = T.height(x + 3, z) - T.height(x - 3, z), dz = T.height(x, z + 3) - T.height(x, z - 3);
-        if (dv.getUint8(o + 4) > 168 || dx * dx + dz * dz > 108 || Math.max(px[p], px[p + 1], px[p + 2]) > 80 || px[p + 6] > 80 || px[p - 2] > 80 || px[p + 2 + N * 4] > 80 || px[p + 2 - N * 4] > 80) { dv.setUint8(o + 4, 0); gone++; }
+        if (YARD_TREES.some(([a, c]) => Math.abs(a - x) < 2 && Math.abs(c - z) < 2)) continue; if (dv.getUint8(o + 4) > 168 || dx * dx + dz * dz > 108 || Math.max(px[p], px[p + 1], px[p + 2]) > 80 || px[p + 6] > 80 || px[p - 2] > 80 || px[p + 2 + N * 4] > 80 || px[p + 2 - N * 4] > 80) { dv.setUint8(o + 4, 0); gone++; }
       }
     }
     return gone;

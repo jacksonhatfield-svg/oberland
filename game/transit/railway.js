@@ -221,9 +221,10 @@ function platform(k, t, stop, index, half, side, w, lifts, terrain, main) {
   const near = w + 1.62, far = near + 3.3, s = stop.s, cut = ends(Math.max(0, s - half), Math.min(t.length, s + half), 4).map((q) => frameAt(t, q)), top = 0.05 - RAIL;
   for (let i = 1; i < cut.length; i++) {
     const p = cut[i - 1], q = cut[i], strip = (r0, r1, u) => facing(k, [p.place(side * r0, u), q.place(side * r0, u), q.place(side * r1, u), p.place(side * r1, u)], 0, 1, 0);
-    k.mat(PAVING, 0x9a958b, { rough: 0.9 }); strip(near, far, top); lifts.fit.decks.push([p.place(side * near, top), q.place(side * near, top), q.place(side * far, top), p.place(side * far, top)]); k.mat(PAINT, 0xe8e4da, { rough: 0.8 }); strip(near + 0.35, near + 0.47, top + 0.012);
-    k.mat(...coping); k.beam(p.place(side * near, top - 0.06), q.place(side * near, top - 0.06), 0.34, 0.2);
+    k.mat(PAVING, 0x9a958b, { rough: 0.9, snow: false }); strip(near, far, top); lifts.fit.decks.push([p.place(side * near, top), q.place(side * near, top), q.place(side * far, top), p.place(side * far, top)]); k.mat(PAINT, 0xe8e4da, { rough: 0.8, snow: false }); strip(near + 0.35, near + 0.47, top + 0.012);
+    k.mat(...coping); k.beam(p.place(side * near, top - 0.06), q.place(side * near, top - 0.06), 0.34, 0.2).beam(p.place(side * far, top - 0.5), q.place(side * far, top - 0.5), 0.2, 1.1);
   }
+  for (const f of [cut[0], cut[cut.length - 1]]) k.beam(f.place(side * near, top - 0.5), f.place(side * (far + 0.1), top - 0.5), 0.2, 1.1);
   const spot = (d, r) => { const f = frameAt(t, clamp(s + d, 0, t.length)); return { f, p: f.place(side * (far + r), top) }; }, yaw = (f) => f.yaw + (side > 0 ? -1 : 1) * -Math.PI / 2; // +z out over the platform, towards the track
   dressStation(k, lifts.fit, {
     name: stop.name, index, half, deep: far - near, main, cable: t.cable, snowy: terrain.height(t.x[0], t.z[0]) > terrain.snowLine, seed: Math.round(t.length + index * 5),

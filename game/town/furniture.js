@@ -5,12 +5,14 @@ export const iron = [STEEL, 0x2b3033, { rough: 0.6, snow: false }], zinc = [STEE
 
 /** Collects what one layer puts into the world besides the kit's geometry: printed panels, clock hands, lamps that light the ground, walls and floors to bump into and stand on, people. */
 export class Fittings {
-  constructor() { this.art = []; this.paint = []; this.clocks = []; this.lamps = []; this.walls = []; this.floors = []; this.decks = []; this.crowd = []; }
+  constructor() { this.art = []; this.paint = []; this.clocks = []; this.lamps = []; this.walls = []; this.floors = []; this.decks = []; this.crowd = []; this.panes = []; }
   /** A picture in the frame the kit is in. */
   pin(k, name, x, y, z, turn = 0, more) { const [ox, oy, oz, c, s] = k.o; this.art.push({ name, x: ox + x * c + z * s, y: oy + y, z: oz - x * s + z * c, yaw: Math.atan2(s, c) + turn, ...more }); return this; }
   lamp(k, x, z) { const [ox, , oz, c, s] = k.o; this.lamps.push([ox + x * c + z * s, oz - x * s + z * c]); return this; }
   /** A wall from [x, z] to [x, z] and a floor given by its corners, for collisions. */
   wall(k, [x0, z0], [x1, z1], lo, hi) { const [ox, oy, oz, c, s] = k.o; this.walls.push([ox + x0 * c + z0 * s, oz - x0 * s + z0 * c, ox + x1 * c + z1 * s, oz - x1 * s + z1 * c, oy + lo, oy + hi]); return this; }
+  /** A see-through pane from [x, z] to [x, z], between two heights. */
+  pane(k, [x0, z0], [x1, z1], lo, hi) { const [ox, oy, oz, c, s] = k.o; this.panes.push([[x0, lo, z0], [x1, lo, z1], [x1, hi, z1], [x0, hi, z0]].map(([x, y, z]) => [ox + x * c + z * s, oy + y, oz - x * s + z * c])); return this; }
   floor(k, corners) { const [ox, oy, oz, c, s] = k.o, q = corners.map(([x, y, z]) => [ox + x * c + z * s, oy + y, oz - x * s + z * c]); this.floors.push(q); this.decks.push(q); return this; }
   /** Clock with a face on both sides, or one if it hangs on a wall. */
   clock(k, x, y, z, size = 0.62, turn = 0, both = true) {
@@ -42,7 +44,7 @@ export function noticeCase(k, fit, names, x, z, widths) {
 /** Ticket machine: a steel cabinet with a lit screen and a slot. */
 export function ticketMachine(k, fit, x, z) {
   k.mat(...zinc).box(x, 0.93, z - 0.03, 0.74, 1.82, 0.42).mat(PAINT, 0x9e2a22, { rough: 0.4 }).box(x, 0.93, z + 0.2, 0.78, 1.88, 0.1).box(x, 1.89, z, 0.8, 0.07, 0.54).mat(PAINT, 0x2a2f32, { rough: 0.4, snow: false }).box(x, 1.24, z + 0.255, 0.62, 0.72, 0.02).box(x, 0.02, z, 0.84, 0.14, 0.56).mat(...zinc).box(x + 0.06, 0.66, z + 0.26, 0.36, 0.16, 0.03).box(x + 0.21, 1.1, z + 0.27, 0.09, 0.05, 0.03);
-  k.mat(PAINT, 0xb9d2dc, { rough: 0.2, snow: false }).box(x - 0.06, 1.36, z + 0.27, 0.36, 0.28, 0.015).mat(LAMP, 0xdfeefc, { snow: false }).box(x - 0.06, 1.47, z + 0.279, 0.32, 0.03, 0.006); k.mat(PAINT, 0x14181a, { rough: 0.6, snow: false }); for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) k.box(x - 0.16 + i * 0.055, 1.02 + j * 0.045, z + 0.268, 0.035, 0.028, 0.012); fit.pin(k, 'plate_tickets', x, 1.72, z + 0.262, 0, { w: 0.72, snow: false, glow: 0.4 });
+  k.mat(PAINT, 0xb9d2dc, { rough: 0.2, snow: false }).box(x - 0.06, 1.36, z + 0.27, 0.36, 0.28, 0.015).mat(LAMP, 0xdfeefc, { snow: false }).box(x - 0.06, 1.47, z + 0.279, 0.32, 0.03, 0.006); k.mat(PAINT, 0x14181a, { rough: 0.6, snow: false }); for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) k.box(x - 0.16 + i * 0.055, 1.02 + j * 0.045, z + 0.268, 0.035, 0.028, 0.012); fit.pin(k, 'line_map', x, 1.12, z - 0.246, Math.PI, { w: 0.62, snow: false, glow: 0.3 }); fit.pin(k, 'plate_tickets', x, 1.72, z + 0.262, 0, { w: 0.72, snow: false, glow: 0.4 });
 }
 /** Hoops with `n` bicycles in them. */
 export function bikeRack(k, x, z, n = 3) {
@@ -70,11 +72,11 @@ export function shelter(k, fit, wide, deep, { hue = 0x5d4029, gable = true, noti
   const w = wide / 2, H = 2.35, bright = [TIMBER, 0x8a5f39, { rough: 0.85, snow: false }], clad = [SLATS, hue, { rough: 0.9, snow: false }];
   k.mat(...slab).box(0, -0.35, -deep / 2 + 0.1, wide + 0.3, 0.8, deep + 0.5); k.mat(...clad).box(0, 0.6, -deep, wide, 1.1, 0.07); for (const e of [-1, 1]) k.box(e * w, 0.6, -deep * 0.62, 0.07, 1.1, deep * 0.76);
   k.mat(TIMBER, hue, { rough: 0.85, snow: false }); for (const e of [-1, 1]) { k.box(e * w, H / 2, -deep, 0.14, H, 0.14).box(e * w, H / 2, -0.06, 0.14, H, 0.14).beam([e * w, 1.8, -0.06], [e * (w - 0.55), H, -0.06], 0.1).box(e * w, H - 0.06, -deep / 2, 0.12, 0.14, deep).box(e * w, 1.19, -deep * 0.62, 0.1, 0.07, deep * 0.76); } k.box(0, H - 0.02, -0.06, wide + 0.3, 0.17, 0.15).box(0, H - 0.02, -deep, wide + 0.3, 0.17, 0.15).box(0, 1.19, -deep, wide, 0.07, 0.1);
-  const n = Math.max(2, Math.round(wide / 1.2)); for (let i = 1; i < n; i++) k.box(-w + i * wide / n, 1.75, -deep, 0.06, 1.1, 0.06); k.mat(PAINT, 0x26343a, { rough: 0.12, snow: false }).box(0, 1.75, -deep, wide - 0.1, 1.02, 0.02); for (const e of [-1, 1]) k.box(e * w, 1.75, -deep * 0.62, 0.02, 1.02, deep * 0.76 - 0.1);
+  const n = Math.max(2, Math.round(wide / 1.2)); for (let i = 1; i < n; i++) k.box(-w + i * wide / n, 1.75, -deep, 0.06, 1.1, 0.06); fit.pane(k, [-w, -deep], [w, -deep], 1.22, 2.28); for (const e of [-1, 1]) fit.pane(k, [e * w, -deep], [e * w, -deep * 0.24], 1.22, 2.28);
   k.mat(...bright).box(0, 0.48, -deep + 0.32, wide - 0.5, 0.06, 0.4); for (let i = 0; i <= n; i++) k.box(-w + 0.4 + i * (wide - 0.8) / n, 0.26, -deep + 0.32, 0.07, 0.42, 0.32);
   const R = w + 0.45, F = 0.62, B = -deep - 0.45, m = (F + B) / 2, y0 = H + 0.08, rise = gable ? 0.75 : 0.34, planes = gable ? [[F, y0, m, y0 + rise], [B, y0, m, y0 + rise]] : [[F, y0 + rise, B, y0]];
   for (const [z0, a, z1, b] of planes) { const flip = z0 < z1, q = (p) => (flip ? k.quad(p[1], p[0], p[3], p[2]) : k.quad(...p)); k.mat(STEEL, 0x3f4448, { rough: 0.7 }); q([[-R, a + 0.1, z0], [R, a + 0.1, z0], [R, b + 0.1, z1], [-R, b + 0.1, z1]]); k.mat(...bright); q([[R, a, z0], [-R, a, z0], [-R, b, z1], [R, b, z1]]); for (let i = 0, c = Math.round(R * 2 / 0.75); i <= c; i++) k.beam([-R + 0.08 + i * (2 * R - 0.16) / c, a - 0.03, z0 + Math.sign(z1 - z0) * 0.03], [-R + 0.08 + i * (2 * R - 0.16) / c, b - 0.03, z1], 0.07, 0.1); k.mat(TIMBER, 0x8a7a66, { rough: 0.85 }); for (const e of [-1, 1]) k.beam([e * R, a + 0.03, z0], [e * R, b + 0.03, z1], 0.05, 0.2); k.box(0, a + 0.03, z0, 2 * R, 0.18, 0.05); }
   if (gable) { k.mat(...clad); for (const e of [-1, 1]) for (const f of [1, -1]) { const p = [[e * w, H, -0.06], [e * w, H, -deep], [e * w, y0 + rise * 0.86, m], [e * w, y0 + rise * 0.86, m]]; k.quad(...(f > 0 ? p : [p[1], p[0], p[2], p[3]])); } }
   k.mat(LAMP, 0xfff2dc, { snow: false }).box(0, H - 0.13, -deep / 2, Math.min(1.2, wide * 0.4), 0.05, 0.12); fit.lamp(k, 0, 0.6);
-  let u = -widths.reduce((s, x) => s + x + 0.12, -0.12) / 2; notices.forEach((name, i) => { fit.pin(k, name, u + widths[i] / 2, 1.62, -deep + 0.045, 0, { w: widths[i], snow: false, glow: 0.5 }); u += widths[i] + 0.12; });
+  let u = -widths.reduce((s, x) => s + x + 0.12, -0.12) / 2; notices.forEach((name, i) => { fit.pin(k, name, u + widths[i] / 2, 1.62, -deep + 0.045, 0, { w: widths[i], snow: false, glow: 0.5, back: true }); u += widths[i] + 0.12; });
 }

@@ -3,6 +3,7 @@
 import { place, roll } from './meadow.js';
 import { LINES } from './explore/lines.js';
 import { PLACES } from './places.js';
+import { YARD_TREES } from './town/yard.js';
 
 const LOW = 760, HIGH = 1010, CELL = 32; // metres above the sea between which the valley floor lies, and of the lookup of houses
 
@@ -32,6 +33,7 @@ export function plant(data, terrain) {
     for (let u = 0; u < rows + 1; u++) for (let v = 0; v < rows; v++) { const [a, b] = roll(i * 16 + u, 5003 + v); if (a < 0.12) continue; const p = (u - rows / 2) * 7.5 + (a - 0.5) * 1.6, q = (v - (rows - 1) / 2) * 7.5 + (b - 0.5) * 1.6; put(best[0] + p * c - q * s, best[1] + p * s + q * c, 3.4 + 2.2 * b, 6); }
     if (own > 0.6) { const a = own * 40; put(o[0] + Math.cos(a) * (o[4] + 9), o[1] + Math.sin(a) * (o[4] + 9), 11 + 6 * pick, 6); }
   });
+  for (const [x, z, h] of YARD_TREES) { added[Math.floor(z / size * n) * n + Math.floor(x / size * n)].push(x, z, h); count++; }
   let total = 0; for (const c of trees.counts) total += c;
   const old = new Uint8Array(trees.records.buffer, trees.records.byteOffset, total * 6), all = new Uint8Array((total + count) * 6), view = new DataView(all.buffer), counts = trees.counts.slice(); let from = 0, to = 0;
   for (let c = 0; c < counts.length; c++) {
