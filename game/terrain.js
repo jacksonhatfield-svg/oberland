@@ -409,8 +409,9 @@ const TERRAIN_FRAG = /* glsl */ `
   col *= mix(0.84 + 0.32 * nB.g, 1.0, green) * (0.28 + 1.44 * turfH);
   if (green > 0.3 && dist < 700.0) { // waves of wind through standing hay, and drifts of flowers too far off to be drawn singly
     float gust = textureLod(uFbm, (vWPos.xz - uDrift) / 160.0, 0.0).g; col *= 1.0 + (gust - 0.5) * 0.55 * smoothstep(0.35, 0.8, S.tall) * (1.0 - smoothstep(300.0, 700.0, dist));
-    float f = bloomDensity(nB, worn, S.tall, 0.0) * green * (1.0 - forest0) * (1.0 - smoothstep(350.0, 700.0, dist)); if (f > 0.0) { float dots = mix(smoothstep(0.62, 0.80, vnoise(vWPos.xz * 3.7) * 0.6 + vnoise(vWPos.zx * 1.3) * 0.4), 0.13, smoothstep(0.06, 0.25, pix)); // single heads, then only their colour
-      col = mix(col, bloomColor(bloomKind(fract(vnoise(vWPos.xz * 0.6) * 7.0), vWPos.y, S.tall, S.wet, 0.0, nB)), f * dots * 0.55 * smoothstep(8.0, 25.0, dist)); }
+    float f = bloomDensity(nB, worn, S.tall, 0.0) * green * (1.0 - forest0), heads = f * smoothstep(8.0, 25.0, dist) * smoothstep(75.0, 35.0, dist);
+    if (heads > 0.0) col = mix(col, bloomColor(bloomKind(clamp(0.5 + (worn - 0.5) * 2.5, 0.0, 1.0), vWPos.y, S.tall, S.wet, 0.0, nB)), heads * 0.6 * smoothstep(0.62, 0.80, vnoise(vWPos.xz * 3.7) * 0.6 + vnoise(vWPos.zx * 1.3) * 0.4)); // single heads, then only their colour
+    col = mix(col, mix(vec3(0.30, 0.24, 0.05), vec3(0.24, 0.20, 0.17), smoothstep(0.35, 0.65, nB.b)), f * 0.16 * smoothstep(20.0, 60.0, dist));
   }
   col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * smoothstep(0.75, 0.6, nW.y) * 0.6);
   float forest = forest0, farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
