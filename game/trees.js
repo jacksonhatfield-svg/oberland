@@ -192,7 +192,7 @@ export class Trees {
       line.forEach(([x, z], i) => { const [u, v] = line[(i + 1) % line.length], steps = Math.ceil(Math.hypot(u - x, v - z) / C) || 1; for (let s = 0; s < steps; s++) paint(x + (u - x) * s / steps, z + (v - z) * s / steps, C, 1); });
       if (box.max.x - box.min.x > C && box.max.y - box.min.y > C) for (let z = box.min.y; z < box.max.y; z += C) for (let x = box.min.x; x < box.max.x; x += C) if (water.inRiver(x, z)) paint(x, z, 1, 1);
     }
-    const round = [...water.falls.map((f) => [f.lip.x, f.lip.z, 16]), ...spots.map((s) => [s.x, s.z, 12])]; for (const [x, z, r] of round) paint(x, z, r, 2);
+    const round = [...water.falls.map((f) => [f.lip.x, f.lip.z, 16]), ...(water.crossings?.plots || []).map((p) => [p[0], p[1], p[4] + 1.5]), ...spots.map((s) => [s.x, s.z, 12])]; for (const [x, z, r] of round) paint(x, z, r, 2);
     for (const l of lifts.lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 6) { lane.at(s, p); paint(p.x, p.z, 6, 4); const k = (p.z >> 4) * n + (p.x >> 4); if (!near.has(k)) near.set(k, []); near.get(k).push(p.x, p.y, p.z); }
     for (let i = 0, total = this.offsets.at(-1) + this.counts.at(-1); i < total; i++) {
       const o = i * 6, x = rec.getUint16(o, true) / 65535 * size, z = rec.getUint16(o + 2, true) / 65535 * size, m = mark[Math.min(n - 1, z >> 4) * n + Math.min(n - 1, x >> 4)]; if (!m) continue;

@@ -9,6 +9,7 @@ import { Trees } from './trees.js';
 import { Buildings } from './buildings.js';
 import { Lifts } from './lifts.js';
 import { Water } from './water.js';
+import { addCrossings } from './crossings.js';
 import { loadCharacter } from './character.js';
 import { Input, blankStep } from './input.js';
 import { FixedClock, STEP } from './clock.js';
@@ -105,7 +106,7 @@ function run(host, params, game, data, character) {
   hud.buildMapImage(data, terrain);
 
   const world = (game.world = { terrain, buildings, lifts, particles, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
-  initWorld(world, data);
+  initWorld(world, data); addCrossings(world.collision, water.crossings);
   const fx = new Fx(scene, world, data);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
   world.crowd = []; // places for people, filled by the village and the stations before life is made: { x, y, z, yaw, pose, prop }

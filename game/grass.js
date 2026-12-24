@@ -156,12 +156,15 @@ export class Grass {
 
   /** How close the nearest house wall is, so that nothing grows through its floor or the slabs round it. */
   _plot(houses) {
-    const n = PLOT, k = this.terrain.size / n, a = (this.plot = new Uint8Array(n * n));
-    for (const [x, z, c, s, w, d] of houses) {
+    this.plot = new Uint8Array(PLOT * PLOT); const t = (this.tPlot = new THREE.DataTexture(this.plot, PLOT, PLOT, THREE.RedFormat)); t.magFilter = t.minFilter = THREE.LinearFilter; this.keepBare(houses); return t;
+  }
+  /** Nothing grows on these: [x, z, cos, sin, half length, half width] each. */
+  keepBare(boxes) {
+    const n = PLOT, k = this.terrain.size / n, a = this.plot; this.tPlot.needsUpdate = true;
+    for (const [x, z, c, s, w, d] of boxes) {
       const r = Math.hypot(w, d) + APRON, i0 = Math.max(0, Math.floor((x - r) / k)), i1 = Math.min(n - 1, Math.ceil((x + r) / k)), j1 = Math.min(n - 1, Math.ceil((z + r) / k));
       for (let j = Math.max(0, Math.floor((z - r) / k)); j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = (i + 0.5) * k - x, pz = (j + 0.5) * k - z, v = 255 * (1 - Math.hypot(Math.max(0, Math.abs(px * c + pz * s) - w), Math.max(0, Math.abs(pz * c - px * s) - d)) / APRON); if (v > a[j * n + i]) a[j * n + i] = v; }
     }
-    const t = (this.tPlot = new THREE.DataTexture(a, n, n, THREE.RedFormat)); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
 
   update(camera, frustum) {

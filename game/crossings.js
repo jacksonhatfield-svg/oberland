@@ -1,0 +1,63 @@
+// The bridges over the Lütschine: where a road or a path meets the river, a deck from bank to bank that can be ridden on.
+import { Kit, PAINT, STEEL, TIMBER, STONE } from './kit.js';
+
+// [x, z, direction of the road in degrees, half the width of the water, half the width of the deck, kind], measured on the 2 m masks of roads and river
+const STONE_ARCH = 0, CONCRETE = 1, BEAM = 2, FOOT = 3, LIST = [
+  [4281, 7977, 42, 6, 1.9, BEAM], [4129, 7471, 114, 3.5, 2.2, STONE_ARCH], [4051, 7399, 126, 5.5, 2.3, CONCRETE], [3881, 6828, 177, 6.5, 1.8, BEAM], [3935, 6139, 15, 6.5, 0.95, FOOT], [4254, 5431, 39, 5.5, 2.2, CONCRETE],
+  [4455, 4717, 15, 5, 2.1, CONCRETE], [4821, 3916, 18, 4, 0.95, FOOT], [4842, 3070, 171, 5, 0.9, FOOT], [4809, 2935, 159, 5, 0.95, FOOT], [4675, 2473, 159, 7, 0.9, FOOT], [4572, 2169, 0, 5.5, 0.9, FOOT],
+  [4530, 1933, 24, 6, 3.7, STONE_ARCH], [4540, 1485, 0, 6.5, 0.9, FOOT], [4582, 1357, 12, 7, 2.1, CONCRETE], [4489, 1241, 144, 5.5, 2, BEAM], [4386, 848, 96, 9.5, 1.8, BEAM], [4271, 531, 159, 5.5, 2.6, CONCRETE],
+];
+const PAD = 2.6; // as in collision.js: the widest query that need not look in neighbouring cells
+const RAMP = 2.4, LIFT = 0.13; // metres of slope from the deck down to the ground, and how far the deck stands above its ends
+
+/** Where the deck starts and ends: the shoulder of either bank, cut down if one side stands much higher than the other. */
+function span(T, x, z, c, s, half) {
+  const h = (t) => T.height(x + c * t, z + s * t), top = [-1, 1].map((d) => { let m = -1e9; for (let e = 0; e <= 9; e += 0.5) m = Math.max(m, h(d * (half + e))); return m; }), high = [Math.min(top[0], top[1] + 1.6), Math.min(top[1], top[0] + 1.6)];
+  return [-1, 1].map((d, i) => { let e = 0.5; while (e < 9 && h(d * (half + e)) < high[i] - 0.12) e += 0.25; return [d * (half + e), h(d * (half + e)) + LIFT]; });
+}
+
+/** { parts for one batch, solids for the collision grids, plots to keep free of grass }. */
+export function crossings(T) {
+  const parts = [], floors = [], walls = [], plots = [];
+  for (const [x, z, deg, half, w, kind] of LIST) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), [[t0, y0], [t1, y1]] = span(T, x, z, c, s, half), L = t1 - t0, k = new Kit(), y = (t) => y0 + (y1 - y0) * (t - t0) / L, P = (t, r, u = 0) => [x + c * t - s * r, y(t) + u, z + s * t + c * r];
+    const face = (pts, nx, ny, nz) => { const [p, q, r] = pts, ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2]; k.quad(...((uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz < 0 ? pts.reverse() : pts)); };
+    const slab = (r0, r1, lo, hi, a0 = t0, a1 = t1) => { face([P(a0, r0, hi), P(a1, r0, hi), P(a1, r1, hi), P(a0, r1, hi)], 0, 1, 0); face([P(a0, r0, lo), P(a1, r0, lo), P(a1, r1, lo), P(a0, r1, lo)], 0, -1, 0); for (const [r, d] of [[r0, -1], [r1, 1]]) face([P(a0, r, lo), P(a1, r, lo), P(a1, r, hi), P(a0, r, hi)], -s * d, 0, c * d); for (const [t, d] of [[a0, -1], [a1, 1]]) face([P(t, r0, lo), P(t, r1, lo), P(t, r1, hi), P(t, r0, hi)], c * d, 0, s * d); };
+    const posts = (step, fn) => { const n = Math.max(2, Math.round((L - 0.5) / step)); for (let i = 0; i <= n; i++) fn(t0 + 0.25 + (L - 0.5) * i / n, i, n); };
+    const road = [PAINT, 0x46443f, { rough: 1, snow: false }], concrete = [STONE, 0xa09c93, { rough: 0.9 }], wood = [TIMBER, 0x5f574c, { rough: 0.95 }];
+    // the banks are held by a wall on either side, set well into the ground, and the road comes down to the meadow behind it
+    const ends = [[t0, -1], [t1, 1]].map(([t, d]) => { const o = t + d * RAMP, g = (r) => { const p = P(o, r); return [p[0], T.height(p[0], p[2]) - 0.04, p[2]]; }, ramp = [P(t, -w), P(t, w), g(w), g(-w)]; k.mat(...(kind === FOOT ? [PAINT, 0x6d655a, { rough: 1, snow: false }] : road)); face(ramp.slice(), 0, 1, 0); for (const r of [-w, w]) { const e = g(r), q = P(t, r); k.mat(...concrete); face([q, e, [e[0], e[1] - 1, e[2]], [q[0], q[1] - 1, q[2]]], r * -s, 0, r * c); } return ramp; });
+    k.mat(...concrete); const arch = kind === STONE_ARCH; if (arch) k.mat(STONE, 0x8d8575, { rough: 0.95 });
+    for (const [t, d] of [[t0, 1], [t1, -1]]) slab(-w - 0.15, w + 0.15, -3.6, -0.25, Math.min(t, t + d * 0.7), Math.max(t, t + d * 0.7));
+    if (arch) { // a flat stone vault with solid parapets
+      const n = 12, u = (i) => { const q = i / n * 2 - 1; return -0.55 - 1.75 * (1 - Math.sqrt(1 - q * q * 0.96)); }, at = (i) => t0 + 0.6 + (L - 1.2) * i / n;
+      for (let i = 0; i < n; i++) { for (const d of [-1, 1]) face([P(at(i), d * (w + 0.3), u(i)), P(at(i + 1), d * (w + 0.3), u(i + 1)), P(at(i + 1), d * (w + 0.3)), P(at(i), d * (w + 0.3))], -s * d, 0, c * d); face([P(at(i), -w - 0.3, u(i)), P(at(i + 1), -w - 0.3, u(i + 1)), P(at(i + 1), w + 0.3, u(i + 1)), P(at(i), w + 0.3, u(i))], 0, -1, 0); }
+      for (const d of [-1, 1]) { k.mat(STONE, 0x8d8575, { rough: 0.95 }); const r = [d * w, d * (w + 0.3)].sort((p, q) => p - q); slab(r[0], r[1], -0.05, 0.82, t0 - 1, t1 + 1); k.mat(...concrete); slab(r[0] - 0.05, r[1] + 0.05, 0.82, 0.95, t0 - 1.05, t1 + 1.05); }
+      k.mat(...road); slab(-w, w, -0.3, 0);
+    } else if (kind === FOOT) { // two spruce logs, planks across, and a hand rail on both sides
+      k.mat(...wood); for (const d of [-0.6, 0.6]) k.beam(P(t0 - 0.3, d * w, -0.24), P(t1 + 0.3, d * w, -0.24), 0.26, 0.34);
+      const n = Math.round(L / 0.24); for (let i = 0; i < n; i++) { const t = t0 + L * i / n; k.mat(TIMBER, [0x6f675b, 0x625a4e, 0x7a7265][i * 7 % 3], { rough: 0.95 }); slab(-w - 0.06, w + 0.06, -0.07, (i * 5 % 3) * 0.006 - 0.006, t, t + L / n - 0.022); }
+      k.mat(...wood); for (const d of [-1, 1]) { posts(1.7, (t) => { k.beam(P(t, d * w, -0.3), P(t, d * w, 1.06), 0.1); k.beam(P(t, d * (w + 0.42), -0.2), P(t, d * (w + 0.02), 0.52), 0.07); k.beam(P(t, d * (w - 0.1), -0.13), P(t, d * (w + 0.46), -0.13), 0.09); }); k.beam(P(t0, d * w, 1.1), P(t1, d * w, 1.1), 0.13, 0.07); k.beam(P(t0, d * (w - 0.03), 0.62), P(t1, d * (w - 0.03), 0.62), 0.04, 0.12); }
+    } else {
+      if (kind === BEAM) { k.mat(STEEL, 0x4a3a31, { rough: 0.75 }); for (const d of [-0.72, 0.72]) { slab(d * w - 0.13, d * w + 0.13, -0.9, -0.84); slab(d * w - 0.02, d * w + 0.02, -0.84, -0.2); } k.mat(...wood); slab(-w, w, -0.2, 0); } // rusty girders under a timber deck, or a slab of concrete under tarmac
+      else { k.mat(...concrete); slab(-w - 0.2, w + 0.2, -0.62, -0.02); k.mat(...road); face([P(t0, -w), P(t1, -w), P(t1, w), P(t0, w)], 0, 1, 0); }
+      for (const d of [-1, 1]) {
+        const e = d * (w + 0.06); if (kind === CONCRETE) { k.mat(...concrete); slab(Math.min(e - d * 0.16, e + d * 0.16), Math.max(e - d * 0.16, e + d * 0.16), -0.1, 0.16); } else { k.mat(...wood); slab(Math.min(e - d * 0.2, e), Math.max(e - d * 0.2, e), 0, 0.16); }
+        k.mat(STEEL, 0x59615c, { rough: 0.6 }); posts(1.9, (t) => k.beam(P(t, e, -0.05), P(t, e, 1.06), 0.09, 0.07)); k.beam(P(t0, e, 1.08), P(t1, e, 1.08), 0.09, 0.07); for (const u of [0.42, 0.75]) k.beam(P(t0 + 0.2, e, u), P(t1 - 0.2, e, u), 0.045);
+      }
+    }
+    parts.push({ geo: k.build(), range: 700 }); floors.push([P(t0, -w), P(t1, -w), P(t1, w), P(t0, w)], ...ends);
+    for (const d of [-1, 1]) { const p = P(t0, d * (w + 0.05)), q = P(t1, d * (w + 0.05)); walls.push([p[0], p[2], q[0], q[2], Math.min(p[1], q[1]) - 0.2, Math.max(p[1], q[1]) + 0.95]); }
+    const m = (t0 + t1) / 2; plots.push([x + c * m, z + s * m, c, s, L / 2 + RAMP - 0.4, w + 0.3]);
+  }
+  return { parts, floors, walls, plots };
+}
+
+/** Puts decks and railings into the same grids as roofs and house walls. */
+export function addCrossings(collision, { floors, walls }) {
+  const W = [], R = []; for (const w of walls) W.push(...w);
+  for (const [a, ...rest] of floors) for (let i = 0; i < 2; i++) { const b = rest[i], c = rest[i + 1], d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]), A = ((b[1] - a[1]) * (c[2] - a[2]) - (c[1] - a[1]) * (b[2] - a[2])) / d, B = ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / d; R.push(a[0], a[2], b[0], b[2], c[0], c[2], A, B, a[1] - A * a[0] - B * a[2], 0); }
+  const Grid = collision.walls.constructor, { size } = collision, { cell } = collision.walls, join = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }, w = (collision.wall = join(collision.wall, W)), r = (collision.roofTri = join(collision.roofTri, R)), lo = Math.min, hi = Math.max;
+  collision.walls = new Grid(size, cell, w.length / 6, (i, q) => { const o = i * 6; q[0] = lo(w[o], w[o + 2]) - PAD; q[1] = lo(w[o + 1], w[o + 3]) - PAD; q[2] = hi(w[o], w[o + 2]) + PAD; q[3] = hi(w[o + 1], w[o + 3]) + PAD; });
+  collision.roofs = new Grid(size, cell, r.length / 10, (i, q) => { const o = i * 10; q[0] = lo(r[o], r[o + 2], r[o + 4]); q[1] = lo(r[o + 1], r[o + 3], r[o + 5]); q[2] = hi(r[o], r[o + 2], r[o + 4]); q[3] = hi(r[o + 1], r[o + 3], r[o + 5]); });
+}
