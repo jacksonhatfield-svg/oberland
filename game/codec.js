@@ -1,5 +1,5 @@
 // The packed world files: a binary range coder with adaptive odds, and one model for each kind of data. The same model runs in
-// the packer (tools/pack.mjs) and in the browser's workers, so what comes out is exactly what went in. Whole numbers only.
+// the packer (tools/bake_pack.mjs) and in the browser's workers, so what comes out is exactly what went in. Whole numbers only.
 
 const TOP = 1 << 23, HALF = 1 << 21;
 

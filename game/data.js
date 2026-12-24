@@ -61,7 +61,7 @@ function make(path, fn) {
 }
 
 // --- workers
-const crew = [], jobs = [], workers = () => Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)); let calls = 0, deaths = 0, alone = false;
+const crew = [], jobs = [], workers = () => Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)); let calls = 0, deaths = 0, alone = false;
 function hire() {
   let w; try { w = new Worker(new URL('./data.worker.js', import.meta.url), { type: 'module' }); } catch { deaths = GIVE_UP; return; }
   w.job = null; crew.push(w);
