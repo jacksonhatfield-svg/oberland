@@ -397,9 +397,10 @@ const TERRAIN_FRAG = /* glsl */ `
   // --- turf, soil and forest floor, coloured by the aerial photo
   float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 700.0 ? mix(textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b, 0.5, smoothstep(450.0, 700.0, dist)) : 0.5;
   float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.30, 0.62, cov.r + (worn - 0.5) * 0.55 + (nB.g - 0.5) * 0.25) * step(0.02, cov.r) * (1.0 - 0.8 * smoothstep(0.3, 0.8, cov.g)); // the mask is 8 m coarse: give the edge of the wood its bays back
-  Sward S = sward(vWPos.xz, vWPos.y, nW.y, alb, textureLod(tAlbedo, uv, broadLod).rgb, lines.rgb, textureLod(tLines, uv, max(3.6, broadLod)).g, cov, nA, nB, worn, pix);
+  bool hidden = rock >= 0.99 || rock <= 0.0 && canopy <= 0.0 && lines.r + lines.g + lines.b < 0.02 && nW.y + (nB.g - 0.5) * 0.12 > 0.73 && vWPos.y > uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0 + 90.0; // under bare rock or full snow: the most of any view, and none of the turf would show
+  Sward S = Sward(alb, 0.0, 0.0, 0.0, 0.0); if (!hidden) S = sward(vWPos.xz, vWPos.y, nW.y, alb, textureLod(tAlbedo, uv, broadLod).rgb, lines.rgb, textureLod(tLines, uv, max(3.6, broadLod)).g, cov, nA, nB, worn, pix);
   float lum = dot(alb, vec3(0.3, 0.55, 0.15)), green = S.grass, lay = 0.0, forest0 = canopy;
-  if (rock < 0.99 && near > 0.0 && vWPos.y < uSnowLine + 420.0) {
+  if (!hidden && near > 0.0) {
     vec2 b = textureGrad(tTurf, vWPos.zx / 11.0, px.zx / 11.0, py.zx / 11.0).rg * 2.0 - 1.0; vec3 bump = vec3(b.y, 0.0, b.x) * (0.08 + 0.12 * green);
     if (green < 0.98 || canopy > 0.02) { vec4 t = textureGrad(tTurf, vWPos.xz / 0.95, px.xz / 0.95, py.xz / 0.95); turfH = mix(0.5, t.b, near); peb = mix(0.4, t.a, near); bump += vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.34 * (1.0 - 0.65 * green); }
     if (green > 0.02) { // real blades in two lies of the same tile, swapped every stride or two so that it never repeats
@@ -411,7 +412,7 @@ const TERRAIN_FRAG = /* glsl */ `
     tN = unit(nW - bump * near * (1.0 - rock));
   }
   float scree = 0.0; // stones that came off the wall lie in fans at its foot
-  if (slope > 0.05 && rock < 0.99 && vWPos.y < 1500.0) { scree = smoothstep(0.86, 0.70, unpackN(textureLod(tNormal, uv, 5.0).rg).y) * smoothstep(0.06, 0.15, slope) * smoothstep(0.50, 0.62, nB.r * 0.5 + nB.g * 0.25 + worn * 0.25 + (peb - 0.4) * 0.22 * near); green *= 1.0 - scree * 0.92; }
+  if (slope > 0.05 && !hidden && vWPos.y < 1500.0) { scree = smoothstep(0.86, 0.70, unpackN(textureLod(tNormal, uv, 5.0).rg).y) * smoothstep(0.06, 0.15, slope) * smoothstep(0.50, 0.62, nB.r * 0.5 + nB.g * 0.25 + worn * 0.25 + (peb - 0.4) * 0.22 * near); green *= 1.0 - scree * 0.92; }
   vec3 soil = mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), col = mix(mix(soil, vec3(0.27, 0.255, 0.23) * (0.45 + 1.0 * peb) * (0.7 + 0.6 * nB.b), scree), S.color, green);
   float bare = (1.0 - green) * (1.0 - forest0); col *= 1.0 + bare * (worn - 0.5) * 1.5; turfH = mix(turfH, 0.2 + 0.75 * peb, bare);
   col = mix(col, STRAW * mix(0.35, 1.1, smoothstep(0.25, 0.6, turfH)), lay * (0.32 + 0.45 * S.dry));
