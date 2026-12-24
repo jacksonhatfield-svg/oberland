@@ -1,10 +1,14 @@
 // What fills the space between houses: balconies, wood stacks, benches, lamps that come on at dusk, field fences and yellow hiking signs.
 import * as THREE from 'three';
-import { patchLit, shared } from './lighting.js';
-import { PAINT, STEEL, TIMBER, SLATS, LOGS, LAMP, ROCK, PAVING } from './kit.js';
+import { batch } from './horizon.js';
+import { patchLit } from './lighting.js';
+import { PAINT, STEEL, TIMBER, STONE, SLATS, LOGS, LAMP, ROCK, PAVING, FLOWERS } from './kit.js';
+import { Fittings } from './town/furniture.js';
+import { busStops } from './town/stops.js';
 import { PLACES } from './places.js';
 
 const VILLAGES = [[3300, 5700, 900], [4500, 1450, 900], [5560, 700, 1000], [3290, 7200, 560], [4030, 7300, 560], [4500, 2500, 700]]; // centre and extent
+const BLOOMS = [0xc8102e, 0xd8304a, 0xe86a8a, 0xf0e6e0, 0xb03070];
 const TIMBERS = [0x3a2315, 0x4d2e19, 0x6b4526, 0x7a5432];
 const hash = (a, b = 0) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
@@ -14,11 +18,9 @@ export function roadMap(T, cx, cz, across) {
   return { px, n, x0, z0, road: (x, z) => { const i = Math.floor(x * px), j = Math.floor(z * px); return i < x0 || j < z0 || i >= x0 + n || j >= z0 + n || i >= N || j >= N ? 0 : mask[j * N + i]; } };
 }
 
-export function addVillageProps(B, storey) {
-  dressWalls(B, storey); dressGround(B);
-  const lamps = []; for (const [x, z, size] of VILLAGES) alongRoads(B, x, z, size, lamps);
-  const pools = lightPools(lamps, B.terrain), signs = addSigns(B); B.group.add(pools, signs);
-  signs.onBeforeRender = () => { pools.visible = shared.uNight.value > 0.02; }; // nothing to draw by day
+export function* addVillageProps(B, storey) {
+  const fit = (B.fit = new Fittings()); dressWalls(B, storey); yield; doorways(B); yield; ornaments(B, storey, fit.paint); shopFronts(B, fit.art); yield; B.stops = busStops(B, fit); yield; dressGround(B); yield;
+  for (const [x, z, size] of VILLAGES) { alongRoads(B, x, z, size, fit.lamps); yield; } B.group.add(addSigns(B));
 }
 
 /** Balconies on the sunny gable, firewood under the eaves, a bench by the door. */
@@ -41,7 +43,11 @@ function dressWalls(B, storey) {
       k.mat(TIMBER, tone, { rough: 0.9 }); k.box(0, -0.08, deep / 2, hw * 2, 0.12, deep); k.box(0, 0.98, deep - 0.04, hw * 2 + 0.08, 0.07, 0.14);
       for (const s of [-1, 1]) { k.box(s * hw, 0.98, deep / 2, 0.1, 0.07, deep); k.box(s * (hw - 0.05), 0.45, deep - 0.05, 0.11, 1.0, 0.11); }
       for (let x = -hw + 0.4; x <= hw - 0.3; x += Math.max(1.8, (hw * 2 - 0.8) / Math.max(1, Math.round((hw * 2 - 0.8) / 2.4)))) { k.box(x, -0.22, deep * 0.45, 0.13, 0.17, deep * 0.9); k.beam([x, -0.95, 0.05], [x, -0.26, deep * 0.72], 0.1); }
-      k.mat(SLATS, tone, { rough: 0.9, snow: false }); k.box(0, 0.48, deep - 0.03, hw * 2 - 0.1, 0.86, 0.035); for (const s of [-1, 1]) k.box(s * (hw - 0.03), 0.48, deep / 2, 0.035, 0.86, deep - 0.1);
+      w.balcony = true; const style = Math.floor(hash(w.b, 3) * 5), rail = deep - 0.03;
+      if (style > 3) { k.mat(SLATS, tone, { rough: 0.9, snow: false }); k.box(0, 0.48, rail, hw * 2 - 0.1, 0.86, 0.035); for (const s of [-1, 1]) k.box(s * (hw - 0.03), 0.48, deep / 2, 0.035, 0.86, deep - 0.1); }
+      else { k.cut(tone, style, [-hw, rail], [hw, rail], 0.06, 0.9); for (const s of [-1, 1]) k.cut(tone, style, [s * (hw - 0.03), 0], [s * (hw - 0.03), rail], 0.06, 0.9); }
+      if (hash(w.b, 4) < 0.6 && w.datum < T.snowLine - 60) { const small = B.detailAt(w.x, w.z).fine, n = Math.max(1, Math.floor(hw * 2 / 1.5)), hue = BLOOMS[Math.floor(hash(w.b, 5) * BLOOMS.length)]; small.at(w.x + w.tx * w.W / 2, w.datum + y, w.z + w.tz * w.W / 2, yaw); // geraniums along the rail
+        for (let i = 0; i < n; i++) { const c = (i - (n - 1) / 2) * hw * 2 / n, half = hw / n - 0.12; small.mat(TIMBER, 0x5a3a22, { rough: 0.9, snow: false }).box(c, 0.86, deep + 0.13, half * 2, 0.17, 0.2).mat(FLOWERS, hue, { rough: 0.9, snow: false }).tube([c - half, 1.0, deep + 0.15], [c + half, 1.0, deep + 0.15], 0.17, 0.17, 6).tube([c - half * 0.9, 0.84, deep + 0.24], [c + half * 0.9, 0.84, deep + 0.24], 0.1, 0.1, 5); } }
     }
   }
   B.walls.forEach((w, i) => {
@@ -54,16 +60,49 @@ function dressWalls(B, storey) {
   });
 }
 
-const TRADES = ['Bäckerei', 'Café', 'Käse und Wein', 'Sport und Ski', 'Restaurant', 'Souvenirs', 'Apotheke', 'Dorfladen', 'Skiverleih', 'Hotel Garni', 'Blumen', 'Buchhandlung', 'Metzgerei', 'Uhren', 'Gasthaus', 'Confiserie'];
-const FASCIAS = [['#23392f', '#f1e6c8'], ['#5a1d1a', '#f4e7cf'], ['#ece4d0', '#33291f'], ['#2a2521', '#e9c46a'], ['#1f3144', '#eee6d3'], ['#5b3a1f', '#f3e3c2']], CLOTHS = [0x8c2f24, 0x2f5a44, 0xc9b88f, 0x2e4a66, 0xb9862f];
+/** At every front door a stone step, a lamp, a little roof on brackets where no balcony shelters it, and what people leave there; and a pipe from the gutter down each house. */
+function doorways(B) {
+  const T = B.terrain, snowy = (y) => y > T.snowLine - 60;
+  for (const w of B.walls) {
+    if (w.sort !== 0) continue; const h = (n) => hash(w.b, 70 + n), yaw = Math.atan2(w.nx, w.nz), k = B.detailAt(w.x, w.z).fine;
+    if (w.W > 4 && Math.abs(w.l - w.r) < 0.3 && w.pk < Math.max(w.l, w.r) + 0.15 && w.l > 4 && hash(w.b, Math.round(w.nx * 9)) < 0.6) { const u = h(1) < 0.5 ? 0.16 : w.W - 0.16, g = w.gl + (w.gr - w.gl) * u / w.W; k.at(w.x + w.tx * u, w.datum, w.z + w.tz * u, yaw).mat(STEEL, h(2) < 0.45 ? 0x7a5a44 : 0x7f8586, { rough: 0.45, snow: false }).tube([0, g - 0.1, 0.09], [0, w.l - 0.75, 0.09], 0.045, 0.045, 6, false).tube([0, w.l - 0.77, 0.09], [0, w.l - 0.2, 0.72], 0.045, 0.045, 6, false); }
+    if (!(w.door > 0)) continue; const g = w.gl + (w.gr - w.gl) * w.door / w.W, x = w.x + w.tx * w.door, y = w.datum + g, z = w.z + w.tz * w.door, foot = (a, d) => T.height(x + w.nz * a + w.nx * d, z - w.nx * a + w.nz * d) - y; if (B.occupied(x + w.nx, z + w.nz, 0.1, w.b)) continue;
+    k.at(x, y, z, yaw).mat(STONE, 0x8f8a80, { rough: 0.9 }); const drop = foot(0, 1.1), steps = Math.min(4, Math.max(1, Math.round(-drop / 0.17))); for (let i = 0; i < steps; i++) k.box(0, 0.05 - i * 0.17 - 0.2, 0.45 + i * 0.15, 1.5 + i * 0.12, 0.4, 0.9 + i * 0.3);
+    if (w.front) continue; const tone = TIMBERS[Math.floor(h(3) * 4)], lampAt = h(4) < 0.5 ? 0.78 : -0.78;
+    k.mat(STEEL, 0x23282b, { rough: 0.6, snow: false }).box(lampAt, 2.0, 0.07, 0.06, 0.06, 0.14).box(lampAt, 2.02, 0.15, 0.17, 0.03, 0.17).mat(LAMP, 0xf6ead2, { snow: false }).box(lampAt, 1.9, 0.15, 0.11, 0.2, 0.11);
+    if (!w.balcony && w.hgt < 13 && h(5) < 0.8) { k.mat(TIMBER, tone, { rough: 0.9, snow: false }); for (const e of [-0.86, 0.86]) k.beam([e, 1.72, 0.03], [e, 2.3, 0.72], 0.09).beam([e, 2.42, 0], [e, 2.27, 1.0], 0.1); k.box(0, 2.24, 0.98, 2.0, 0.12, 0.05).mat(SLATS, 0x6b5a4a, { rough: 0.9 }).beam([0, 2.55, 0.0], [0, 2.32, 1.12], 2.1, 0.06); }
+    const side = -Math.sign(lampAt), a = side * 0.98, d = 0.42, up = foot(a, d); if (Math.abs(up) > 0.4) continue;
+    if (h(6) < 0.45) k.mat(STONE, 0x8a5238, { rough: 0.9 }).tube([a, up - 0.05, d], [a, up + 0.34, d], 0.14, 0.2, 9).mat(snowy(y) ? ROCK : FLOWERS, snowy(y) ? 0x2c4a22 : BLOOMS[Math.floor(h(7) * 5)], { rough: 0.95 }).tube([a, up + 0.3, d], [a, up + (snowy(y) ? 1.0 : 0.62), d], 0.25, snowy(y) ? 0.04 : 0.14, 8);
+    else if (snowy(y)) for (let i = 0, n = 1 + Math.floor(h(8) * 3); i < n; i++) { const hue = [0xb5342a, 0x2a5f8f, 0xd9a62e, 0xe8e4da, 0x2f6b4f][Math.floor(hash(w.b, 80 + i) * 5)], c = a + i * side * 0.26; for (const e of [-0.05, 0.05]) k.mat(PAINT, hue, { rough: 0.35, snow: false }).beam([c + e, up, 0.34], [c + e, up + 1.68, 0.05], 0.08, 0.018); } // skis against the wall
+  }
+}
 
-/** Shops on the street: a fascia with what is sold, an awning or a lamp over the window, a step at the kerb and something out on the pavement. */
-function shopFronts(B, signs) {
-  B.shops.forEach((w, i) => {
-    const h = (n) => hash(w.b, 40 + n), k = B.detailAt(w.x, w.z), yaw = Math.atan2(w.nx, w.nz), mid = w.W / 2, x = w.x + w.tx * mid, z = w.z + w.tz * mid, wide = Math.min(w.W - 0.5, 9), hex = FASCIAS[Math.floor(h(1) * FASCIAS.length)], cloth = CLOTHS[Math.floor(h(2) * CLOTHS.length)];
-    const len = Math.min(wide, 3.9), n = [w.nx, w.nz], t = [w.nz, -w.nx], y = w.datum; // the wall runs along -t: +x of the local frame is t
-    k.kit.at(x, y, z, yaw).mat(PAINT, parseInt(hex[0].slice(1), 16), { rough: 0.6 }).box(0, 2.58, 0.05, wide, 0.42, 0.1);
-    signs.face([x + n[0] * 0.082, 0, z + n[1] * 0.082], t, n, y + 2.58, -len / 2, len / 2, 0.36, signs.text(TRADES[(i * 7 + Math.floor(h(3) * 3)) % TRADES.length], '', hex[0], hex[1]));
+/** Free wall between two rows of windows, as high as it goes at u: the middle of the gap, or null. */
+function gapAbove(w, u, half, high, storey) {
+  const top = (x) => (x < w.up ? w.l + (w.pk - w.l) * x / w.up : w.pk + (w.r - w.pk) * (x - w.up) / (w.W - w.up)), room = Math.min(top(u - half), top(u + half)) - high / 2 - 0.35, s = Math.floor((room - 0.15) / storey); return s < 1 ? null : s * storey + 0.15;
+}
+/** The year a house was built, a rhyme cut into the beam, a sundial on a wall that sees the sun. */
+function ornaments(B, storey, paint) {
+  const done = new Set(), put = (w, name, u, y, width) => { done.add(w.b); paint.push({ name, x: w.x + w.tx * u + w.nx * 0.03, y: w.datum + y, z: w.z + w.tz * u + w.nz * 0.03, yaw: Math.atan2(w.nx, w.nz), w: width, snow: false }); };
+  for (const w of B.walls) {
+    if (w.sort !== 0 || w.hgt > 17 || w.W < 5.5 || done.has(w.b) || w.pk < Math.max(w.l, w.r) + 0.8 || !VILLAGES.some(([x, z, s]) => Math.abs(w.x - x) < s / 2 && Math.abs(w.z - z) < s / 2) || B.occupied(w.x + w.tx * w.W / 2 + w.nx * 3, w.z + w.tz * w.W / 2 + w.nz * 3, 0.5, w.b)) continue;
+    const r = hash(w.b, 90), kind = r < 0.14 ? ['carved_house', 3.6, 0.45] : r < 0.24 ? ['paint_year', 1.0, 0.7] : r < 0.31 && w.nz > 0.3 ? ['paint_sundial', 1.25, 1.25] : null; if (!kind || w.balcony && r < 0.14) continue;
+    const y = gapAbove(w, w.up, kind[1] / 2, kind[2], storey); if (y !== null && w.up > kind[1] / 2 + 0.3 && w.W - w.up > kind[1] / 2 + 0.3) put(w, kind[0], w.up, y, kind[1]);
+  }
+}
+
+const TRADES = [['bakery', 'bakery'], ['cafe', 'cafe'], ['cheese', 'cheese'], ['sport'], ['steinbock', 'steinbock'], ['kiosk'], ['chemist', 'chemist'], ['grocer'], ['edelwyss', 'edelwyss'], ['hotel', 'hotel'], ['carver'], ['books', 'books'], ['butcher'], ['watchmaker', 'watchmaker'], ['fondue', 'fondue']], CLOTHS = [0x8c2f24, 0x2f5a44, 0xc9b88f, 0x2e4a66, 0xb9862f]; // sign on the front, sign on a bracket
+
+/** Shops on the street: a painted board with the name, a sign on an iron arm, an awning or lamps over the window, a step at the kerb and something out on the pavement. */
+function shopFronts(B, art) {
+  const inTown = new Map();
+  B.shops.forEach((w) => {
+    const h = (n) => hash(w.b, 40 + n), k = B.detailAt(w.x, w.z), yaw = Math.atan2(w.nx, w.nz), mid = w.W / 2, x = w.x + w.tx * mid, z = w.z + w.tz * mid, wide = Math.min(w.W - 0.5, 9), cloth = CLOTHS[Math.floor(h(2) * CLOTHS.length)];
+    const town = Math.round(w.x / 1200) + '|' + Math.round(w.z / 1200), i = inTown.get(town) || 0; inTown.set(town, i + 1); const [front, hang] = TRADES[(i * 4 + Math.floor(w.x / 1200)) % TRADES.length]; // no trade twice in one village before all have had their turn
+    const n = [w.nx, w.nz], t = [w.nz, -w.nx], y = w.datum; // the wall runs along -t: +x of the local frame is t
+    k.kit.at(x, y, z, yaw).mat(TIMBER, 0x33241a, { rough: 0.8 }).box(0, 2.58, 0.05, wide, 0.5, 0.1).box(0, 2.85, 0.09, wide + 0.1, 0.05, 0.2);
+    art.push({ name: `front_${front}`, x: x + n[0] * 0.105, y: y + 2.58, z: z + n[1] * 0.105, yaw, w: Math.min(3.0, wide - 0.2), glow: 0.9, snow: false });
+    if (hang) { const e = (h(8) < 0.5 ? -1 : 1) * (wide / 2 - 0.05), px = x + t[0] * e, pz = z + t[1] * e; k.small.at(px, y, pz, yaw).mat(STEEL, 0x1d1f21, { rough: 0.6 }).beam([0, 3.76, 0], [0, 3.76, 1.12], 0.035).beam([0, 3.25, 0.02], [0, 3.74, 0.62], 0.025).tube([0, 3.76, 1.12], [0, 3.84, 1.18], 0.04, 0.01, 6).box(0, 3.5, 0.01, 0.07, 0.62, 0.03); art.push({ name: `hang_${hang}`, x: px + n[0] * 0.62, y: y + 3.34, z: pz + n[1] * 0.62, yaw: yaw + Math.PI / 2, w: 0.82, back: true, glow: 0.6, snow: false }); }
     if (h(4) < 0.62) for (let s = 0, m = Math.max(1, Math.round(wide / 3.2)), each = wide / m; s < m; s++) { // striped cloth on a folding frame
       const c = -wide / 2 + (s + 0.5) * each, bands = 7, bw = (each - 0.3) / bands;
       for (let b = 0; b < bands; b++) { const u0 = c - (each - 0.3) / 2 + b * bw, u1 = u0 + bw, A = [u0, 2.36, 0.1], C = [u1, 2.36, 0.1], D = [u1, 1.98, 1.15], E = [u0, 1.98, 1.15]; k.kit.mat(PAINT, b % 2 ? 0xe6dfcd : cloth, { rough: 0.9, snow: false }).quad(E, D, C, A).quad(A, C, D, E).quad([u0, 1.80, 1.16], [u1, 1.80, 1.16], D, E); }
@@ -109,17 +148,18 @@ function alongRoads(B, cx, cz, size, lamps) {
   const T = B.terrain, { px, n, x0, z0, road } = roadMap(T, cx, cz, size);
   const smoothRoad = (x, z) => (road(x, z) * 2 + road(x + 1.5, z) + road(x - 1.5, z) + road(x, z + 1.5) + road(x, z - 1.5)) / 6;
   const grad = (x, z) => { const gx = smoothRoad(x + 2, z) - smoothRoad(x - 2, z), gz = smoothRoad(x, z + 2) - smoothRoad(x, z - 2), l = Math.hypot(gx, gz); return l < 12 ? null : [gx / l, gz / l]; };
+  const byStop = (x, z) => B.stops.stops.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < 81);
   const taken = new Set(), free = (x, z, cell, kind) => { const i = Math.floor(x / cell), j = Math.floor(z / cell); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (taken.has(kind + (i + a) + '|' + (j + b))) return false; taken.add(kind + i + '|' + j); return true; };
   for (let j = 4; j < n - 4; j += 2) for (let i = 4; i < n - 4; i += 2) {
     const x = (i + x0 + 0.5) / px, z = (j + z0 + 0.5) / px, v = smoothRoad(x, z); if (v < 25 || v > 80) continue;
-    const g = grad(x, z); if (!g || B.occupied(x, z, 0.7) || !T.inside(x, z, 20)) continue;
+    const g = grad(x, z); if (!g || B.occupied(x, z, 0.7) || !T.inside(x, z, 20) || byStop(x, z)) continue;
     const house = B.occupied(x, z, 14);
     if (house && free(x, z, 17, 'l')) { lamp(B.detailAt(x, z).small, x, T.height(x, z), z, Math.atan2(g[0], g[1])); lamps.push([x + g[0] * 0.95, z + g[1] * 0.95]); continue; }
     if (hash(i, j) > 0.35 || !free(x, z, 22, 'f')) continue;
     // follow the edge of the road, staying a stride outside it
     let p = [x - g[0] * 0.8, z - g[1] * 0.8], prev = null; const turn = hash(j, i) > 0.5 ? 1 : -1, kit = B.detailAt(x, z).small, steps = 7 + Math.floor(hash(i + 3, j) * 10);
     for (let s = 0; s < steps; s++) {
-      const h = T.height(p[0], p[1]); if (B.occupied(p[0], p[1], 1.2) || smoothRoad(p[0], p[1]) > 90 || T.canopyAt(p[0], p[1]) > 0.35) break;
+      const h = T.height(p[0], p[1]); if (B.occupied(p[0], p[1], 1.2) || smoothRoad(p[0], p[1]) > 90 || byStop(p[0], p[1]) || T.canopyAt(p[0], p[1]) > 0.35) break;
       const q = [p[0], h, p[1]]; kit.at(0, 0, 0).mat(TIMBER, 0x6e5a48, { rough: 0.95 }); kit.beam([q[0], h - 0.4, q[2]], [q[0], h + 1.12, q[2]], 0.12);
       if (prev) for (const y of [0.5, 0.92]) kit.beam([prev[0], prev[1] + y, prev[2]], [q[0], h + y, q[2]], 0.05, 0.13);
       prev = q; const e = grad(p[0], p[1]); if (!e) break;
@@ -134,15 +174,20 @@ function lamp(k, x, y, z, yaw) {
 }
 
 /** Warm light on the ground below each lamp, drawn as one additive mesh that costs nothing by day. */
-function lightPools(lamps, T) {
-  const pos = [], uv = [], idx = [], N = 6, R = 8;
-  for (const [x, z] of lamps) { const b = pos.length / 3; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1, v = j / N * 2 - 1, px = x + u * R, pz = z + v * R; pos.push(px, T.height(px, pz), pz); uv.push(u, v); if (i < N && j < N) { const a = b + j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+export function lightPools(all, decks, T) {
+  const cells = new Map(), R = 8, lamps = []; for (const l of all) if (!lamps.some((q) => (q[0] - l[0]) ** 2 + (q[1] - l[1]) ** 2 < 25)) lamps.push(l); // two on one spot would blind
+  const cell = (x, z) => { const k = `${x >> 8}|${z >> 8}`; if (!cells.has(k)) cells.set(k, { pos: [], pool: [], idx: [] }); return cells.get(k); }, dim = new Set(); // on a deck two sheets lie over each other, so each gives less
+  for (const q of decks) { const mx = (q[0][0] + q[2][0]) / 2, mz = (q[0][2] + q[2][2]) / 2, half = Math.hypot(q[0][0] - mx, q[0][2] - mz), up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) > (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]); for (const l of lamps) if (Math.hypot(l[0] - mx, l[1] - mz) < half + R * 0.7) { const [x, z] = l, { pos, pool, idx } = cell(x, z), b = pos.length / 3; for (const c of q) { pos.push(c[0], c[1] + 0.02, c[2]); pool.push((c[0] - x) / R, (c[2] - z) / R, 0.22); } dim.add(l); idx.push(...(up ? [b, b + 1, b + 2, b, b + 2, b + 3] : [b, b + 2, b + 1, b, b + 3, b + 2])); } }
+  for (const l of lamps) {
+    const [x, z] = l, { pos, pool, idx } = cell(x, z), b = pos.length / 3, give = dim.has(l) ? 0.35 : 0.9, y = T.height(x, z), rough = [[5, 0], [-5, 0], [0, 5], [0, -5]].reduce((a, [i, j]) => a + Math.abs(T.height(x + i, z + j) + T.height(x - i, z - j) - 2 * y), 0), N = rough > 1.2 ? 16 : 8;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1, v = j / N * 2 - 1, px = x + u * R, pz = z + v * R; pos.push(px, T.height(px, pz), pz); pool.push(u, v, give); if (i < N && j < N) { const a = b + j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } }
+  }
+  const parts = [...cells.values()].map(({ pos, pool, idx }) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aPool', new THREE.Float32BufferAttribute(pool, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geo.setIndex(idx); return { geo, range: 1200 }; });
   const m = patchLit(new THREE.MeshStandardMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, roughness: 1 }), {
-    key: 'pool', vertexPars: 'varying vec2 vPool;', vertex: '{ vPool = uv; vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); transformed += d / l * min( 0.06 + l * 0.006, l * 0.3 ); }', fragmentPars: 'varying vec2 vPool;',
-    fragmentEmissive: 'float pl = max( 0.0, 1.0 - length( vPool ) ); totalEmissiveRadiance = vec3( 1.0, 0.60, 0.28 ) * pl * pl * 0.9 * smoothstep( 0.3, 1.0, uNight );',
+    key: 'pool', vertexPars: 'attribute vec3 aPool; varying vec3 vPool;', vertex: '{ vPool = aPool; vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); transformed += d / l * min( 0.09 + l * 0.007, l * 0.3 ); }', fragmentPars: 'varying vec3 vPool;',
+    fragmentEmissive: 'float pl = max( 0.0, 1.0 - length( vPool.xy ) ); totalEmissiveRadiance = vec3( 1.0, 0.60, 0.28 ) * pl * pl * vPool.z * smoothstep( 0.3, 1.0, uNight );',
   });
-  const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 1; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; return mesh;
+  return batch(T, parts, m, { order: 1 });
 }
 
 /** Swiss hiking signs: a white plate with the place and its height, yellow arrows with real directions and walking times. */
@@ -152,7 +197,6 @@ function addSigns(B) {
   const face = (o, r, n, y, u0, u1, h, row) => { // a text plate from u0 to u1 along r, facing n
     const b = pos.length / 3; for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const u = u0 + (u1 - u0) * s; pos.push(o[0] + r[0] * u + n[0] * 0.022, y + (t - 0.5) * h, o[2] + r[1] * u + n[1] * 0.022); nrm.push(n[0], 0, n[1]); uv.push(s, row, t); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
-  shopFronts(B, { text, face });
   for (const p of spots) { // ahead of an arriving rider, a little to the right
     let x = p.sign?.x ?? p.x - Math.cos(p.yaw) * 4.5 + Math.sin(p.yaw) * 4, z = p.sign?.z ?? p.z + Math.sin(p.yaw) * 4.5 + Math.cos(p.yaw) * 4; for (let i = 0; !p.sign && i < 40 && B.occupied(x, z, 1); i++) { const a = i * 2.4, r = 3 + i * 0.5; x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; }
     const y = T.height(x, z), k = B.detailAt(x, z).small, o = [x, y, z], near = spots.filter((q) => q !== p).map((q) => ({ q, d: Math.hypot(q.x - x, q.z - z) })).filter((e) => e.d > 250).sort((a, b) => a.d - b.d).slice(0, 4); near.unshift(...(p.sign?.near || []).map((q) => ({ q, d: 0 })));

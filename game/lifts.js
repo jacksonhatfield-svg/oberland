@@ -5,7 +5,10 @@ import { CAR, CHAIR, siteOf, roofIndex, liftName } from './transit/site.js';
 import { Timetable } from './transit/timetable.js';
 import { Railway } from './transit/railway.js';
 import { kitGlass, roomMaterial } from './transit/stock.js';
-import { Kit, kitMaterial, pixelSize, trackPixelSize, PAINT, STEEL, TIMBER, STONE, GLASS, LAMP } from './kit.js';
+import { Fittings } from './town/furniture.js';
+import { dressHall, dressChairlift } from './town/liftstation.js';
+import { artGeometry, artMaterial } from './art.js';
+import { Kit, kitMaterial, pixelSize, trackPixelSize, PAINT, STEEL, TIMBER, STONE, GLASS, LAMP, SLATS, FABRIC } from './kit.js';
 
 const LIVERY = [0x8f1014, 0xc48a10, 0x173f66, 0x8f1014, 0x1f5a41];
 const steel = [STEEL, 0x656c72, { rough: 0.6 }], dark = [STEEL, 0x2b2f33, { rough: 0.6 }], concrete = [STONE, 0x8d8a84, { rough: 0.9 }];
@@ -27,8 +30,8 @@ class Lane {
 
 export class Lifts {
   constructor(data, terrain) {
-    this.group = new THREE.Group(); this.terrain = terrain; this.time = 0; this._roof = roofIndex(data.features.obbs);
-    const mat = (this.plain = kitMaterial()), ropes = []; this.tinted = kitMaterial({ tint: true, side: THREE.DoubleSide }); this.glass = kitGlass(); let cars = 0;
+    this.group = new THREE.Group(); this.terrain = terrain; this.time = 0; this.fit = new Fittings(); this._roof = roofIndex(data.features.obbs);
+    const mat = (this.plain = kitMaterial({ more: true })), ropes = []; this.tinted = kitMaterial({ tint: true, side: THREE.DoubleSide }); this.glass = kitGlass(); let cars = 0;
     /**
      * One entry per line, ropeways first and then railways: { name, kind: 'cable car' | 'chairlift' | 'train', length, stations: [{ name, pos, yaw }], lanes }.
      * Cable cars and trains have a `table` (see transit/timetable.js), chairlifts a `loop` with its position `shift` and speed `v`.
@@ -37,7 +40,7 @@ export class Lifts {
     for (const a of data.features.aerial) {
       const line = this._plan(a); if (!line) continue; const { spec } = line, kit = new Kit();
       line.pylons.forEach((p) => (spec === CAR ? latticeTower : tubePylon)(kit, p, terrain));
-      line.ends.forEach((e) => (spec === CAR ? carStation : chairStation)(kit, e, terrain));
+      line.ends.forEach((e, i) => (spec === CAR ? carStation : chairStation)(kit, e, terrain, this.fit, { line: line.name, name: line.stations[i].name, bottom: !i, seed: this.lines.length * 2 + i }));
       const mesh = new THREE.Mesh(kit.build(), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.group.add(mesh);
       if (spec === CAR) {
         for (const lane of line.lanes) { ropes.push([lane.p, 0.032, 0.26, 0], [lane.p, 0.032, -0.26, 0], [lane.p, 0.018, 0, -0.55]); }
@@ -109,7 +112,7 @@ export class Lifts {
     };
     this.cars = this.lines.filter((l) => l.kind === 'cable car').flatMap((line) => [0, 1].map((i) => ({ line, i, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, speed: 0 })));
     const n = this.cars.length;
-    this.bodies = inst(cabinBody(), roomMaterial([CW - 0.06, -CAR.hang + 0.1, -CAR.hang + 2.44, CL - 0.06]), n, true); this.panes = inst(cabinGlass(), this.glass, n); this.panes.renderOrder = 4; this.trucks = inst(carriage(), this.plain, n);
+    this.bodies = inst(cabinBody(), roomMaterial([CW - 0.06, -CAR.hang + 0.1, -CAR.hang + 2.44, CL - 0.06]), n, true); this.panes = inst(cabinGlass(), this.glass, n); this.panes.renderOrder = 4; this.trucks = inst(carriage(), this.plain, n); this.prints = inst(artGeometry(cabinPrints()), artMaterial({ blend: true }), n); this.prints.renderOrder = 3;
     this.cars.forEach(({ line }, i) => line.tint.toArray(this.bodies.geometry.attributes.aTint.array, i * 3));
     this.maxChairs = 420; this.chairs = inst(chair(), this.plain, this.maxChairs); this.guests = inst(guest(), this.tinted, 48, true); const suit = new THREE.Color(), tint = this.guests.geometry.attributes.aTint.array;
     for (let i = 0; i < 48; i++) suit.set(SUITS[(i * 7) % SUITS.length]).toArray(tint, i * 3);
@@ -139,9 +142,9 @@ export class Lifts {
     const m = this._m, eye = camera.position;
     this.cars.forEach((c, n) => {
       this.place(c.line, c.i, c); const at = this._p.copy(c.pos), mine = ride && ride.line === c.line && ride.i === c.i; if (mine) at.add(ride.shift);
-      this.bodies.setMatrixAt(n, m.compose(at, c.quat, this._one)); this.panes.setMatrixAt(n, m); this._hang(c.line.lanes[c.i], c.s, c.i === 1, true, 0); if (mine) this._p.add(ride.shift); this.trucks.setMatrixAt(n, m.compose(this._p, this._q, this._one));
+      this.bodies.setMatrixAt(n, m.compose(at, c.quat, this._one)); this.panes.setMatrixAt(n, m); this.prints.setMatrixAt(n, m); this._hang(c.line.lanes[c.i], c.s, c.i === 1, true, 0); if (mine) this._p.add(ride.shift); this.trucks.setMatrixAt(n, m.compose(this._p, this._q, this._one));
     });
-    this.bodies.instanceMatrix.needsUpdate = this.panes.instanceMatrix.needsUpdate = this.trucks.instanceMatrix.needsUpdate = true;
+    this.bodies.instanceMatrix.needsUpdate = this.prints.instanceMatrix.needsUpdate = this.panes.instanceMatrix.needsUpdate = this.trucks.instanceMatrix.needsUpdate = true;
     // chairs: only the lifts within sight of the camera; a few of the nearer ones carry somebody up
     let k = 0, g = 0; const far = 1100, chair = this._chair || (this._chair = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
     for (const l of this.lines) {
@@ -232,7 +235,7 @@ function tubePylon(k, { p, yaw, h, spec }) {
 }
 
 /** Open-fronted docking hall for two cable cars. Origin: back of the hall at platform level, +z out along the line. */
-function carStation(k, e, terrain) {
+function carStation(k, e, terrain, fit, what) {
   const G = CAR.gauge, floor = e.y - CAR.hang + 0.22, W = 6.3, D = 12.4, roof = CAR.hang + 2.2; k.at(e.back.x, floor, e.back.z, e.yaw);
   let low = 0; for (const x of [-W, 0, W]) for (const z of [0, D / 2, D]) low = Math.min(low, terrain.height(e.back.x + e.dir.x * z - e.dir.z * x, e.back.z + e.dir.z * z + e.dir.x * x) - floor);
   const base = low - 2.5, slab = (x, w, z0, z1, y0, y1) => k.box(x, (y0 + y1) / 2, (z0 + z1) / 2, w, y1 - y0, z1 - z0);
@@ -243,15 +246,16 @@ function carStation(k, e, terrain) {
   k.box(0, CAR.hang - 0.95, CAR.start, 2 * G + 0.3, 0.4, 0.4); k.box(0, roof - 0.1, CAR.start, 2 * W, 0.4, 0.26); for (const s of [-1, 1]) k.box(s * 1.3, roof - 1.6, CAR.start, 0.24, 2.9, 0.24); // front saddle beam, hung from the roof so hangers pass outside it
   for (const s of [-1, 1]) { for (const o of [-0.26, 0.26]) k.box(s * G + o, CAR.hang - 0.42, CAR.start, 0.14, 0.24, 2.2); k.box(s * G, CAR.hang - 0.7, CAR.start, 0.7, 0.4, 0.4); }
   k.mat(...dark); for (const s of [-1, 1]) k.tube([s * G - 0.35, CAR.hang - 1.15, 0.9], [s * G + 0.35, CAR.hang - 1.15, 0.9], 0.95, 0.95, 16);
-  // cladding: timber below, a long band of glass above
-  k.mat(TIMBER, 0x5d4029, { rough: 0.85 }); for (const s of [-1, 1]) { k.box(s * W, 1.5, D / 2, 0.14, 3, D); k.box(s * W, roof - 1.2, D / 2, 0.14, 2.2, D); }
+  slab(0, 2 * G - 3.4, D - 0.6, D + 0.5, base, -0.22);
+  // cladding: upright boards below, a long band of glass above, which is bright from inside
+  k.mat(SLATS, 0x7a5434, { rough: 0.85, snow: false }); for (const s of [-1, 1]) { k.box(s * W, 1.5, D / 2, 0.14, 3, D); k.box(s * W, roof - 1.2, D / 2, 0.14, 2.2, D); }
   k.box(0, 1.5, 0, 2 * W, 3, 0.16); k.box(0, roof - 1.2, 0, 2 * W, 2.2, 0.16);
   k.mat(GLASS, 0x0d1519); for (const s of [-1, 1]) k.box(s * W, (roof + 0.7) / 2, D / 2, 0.06, roof - 5.2, D); k.box(0, (roof + 0.7) / 2, 0, 2 * W, roof - 5.2, 0.06);
+  k.mat(PAINT, 0xaebfc6, { rough: 0.25, snow: false }); for (const s of [-1, 1]) k.box(s * (W - 0.035), (roof + 0.7) / 2, D / 2, 0.02, roof - 5.3, D); k.box(0, (roof + 0.7) / 2, 0.035, 2 * W, roof - 5.3, 0.02);
   k.mat(...dark); for (const s of [-1, 1]) for (let z = 1.5; z < D; z += 1.55) k.box(s * W, (roof + 0.7) / 2, z, 0.12, roof - 5.2, 0.08);
   for (let x = -W + 1.55; x < W - 1; x += 1.55) k.box(x, (roof + 0.7) / 2, -0.02, 0.08, roof - 5.2, 0.12);
-  k.mat(TIMBER, 0x6b4a30, { rough: 0.85, snow: false }); for (let z = 0.8; z < D; z += 1.04) for (const s of [-1, 1]) { k.box(s * (W + 0.09), 1.5, z, 0.05, 3, 0.09); k.box(s * (W + 0.09), roof - 1.2, z, 0.05, 2.2, 0.09); }
   k.mat(PAINT, 0x8f1014, { rough: 0.5, snow: false }); k.box(0, 1.1, -0.11, 2.1, 2.2, 0.06); k.mat(GLASS, 0x0d1519); for (const s of [-1, 1]) k.box(s * 0.5, 1.45, -0.15, 0.7, 1.1, 0.03);
-  k.mat(...concrete); k.box(0, -0.14, -1.1, 3.4, 0.28, 1.9); k.box(0, (low - 1.4) / 2 - 0.2, -1.1, 3.4, 1.4 - low - 0.1, 1.9);
+  dressHall(k, fit, { ...what, W, D, roof, below: low });
   // roof: shallow gable with deep eaves and a white fascia board
   const R = W + 1.1, z0 = -0.9, z1 = D + 1.5, y0 = roof + 0.15, rise = 1.25;
   for (const s of [-1, 1]) {
@@ -259,7 +263,7 @@ function carStation(k, e, terrain) {
     k.mat(STEEL, 0x3f4448, { rough: 0.75 }); f(q(0, y0 + rise + 0.3, z0), q(0, y0 + rise + 0.3, z1), q(R, y0 + 0.3, z1), q(R, y0 + 0.3, z0));
     k.mat(TIMBER, 0x8a5f39, { rough: 0.85 }); f(q(0, y0 + rise, z1), q(0, y0 + rise, z0), q(R, y0, z0), q(R, y0, z1));
     k.mat(PAINT, 0xd8d3c8); f(q(R, y0, z0), q(R, y0 + 0.3, z0), q(R, y0 + 0.3, z1), q(R, y0, z1)); f(q(0, y0 + rise, z1), q(R, y0, z1), q(R, y0 + 0.3, z1), q(0, y0 + rise + 0.3, z1)); f(q(0, y0 + rise + 0.3, z0), q(R, y0 + 0.3, z0), q(R, y0, z0), q(0, y0 + rise, z0));
-    k.mat(TIMBER, 0x5d4029, { rough: 0.85 }); f(q(0, roof - 0.1, D - 0.2), q(W, roof - 0.1, D - 0.2), q(W, y0 + 0.1, D - 0.2), q(0, y0 + rise * 0.99, D - 0.2)); f(q(0, y0 + rise * 0.99, 0.05), q(W, y0 + 0.1, 0.05), q(W, roof - 0.1, 0.05), q(0, roof - 0.1, 0.05));
+    k.mat(SLATS, 0x7a5434, { rough: 0.85, snow: false }); f(q(0, roof - 0.1, D - 0.2), q(W, roof - 0.1, D - 0.2), q(W, y0 + 0.1, D - 0.2), q(0, y0 + rise * 0.99, D - 0.2)); f(q(0, y0 + rise * 0.99, 0.05), q(W, y0 + 0.1, 0.05), q(W, roof - 0.1, 0.05), q(0, roof - 0.1, 0.05));
     k.mat(LAMP, 0xfff2dc, { snow: false }); for (const z of [3, 6.5, 10]) k.box(s * 1, roof - 0.38, z, 0.25, 0.1, 1.3);
     k.mat(PAINT, 0xc9a227, { snow: false }); k.box(s * (G - 1.72), 0.02, D / 2 + 0.4, 0.14, 0.06, D - 2); k.box(s * (G + 1.72), 0.02, D / 2 + 0.7, 0.14, 0.06, D - 1.4);
   }
@@ -267,7 +271,7 @@ function carStation(k, e, terrain) {
 }
 
 /** Bullwheel under a rounded hood on two legs, a snow ramp and an operator's cabin. */
-function chairStation(k, e, terrain) {
+function chairStation(k, e, terrain, fit, what) {
   const G = CHAIR.gauge, floor = e.y - CHAIR.hang, R = CHAIR.hang; k.at(e.back.x, floor, e.back.z, e.yaw);
   let low = 0; for (const x of [-3, 3]) for (const z of [-2, 7]) low = Math.min(low, terrain.height(e.back.x + e.dir.x * z - e.dir.z * x, e.back.z + e.dir.z * z + e.dir.x * x) - floor);
   k.mat(...concrete); k.box(0, (low - 2) / 2 - 0.1, 2.2, 7, 1.8 - low, 9.5);
@@ -288,6 +292,7 @@ function chairStation(k, e, terrain) {
   for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(hx + x * 1.17, 1.6, hz + z * 1.27, 0.16, 1.2, 0.16);
   k.mat(GLASS, 0x0d1519); k.box(hx, 1.6, hz, 2.36, 1.02, 2.56);
   k.mat(STEEL, 0x3f4448, { rough: 0.75 }); k.box(hx, 2.44, hz, 3.3, 0.2, 3.5);
+  dressChairlift(k, fit, { ...what, top: R + 0.45, ground: (x, z) => terrain.height(e.back.x + e.dir.x * z - e.dir.z * -x, e.back.z + e.dir.z * z + e.dir.x * -x) - floor });
 }
 
 // ---------------------------------------------------------------- vehicles (origin at the rope, +z forward, hanger on the outer side at -x)
@@ -315,16 +320,23 @@ function cabinBody() {
   }
   const fan = (r, y, up) => { for (let i = 1; i < n - 1; i++) { const A = loft(o[0], r), B = loft(o[i], r), C = loft(o[i + 1], r); A[1] = B[1] = C[1] = y; const q = up ? [A, B, C] : [A, C, B]; k.quad(q[0], q[1], q[2], q[2]); } };
   const F = -CAR.hang; k.mat(PAINT, 0x3b3d3f, { rough: 0.9, snow: false }); fan(0, F, false); fan(1, F + 0.17, true); k.mat(...cream); fan(6, F + 2.42, true);
-  // inside: grab poles, benches at both ends, a strip light; outside: door seams and bumper
-  k.mat(STEEL, 0xb9bec2, { rough: 0.3, snow: false }); for (const z of [-1.2, 0, 1.2]) k.tube([0, F + 0.17, z], [0, F + 2.4, z], 0.022, 0.022, 6, false); for (const x of [-0.7, 0.7]) k.beam([x, F + 2.0, -1.8], [x, F + 2.0, 1.8], 0.035);
-  k.mat(PAINT, 0x5a4632, { snow: false }); for (const s of [-1, 1]) k.box(0, F + 0.6, s * 1.95, 2.1, 0.07, 0.42);
-  k.mat(LAMP, 0xfff2dc, { snow: false }); k.box(0, F + 2.36, 0, 0.18, 0.04, 2.8);
+  // inside: a slatted ceiling between two long lamps with the escape hatch in it, a frame round the windows, rails with straps, cushioned benches at both ends, ribs in the floor
+  const ash = [SLATS, 0xc9a878, { rough: 0.6, snow: false }], brass = [STEEL, 0xc2a05a, { rough: 0.35, snow: false }], red = [FABRIC, 0x8a3428, { rough: 0.95, snow: false }];
+  k.mat(...ash).box(0, F + 2.4, 0, 1.3, 0.03, 3.3).mat(TIMBER, 0x8a5f39, { rough: 0.7, snow: false }); for (const s of [-1, 1]) k.box(s * 0.68, F + 2.385, 0, 0.07, 0.07, 3.4).box(0, F + 2.385, s * 1.68, 1.43, 0.07, 0.07);
+  k.mat(PAINT, 0x9aa0a2, { rough: 0.5, snow: false }).box(0, F + 2.375, 0.62, 0.66, 0.03, 0.66).mat(...trim).box(0, F + 2.35, 0.62, 0.2, 0.03, 0.04).mat(LAMP, 0xfff2dc, { snow: false }); for (const s of [-1, 1]) k.box(s * 0.85, F + 2.37, 0, 0.13, 0.05, 2.9);
+  for (let i = 0; i < n; i++) { const a = o[i], b = o[(i + 1) % n]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3) continue; const inner = (q, r) => { const c = loft(q, r); return [c[0] * 0.975, c[1], c[2] * 0.985]; }; k.mat(TIMBER, 0x9a6d42, { rough: 0.7, snow: false }).beam(inner(a, 3), inner(b, 3), 0.05, 0.06).mat(...brass).beam(inner(a, 4), inner(b, 4), 0.035, 0.045); }
+  k.mat(...brass); for (const z of [-1.2, 0, 1.2]) k.tube([0, F + 0.17, z], [0, F + 2.4, z], 0.02, 0.02, 7, false); for (const x of [-0.72, 0.72]) k.tube([x, F + 2.08, -1.8], [x, F + 2.08, 1.8], 0.017, 0.017, 6, false);
+  for (const x of [-0.72, 0.72]) for (const z of [-1.5, -0.9, -0.3, 0.3, 0.9, 1.5]) k.mat(PAINT, 0x4a2c1a, { rough: 0.8, snow: false }).beam([x, F + 2.08, z], [x, F + 1.9, z], 0.03, 0.008).box(x, F + 1.87, z, 0.02, 0.025, 0.13);
+  for (const s of [-1, 1]) k.mat(...red).box(0, F + 0.58, s * 1.93, 2.1, 0.13, 0.44).box(0, F + 0.86, s * 2.15, 2.0, 0.34, 0.07).mat(TIMBER, 0x8a5f39, { rough: 0.7, snow: false }).box(0, F + 0.49, s * 1.93, 2.16, 0.05, 0.48).mat(PAINT, 0x6b7174, { rough: 0.6, snow: false }).box(-0.8, F + 0.32, s * 1.95, 0.06, 0.32, 0.3).box(0.8, F + 0.32, s * 1.95, 0.06, 0.32, 0.3);
+  k.mat(PAINT, 0x2c2e30, { rough: 0.95, snow: false }); for (let i = -7; i <= 7; i++) k.box(i * 0.15, F + 0.176, 0, 0.03, 0.012, 3.3);
   k.mat(...trim); for (const s of [-1, 1]) { k.box(s * (CW + 0.005), F + 0.58, 0, 0.03, 0.86, 0.03); k.box(0, F + 0.14, s * (CL - 0.02), 1.7, 0.12, 0.12); k.mat(LAMP, 0xfff2dc, { snow: false }); for (const x of [-0.62, 0.62]) k.tube([x, F + 0.42, s * (CL - 0.06)], [x, F + 0.42, s * (CL + 0.02)], 0.07, 0.07, 10); k.mat(...trim); }
   // hanger: a bent box-section arm that passes outside the saddles, with a spreader on the roof
   k.mat(...steel); const y = F + 2.4; k.box(0, y + 0.1, 0, 0.5, 0.2, 2.2); for (const z of [-0.85, 0.85]) k.beam([0, y + 0.15, z], [-0.35, y + 1.7, 0], 0.13); k.beam([-0.3, y + 1.55, 0], [-0.95, -1.35, 0], 0.2, 0.3); k.beam([-0.95, -1.45, 0], [-0.95, -0.35, 0], 0.2, 0.3); k.beam([-1.03, -0.45, 0], [0.1, -0.1, 0], 0.18, 0.28);
   k.mat(...dark); k.box(0, y + 0.02, 0, 1.3, 0.05, 2.9); k.tube([-0.12, 0, 0], [0.12, 0, 0], 0.2, 0.2, 10);
   return k.build();
 }
+/** Lettering outside and notices inside a cabin. */
+const cabinPrints = () => [-1, 1].flatMap((s) => { const y = -CAR.hang, turn = s * Math.PI / 2; return [['livery_crest', s * (CW + 0.004), y + 0.56, 0.95, turn, 0.55], [s > 0 ? 'number_1' : 'number_2', s * (CW + 0.004), y + 0.56, -0.95, turn, 0.3], ['note_capacity', s * -0.3, y + 2.14, s * -2.2, s > 0 ? 0 : Math.PI, 0.26, 0.15], ['note_lean', s * 0.3, y + 2.14, s * -2.2, s > 0 ? 0 : Math.PI, 0.26, 0.15]].map(([name, x, h, z, yaw, w, glow = 0]) => ({ name, x, y: h, z, yaw, w, glow, snow: false })); });
 
 function cabinGlass() {
   const o = outline(), pos = [], nrm = [], idx = [], A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();

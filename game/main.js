@@ -36,6 +36,7 @@ import { groundAt, keepInside } from './sports/common.js';
 import { PLACES, nearestPlace } from './places.js';
 import { Explore } from './explore.js';
 import { Transit } from './transit.js';
+import { Town } from './town/town.js';
 import { groundworks } from './transit/track.js';
 import { Village } from './village.js';
 import { Life, loadLife } from './life.js';
@@ -100,9 +101,10 @@ async function run(host, params, game, data, need) {
   await built(0.08, 'Planting the trees'); data.trees = await need(() => loadTrees(data.meta)); plant(data, terrain);
   const trees = new Trees(data, terrain, quality); scene.add(trees.group);
   await built(0.05, 'Raising the houses');
-  const buildings = new Buildings(data, terrain); scene.add(buildings.group);
+  const buildings = new Buildings(data, terrain); scene.add(buildings.group); for (const _ of buildings.raise(data)) await nextTask();
   await built(0.18, 'Stringing the cables');
   const lifts = new Lifts(data, terrain); scene.add(lifts.group);
+  const town = (game.town = new Town(scene, terrain, buildings, lifts));
   await built(0.04, 'Filling the rivers');
   const water = (game.water = new Water(data, terrain)); scene.add(water.group);
   await built(0.05, 'Preparing the light');
@@ -113,7 +115,7 @@ async function run(host, params, game, data, need) {
     return x - 1.5;
   };
   // keep every arrival spot, and the camera behind it, out of the trees; before the collision grids are built from the same records
-  trees.clearFor(water, lifts, PLACES.filter((p) => !p.alt).flatMap((p) => { const x = p.edge ? cliffLip(p) : p.x; return [{ x, z: p.z }, { x: x - Math.sin(p.yaw) * 6, z: p.z - Math.cos(p.yaw) * 6 }]; }));
+  trees.clearFor(water, lifts, PLACES.filter((p) => !p.alt).flatMap((p) => { const x = p.edge ? cliffLip(p) : p.x; return [{ x, z: p.z }, { x: x - Math.sin(p.yaw) * 6, z: p.z - Math.cos(p.yaw) * 6 }]; }).concat(town.spots));
   const particles = new Particles(); scene.add(particles.points);
   const sky = (game.sky = new SkySystem(scene, renderer, terrain)); sky.setQuality(quality);
   await built(0.03);
@@ -131,6 +133,7 @@ async function run(host, params, game, data, need) {
   await built(0.04);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
   world.crowd = []; // places for people, filled by the village and the stations before life is made: { x, y, z, yaw, pose, prop }
+  town.settle(world, sky);
   const transit = (game.transit = new Transit(scene, world, data, game)); await built(0.02);
   const village = (game.village = new Village(scene, world, data, game)); await built(0.05);
   const life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
@@ -204,7 +207,7 @@ async function run(host, params, game, data, need) {
   };
   game.setQuality = (name) => {
     if (!QUALITY[name]) return; game.qualityName = name; quality = QUALITY[name]; save('quality', name);
-    for (const s of [sky, trees, post, transit, village, life, weather]) s.setQuality(quality);
+    for (const s of [sky, trees, post, transit, town, village, life, weather]) s.setQuality(quality);
     resolution.setLimits(quality.ratio, window.devicePixelRatio || 1); applySize();
   };
 
@@ -297,6 +300,7 @@ async function run(host, params, game, data, need) {
   // --- physics
   const step = (inp, dt) => {
     player.vis.sole = undefined; player.vis.squash = 1; world.carve = 0; sinceSpawn += dt;
+    town.step(player, dt);
     if (!transit.step(player, inp, dt) && !village.step(player, inp, dt)) { game.sport.update(player, inp, dt, world); afterStep(player, world, dt); }
     explore.step(player, dt, inp);
     if (wanted) { const id = wanted; wanted = null; game.setSport(id); }
@@ -357,7 +361,7 @@ async function run(host, params, game, data, need) {
 
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
+    terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); town.update(time, sky.hour, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
     particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); hero.update(worldDt, view); sky.update(worldDt, view.pos, time, world.collision);
     if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); minimap.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
