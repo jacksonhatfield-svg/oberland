@@ -26,7 +26,7 @@ export async function valley(D) {
   const G = (ground) => {
     const ev = []; let now = 0, wall = null;
     const events = { emit(type, d) { ev.push({ t: now, type, ...d }); if (type === 'want') g.set(d.sport); } };
-    const world = { terrain, surface: base.surface, collision: base.collision, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0, flow: new Flow(events), rewind: new Rewind() };
+    const world = { terrain, surface: base.surface, collision: base.collision, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0, flow: new Flow(events), rewind: null }; world.rewind = new Rewind(world);
     if (ground) {
       const slope = (x, z, o) => { o.h = ground(x, z); o.sx = (ground(x + 0.05, z) - ground(x - 0.05, z)) / 0.1; o.sz = (ground(x, z + 0.05) - ground(x, z - 0.05)) / 0.1; return o.h; };
       world.terrain = { size: 8192, height: ground, normal: (x, z, o) => { const s = {}; slope(x, z, s); return o.set(-s.sx, 1, -s.sz).normalize(); }, snowAt: () => 1 }; world.surface = { height: ground, sample: slope };

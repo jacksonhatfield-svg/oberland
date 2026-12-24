@@ -172,6 +172,19 @@ const TESTS = {
     s.at(3299, 5783, 0); s.run(0.05); ok('no history right after travelling', s.rewind(3) === false, '');
   },
 
+  again({ G, ok, terrain }) {
+    // all over the valley: ride badly until something is hit, rewind, then let go of everything. There has to be time to look up before the next trouble
+    const FREE = 2, soon = [], back = [], rides = ['ski', 'board', 'ski', 'wingsuit', 'pogo', 'superman']; let ms = 0, r = 5; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, h = (x, z) => terrain.height(x, z);
+    for (let k = 0; k < 240; k++) {
+      const sport = rides[k % 6], fly = sport === 'wingsuit' || sport === 'superman', x = 900 + rnd() * 6000, z = 900 + rnd() * 6000, yaw = Math.atan2(h(x - 20, z) - h(x + 20, z), h(x, z - 20) - h(x, z + 20)) + rnd() - 0.5, s = G(); s.at(x, z, yaw, fly ? h(x, z) + 250 : undefined); s.set(sport); if (fly) { s.p.vel.set(Math.sin(yaw) * 40, -8, Math.cos(yaw) * 40); s.p.flyTime = 5; }
+      for (let fall = 0; fall < 4; fall++) {
+        let turn = 0, until = 0; s.ev.length = 0; s.run(30, (t) => { if (t > until) { turn = Math.round(rnd() * 2 - 1); until = t + 0.4 + rnd(); } return s.ev.some((e) => e.type === 'crash') ? null : { boost: k % 2, moveX: k % 3 ? turn : 0, moveY: 1, camYaw: s.p.yaw }; }); const hit = s.ev.find((e) => e.type === 'crash'); if (!hit) break;
+        s.run([0.05, 0.4, 1.5][fall % 3]); const t0 = performance.now(), ago = s.rewind(3); ms = Math.max(ms, performance.now() - t0); if (ago === false) break; back.push(ago); let up = 0; s.run(FREE, (t) => { up = t; return s.p.stun > 0 ? null : {}; }); if (s.p.stun > 0) soon.push(`${sport} ${hit.kind} after ${up.toFixed(1)} s`);
+      }
+    }
+    back.sort((a, b) => a - b); const n = back.length; ok(`after a rewind a hands-off rider has ${FREE} s before the next fall`, n > 200 && !soon.length, `${n} rewinds, ${soon.length} into another fall${soon.length ? ': ' + soon.slice(0, 8).join(', ') : ''}; ${back[n >> 1].toFixed(1)} s back as a rule, at most ${back[n - 1].toFixed(1)} s; looking ahead takes up to ${ms.toFixed(0)} ms`);
+  },
+
   fields({ G, ok, PLACES }) {
     const need = ['pivot', 'edge', 'load', 'slip', 'airTime', 'predictedAir', 'grab', 'switch', 'brake', 'tuck', 'crash', 'normal', 'boost', 'prox'], bad = new Set(); let steps = 0;
     const range = { edge: [-1, 1], load: [0, 1.5], slip: [0, 1], grab: [0, 1], brake: [0, 1], tuck: [0, 1], boost: [0, 1], prox: [0, 1] };

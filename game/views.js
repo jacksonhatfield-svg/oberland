@@ -1,4 +1,4 @@
-// Camera work outside normal play: the slowly drifting title view, the photo-mode orbit, and the glide into play.
+// Camera work outside normal play: the slowly drifting title view and the glide into play. Photo mode is in photo.js.
 import * as THREE from 'three';
 
 const JUNGFRAU = { x: 8900, z: 8200 }; // just off the map: the view everyone comes for
@@ -7,7 +7,7 @@ const _dir = new THREE.Vector3(), _pos = new THREE.Vector3(), _off = new THREE.V
 
 export class Views {
   constructor(camera, world, trees) {
-    this.camera = camera; this.world = world; this.trees = trees; this.crowns = []; this.focus = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.dist = 7; this.t = 0; this.home = 0; this.sweep = 0;
+    this.camera = camera; this.world = world; this.trees = trees; this.crowns = []; this.focus = new THREE.Vector3(); this.dist = 7; this.t = 0; this.home = 0; this.sweep = 0;
     this.fromSph = new THREE.Spherical(); this.fromQuat = new THREE.Quaternion(); this.fromFov = 60; this.blendT = 1;
   }
 
@@ -69,16 +69,6 @@ export class Views {
     p.y = Math.max(p.y, this.world.terrain.height(p.x, p.z) + 0.6);
   }
   _fov(v) { if (Math.abs(this.camera.fov - v) > 0.02) { this.camera.fov = v; this.camera.updateProjectionMatrix(); } }
-
-  enterPhoto(pos) {
-    this.focus.copy(pos); this.focus.y += 0.9; _off.copy(this.camera.position).sub(this.focus);
-    this.dist = clamp(_off.length(), 1.5, 80); this.yaw = Math.atan2(-_off.x, -_off.z); this.pitch = Math.asin(clamp(_off.y / Math.max(_off.length(), 1e-3), -1, 1)); this.lens = this.camera.fov;
-  }
-  photo(dt, look) {
-    this.yaw -= look.lookX * 0.7; this.pitch = clamp(this.pitch + look.lookY * 0.7, -1.2, 1.5);
-    this.dist = clamp(this.dist * (1 + look.wheel * 0.12), 1.5, 80); this.lens += (42 - this.lens) * (1 - Math.exp(-4 * dt));
-    this._place(this.yaw, this.pitch, this.dist); this._fov(this.lens); this.camera.lookAt(this.focus); this.camera.updateMatrixWorld();
-  }
 
   /** Remember the current picture; `glide` then eases from it into whatever the chase camera shows. */
   startGlide(pos) { this.fromSph.setFromVector3(_off.copy(this.camera.position).sub(pos)); this.fromQuat.copy(this.camera.quaternion); this.fromFov = this.camera.fov; this.blendT = this.fromSph.radius < 120 ? 0 : 1; }
