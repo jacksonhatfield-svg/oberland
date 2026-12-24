@@ -2,7 +2,7 @@
 import { rects } from '../art-rects.js';
 
 /** What a building is. The survey only tells churches and open roofs apart from the rest; the others are told by their size and shape (see survey.js). */
-export const HOUSE = 0, BARN = 1, SHED = 2, CABIN = 3, CHURCH = 4, HALL = 5, OPEN = 8, FRONT = 16; // FRONT marks the wall with the shop window, the barn door or the garages
+export const HOUSE = 0, BARN = 1, SHED = 2, CABIN = 3, CHURCH = 4, HALL = 5, SILO = 6, OPEN = 8, FRONT = 16; // FRONT marks the wall with the shop window, the barn door or the garages
 
 const f = (n) => n.toFixed(6), rect = (name) => { const r = rects[name]; return `vec4( ${f(r.u0)}, ${f(r.v0)}, ${f(r.u1)}, ${f(r.v1)} )`; };
 const ROOMS = Array.from({ length: 12 }, (_, i) => rect(`window_${i + 1}`));
@@ -26,7 +26,7 @@ export const WALL_FRAG = /* glsl */ `
 {
   float u = vInfo.x, v = vInfo.y, W = max( vInfo.w, 0.1 ), look = floor( vInfo.z + 1e-4 ), seed = floor( fract( vInfo.z + 1e-4 ) * 4096.0 + 0.5 ) / 4096.0, hgt = vGnd.z;
   bool front = look > 15.5; if ( front ) look -= 16.0;
-  bool church = look == 4.0, open = look > 7.5, barn = look == 1.0 || open, shed = look == 2.0, cabin = look == 3.0, hall = look == 5.0, house = look < 0.5;
+  bool church = look == 4.0, open = look > 7.5, barn = look == 1.0 || open, shed = look == 2.0, cabin = look == 3.0, hall = look == 5.0, silo = look == 6.0, house = look < 0.5;
   float h1 = fract( seed * 17.31 ), h2 = fract( seed * 53.7 ), h3 = fract( seed * 91.3 );
   vec2 fw = max( vec2( fwidth( u ), fwidth( v ) ), vec2( 0.002 ) ); float top = wallTop( u, W ), ground = mix( vGnd.x, vGnd.y, clamp( u / W, 0.0, 1.0 ) ), stand = v - ground;
   vec4 nz = texture2D( uNoise, vec2( u, v ) * 0.7 / 256.0 + seed ); bRough = 0.88; bMetal = 0.0; bEmit = vec3( 0.0 ); bTilt = vec2( 0.0 );
@@ -34,7 +34,7 @@ export const WALL_FRAG = /* glsl */ `
   float corner = min( u, W - u ), soft = 0.55 + 0.45 * smoothstep( 0.0, 3.5, top - v );
   bool hotel = house && hgt > 13.0, allTimber = h3 > 0.62 && !hotel, allPlaster = hotel ? h1 < 0.75 : h3 < 0.16, painted = house && !allTimber && !hotel && fract( seed * 131.7 ) < 0.3;
   // barns: logs or upright boards. Houses: logs, boards laid flat, or shingles on the upper floors
-  float skin = barn ? ( h2 < 0.5 ? 0.0 : 1.0 ) : shed || hall ? 1.0 : house && !hotel && fract( seed * 211.3 ) < 0.26 ? 2.0 : 0.0;
+  float skin = barn ? ( h2 < 0.5 ? 0.0 : 1.0 ) : shed || hall || silo ? 1.0 : house && !hotel && fract( seed * 211.3 ) < 0.26 ? 2.0 : 0.0;
 
   vec3 timber; vec2 lean = vec2( 0.0 ); float tone = barn || shed ? 0.72 + 0.28 * h1 : h1;
   if ( skin < 0.5 ) { // logs: planks with their own tone, grooves, crossed ends at the corners
@@ -65,6 +65,11 @@ export const WALL_FRAG = /* glsl */ `
     vec3 paint = h1 < 0.5 ? vec3( 0.60, 0.585, 0.53 ) : h1 < 0.75 ? vec3( 0.46, 0.50, 0.44 ) : vec3( 0.56, 0.49, 0.36 ), stripe = h2 < 0.35 ? vec3( 0.30, 0.09, 0.05 ) : h2 < 0.7 ? vec3( 0.07, 0.15, 0.22 ) : vec3( 0.10, 0.18, 0.09 ); float rib = fract( v / 0.11 ), ribF = 1.0 - smoothstep( 0.25, 0.8, fw.y / 0.11 );
     col = mix( paint, stripe, band( stand, 0.78, 0.94, fw.y ) ) * ( 1.0 - 0.16 * ribF * smoothstep( 0.75, 1.0, rib ) ); bRough = 0.5; wood = 0.0; lean = vec2( 0.0 ); bTilt.y = ( rib - 0.5 ) * 0.22 * ribF;
     col = mix( vec3( 0.075, 0.07, 0.065 ), col, smoothstep( -fw.y, fw.y, stand - 0.42 ) );
+  } else if ( silo ) { // a tower for silage, seen from the ground up: cast concrete in rings, or upright staves, held by steel hoops
+    float ring = fract( v / 0.62 ), hoop = band( ring, 0.42, 0.50, fw.y / 0.62 ), far = 1.0 - smoothstep( 0.3, 0.9, fw.y / 0.62 ), stain = texture2D( uFbm, vec2( u * 0.35 + seed * 7.0 + vWNrm.x, v * 0.03 ) ).r; wood = h1 < 0.4 ? 1.0 : 0.0;
+    col = wood > 0.5 ? mix( vec3( 0.20, 0.155, 0.11 ), vec3( 0.26, 0.235, 0.20 ), h2 ) * ( 0.55 + 0.75 * dot( timber, vec3( 0.33 ) ) / 0.12 * 0.5 ) : mix( vec3( 0.36, 0.355, 0.335 ), vec3( 0.42, 0.40, 0.355 ), h2 ) * ( 0.80 + 0.25 * nz.r );
+    col *= 1.0 - 0.34 * smoothstep( 0.45, 0.8, stain ) * smoothstep( 0.0, 6.0, v ) - 0.3 * smoothstep( 1.2, 0.0, stand - nz.b * 0.7 );
+    col *= 1.0 - 0.25 * far * band( ring, 0.36, 0.42, fw.y / 0.62 ); col = mix( col, vec3( 0.20, 0.205, 0.20 ), hoop * far * 0.85 ); bRough = mix( 0.9, 0.5, hoop * far ); lean *= wood;
   } else col = mix( plaster, timber, wood );
   bTilt += lean * wood;
   if ( house && !allPlaster ) col = mix( col, timberTone( h1 ) * 0.5, band( v, split - 0.14, split + 0.14, fw.y ) );
@@ -77,7 +82,7 @@ export const WALL_FRAG = /* glsl */ `
   // --- rubble-stone footing, level on top, following the slope below
   float foot = barn ? 0.25 + 0.5 * step( 0.6, h3 ) : shed ? 0.18 : hall ? 0.3 : 0.42 + 0.25 * h1; vec2 sc = vec2( u / 0.55, v / 0.30 ); sc.x += 0.5 * mod( floor( sc.y ), 2.0 ) + nz.g * 0.3; vec2 sf = min( fract( sc ), 1.0 - fract( sc ) ); float stoneF = 1.0 - smoothstep( 0.2, 0.7, fw.y / 0.3 );
   vec3 stone = mix( vec3( 0.24, 0.23, 0.215 ), vec3( 0.36, 0.345, 0.32 ), h11( dot( floor( sc ), vec2( 12.99, 78.2 ) ) ) * stoneF + 0.5 * ( 1.0 - stoneF ) ) * ( 0.75 + 0.5 * nz.b ) * ( 1.0 - 0.45 * stoneF * ( 1.0 - smoothstep( 0.03, 0.16, min( sf.x * 1.8, sf.y ) ) ) );
-  if ( !open && !cabin ) { float s = 1.0 - smoothstep( -fw.y, fw.y, v - foot ); vec2 r = fract( sc ) - 0.5; col = mix( col, stone, s ); bTilt = mix( bTilt, ( r * abs( r ) * 1.6 + ( nz.rg - 0.5 ) * 0.25 ) * stoneF, s ); }
+  if ( !open && !cabin && !silo ) { float s = 1.0 - smoothstep( -fw.y, fw.y, v - foot ); vec2 r = fract( sc ) - 0.5; col = mix( col, stone, s ); bTilt = mix( bTilt, ( r * abs( r ) * 1.6 + ( nz.rg - 0.5 ) * 0.25 ) * stoneF, s ); }
 
   // --- a garage, a barn door or the gate of a hall in the wall that faces the road
   if ( front && !house && !church && W > 1.7 ) {

@@ -7,7 +7,7 @@ import { ORDER } from './terrain.js';
 import { batch } from './horizon.js';
 import { built } from './village/plan.js';
 import { artTextures } from './art.js';
-import { HOUSE, SHED, CABIN, CHURCH, HALL, OPEN, FRONT, COMMON, WALL_PARS, WALL_FRAG } from './town/facade.js';
+import { HOUSE, SHED, CABIN, CHURCH, HALL, SILO, OPEN, FRONT, COMMON, WALL_PARS, WALL_FRAG } from './town/facade.js';
 import { lookOf, canopyRoof } from './town/survey.js';
 
 export const ROOF = 0.24, SLAB = 0.42; // thickness of a roof, and of the snow on it
@@ -115,12 +115,12 @@ export class Buildings {
     let flat = 0, tilt = 0, crown = -1e9; for (const { v: [p, q, r], n } of roofs) { const a = Math.abs((q[0] - p[0]) * (r[2] - p[2]) - (r[0] - p[0]) * (q[2] - p[2])); flat += a; tilt += a / Math.max(0.1, n[1]); } for (let i = from; i < to; i++) crown = Math.max(crown, P[i * 3 + 1]);
     let low = 1e9, high = -1e9; for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const y = T.height(o[0] + o[2] * o[4] * i - o[3] * o[5] * j, o[1] + o[3] * o[4] * i + o[2] * o[5] * j); low = Math.min(low, y); high = Math.max(high, y); }
     if (crown < low + 0.4) { this.looks[b] = -1; return; } // a cellar
-    const sort = (this.looks[b] = given < CHURCH ? lookOf({ x: o[0], z: o[1], long: 2 * Math.max(o[4], o[5]), wide: 2 * Math.min(o[4], o[5]), high: hgt, shows: crown - low, pitch: tilt ? Math.acos(Math.min(1, flat / tilt)) * 57.3 : 0 }, seed) : given);
+    const sort = (this.looks[b] = given < CHURCH ? lookOf({ x: o[0], z: o[1], long: 2 * Math.max(o[4], o[5]), wide: 2 * Math.min(o[4], o[5]), high: hgt, shows: crown - low, pitch: tilt ? Math.acos(Math.min(1, flat / tilt)) * 57.3 : 0, sides: planes.size }, seed) : given);
 
     // walls: measure each flat face so the shader can fit windows to it
     const datum = planes.size ? P[planes.values().next().value.i[0] * 3 + 1] - I[planes.values().next().value.i[0] * 4 + 1] : o[6];
     const road = sort === HOUSE && hgt > 6 && hgt < 26 && this.streetAt(o[0], o[1]); let street = null, most = 0; // the wall that looks out on the road
-    if (sort > HOUSE && sort < OPEN && sort !== CHURCH && sort !== CABIN) for (const w of planes.values()) { // the door of a barn or a garage: towards a road, on a side where the ground leaves room for it
+    if (sort > HOUSE && sort < SILO && sort !== CHURCH && sort !== CABIN) for (const w of planes.values()) { // the door of a barn or a garage: towards a road, on a side where the ground leaves room for it
       const U = w.i.map((i) => P[i * 3 + 2] * w.nx - P[i * 3] * w.nz), u0 = Math.min(...U), W = Math.max(...U) - u0, i0 = w.i[0], mx = P[i0 * 3] - (U[0] - u0 - W / 2) * -w.nz, mz = P[i0 * 3 + 2] - (U[0] - u0 - W / 2) * w.nx; if (W < 1.9) continue;
       const tall = Math.max(...w.i.map((i) => P[i * 3 + 1])) - T.height(mx + w.nx, mz + w.nz); if (tall < 1.9 || this.standing(mx + w.nx * 1.5, mz + w.nz * 1.5, 0, b)) continue;
       let near = 0; for (let d = 1; d < 16; d++) if (this.roads(mx + w.nx * d, mz + w.nz * d) > 90) near = Math.max(near, 17 - d); const level = Math.abs(T.height(mx + w.nx * 4, mz + w.nz * 4) - T.height(mx, mz)), score = near * 0.5 + Math.min(W, 9) * 0.35 + Math.min(tall, 3) - level * 1.5 + 6; if (score > most) { most = score; street = w; }
@@ -142,8 +142,8 @@ export class Buildings {
     }
     if (sort === HOUSE || sort === CABIN) this._door(sides, b, sort);
     for (const s of sides) {
-      const seen = new Map(), nrm = [s.nx * 127, 0, s.nz * 127, 0], top = [s.l, s.pk, s.r, s.up], gnd = [s.gl, s.gr, hgt, s.door];
-      s.w.i.forEach((i, j) => { const k = Math.round(s.U[j] * 50) * 65536 + Math.round(s.Y[j] * 50); if (!seen.has(k)) seen.set(k, cell.wall.vert(v3(i), nrm, [s.U[j], s.Y[j], sort + (s.front ? FRONT : 0) + look, s.W], top, gnd)); cell.wall.idx.push(seen.get(k)); });
+      const seen = new Map(), flat = [s.nx * 127, 0, s.nz * 127, 0], round = (p) => { const x = p[0] - o[0], z = p[2] - o[1], l = Math.hypot(x, z) || 1; return [x / l * 127, 0, z / l * 127, 0]; }, top = [s.l, s.pk, s.r, s.up], gnd = [s.gl, s.gr, hgt, s.door];
+      s.w.i.forEach((i, j) => { const k = Math.round(s.U[j] * 50) * 65536 + Math.round(s.Y[j] * 50); if (!seen.has(k)) seen.set(k, cell.wall.vert(v3(i), sort === SILO ? round(v3(i)) : flat, [s.U[j], s.Y[j], sort + (s.front ? FRONT : 0) + look, s.W], top, gnd)); cell.wall.idx.push(seen.get(k)); });
       delete s.w; delete s.U; delete s.Y; if (s.W > (sort === HOUSE ? 3 : 1.8)) this.walls.push(s); if (s.front && sort === HOUSE) this.shops.push(s);
     }
     if (band) { const top = canopyRoof(band); roofs.push(...top); for (const { v } of top) this.covers.push(v); }
@@ -227,7 +227,7 @@ export class Buildings {
     }
     // of several edges meeting in one corner, the neighbour is the one that turns least
     const next = (list, e) => { let f = null, turn = -0.98; for (const c of list || []) { const d = c.nx * e.nx + c.nz * e.nz; if (c !== e && d > turn) { turn = d; f = c; } } return f; };
-    const reach = (n) => (sort === CABIN ? 0.08 : n[1] > 0.982 || sort === SHED ? 0.18 : eaves > area * 0.08 ? 0.16 : 0.55) * small;
+    const reach = (n) => (sort === CABIN || sort === SILO ? 0.08 : n[1] > 0.982 || sort === SHED ? 0.18 : eaves > area * 0.08 ? 0.16 : 0.55) * small;
     const push = (e, p, f) => { // corner of the eaves: mitre with the neighbouring edge and follow the roof plane down
       let mx = e.nx, mz = e.nz; if (f) { const c = e.nx * f.nx + e.nz * f.nz; if (c > -0.6) { mx = (e.nx + f.nx) / (1 + c); mz = (e.nz + f.nz) / (1 + c); const l = Math.hypot(mx, mz); if (l > 1.6) { mx *= 1.6 / l; mz *= 1.6 / l; } } }
       const d = reach(e.n), x = mx * d, z = mz * d; return [p[0] + x, p[1] - Math.min(1.1, Math.max(-0.4, (e.n[0] * x + e.n[2] * z) / e.n[1])), p[2] + z];

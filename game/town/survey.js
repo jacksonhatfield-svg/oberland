@@ -1,12 +1,13 @@
 // What the survey leaves out: what kind of building each outline is, and the roofs of open shelters, of which only the edge was measured.
 import * as THREE from 'three';
-import { HOUSE, BARN, SHED, CABIN, HALL } from './facade.js';
+import { HOUSE, BARN, SHED, CABIN, HALL, SILO } from './facade.js';
 
 const CAMPS = [[4780, 2100, 4900, 2310], [4550, 2350, 4890, 2780]]; // the two campsites of Lauterbrunnen, full of caravans that never leave: x0, z0, x1, z1
 
-/** long, wide: plan in metres. high: above the ground in the middle. shows: height that is seen on the lowest side. pitch: mean slope of the roof in degrees. */
-export function lookOf({ x, z, long, wide, high, shows, pitch }, seed) {
+/** long, wide: plan in metres. high: above the ground in the middle. shows: height that is seen on the lowest side. pitch: mean slope of the roof in degrees. sides: how many ways its walls face. */
+export function lookOf({ x, z, long, wide, high, shows, pitch, sides }, seed) {
   const area = long * wide;
+  if (sides > 20 && long < 12 && wide > long * 0.85) return SILO;
   if (wide < 4.6 && long > 6 && long < 15 && shows < 4.6 && pitch < 14 && CAMPS.some(([x0, z0, x1, z1]) => x > x0 && z > z0 && x < x1 && z < z1)) return CABIN;
   if (area > 280 && high < 9.5 && pitch < 18 || long > 22 && long > wide * 2.6 && high < 6.5 || area >= 160 && pitch < 8 && high < 7) return HALL;
   if (pitch < 10 && shows < 5.2 && area < 160) return SHED;
