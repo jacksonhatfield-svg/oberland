@@ -22,7 +22,7 @@ export class Hud {
     this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
     this.main = el('div', 'plate main', el('div', 'cell speed', this.speed.el, this.unit), this.flowCell, this.aglCell, this.downCell);
     this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), (this.trip = el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar))));
-    this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), this.gate, this.gap);
+    this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), (this.aim = el('i', 'aim')), this.gate, this.gap);
     this.stampArt = el('div', 'art'); this.stampNote = el('span'); this.stamp = el('div', 'plate stamped paper', this.stampArt, this.stampNote);
     this.promptKey = el('span', 'caps'); this.promptText = el('b'); this.promptNote = el('span', 'note'); this.hold = el('i', 'hold'); this.prompt = el('div', 'arm prompt', el('i', 'tip face'), this.hold, el('span', 'on', this.promptKey, this.promptText, this.promptNote));
     this.keys = el('div', 'plate keys-plate'); this.trickName = el('b'); this.trickPoints = el('span'); this.trickTimes = el('b'); this.trickTotal = el('span'); this.trickMult = el('div', 'times', this.trickTimes, this.trickTotal);
@@ -111,6 +111,7 @@ export class Hud {
   _line(x, dt) {
     const run = x?.run; this.timing = !!run; const fall = !run && x?.descent; flag(this.downCell, 'gone', !fall); if (fall) { this.down.set(fall.drop); const f = Math.round(fall.progress * 200) / 200; if (f !== this._down) { this._down = f; this.downBar.style.transform = `scaleX(${f})`; } }
     if (!run) { this.gapT = 0; flag(this.gap, 'on', false); return; } const t = Math.floor(run.time * 10 + 1e-6); this.min.set(Math.floor(t / 600)); this.sec.set(Math.floor(t / 10) % 60); this.tenth.set(t % 10); if (run.next !== this._next) { this._next = run.next; put(this.gate, `Gate ${run.next + 1} of ${x.active.gates.length}`); } if ((this.gapT -= dt) <= 0) flag(this.gap, 'on', false);
+    const gate = x.active.gates[run.next], p = this.game.player.pos; if (!gate) return; const turn = Math.round((this.game.chase.yaw - Math.atan2(gate[0] - p.x, gate[1] - p.z)) * 14.324); if (turn !== this._turn) { this._turn = turn; this.aim.style.rotate = `${turn * 4}deg`; } // where the next gate is, seen from the camera
   }
 
   update(dt) {

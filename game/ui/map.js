@@ -36,7 +36,7 @@ export class MapScreen {
   /** Open on one of the stamps. */
   point(s) { this._choose(s, null, 'stamp'); this.sheet.look(s.x, s.z, Math.max(this.sheet.s, 0.26)); this.back.focus({ preventScroll: true }); }
   layout(m) {
-    this.m = m; const side = m.small ? Math.max(168, m.w * 0.27) : 334 * m.u, box = m.small ? { x: 12, y: 12, w: m.w - side - 24, h: m.h - 24 } : { x: Math.max(43, 44 * m.u), y: Math.max(36, 44 * m.u), w: m.w - side - 6 * m.u - Math.max(43, 44 * m.u), h: m.h - 45 * m.u - Math.max(36, 44 * m.u) }; for (const k of Object.keys(box)) box[k] = Math.round(box[k]);
+    this.m = m; const side = m.small ? Math.max(168, m.w * 0.27) : Math.max(284, 334 * m.u), box = m.small ? { x: 12, y: 12, w: m.w - side - 24, h: m.h - 24 } : { x: Math.max(43, 44 * m.u), y: Math.max(36, 44 * m.u), w: m.w - side - 6 * m.u - Math.max(43, 44 * m.u), h: m.h - 45 * m.u - Math.max(36, 44 * m.u) }; for (const k of Object.keys(box)) box[k] = Math.round(box[k]);
     for (const k of ['x', 'y', 'w', 'h']) this.root.style.setProperty(`--${k}`, `${box[k]}px`); this.sheet.figures = !m.small; const s = this.sheet.s; this.sheet.resize(m.w, m.h, box, m.u); if (!this.opened) this.sheet.look(4170, 3900, box.w / 7540); else if (s !== this.sheet.s) this._pins();
   }
   /** Draw the usual opening view ahead of time, so the map opens finished. */

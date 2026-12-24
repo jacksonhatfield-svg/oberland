@@ -37,7 +37,8 @@ export function ride(V, line, { most } = {}) {
     stuck = p.vel.length() < 1.5 && run.going ? stuck + 1 : 0; path.push([p.pos.x, p.pos.z, p.pos.y, p.vel.length() * 3.6, g.sport.id]); if (stuck > 1200) return false;
   });
   const falls = g.ev.filter((e) => e.type === 'crash').map((e) => `${e.kind} at ${e.t.toFixed(0)} s`), air = g.ev.filter((e) => e.type === 'land').reduce((a, e) => a + (e.air || 0), 0); let skim = 0; for (const e of g.ev) if (e.type === 'near') skim++;
-  return { run, falls, splits, path, air, skim, top: Math.max(...path.map((q) => q[3])), drop: path[0][2] - path[path.length - 1][2] };
+  const first = line.gates[0], aside = Math.abs(wrap(Math.atan2(first[0] - s.x, first[1] - s.z) - s.yaw)) * 57.3; // degrees from the way the rider faces at the start to the first gate
+  return { run, falls, splits, aside, path, air, skim, top: Math.max(...path.map((q) => q[3])), drop: path[0][2] - path[path.length - 1][2] };
 }
 
 /** Medal times from the scripted rider: gold takes a clean, tucked run, silver a steady one, bronze a first finish. */
@@ -47,8 +48,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { LINES } = await import('../game/explore/lines.js'), V = await valley(decode()); let failed = 0;
   for (const line of LINES) {
     if (process.argv[2] && line.id !== process.argv[2]) continue;
-    const r = ride(V, line), want = medals(r.run.time), fair = line.medals.every((m, i) => Math.abs(m - want[i]) <= 1), ok = r.run.done && !r.run.missed && !r.falls.length && fair; if (!ok) failed++;
-    console.log(`${ok ? 'pass' : 'FAIL'}  ${line.id.padEnd(12)} ${r.run.done ? `${r.run.time.toFixed(1)} s` : `stopped before gate ${r.run.next + 1}`}, ${r.run.next} of ${line.gates.length} gates, ${r.run.missed} missed, drop ${Math.round(r.drop)} m, top ${Math.round(r.top)} km/h, ${r.air.toFixed(0)} s in the air${r.falls.length ? `, fell: ${r.falls.join(', ')}` : ''}${fair ? '' : `, medals should be ${want.join(', ')}`}`);
+    const r = ride(V, line), want = medals(r.run.time), fair = line.medals.every((m, i) => Math.abs(m - want[i]) <= 1), ok = r.run.done && !r.run.missed && !r.falls.length && r.aside < 30 && fair; if (!ok) failed++;
+    console.log(`${ok ? 'pass' : 'FAIL'}  ${line.id.padEnd(12)} ${r.run.done ? `${r.run.time.toFixed(1)} s` : `stopped before gate ${r.run.next + 1}`}, ${r.run.next} of ${line.gates.length} gates, ${r.run.missed} missed, first gate ${Math.round(r.aside)} degrees off, drop ${Math.round(r.drop)} m, top ${Math.round(r.top)} km/h, ${r.air.toFixed(0)} s in the air${r.falls.length ? `, fell: ${r.falls.join(', ')}` : ''}${fair ? '' : `, medals should be ${want.join(', ')}`}`);
     if (process.argv[2]) console.log(r.splits.map((q) => q.join(' ')).join('\n'));
   }
   process.exit(failed ? 1 : 0);
