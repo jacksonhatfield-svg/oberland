@@ -9,7 +9,7 @@ import { coach, funicularCar, COACH, FUNICULAR, RISE, roomMaterial, coachPrints,
 import { artGeometry, artMaterial } from '../art.js';
 
 const { clamp } = THREE.MathUtils, stone = [STONE, 0x8b8478, { rough: 0.9 }], coping = [STONE, 0xa39c8f, { rough: 0.9 }], steel = [STEEL, 0x5c6367, { rough: 0.6 }];
-const TIE = 0.65, PIECE = 4 * TIE, NEAR = 120, FAR = 2600, MAST = 36, REACH = 2.45; // sleeper spacing; length of one modelled piece of track and how far off it is shown; trains; masts
+const TIE = 0.65, PIECE = 4 * TIE, NEAR = 120, FAR = 2600, SHADE = 150, MAST = 36, REACH = 2.45; // sleeper spacing; length of one modelled piece of track and how far off it is shown; trains; masts
 const a = new THREE.Vector3(), b = new THREE.Vector3(), eu = new THREE.Euler(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
 
 /** Position and direction of the line at s: place(across to the right, up from the rail head) gives a world point. */
@@ -138,12 +138,12 @@ export class Railway {
   update(camera, ride) {
     const eye = camera.position;
     for (const set of this.stock) {
-      let n = 0, fresh = false; for (const m of set.prints) m.count = 0; const tint = set.bodies.geometry.attributes.aTint;
+      let n = 0, fresh = false, shade = false; for (const m of set.prints) m.count = 0; const tint = set.bodies.geometry.attributes.aTint;
       for (let i = 0; i < set.cars.length; i++) {
-        const c = set.cars[i]; this.place(c.line, c.i, c.j, c); a.copy(c.pos); if (a.distanceToSquared(eye) > FAR * FAR) continue; if (ride && ride.line === c.line && ride.i === c.i) a.add(ride.shift);
+        const c = set.cars[i]; this.place(c.line, c.i, c.j, c); a.copy(c.pos); const d = a.distanceToSquared(eye); if (d > FAR * FAR) continue; if (d < SHADE * SHADE) shade = true; if (ride && ride.line === c.line && ride.i === c.i) a.add(ride.shift);
         if (set.shown[n] !== i) { set.shown[n] = i; c.line.tint.toArray(tint.array, n * 3); fresh = true; } m4.compose(a, c.quat, one); set.bodies.setMatrixAt(n, m4); set.panes.setMatrixAt(n++, m4); c.line.prints.setMatrixAt(c.line.prints.count++, m4);
       }
-      set.bodies.count = set.panes.count = n; set.bodies.visible = set.panes.visible = n > 0; if (n) set.bodies.instanceMatrix.needsUpdate = set.panes.instanceMatrix.needsUpdate = true; for (const m of set.prints) if ((m.visible = m.count > 0)) m.instanceMatrix.needsUpdate = true; if (fresh) tint.needsUpdate = true;
+      set.bodies.castShadow = shade; set.bodies.count = set.panes.count = n; set.bodies.visible = set.panes.visible = n > 0; if (n) set.bodies.instanceMatrix.needsUpdate = set.panes.instanceMatrix.needsUpdate = true; for (const m of set.prints) if ((m.visible = m.count > 0)) m.instanceMatrix.needsUpdate = true; if (fresh) tint.needsUpdate = true;
     }
     if (eye.distanceToSquared(this.seen) > 64) this._layNear(eye);
     if (eye.distanceToSquared(this.mastSeen) > 1600) {

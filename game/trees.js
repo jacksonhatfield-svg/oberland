@@ -96,8 +96,8 @@ function broadLeaves(count, size, inner, seed) {
   return s.build();
 }
 /** Far off a broadleaf crown is two lumpy bodies on a stem, dark below. */
-function broadFar() {
-  const s = new Soup(), lumps = [[0.02, 0.62, 0.02, 0.36, 0.33], [-0.12, 0.46, 0.13, 0.24, 0.22]]; trunk(s, 0.022, 0.5, 3);
+function broadFar(plain) { // `plain`: too far off to tell the trunk or a second lump
+  const s = new Soup(), lumps = plain ? [[-0.01, 0.57, 0.04, 0.37, 0.37]] : [[0.02, 0.62, 0.02, 0.36, 0.33], [-0.12, 0.46, 0.13, 0.24, 0.22]]; if (!plain) trunk(s, 0.022, 0.5, 3);
   lumps.forEach(([x, y, z, r, h], i) => {
     const g = new THREE.IcosahedronGeometry(1, 0).attributes.position, v = new THREE.Vector3(), bump = (p) => 0.86 + 0.30 * Math.abs(Math.sin(p.x * 5.1 + p.z * 3.3 + p.y * 4.7 + i * 2));
     for (let k = 0; k < g.count; k++) { v.fromBufferAttribute(g, k); const b = bump(v); s.v([x + v.x * r * b, y + v.y * h * b, z + v.z * r * b], [v.x, v.y + 0.35, v.z], mix3(LEAF_DARK, LEAF, 0.15 + 0.75 * (v.y * 0.5 + 0.5)), ...HEART_UV); }
@@ -130,7 +130,7 @@ export class Trees {
     add(NEAR, SPRUCE, spruceNear(false), 'fade'); add(NEAR, LEAFY, broadLeaves(120, 0.098, 0.2, 21), 'fade');
     add(MID, SPRUCE, spruceTiers(10, 7, 0, 3, 1.75, true), 'cut'); add(MID, LEAFY, broadLeaves(34, 0.175, 0.15, 5), 'cut');
     add(FAR, SPRUCE, spruceTiers(3, 5, 0.24, 5, 2.3), 'plain'); add(FAR, LEAFY, broadLeaves(11, 0.30, 0, 8), 'cut');
-    add(DIST, SPRUCE, spruceTiers(2, 4, 0.10, 6, 1.7), 'plain'); add(DIST, LEAFY, far, 'plain');
+    add(DIST, SPRUCE, spruceTiers(2, 4, 0.10, 6, 1.7), 'plain'); add(DIST, LEAFY, broadFar(true), 'plain');
     // snow on the boughs close up: a second skin over the same trees, only there at all where snow lies
     const near = this.lists[NEAR * 2 + SPRUCE], load = spruceNear(true), g = new THREE.InstancedBufferGeometry(); for (const k in load.attributes) g.setAttribute(k, load.attributes[k]);
     g.setAttribute('aLevel', new THREE.BufferAttribute(new Float32Array(load.attributes.position.count), 1)); g.setAttribute('aTree', near.trees); g.setAttribute('aFade', near.fade); g.instanceCount = 0; this.load = this._mesh(g, cut.snow, NEAR); near.load = this.load;

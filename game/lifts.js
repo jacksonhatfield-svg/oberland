@@ -10,6 +10,7 @@ import { dressHall, dressChairlift } from './town/liftstation.js';
 import { artGeometry, artMaterial } from './art.js';
 import { Kit, kitMaterial, pixelSize, trackPixelSize, PAINT, STEEL, TIMBER, STONE, GLASS, LAMP, SLATS, FABRIC } from './kit.js';
 
+const SHADE = 240; // metres from the camera within which a cabin can throw its shadow into view
 const LIVERY = [0x8f1014, 0xc48a10, 0x173f66, 0x8f1014, 0x1f5a41];
 const steel = [STEEL, 0x656c72, { rough: 0.6 }], dark = [STEEL, 0x2b2f33, { rough: 0.6 }], concrete = [STONE, 0x8d8a84, { rough: 0.9 }];
 const UP = new THREE.Vector3(0, 1, 0);
@@ -139,12 +140,12 @@ export class Lifts {
 
   /** Place everything that moves. `ride` is { line, i, shift } while the player is aboard: that vehicle is drawn where the player is drawn. */
   draw(camera, ride) {
-    const m = this._m, eye = camera.position;
+    const m = this._m, eye = camera.position; let shade = false;
     this.cars.forEach((c, n) => {
-      this.place(c.line, c.i, c); const at = this._p.copy(c.pos), mine = ride && ride.line === c.line && ride.i === c.i; if (mine) at.add(ride.shift);
+      this.place(c.line, c.i, c); const at = this._p.copy(c.pos), mine = ride && ride.line === c.line && ride.i === c.i; if (mine) at.add(ride.shift); if (at.distanceToSquared(eye) < SHADE * SHADE) shade = true;
       this.bodies.setMatrixAt(n, m.compose(at, c.quat, this._one)); this.panes.setMatrixAt(n, m); this.prints.setMatrixAt(n, m); this._hang(c.line.lanes[c.i], c.s, c.i === 1, true, 0); if (mine) this._p.add(ride.shift); this.trucks.setMatrixAt(n, m.compose(this._p, this._q, this._one));
     });
-    this.bodies.instanceMatrix.needsUpdate = this.prints.instanceMatrix.needsUpdate = this.panes.instanceMatrix.needsUpdate = this.trucks.instanceMatrix.needsUpdate = true;
+    this.bodies.castShadow = this.trucks.castShadow = shade; this.bodies.instanceMatrix.needsUpdate = this.prints.instanceMatrix.needsUpdate = this.panes.instanceMatrix.needsUpdate = this.trucks.instanceMatrix.needsUpdate = true;
     // chairs: only the lifts within sight of the camera; a few of the nearer ones carry somebody up
     let k = 0, g = 0; const far = 1100, chair = this._chair || (this._chair = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
     for (const l of this.lines) {
