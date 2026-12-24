@@ -12,7 +12,7 @@ const ASK = say('E', 'Sit down for a beer', NAMES.bar), CHEERS = say('E', 'Touch
 
 export class Seats {
   constructor(game, world, seats) {
-    this.game = game; this.world = world; this.seats = seats; this.prompt = null; this.at = null; this.time = 0; this.merry = 0; this.level = 1; this.rounds = 0; this.shift = 0; this.busy = null; this.busyT = 0; this.moveT = 0; this.wait = null;
+    this.game = game; this.world = world; this.seats = seats; this.prompt = null; this.at = null; this.time = 0; this.merry = 0; this.level = 1; this.rounds = 0; this.drink = 0; this.shift = 0; this.busy = null; this.busyT = 0; this.moveT = 0; this.wait = null;
     this.from = new THREE.Vector3(); this.riding = { kind: 'seat', name: NAMES.bar, from: null, to: null, progress: 0, eta: 0, camera: { dist: 2.2, height: 1.14, fov: 50, fovKick: 0 } };
     const up = () => { if (this.at) this.leave(); }; for (const e of ['spawn', 'sport']) game.events.on(e, up); for (const e of ['spawn', 'rewind']) game.events.on(e, () => { up(); this.merry = 0; });
   }

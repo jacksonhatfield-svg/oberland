@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { patchLit } from '../lighting.js';
 import { assetUrl } from '../data.js';
+import { glow, GLOW_GLSL, LAMPS } from '../village/light.js';
 
 const WIDTH = 32, UNIT = 2000, IDLE = [0, 1, 1];
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,7 +31,7 @@ export function loadLife() {
 const VERTEX = /* glsl */ `
 uniform highp sampler2D uPoses; uniform float uRows; uniform vec3 uHead;
 attribute vec4 aPaint, aBone, aWeight, aAnim, aTint, aMore;
-varying vec3 vPaint; flat varying vec3 vJacket, vTrousers, vHair, vSkin;
+varying vec3 vPaint; flat varying vec3 vJacket, vTrousers, vHair, vSkin; flat varying float vBlink;
 vec4 pose_(float bone, float part, float row){ return texture2D(uPoses, vec2((bone * 2.0 + part + 0.5) / 64.0, (row + 0.5) / uRows)); }
 vec3 turn_(vec4 q, vec3 v){ return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 colour_(float c){ vec3 k = vec3(floor(c / 65536.0), floor(mod(c, 65536.0) / 256.0), mod(c, 256.0)) / 255.0; return k * k; }
@@ -45,14 +46,17 @@ void body_(out vec3 P, out vec3 N){
   if (aAnim.z > 0.002) { vec3 P2 = vec3(0.0), N2 = vec3(0.0); bone_(aBone.x, aWeight.x, aAnim.y, P2, N2, p, n); bone_(aBone.y, aWeight.y, aAnim.y, P2, N2, p, n); bone_(aBone.z, aWeight.z, aAnim.y, P2, N2, p, n); P = mix(P, P2, aAnim.z); N = mix(N, N2, aAnim.z); }
   N = dot(N, N) > 1e-8 ? N : vec3(0.0, 1.0, 0.0);
 }`;
-const COLOURS = /* glsl */ `vPaint = aPaint.rgb * aPaint.rgb * 2.0; float slot_ = aPaint.a * 255.0; vJacket = colour_(slot_ > 3.5 ? aTint.y : slot_ > 2.5 || slot_ < 0.5 ? aTint.x : slot_ > 1.5 ? aTint.z : aMore.y); vTrousers = colour_(aTint.y); vHair = colour_(aTint.z); vSkin = colour_(aTint.w);`;
+const COLOURS = /* glsl */ `vBlink = aMore.w; vPaint = aPaint.rgb * aPaint.rgb * 2.0; float slot_ = aPaint.a * 255.0; vJacket = colour_(slot_ > 3.5 ? aTint.y : slot_ > 2.5 || slot_ < 0.5 ? aTint.x : slot_ > 1.5 ? aTint.z : aMore.y); vTrousers = colour_(aTint.y); vHair = colour_(aTint.z); vSkin = colour_(aTint.w);`;
+// an eye is shut by giving the ball the colour of the lid
 const FRAGMENT = /* glsl */ `{ vec3 t_ = texture2D(uTints, vCoat).rgb; float s_ = min(t_.r, t_.g), j_ = t_.r - s_, l_ = t_.g - s_;
-  diffuseColor.rgb = texture2D(uCoats, vCoat).rgb * (1.0 + j_ * (2.0 * vJacket - 1.0) + l_ * (2.0 * vTrousers - 1.0) + t_.b * (2.0 * vHair - 1.0) + s_ * (2.0 * vSkin - 1.0)) * vPaint; }`;
+  diffuseColor.rgb = texture2D(uCoats, vCoat).rgb * (1.0 + j_ * (2.0 * vJacket - 1.0) + l_ * (2.0 * vTrousers - 1.0) + t_.b * (2.0 * vHair - 1.0) + s_ * (2.0 * vSkin - 1.0)) * vPaint;
+  if (vBlink > 0.5) { vec2 e_ = vCoat * vec2(4.0, 3.0); if (e_.x < 3.0 && e_.y > 1.0 && e_.y < 2.0) { e_ = fract(e_); if (e_.x < 0.36 && e_.y > 0.58) diffuseColor.rgb = vSkin * 0.8; } } }`;
 
 /** Colour packed into one number, as the square roots of its linear parts. */
 export const ink = (hex) => { const c = new THREE.Color(hex); return Math.round(Math.sqrt(c.r) * 255) * 65536 + Math.round(Math.sqrt(c.g) * 255) * 256 + Math.round(Math.sqrt(c.b) * 255); };
 export const PLAINLY = [ink(0xffffff), ink(0xffffff), ink(0xffffff), ink(0xffffff)];
 
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _t = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), num = THREE.DataUtils.fromHalfFloat;
 const _s = new THREE.Sphere(), _m = new THREE.Matrix4(), _f = new THREE.Frustum();
 
 /** One kind of body, drawn many times. */
@@ -75,7 +79,7 @@ class Cast {
     M[o] = (cy * cz + sy * sx * sz) * f; M[o + 1] = cx * sz * f; M[o + 2] = (-sy * cz + cy * sx * sz) * f; M[o + 3] = 0;
     M[o + 4] = (-cy * sz + sy * sx * cz) * f; M[o + 5] = cx * cz * f; M[o + 6] = (sy * sz + cy * sx * cz) * f; M[o + 7] = 0;
     M[o + 8] = sy * cx * f; M[o + 9] = -sx * f; M[o + 10] = cy * cx * f; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
-    A.array[k] = a.row; A.array[k + 1] = a.row2; A.array[k + 2] = a.mix; A.array[k + 3] = a.look; const t = a.tint; T.array[k] = t[0]; T.array[k + 1] = t[1]; T.array[k + 2] = t[2]; T.array[k + 3] = t[3]; O.array[k] = a.flags; O.array[k + 1] = a.accent; O.array[k + 2] = this.headZ; O.array[k + 3] = 0;
+    A.array[k] = a.row; A.array[k + 1] = a.row2; A.array[k + 2] = a.mix; A.array[k + 3] = a.look; const t = a.tint; T.array[k] = t[0]; T.array[k + 1] = t[1]; T.array[k + 2] = t[2]; T.array[k + 3] = t[3]; O.array[k] = a.flags; O.array[k + 1] = a.accent; O.array[k + 2] = this.headZ; O.array[k + 3] = a.blink || 0;
     return true;
   }
   begin() { this.n = 0; this.shown = -1; }
@@ -89,12 +93,12 @@ class Cast {
 
 export class Stage {
   constructor(scene) {
-    this.group = new THREE.Group(); this.group.name = 'life'; scene.add(this.group); this.casts = {}; this.clips = {}; this.ready = false; this.eye = new THREE.Vector3(); this.reach = 1;
+    this.group = new THREE.Group(); this.group.name = 'life'; scene.add(this.group); this.casts = {}; this.clips = {}; this.ready = false; this.grip = new THREE.Matrix4(); this.eye = new THREE.Vector3(); this.reach = 1;
     const tex = (srgb) => { const t = new THREE.Texture(); t.flipY = false; t.anisotropy = 4; t.minFilter = THREE.LinearMipmapLinearFilter; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     this.coats = tex(true); this.tints = tex(false); this.poses = new THREE.DataTexture(new Uint16Array(WIDTH * 8), WIDTH * 2, 1, THREE.RGBAFormat, THREE.HalfFloatType);
-    const uniforms = (this.uniforms = { uPoses: { value: this.poses }, uRows: { value: 1 }, uCoats: { value: this.coats }, uTints: { value: this.tints }, uHead: { value: new THREE.Vector3(0, 1.72, 0) } });
+    const uniforms = (this.uniforms = { uPoses: { value: this.poses }, uRows: { value: 1 }, uCoats: { value: this.coats }, uTints: { value: this.tints }, uHead: { value: new THREE.Vector3(0, 1.72, 0) }, ...glow, uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) } });
     const skin = (m, key) => { const base = m.onBeforeCompile; m.customProgramCacheKey = () => key; m.onBeforeCompile = (s, r) => { base?.call(m, s, r); Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 lifeP; body_(lifeP, objectNormal);'); }; return m; };
-    this.material = skin(patchLit(new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 }), { key: 'life', vertexPars: `${VERTEX}\nvarying vec2 vCoat;`, vertex: `transformed = lifeP; vCoat = uv; ${COLOURS}`, fragmentPars: 'uniform sampler2D uCoats, uTints; varying vec2 vCoat; varying vec3 vPaint; flat varying vec3 vJacket, vTrousers, vHair, vSkin;', fragmentColor: FRAGMENT }), 'life');
+    this.material = skin(patchLit(new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 }), { key: 'life', vertexPars: `${VERTEX}\nvarying vec2 vCoat; varying vec3 vLamps; ${GLOW_GLSL}`, vertexAfter: 'vLamps = uGlow > 0.06 ? lampLight( vWPos, vWNrm ) : vec3( 0.0 );', fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * vLamps;', vertex: `transformed = lifeP; vCoat = uv; ${COLOURS}`, fragmentPars: 'uniform sampler2D uCoats, uTints; varying vec2 vCoat; varying vec3 vPaint, vLamps; flat varying vec3 vJacket, vTrousers, vHair, vSkin; flat varying float vBlink;', fragmentColor: FRAGMENT }), 'life');
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking }); this.depth.customProgramCacheKey = () => 'life-depth';
     this.depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX.replace(/varying vec3 vPaint;.*\n/, '\n')}`).replace('#include <begin_vertex>', 'vec3 transformed, lifeN; body_(transformed, lifeN);'); };
   }
@@ -105,7 +109,7 @@ export class Stage {
       const { head, table, coats, tints } = assets; for (const m of head.meshes) this.casts[m.name]?.fill(m);
       const t = new THREE.DataTexture(table, WIDTH * 2, head.rows, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; this.poses.dispose(); this.poses = this.uniforms.uPoses.value = t; this.uniforms.uRows.value = head.rows;
       const man = head.meshes.find((m) => m.name === 'man').head; this.uniforms.uHead.value.set(man[0], man[1] + 0.07, man[2]);
-      this.coats.image = coats; this.coats.needsUpdate = true; this.tints.image = tints; this.tints.needsUpdate = true; this.clips = head.clips; this.stride = head.stride; this.ready = true; then(head);
+      this.coats.image = coats; this.coats.needsUpdate = true; this.tints.image = tints; this.tints.needsUpdate = true; this.clips = head.clips; this.stride = head.stride; this.table = table; this.hand = head.hand; this.grip.compose(_p.fromArray(head.grip), _q.fromArray(head.grip, 3), ONE); this.ready = true; then(head);
     };
     if (assets) go(); else loadLife().then((ok) => { if (ok) go(); });
   }
@@ -116,11 +120,21 @@ export class Stage {
   far2(x, y, z) { const e = this.eye; return (x - e.x) ** 2 + (y - e.y) ** 2 + (z - e.z) ** 2; }
   /** Row of a looping clip after `t` seconds. */
   row(clip, t) { const [a, n, fps] = this.clips[clip] || IDLE, f = (t * fps) % n; return a + (f < 0 ? f + n : f); }
+  /** One bone between two rows: its turn and its move, blended as the card does it. */
+  _bone(bone, row, q, t) {
+    const T = this.table, y = Math.floor(row), f = row - y, o = y * WIDTH * 8 + bone * 8, n = f > 0.001 ? o + WIDTH * 8 : o, v = (k) => { const a = num(T[o + k]); return a + (num(T[n + k]) - a) * f; };
+    q.set(v(0), v(1), v(2), v(3)); t.set(v(4), v(5), v(6));
+  }
+  /** Where the glass in somebody's right hand stands, as the card will draw it. `a` is what was given to Cast.add. */
+  glassAt(x, y, z, yaw, scale, a, out) {
+    this._bone(this.hand, a.row, _q, _p); if (a.mix > 0.002) { this._bone(this.hand, a.row2, _q2, _t); _q.slerp(_q2, a.mix); _p.lerp(_t, a.mix); } _q.normalize();
+    out.compose(_p, _q, ONE).multiply(this.grip); _m.compose(_t.set(x, y, z), _q2.setFromAxisAngle(UP, yaw), ONE); _m.scale(_s.center.setScalar(scale)); return out.premultiply(_m);
+  }
   /** Row of a clip that is a range, k from 0 to 1. */
   at(clip, k) { const [a, n] = this.clips[clip] || IDLE; return a + Math.min(1, Math.max(0, k)) * n; }
 }
 /** What an instance needs besides its place. */
-export const dress = (o = {}) => ({ row: 0, row2: 0, mix: 0, look: 0, tint: PLAINLY, flags: 0, accent: PLAINLY[0], ...o });
+export const dress = (o = {}) => ({ row: 0, row2: 0, mix: 0, look: 0, blink: 0, tint: PLAINLY, flags: 0, accent: PLAINLY[0], ...o });
 /** A repeatable stream of random numbers. */
 const probe = { x: 0, y: 0, z: 0 }, near = { id: -1, kind: null, distance: 0 };
 /** Too close to a wall, or under a roof, or on the rails: the houses and halls that stand are the judge, since the ways were worked out before the stations were built. */
