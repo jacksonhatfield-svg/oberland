@@ -45,7 +45,7 @@ export class Blast {
         vertexShader: `varying vec2 vC; varying vec3 vN, vE; varying vec2 vL; ${LIGHT_GLSL} void main(){ vC = uv; vec4 w = modelMatrix * vec4( position, 1.0 ); vN = mat3( modelMatrix ) * normal; vE = w.xyz - cameraPosition; vL = terrainLight( w.xyz ); gl_Position = projectionMatrix * viewMatrix * w; }`,
         fragmentShader: `uniform vec3 uSun, uAmb; uniform sampler2D uNoise; uniform float uA, uT; varying vec2 vC; varying vec3 vN, vE; varying vec2 vL;
           void main(){ float n = texture2D( uNoise, vec2( vC.x * 0.25, vC.y * 0.06 - uT * 0.9 ) ).r, m = texture2D( uNoise, vec2( vC.x * 0.0625, vC.y * 0.02 - uT * 0.4 ) ).g, far = length( vE );
-            float rim = 1.0 - abs( dot( vN, vE ) ) / max( length( vN ) * far, 1e-4 ), a = uA * smoothstep( 0.02, 0.35, vC.y ) * ( 1.0 - smoothstep( 0.86, 1.0, vC.y ) ) * ( 0.25 + 0.75 * vC.y * vC.y ) * ( 0.35 + 0.9 * rim * rim ) * ( 0.45 + 0.5 * n + 0.6 * m ) * smoothstep( 1.0, 4.0, far );
+            float rim = 1.0 - abs( dot( vN, vE ) ) / max( length( vN ) * far, 1e-4 ), a = uA * smoothstep( 0.02, 0.35, vC.y ) * ( 1.0 - smoothstep( 0.5 + 0.35 * m, 1.0, vC.y ) ) * ( 0.25 + 0.75 * vC.y * vC.y ) * ( 0.35 + 0.9 * rim * rim ) * ( 0.15 + 1.5 * n * m + 0.7 * m * m ) * smoothstep( 1.0, 4.0, far );
             a = clamp( a, 0.0, 0.9 ); gl_FragColor = vec4( ( uAmb * vL.y * 0.95 + uSun * vL.x * ( 0.55 + 0.5 * m ) ) * a, a ); }` })); this.cone.renderOrder = 5; }
 
     // rings in the air: where the sound barrier broke, at take-off, off a wall
