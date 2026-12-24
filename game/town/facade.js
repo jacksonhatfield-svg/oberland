@@ -102,6 +102,9 @@ export const WALL_FRAG = /* glsl */ `
     vec2 p = vec2( fract( u / 3.2 ), ( v - STOREY - 0.02 ) / 0.4 ), dx = vec2( dFdx( u ) / 3.2, dFdx( v ) / 0.4 ), dy = vec2( dFdy( u ) / 3.2, dFdy( v ) / 0.4 );
     if ( allPlaster && v < top - 0.6 && p.y > 0.0 && p.y < 1.0 ) { vec4 t = picture( ${rect('paint_frieze')}, p, dx, dy ); col = mix( col, t.rgb * 0.82, t.a * 0.9 ); }
     p = vec2( corner / 0.5, fract( ( v - foot ) / 1.5 ) ); dx = vec2( dFdx( corner ) / 0.5, dFdx( v ) / 1.5 ); dy = vec2( dFdy( corner ) / 0.5, dFdy( v ) / 1.5 ); if ( p.x < 1.0 && v > foot && v < min( split - 0.2, top - 0.3 ) && W > 4.0 ) { vec4 t = picture( ${rect('paint_quoin')}, p, dx, dy ); col = mix( col, t.rgb * 0.85, t.a * 0.85 ); }
+  } else if ( hotel && h1 < 0.5 && allPlaster && W > 6.0 && v > ground && v < top - 0.3 ) { // the old hotels without shutters have mouldings: a course over the ground floor and one two floors up, and strips down the corners
+    float c1 = v - STOREY - 0.02, c2 = v - STOREY * 3.0 - 0.02, wy = fw.y * 0.8, course = max( band( c1, 0.0, 0.26, wy ), band( c2, 0.0, 0.26, wy ) ), strip = band( corner, 0.0, 0.42, fw.x * 0.8 );
+    col = mix( col, vec3( 0.60, 0.585, 0.54 ) * ( 0.92 + 0.1 * nz.r ), max( course, strip * 0.9 ) ); col *= 1.0 - 0.34 * max( band( c1, -0.14, 0.0, wy + 0.03 ), band( c2, -0.14, 0.0, wy + 0.03 ) ) * ( 1.0 - course );
   }
 
   // --- windows, laid out to fit each wall and each gable

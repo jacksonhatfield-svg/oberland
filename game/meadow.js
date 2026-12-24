@@ -56,6 +56,7 @@ Sward sward(vec2 w, float y, float up, vec3 alb, vec3 broad, vec3 li, float damp
     float stand = hay * (0.70 + 0.5 * (nB.g - 0.5) + 0.25 * (worn - 0.5)) + mown * 0.07 + graze * (0.14 + 0.42 * tuft); rim = max(rim, verge) * 0.62;
     vec3 c = g * (hay * mix(vec3(0.72, 0.86, 0.80), vec3(1.0, 0.94, 0.85), f.w) + mown * mix(vec3(1.55, 1.38, 1.35), vec3(1.85, 1.42, 1.6), f.w) + graze * mix(vec3(1.05, 1.08, 1.0), vec3(0.72, 0.86, 0.66), tuft));
     c = mix(c, vec3(0.150, 0.128, 0.060), hay * 0.20 * smoothstep(0.35, 0.65, f.w)); // seed heads ripening
+    field *= mix(1.0, smoothstep(0.2, 6.0, f.y + (nB.g - 0.5) * 3.0 + (worn - 0.5) * 5.0), smoothstep(0.02, 0.20, cov.g)); // in a village one lawn runs into the next
     float swath = sin(f.z * 2.417); c *= 1.0 + mown * 0.13 * smoothstep(-0.35, 0.35, swath) * smoothstep(1.3, 0.3, px) - mown * 0.05; // the bar of the mower lays each pass the other way
     c = mix(c, g * vec3(0.84, 0.92, 0.84), step(stand, rim) * 0.8) * (0.90 + 0.20 * f.w);
     s.tall = mix(s.tall, max(stand, rim), field); s.dry = mix(s.dry, clamp(dry * 0.6 + mown * 0.40 + 0.2 * graze, 0.0, 1.0), field); g = mix(g, c, field);
