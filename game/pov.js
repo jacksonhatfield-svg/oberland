@@ -70,7 +70,8 @@ export class PointOfView {
     const jet = player.sportId === 'superman' || player.sportId === 'supersonic', cut = this.fresh, k = (r) => (cut ? 1 : damp(r, dt)), still = calm?.matches, onto = (key, to, r) => { this[key] = still ? 0 : wrap(this[key] + wrap(to - this[key]) * k(r)); };
     const air = !player.onGround; onto('spin', air && !jet ? player.spinA || 0 : 0, air ? 40 : 7); onto('flip', air && player.flipT < 1 ? player.flipA || 0 : 0, air ? 40 : 7); onto('roll', jet ? player.rollA || 0 : 0, 40);
     // which way the head points: the look, a little of the horizon's roll, then whatever the whole body is doing
-    const yaw = chase.yaw + this.spin, pitch = clamp(chase.pitch - (chase.sinceLook > 9 && player.sportId === 'walk' ? 0.12 : 0), -1.4, 1.4), cp = Math.cos(pitch), turned = player.yaw + this.spin; _f.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp);
+    const yaw = chase.yaw + this.spin, turned = player.yaw + this.spin, low = 1.4 - 0.8 * THREE.MathUtils.smoothstep(Math.abs(wrap(yaw - turned)), 1.3, 2.1), pitch = clamp(chase.pitch - (chase.sinceLook > 9 && player.sportId === 'walk' ? 0.12 : 0), -1.4, low), cp = Math.cos(pitch); // nobody can look straight down his own back
+    _f.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp);
     c.up.copy(UP); c.position.set(0, 0, 0); c.lookAt(_f); if (!still) c.rotateZ(-chase.roll.x * 1.7);
     if (this.flip) c.quaternion.premultiply(_q.setFromAxisAngle(_a.set(Math.cos(turned), 0, -Math.sin(turned)), this.flip));
     if (this.roll) c.quaternion.premultiply(_q.setFromAxisAngle(_f, this.roll));
