@@ -44,7 +44,7 @@ export class Glasses {
           vec3 d = unit( vP - vEye ), n = unit( vN ), nw = unit( turn( n ) ), dw = unit( turn( d ) ); float level = vDrink.x, kind = vDrink.y, seed = vDrink.z, warm = vDrink.w; vec2 tl = terrainLight( vW ); sunny = tl.x;
           vec3 lamps = lampLight( vW, vec3( 0.0, 1.0, 0.0 ) ), side = lampLight( vW, nw ); lit = uAmb * ( 0.5 + 0.6 * tl.y ) + uSunCol * sunny * 0.3 * max( uSun.y, 0.0 ) + 0.5 * ( lamps + side ); table = vec3( 0.30, 0.15, 0.06 ) * ( uAmb * 0.7 + uSunCol * sunny * 0.25 * max( uSun.y, 0.0 ) + lamps );
           float full = 0.014 + 0.117 * level, head = kind < 1.5 && level > 0.02 ? ( 0.005 + 0.013 * level ) * ( 0.85 + 0.3 * vnoise( vec2( atan( vP.x, vP.z ) * 2.0 + seed * 9.0, 3.0 ) ) ) : 0.0, cap = full + head, cos_ = clamp( - dot( n, d ), 0.0, 1.0 ), ang = atan( vP.x, vP.z ), top = step( H - 1e-4, vP.y ) * step( 0.5, n.y ); vec3 o = vec3( 0.0 ); float a = 0.0; bool filled = level > 0.02;
-          vec3 thin = kind < 0.5 ? vec3( 1.2, 8.5, 46.0 ) : kind < 1.5 ? vec3( 16.0, 48.0, 120.0 ) : vec3( 7.0, 62.0, 58.0 );
+          vec3 thin = kind < 0.5 ? vec3( 1.6, 13.0, 90.0 ) : kind < 1.5 ? vec3( 16.0, 48.0, 120.0 ) : vec3( 7.0, 62.0, 58.0 );
           float lace = 0.0; if ( kind < 1.5 && vP.y > cap && vP.y < 0.133 ) { float f = fbm( vec2( ang * 5.0 + seed * 30.0, vP.y * 260.0 ) ), g = vnoise( vec2( ang * 34.0, vP.y * 900.0 ) ); lace = smoothstep( 0.5, 0.72, f ) * smoothstep( 0.35, 0.7, g ) * smoothstep( 0.0, 0.012, vP.y - cap ) * 0.7; }
           if ( top < 0.5 && vP.y < 0.013 ) { vec3 r = refract( d, n, 0.66 ); o = around( unit( turn( vec3( r.x, - abs( r.y ) * 0.4, r.z ) ) ) ) * 0.75 + ( filled ? vec3( 0.9, 0.5, 0.1 ) * lit * 0.12 : vec3( 0.0 ) ); a = 0.82; }
           else if ( top < 0.5 && filled && vP.y < full ) {
@@ -52,7 +52,7 @@ export class Glasses {
             if ( up < min( t, low ) ) back = kind < 1.5 ? froth( e.xz, 0.0 ) * 1.1 : around( unit( turn( r ) ) );
             else if ( low < t ) back = table * 1.6 + uAmb * 0.25;
             else { vec3 en = unit( vec3( e.x, - K * length( e.xz ), e.z ) ), x = refract( r, - en, 1.33 ); if ( dot( x, x ) < 0.5 ) x = reflect( r, - en ); back = around( unit( turn( x ) ) ); }
-            o = back * through + exp( - thin * 0.022 ) * lit * ( kind < 0.5 ? 0.34 : 0.10 ); // light that the drink itself scatters
+            o = back * through + exp( - thin * 0.034 ) * lit * ( kind < 0.5 ? 0.42 : 0.10 ); // light that the drink itself scatters
             if ( kind < 1.5 ) for ( int i = 0; i < 2; i ++ ) { float far = float( i ); vec3 at = i == 0 ? p : p + r * way * 0.5; float col = ( i == 0 ? atan( at.x, at.z ) * 17.0 : dot( at.xz, vec2( d.z, - d.x ) ) * 460.0 + 40.0 ), id = floor( col ), rn = fract( sin( id * 91.7 + seed * 50.0 + far * 7.0 ) * 4375.5 ); float run = at.y * 120.0 - uTime * ( 1.4 + 1.3 * rn ) + rn * 20.0; vec2 f = vec2( fract( col ) - 0.5 - 0.2 * sin( run * 0.7 + rn * 9.0 ), ( fract( run ) - 0.5 ) * 2.2 ); float px = max( fwidth( col ), 0.02 ), b = ( 1.0 - smoothstep( 0.10, 0.16 + px, length( f ) ) ) * step( rn, 0.62 ); o += b * ( lit * vec3( 1.0, 0.8, 0.42 ) * 0.55 + side * 0.4 ) * clamp( 1.3 - px * 2.0, 0.0, 1.0 ); }
             a = 1.0; if ( kind < 1.5 ) o = mix( o, froth( vec2( ang * 0.035, vP.y ), 0.0 ), smoothstep( full - 0.005, full, vP.y + 0.002 * vnoise( vec2( ang * 60.0, 1.0 ) ) ) );
           }

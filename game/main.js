@@ -150,7 +150,7 @@ function run(host, params, game, data, character) {
     if (name === 'padLost') return game.pause();
     if (name === 'reset') { if (down && game.state === 'playing') rHeld = 0; else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
     if (name === 'timeFwd' || name === 'timeBack') { timeDir = down ? (name === 'timeFwd' ? 1 : -1) : 0; timeWait = 0; return; }
-    if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing') pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
+    if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing' && !village.viewKey(name === 'viewFirst', down)) pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
     if (!down || game.state === 'loading') return;
     if ((name === 'menuBack' || name === 'pause') && hud.back()) return; // the interface closed a screen of its own
     if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); return; }

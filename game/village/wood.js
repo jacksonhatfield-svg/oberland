@@ -52,16 +52,16 @@ void timber( inout vec3 c, inout vec3 n, inout float rough ) {
   float u = g.x / 0.46 + s.x * 9.0, id = floor( u + 0.5 ); vec3 k = rnd3( vec2( id, seed ) ); vec2 kp = vec2( ( u - id - ( k.x - 0.5 ) * 0.45 ) * 0.46, g.y - ( k.y - 0.5 ) * 1.7 * h.y );
   float size = k.z > 0.42 ? 0.004 + 0.011 * ( k.z - 0.42 ) : 0.0, dk = length( kp * vec2( 0.62, 1.0 ) ), near = size > 0.0 ? exp( - dk * dk / ( size * size * 7.0 + 1e-8 ) ) : 0.0;
   vec2 q = g.yz - vec2( ( s.x - 0.5 ) * 0.9 * h.y, h.z + 0.012 + 0.07 * s.y ) * ( 1.0 - round_ ) + g.x * ( s.yz - 0.5 ) * 0.05; q.x += sign( kp.y + 1e-6 ) * size * 1.7 * near;
-  float wob = fbm( vec2( g.x * 1.6 + seed, g.y * 5.0 + g.z * 5.0 ) ) - 0.5, ring = ( length( q ) + wob * 0.016 ) / ( 0.0042 + 0.0034 * s.z ), f = fract( ring ), w = fwidth( length( q ) ) / 0.005;
-  float late = mix( smoothstep( 0.25, 0.86, f ) * ( 1.0 - smoothstep( 0.9, 1.0, f ) ), 0.42, clamp( w * 1.1 - 0.25, 0.0, 1.0 ) ), fine = fbm( vec2( g.x * 9.0, ( g.y - g.z ) * 520.0 + seed ) ) - 0.5, broad = fbm( vec2( g.x * 2.3 + seed * 3.0, g.y * 26.0 + g.z * 19.0 ) );
-  fine *= 1.0 - smoothstep( 0.0008, 0.004, px );
-  vec3 tone = mix( vec3( 1.24, 1.2, 1.12 ), vec3( 0.66, 0.5, 0.4 ), late * 0.8 ); c *= tone * ( 0.74 + 0.52 * broad ) * ( 1.0 + 0.5 * fine );
+  float wob = fbm( vec2( g.x * 1.6 + seed, g.y * 5.0 + g.z * 5.0 ) ) - 0.5, ring = ( length( q ) + wob * 0.026 ) / ( 0.0075 + 0.0065 * s.z ), f = fract( ring ), w = fwidth( length( q ) ) / 0.010;
+  float late = mix( smoothstep( 0.25, 0.86, f ) * ( 1.0 - smoothstep( 0.9, 1.0, f ) ), 0.42, clamp( w * 1.1 - 0.25, 0.0, 1.0 ) ), fine = fbm( vec2( g.x * 9.0, ( g.y - g.z ) * 300.0 + seed ) ) - 0.5, broad = fbm( vec2( g.x * 2.3 + seed * 3.0, g.y * 26.0 + g.z * 19.0 ) );
+  fine *= 1.0 - smoothstep( 0.0016, 0.007, px );
+  vec3 tone = mix( vec3( 1.24, 1.2, 1.12 ), vec3( 0.66, 0.5, 0.4 ), late ); c *= tone * ( 0.60 + 0.80 * broad ) * ( 1.0 + 0.8 * fine );
   if ( size > 0.0 ) { float r = dk / size, eye = 1.0 - smoothstep( 0.75, 1.05, r + ( fbm( kp * 260.0 ) - 0.5 ) * 0.35 ); c = mix( c, c * vec3( 0.42, 0.28, 0.2 ) * ( 0.8 + 0.5 * fract( r * 3.0 ) ), eye * 0.9 ); c *= 1.0 - 0.45 * smoothstep( 0.35, 0.0, abs( r - 1.08 ) ); }
   float crack = smoothstep( 0.7, 0.82, fbm( vec2( g.x * 1.1 + seed * 5.0, g.y * 62.0 + g.z * 40.0 + seed ) ) ) * ( 1.0 - smoothstep( 0.002, 0.008, px ) ); c *= 1.0 - 0.62 * crack;
   // corners that sleeves and boots have rounded
   vec3 d = h - abs( g ), on = vec3( lessThan( d, vec3( 0.0004 ) ) ), e; float r = min( 0.009, 0.32 * min( h.y, h.z ) ); e = clamp( d / r, 0.0, 1.0 ); if ( round_ > 0.5 ) { on.yz = vec2( 1.0 ); } e = mix( e, vec3( 1.0 ), on ); e = 1.0 - e; e *= e;
   float worn = max( e.x, max( e.y, e.z ) ), soft = 1.0 - smoothstep( r * 0.5, r * 2.0, px ); if ( worn * soft > 0.01 ) { vec3 b = vec3( 0.0 ); if ( e.x > 0.01 ) b += along( abs( g.x ), n ) * e.x; if ( e.y > 0.01 ) b += along( abs( g.y ), n ) * e.y; if ( e.z > 0.01 ) b += along( abs( g.z ), n ) * e.z; n = unit( n + b * 0.95 * soft ); }
-  c *= 1.0 + soft * worn * ( 0.55 * smoothstep( 0.3, 0.7, broad ) - 0.25 ); if ( on.x > 0.5 && round_ < 0.5 ) c *= 0.72;
+  c *= 1.0 + soft * worn * ( 0.5 * smoothstep( 0.3, 0.7, broad ) - 0.42 ); if ( on.x > 0.5 && round_ < 0.5 ) c *= 0.72;
   rough = clamp( rough + 0.16 * late - 0.1 + 0.3 * crack, 0.2, 1.0 );
   if ( wet > 0.0 ) { float m = smoothstep( 0.35, 0.62, fbm( vec2( g.x * 7.0 + seed, g.y * 9.0 ) ) * 0.55 + wet * 0.5 ); c *= mix( vec3( 1.0 ), vec3( 0.5, 0.46, 0.44 ), m ); rough = mix( rough, 0.13, m ); }
 }`;

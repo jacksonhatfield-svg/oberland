@@ -2,7 +2,7 @@
 // in a local frame (x along the wall to the left when looking out, y up, z out of the wall), and becomes one mesh.
 import * as THREE from 'three';
 import { PAINT, STEEL, TIMBER, STONE, SLATS, LOGS } from '../kit.js';
-import { PANE, CLOTH, WOOL, WAX, BULBS, EMBER, FIR, POWDER, SLATE, HALO, FLAME, SPARK, STEAM, CANDLE } from './light.js';
+import { PANE, CLOTH, WOOL, WAX, BULBS, EMBER, FIR, POWDER, SLATE, HALO, FLAME, SPARK, STEAM, CANDLE, BREATH } from './light.js';
 import { Joinery } from './wood.js';
 import { LAGER, PUNCH } from './glass.js';
 import { SHADOW, RING, GOLD, UNDER } from './signs.js';
@@ -23,7 +23,7 @@ export class Site {
   sign(name, x, y, z, w, yaw = 0, more) { const [X, Y, Z] = this.world(x, y, z); this.signs.push({ name, x: X, y: Y, z: Z, w, yaw: this.o[5] + yaw, ...more }); return this; }
   mark(kind, x, y, z, w, d, strength, yaw = 0) { this.marks.push([kind, ...this.world(x, y + 0.002, z), w, d, strength, this.o[5] + yaw]); return this; }
   glass(kind, x, y, z, level, yaw = 0) { this.glasses.push([kind, ...this.world(x, y, z), level, this.o[5] + yaw]); return this; }
-  person(x, y, z, yaw, pose, prop = null, group, more) { const [X, Y, Z] = this.world(x, y, z); this.crowd.push({ x: X, y: Y, z: Z, yaw: this.o[5] + yaw, pose, prop, group, ...more }); return this; }
+  person(x, y, z, yaw, pose, prop = null, group, more) { const [X, Y, Z] = this.world(x, y, z); this.crowd.push({ x: X, y: Y, z: Z, yaw: this.o[5] + yaw, pose, prop, group, ...more }); if (pose !== 'walk' && pose !== 'dog') this.glow(BREATH, x + 0.24 * Math.sin(yaw), y + (pose === 'sit' ? 0.72 : 1.56), z + 0.24 * Math.cos(yaw), 0.075, 0.42); return this; }
   /** A solid edge, from floor to top. */
   edge(x0, z0, x1, z1, lo, hi) { const a = this.world(x0, lo, z0), b = this.world(x1, hi, z1); this.walls.push([a[0], a[2], b[0], b[2], a[1], b[1]]); return this; }
   solid(x, z, w, d, lo, hi) { const a = x - w / 2, b = x + w / 2, c = z - d / 2, e = z + d / 2; return this.edge(a, c, b, c, lo, hi).edge(b, c, b, e, lo, hi).edge(b, e, a, e, lo, hi).edge(a, e, a, c, lo, hi); }
@@ -87,7 +87,7 @@ export function bench(s, x, z, L, { y = 0, fleeces = [], back = false } = {}) {
   for (const f of fleeces) fleece(s, x + f, y + 0.46, z, 0.5, 0.38, hash(f, z) > 0.6 ? 0xb9a78a : CREAM); s.mark(UNDER, x, y, z, L / 2 + 0.3, 0.46, 0.62); s.solid(x, z, L, 0.4, y, y + 0.46);
 }
 export function table(s, x, z, w, d, { y = 0, h = 0.76, legs = true } = {}) {
-  const k = s.k, n = Math.max(3, Math.round(d / 0.16)), m = w > 3 ? 2 : 1; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const cut = m > 1 ? (hash(i, w) - 0.5) * 0.9 : 0, a = j ? cut : -w / 2, b = j || m < 2 ? w / 2 : cut; k.mat(TIMBER, new THREE.Color(LARCH).multiplyScalar(0.95 + 0.4 * hash(i * 3 + j, x)), { rough: 0.33, snow: false }).box(x + (a + b) / 2, y + h - 0.025, z - d / 2 + (i + 0.5) * d / n, b - a - 0.002, 0.05, d / n - 0.004); }
+  const k = s.k, n = Math.max(3, Math.round(d / 0.16)), m = w > 3 ? 2 : 1; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const cut = m > 1 ? (hash(i, w) - 0.5) * 0.9 : 0, a = j ? cut : -w / 2, b = j || m < 2 ? w / 2 : cut; k.mat(TIMBER, new THREE.Color(LARCH).multiplyScalar(0.95 + 0.4 * hash(i * 3 + j, x)), { rough: 0.6, snow: false }).box(x + (a + b) / 2, y + h - 0.025, z - d / 2 + (i + 0.5) * d / n, b - a - 0.002, 0.05, d / n - 0.004); }
   k.mat(TIMBER, DARK, { rough: 0.8, snow: false }).box(x, y + h - 0.09, z, w - 0.3, 0.08, d - 0.2); if (legs) { for (const e of [-1, 1]) { k.beam([x + e * (w / 2 - 0.3), y, z - d / 2 + 0.06], [x + e * (w / 2 - 0.3), y + h - 0.06, z + d * 0.18], 0.08); k.beam([x + e * (w / 2 - 0.3), y, z + d / 2 - 0.06], [x + e * (w / 2 - 0.3), y + h - 0.06, z - d * 0.18], 0.08); } s.mark(UNDER, x, y, z, w / 2 + 0.35, d / 2 + 0.35, 0.6); } s.solid(x, z, w, d, y, y + h);
 }
 /** Barrel to stand round. */
@@ -105,8 +105,8 @@ export function mug(s, x, y, z, tone = RED) {
 }
 /** Storm lantern with a candle; `power` 0 leaves the lighting of its surroundings to a neighbour. */
 export function lantern(s, x, y, z, power = 0, size = 1) {
-  const k = s.k, q = 0.066 * size, h = 0.2 * size, m = 0.0055 * size; k.mat(STEEL, 0x5a4632, { rough: 0.33 }).box(x, y + 0.01 * size, z, q * 2.5, 0.02 * size, q * 2.5).box(x, y + 0.028 * size, z, q * 2.15, 0.018 * size, q * 2.15); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.box(x + a * q, y + h / 2 + 0.03 * size, z + b * q, m * 2, h, m * 2); for (const e of [-1, 1]) k.box(x + e * q, y + h * 0.42, z, m, m, q * 2).box(x, y + h * 0.42, z + e * q, q * 2, m, m);
-  const t = y + h + 0.03 * size; k.box(x, t, z, q * 2.5, 0.014 * size, q * 2.5).tube([x, t, z], [x, t + 0.05 * size, z], q * 1.45, q * 0.55, 4, false).tube([x, t + 0.05 * size, z], [x, t + 0.075 * size, z], q * 0.5, q * 0.42, 8).tube([x, t + 0.075 * size, z], [x, t + 0.086 * size, z], q * 0.62, q * 0.3, 8); for (let i = 0; i < 7; i++) { const a = i / 6 * Math.PI, b = Math.min(6, i + 1) / 6 * Math.PI, R = 0.036 * size; if (i < 6) k.tube([x + Math.cos(a) * R, t + 0.07 * size + Math.sin(a) * R * 1.3, z], [x + Math.cos(b) * R, t + 0.07 * size + Math.sin(b) * R * 1.3, z], 0.0028 * size, undefined, 4, false); }
+  const k = s.k, q = 0.066 * size, h = 0.2 * size, m = 0.0055 * size; k.mat(STEEL, 0x5a4632, { rough: 0.33, snow: false }).box(x, y + 0.01 * size, z, q * 2.5, 0.02 * size, q * 2.5).box(x, y + 0.028 * size, z, q * 2.15, 0.018 * size, q * 2.15); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.box(x + a * q, y + h / 2 + 0.03 * size, z + b * q, m * 2, h, m * 2); for (const e of [-1, 1]) k.box(x + e * q, y + h * 0.42, z, m, m, q * 2).box(x, y + h * 0.42, z + e * q, q * 2, m, m);
+  const t = y + h + 0.03 * size; k.mat(STEEL, 0x5a4632, { rough: 0.33 }).box(x, t, z, q * 2.5, 0.014 * size, q * 2.5).tube([x, t, z], [x, t + 0.05 * size, z], q * 1.45, q * 0.55, 4, false).tube([x, t + 0.05 * size, z], [x, t + 0.075 * size, z], q * 0.5, q * 0.42, 8).tube([x, t + 0.075 * size, z], [x, t + 0.086 * size, z], q * 0.62, q * 0.3, 8); for (let i = 0; i < 7; i++) { const a = i / 6 * Math.PI, b = Math.min(6, i + 1) / 6 * Math.PI, R = 0.036 * size; if (i < 6) k.tube([x + Math.cos(a) * R, t + 0.07 * size + Math.sin(a) * R * 1.3, z], [x + Math.cos(b) * R, t + 0.07 * size + Math.sin(b) * R * 1.3, z], 0.0028 * size, undefined, 4, false); }
   k.mat(WAX, CREAM, { rough: 0.33, snow: false }).tube([x, y + 0.037 * size, z], [x, y + 0.105 * size, z], q * 0.46, q * 0.43, 12); k.mat(PAINT, 0x120c08, { snow: false }).tube([x, y + 0.104 * size, z], [x, y + 0.114 * size, z], 0.0016 * size, undefined, 3, false); s.glow(CANDLE, x, y + 0.108 * size, z, 0.021 * size, 1).glow(HALO, x, y + 0.125 * size, z, 0.26 * size, 0.9); s.mark(SHADOW, x, y, z, q * 2.1, q * 2.1, 0.55);
   if (power) { s.lamp(x, y + 0.15 * size, z, power); s.candles.push(s.lamps.length - 1); }
 }

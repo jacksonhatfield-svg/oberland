@@ -36,6 +36,14 @@ export function motion(file, rig, source, restTurn) {
   } };
 }
 
+const LIMBS = [['LeftArm', 'LeftForeArm'], ['LeftForeArm', 'LeftHand'], ['RightArm', 'RightForeArm'], ['RightForeArm', 'RightHand']];
+/** An arm that is almost straight has no telling which way its elbow points, and the solver may then turn it half round from one frame to the next. Where that happens, carry the turn of the first frame along instead. */
+function untwist(list, bone, axis) {
+  const at = list.map((p) => p.r[bone]); if (!at.some((q, i) => i && q.angleTo(at[i - 1]) > 0.9)) return; const dir = (q) => axis.clone().applyQuaternion(q), step = new Q(), out = [at[0].clone()];
+  for (let i = 1; i < at.length; i++) out.push(step.setFromUnitVectors(dir(out[i - 1]), dir(at[i])).clone().multiply(out[i - 1])); const n = at.length, home = step.setFromUnitVectors(dir(out[n - 1]), dir(at[0])).clone().multiply(out[n - 1]), left = home.invert().multiply(at[0]), miss = 2 * Math.atan2(new V(left.x, left.y, left.z).dot(axis), left.w), turn = Math.atan2(Math.sin(miss), Math.cos(miss));
+  out.forEach((q, i) => at[i].copy(q.multiply(step.setFromAxisAngle(axis, turn * i / n))));
+}
+
 /** Rows of bone transforms: turn, then move, so that p' = turn(p) + move. Bone 31 never moves. */
 export const WIDTH = 32, BELLOWS = 30; // bone 30 is free on people, and moves the far end of the accordion
 export class Table {
@@ -43,6 +51,7 @@ export class Table {
   /** frames: poses. A looping clip repeats its first frame at the end so that filtering between rows never jumps. */
   add(name, rig, frames, fps, loop = true) {
     const first = this.rows.length, list = loop ? [...frames, frames[0]] : frames; let old;
+    if (rig.rest.RightForeArm) for (const [bone, child] of LIMBS) untwist(frames, bone, rig.rest[child].clone().sub(rig.rest[bone]).normalize());
     for (const p of list) { const at = rig.joints(p), row = Array.from({ length: WIDTH }, () => ({ q: new Q(), t: new V() })); rig.names.forEach((n, i) => { const q = p.r[n].clone(); if (old && old[i].q.dot(q) < 0) q.set(-q.x, -q.y, -q.z, -q.w); row[i] = { q, t: at[n].clone().sub(rig.rest[n].clone().applyQuaternion(q)) }; }); this.rows.push(row); old = row; }
     this.clips[name] = [first, list.length - 1, fps]; return this;
   }
