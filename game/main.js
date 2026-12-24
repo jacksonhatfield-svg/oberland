@@ -199,8 +199,8 @@ function run(host, params, game, data, character) {
     place({ x: p.edge ? cliffLip(p) : p.x, z: p.z, yaw: p.yaw, sport: p.sport, alt: p.alt, speed: p.speed ?? (p.alt ? 30 : 0) });
   };
   game.travelTo = (x, z, alt, yaw = player.yaw) => place({ x: clamp(x, 60, terrain.size - 60), z: clamp(z, 60, terrain.size - 60), yaw, sport: game.sport.id, alt });
-  /** On foot, at the door of the ski shop in Mürren, with the bar just down the lane. */
-  game.toShop = () => { const s = game.village.spots.find((q) => q.id === 'shop'); place({ x: s.x, z: s.z, yaw: s.yaw + Math.PI, sport: 'walk' }); };
+  /** On foot, on the step of the ski shop in Mürren, turned so that the terrace of the bar is in the picture as well. */
+  game.toShop = () => { const s = game.village.spots.find((q) => q.id === 'shop'), c = Math.cos(s.yaw), n = Math.sin(s.yaw); place({ x: s.x + (n + c) * 1.2, z: s.z + (c - n) * 1.2, yaw: s.yaw + Math.PI + 0.95, sport: 'walk' }); hud.atShop(); };
   game.respawn = () => place(spawn);
   const goBack = () => {
     const ago = sinceSpawn > 0.6 && rewind(player, world, Math.min(3, sinceSpawn - 0.1)); // never further back than the start of this run

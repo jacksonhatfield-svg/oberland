@@ -27,7 +27,7 @@ export class Hud {
     this.promptKey = el('span', 'caps'); this.promptText = el('b'); this.promptNote = el('span', 'note'); this.hold = el('i', 'hold'); this.prompt = el('div', 'arm prompt', el('i', 'tip face'), this.hold, el('span', 'on', this.promptKey, this.promptText, this.promptNote));
     this.keys = el('div', 'plate keys-plate'); this.trickName = el('b'); this.trickPoints = el('span'); this.trickTimes = el('b'); this.trickTotal = el('span'); this.trickMult = el('div', 'times', this.trickTimes, this.trickTotal);
     this.trick = el('div', 'plate trick', el('div', 'did', this.trickName, this.trickPoints), this.trickMult); this.toastEl = el('div', 'plate toast'); this.toastEl.setAttribute('role', 'status'); this.fps = el('div', 'plate fps');
-    this.switch = post(...SPORTS.map((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.tabIndex = -1; return a; })); this.switch.classList.add('switch');
+    this.switch = post(...SPORTS.map((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.tabIndex = -1; return a; }), (this.shop = arm('Ski shop', () => {}, { key: '7', icon: 'shop', size: 's', left: true }))); this.shop.tabIndex = -1; this.switch.classList.add('switch');
     this.root = el('div', 'ride', this.place, this.clock, this.stamp, this.trick, this.toastEl, el('div', 'low', this.main, this.seat, el('div', 'say', this.prompt, this.keys)), this.switch, this.fps); this.root.inert = true;
     this.rock = new RockLine(this.root, game); host.append(this.root);
     this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
@@ -66,9 +66,11 @@ export class Hud {
   sport(id, playing) {
     const s = SPORTS.find((q) => q.id === id); this.id = id; this.keysT = 0; this.rock.reset(); this.lipT = 0; if (!s) return;
     flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id));
-    SPORTS.forEach((q, i) => flag(this.switch.children[i + 1], 'is', q === s)); if (playing) this.switchT = 1.2;
+    SPORTS.forEach((q, i) => flag(this.switch.children[i + 1], 'is', q === s)); flag(this.shop, 'is', false); if (playing) this.switchT = 1.2;
     if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], 5.5); // on a cliff edge the only thing to know is how to jump
   }
+  /** Key 7 is on the same post as the sports. */
+  atShop() { for (const a of this.switch.children) flag(a, 'is', a === this.shop); this.switchT = 2.2; }
   _teach(id, keys, seconds) {
     if (!keys || (this.known[id] || 0) >= TIMES || ((id === 'ski' || id === 'board') && this.game.explore?.lessons.basics === false && !this.game.scripted)) return; // the first runs are taught one thing at a time instead
     this.known[id] = (this.known[id] || 0) + 1; this.keysT = seconds;

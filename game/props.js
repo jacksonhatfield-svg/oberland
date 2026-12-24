@@ -154,20 +154,20 @@ function addSigns(B) {
   };
   shopFronts(B, { text, face });
   for (const p of spots) { // ahead of an arriving rider, a little to the right
-    let x = p.x - Math.cos(p.yaw) * 4.5 + Math.sin(p.yaw) * 4, z = p.z + Math.sin(p.yaw) * 4.5 + Math.cos(p.yaw) * 4; for (let i = 0; i < 40 && B.occupied(x, z, 1); i++) { const a = i * 2.4, r = 3 + i * 0.5; x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; }
-    const y = T.height(x, z), k = B.detailAt(x, z).small, o = [x, y, z], near = spots.filter((q) => q !== p).map((q) => ({ q, d: Math.hypot(q.x - x, q.z - z) })).filter((e) => e.d > 250).sort((a, b) => a.d - b.d).slice(0, 4);
+    let x = p.sign?.x ?? p.x - Math.cos(p.yaw) * 4.5 + Math.sin(p.yaw) * 4, z = p.sign?.z ?? p.z + Math.sin(p.yaw) * 4.5 + Math.cos(p.yaw) * 4; for (let i = 0; !p.sign && i < 40 && B.occupied(x, z, 1); i++) { const a = i * 2.4, r = 3 + i * 0.5; x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; }
+    const y = T.height(x, z), k = B.detailAt(x, z).small, o = [x, y, z], near = spots.filter((q) => q !== p).map((q) => ({ q, d: Math.hypot(q.x - x, q.z - z) })).filter((e) => e.d > 250).sort((a, b) => a.d - b.d).slice(0, 4); near.unshift(...(p.sign?.near || []).map((q) => ({ q, d: 0 })));
     k.at(x, y, z).mat(STEEL, 0x8b9196, { rough: 0.5 }).tube([0, -0.5, 0], [0, 2.95, 0], 0.035, 0.035, 8);
     const face0 = Math.atan2(-Math.sin(p.yaw), -Math.cos(p.yaw)), plate = text(p.name, `${Math.round(y)} m`, '#f4f2ea'), fr = [Math.cos(face0), -Math.sin(face0)], fn = [Math.sin(face0), Math.cos(face0)];
     k.at(x, y, z, face0).mat(PAINT, 0xe9e6db, { rough: 0.5, snow: false }).box(0, 2.76, 0, 1.0, 0.16, 0.03); face(o, fr, fn, y + 2.76, -0.49, 0.49, 0.15, plate); face(o, [-fr[0], -fr[1]], [-fn[0], -fn[1]], y + 2.76, -0.49, 0.49, 0.15, plate);
     near.forEach(({ q, d }, i) => {
-      const dir = Math.atan2(q.x - x, q.z - z), dh = T.height(q.x, q.z) - y, min = Math.max(5, Math.round((d * 1.35 / 70 + Math.max(0, dh) / 7 + Math.max(0, -dh) / 14) / 5) * 5), row = text(q.name, min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}`, '#f5c400');
+      const dir = Math.atan2(q.x - x, q.z - z), dh = T.height(q.x, q.z) - y, min = d ? Math.max(5, Math.round((d * 1.35 / 70 + Math.max(0, dh) / 7 + Math.max(0, -dh) / 14) / 5) * 5) : 1, row = text(q.name, min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}`, '#f5c400');
       const Y = 2.54 - i * 0.185, h = 0.155, a = [Math.sin(dir), Math.cos(dir)], s = [a[1], -a[0]], alpine = Math.abs(dh) > 350 || Math.max(y, y + dh) > 1700;
       k.at(x, y, z, dir).mat(PAINT, 0xd9a900, { rough: 0.5, snow: false }).box(0.045, Y, 0.45, 0.022, h, 0.98); // the arrow runs along +z, bolted to the side of the post
       const tip = (z0, z1, hex) => { const hAt = (v) => h / 2 * (1 - Math.max(0, (v - 0.94) / 0.13)); k.mat(PAINT, hex, { rough: 0.5, snow: false }); for (const f of [1, -1]) { const X = 0.045 + f * 0.011, v = [[X, Y - hAt(z0), z0], [X, Y - hAt(z1), z1], [X, Y + hAt(z1), z1], [X, Y + hAt(z0), z0]]; f > 0 ? k.quad(v[3], v[2], v[1], v[0]) : k.quad(...v); } };
       if (alpine) { tip(0.94, 0.977, 0xf2f0ea); tip(0.977, 1.016, 0xc01818); tip(1.016, 1.07, 0xf2f0ea); } else tip(0.94, 1.07, 0xd9a900);
       const e = [x + s[0] * 0.045, y, z + s[1] * 0.045]; face(e, [-a[0], -a[1]], s, y + Y, -0.93, 0.03, h - 0.01, row); face(e, a, [-s[0], -s[1]], y + Y, -0.03, 0.93, h - 0.01, row);
     });
-    if (hash(p.x) > 0.4) { k.at(x + 1.6, T.height(x + 1.6, z), z, p.yaw); bench(k, 0); }
+    if (!p.sign && hash(p.x) > 0.4) { k.at(x + 1.6, T.height(x + 1.6, z), z, p.yaw); bench(k, 0); }
   }
   const cols = 2, per = Math.ceil(rows.length / cols), cv = document.createElement('canvas'); cv.width = W * cols; cv.height = H * per; const c = cv.getContext('2d'); c.textBaseline = 'middle';
   rows.forEach(([l, r, bg, ink], i) => {

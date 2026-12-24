@@ -19,7 +19,7 @@ export const STAMPS = [
   { id: 'winteregg', kind: 'station', name: 'Winteregg', x: 3540, z: 3240, r: 70, hint: 'A halt on the shelf railway, north of Mürren.' },
   { id: 'gruetschalp', kind: 'station', name: 'Grütschalp', x: 3148, z: 1606, r: 70, hint: 'Where the cable car from Lauterbrunnen meets the shelf railway.' },
   { id: 'wixi', kind: 'station', name: 'Wixi', x: 7458, z: 2684, r: 60, hint: 'The top of a chairlift below the Lauberhorn.' },
-  { id: 'muerren', kind: 'village', name: 'Mürren', x: 3299, z: 5783, r: 130, hint: 'The village on the edge.' },
+  { id: 'muerren', kind: 'village', name: 'Mürren', x: 3430, z: 5627, r: 215, hint: 'The village on the edge.' },
   { id: 'gimmelwald', kind: 'village', name: 'Gimmelwald', x: 3269, z: 7170, r: 130, hint: 'The next village south of Mürren, a little lower.' },
   { id: 'wengen', kind: 'village', name: 'Wengen', x: 5491, z: 640, r: 150, hint: 'The big terrace on the east side.' },
   { id: 'lauterbrunnen', kind: 'village', name: 'Lauterbrunnen', x: 4470, z: 1560, r: 150, hint: 'On the valley floor, by the station.' },

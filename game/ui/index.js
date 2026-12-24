@@ -46,7 +46,7 @@ export class Ui {
   // --- states
   setState(state) {
     const was = this.root.dataset.state; if (state === 'map') { this.from = was; this.game.explore?.lessons.learn('map'); } this.root.dataset.state = state; this.hud.root.inert = true; this.sub = null; document.activeElement?.blur?.();
-    if (state === 'playing') this.loading.finish(true);
+    if (state === 'playing') { this.loading.finish(true); if (!this.greeted) { this.greeted = true; this.hud.switchT = 4; } } // the first time out, show what the number keys do
     this._put(this.screens[state] || null, state === 'playing' && (was === 'title' || was === 'map' || was === 'loading'));
   }
   /** Swap screens. Leaving a sheet for the valley pulls it up and away; everything else is a cut, with the arms swinging in. */
@@ -71,6 +71,7 @@ export class Ui {
   setContinue(place) { this.screens.title.setContinue(place, this.game.sport?.id); }
   setMuted(m) { this.muted = m; this.screens.settings.refresh(); }
   setSport(id) { this.hud.sport(id, this.game.state === 'playing'); }
+  atShop() { this.hud.atShop(); }
   toast(text, ms) { this.hud.toast(text, ms ? ms / 1000 : undefined); }
   offerRewind() { this.hud.crashT = 5; }
   setHold(f) { this.hud.setHold(f); }

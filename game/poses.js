@@ -21,7 +21,7 @@ const base = (t) => { t.fill(0); set(t, K.hip, 0, 0.89, 0); set(t, K.fL, 0.1, 0,
 /*
  * s (filled by the character every frame): time, speed, crouch 0..1, lean (signed, + = right, radians), extra (part of the lean the root does not
  * already carry), edge (ski roll against the snow), nx/nz (slope: height falls by nx per metre of x, nz per metre of z), load, tuck, brake, air 0..1,
- * reach 0..1 (legs extending for a landing), grab, look (-1..1 into the turn), sw (riding backwards), rough (terrain chatter), sip and clink 0..1 (the glass at the mouth, or held out), dip (landing compression), ax/az (felt acceleration).
+ * reach 0..1 (legs extending for a landing), grab, look (-1..1 into the turn), sw (riding backwards), rough (terrain chatter), hold, sip and clink 0..1 (a hand round the glass, the glass at the mouth, or held out), dip (landing compression), ax/az (felt acceleration).
  */
 export const POSES = {
   ski(t, s) {
@@ -114,7 +114,7 @@ export const POSES = {
   },
   drink(t, s) { // seated at a table with a glass; the character moves the right hand between the table, the mouth and a neighbour
     POSES.sit(t, s); const q = s.sip; set(t, K.chest, 0.13 - 0.12 * q + 0.012 * Math.sin(s.time * 1.4), -0.1 * s.clink, -0.05 * s.clink); set(t, K.head, 0.03 - 0.2 * q, (0.3 + 0.12 * Math.sin(s.time * 0.23)) * (1 - q) - 0.75 * s.clink, 0);
-    s.fixL.set(0.2, TABLE + 0.02, 0.43); s.fix = 1; set(t, K.eL, 0.8, -0.5, -0.4); set(t, K.eR, -0.75, -0.55, -0.35); set(t, K.gL, -0.6, 0.35, -0.7); t[K.grip] = 0; t[K.grip + 1] = 1; t[K.curl] = 0.1; t[K.curl + 1] = 0.62;
+    s.fixL.set(0.2, TABLE + 0.02, 0.43); s.fix = 1; set(t, K.eL, 0.8, -0.5, -0.4); set(t, K.eR, -0.75, -0.55, -0.35); set(t, K.gL, -0.6, 0.35, -0.7); t[K.grip] = 0; t[K.grip + 1] = s.hold; t[K.curl] = 0.1; t[K.curl + 1] = mix(0.12, 0.62, s.hold);
   },
 };
 POSES.tumble = POSES.fall;
