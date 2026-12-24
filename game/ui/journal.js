@@ -7,7 +7,7 @@ import { Sheet } from './sheet/view.js';
 import { ARROW, YOU, bearing, far, mine } from './bearing.js';
 import './journal.css';
 
-const ROWS = [['fall'], ['station'], ['village'], ['peak', 'view']], CLOSEST = 0.28, EDGE = 30; // the extract: pixels per metre at most, and room kept round you and the stamp
+const ROWS = [['fall'], ['station'], ['village'], ['peak', 'view']], PART = /(.{4,})(fall|bach|bächli|hubel|brunnen|waldsee|wald)$/ /* where a long name may break */, CLOSEST = 0.28, EDGE = 30; // the extract: pixels per metre at most, and room kept round you and the stamp
 export const day = (iso) => new Date(`${iso}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const art = (cls, box, html) => { const t = document.createElement('template'); t.innerHTML = `<svg class="${cls}" viewBox="${box}" aria-hidden="true">${html}</svg>`; return t.content.firstChild; };
 
@@ -28,7 +28,7 @@ export class Journal {
     if (!this.cells.size) { for (const kinds of ROWS) this.page.append(el('div', 'line-of', ...kinds.map((k) => el('div', '', el('h3', '', KINDS[k]), el('div', 'set', ...stamps.filter((s) => s.kind === k).map((s) => {
       const b = el('button', 'frame'); b.type = 'button'; b.stamp = s; b.far = el('i'); b.addEventListener('focus', () => this._choose(s)); b.addEventListener('pointermove', () => { if (document.activeElement !== b) b.focus({ preventScroll: true }); }); b.addEventListener('click', () => (this.make.hidden ? this.clear : this.make).focus({ preventScroll: true })); this.cells.set(s.id, b); return b;
     })))))); this.page.children[2].append(this.best); }
-    for (const s of stamps) { const b = this.cells.get(s.id), d = far(bearing(player.pos, s).far); b.far.textContent = d; b.setAttribute('aria-label', s.got ? `${s.name}, found` : `${s.name}, ${d}`); if (b.drawn === !!s.got) continue; b.drawn = !!s.got; b.innerHTML = stampArt(s, height); b.classList.toggle('empty', !s.got); if (!s.got) b.append(el('span', '', s.name, b.far)); }
+    for (const s of stamps) { const b = this.cells.get(s.id), d = far(bearing(player.pos, s).far); b.far.textContent = d; b.setAttribute('aria-label', s.got ? `${s.name}, found` : `${s.name}, ${d}`); if (b.drawn === !!s.got) continue; b.drawn = !!s.got; b.innerHTML = stampArt(s, height); b.classList.toggle('empty', !s.got); if (!s.got) b.append(el('span', '', s.name.replace(PART, '$1\u00ad$2'), b.far)); }
   }
   _make() { this.ui.game.explore.checkpoint.set('stamp', this.chosen); this._ring(); this.clear.focus({ preventScroll: true }); this.ui.game.audio?.chime?.(2); }
   /** Which stamp is the checkpoint: a magenta ring in the book, a solid line on the extract, and its own plate in place of the arm. */
