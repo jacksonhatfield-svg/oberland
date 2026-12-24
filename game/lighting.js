@@ -14,6 +14,7 @@ export const shared = {
   uLightDir: { value: new THREE.Vector3(0.5, 0.6, 0.3).normalize() }, // sun by day, moon by night
   uLightCol: { value: new THREE.Color(1, 1, 1) },
   uSkyLut: { value: null },
+  uRush: { value: new THREE.Vector4(0.5, 0.5, 0, 1.6) }, // very fast flight: where on the screen it heads, how far the edges smear, the picture's shape
   uFocus: { value: new THREE.Vector3() }, // the rider, so foliage in front of the camera can fade out
   uNight: { value: 0 },
   uClouds: { value: new THREE.Vector4(0, 0, 0, 0.5) }, // shadows of passing cloud: strength (0: none), drift x and z, how much sun gets through

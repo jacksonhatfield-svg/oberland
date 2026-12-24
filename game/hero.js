@@ -7,6 +7,7 @@ import { Trails, Track } from './fx.js';
 import { Cape } from './cape.js';
 import { Blast } from './blast.js';
 import { HeroSound } from './heroSound.js';
+import { shared } from './lighting.js';
 import { SOUND } from './sports/supersonic.js';
 
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = (r, dt) => 1 - Math.exp(-r * dt), mix = (a, b, t) => a + (b - a) * t, ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, rnd = () => Math.random() - 0.5;
@@ -36,11 +37,11 @@ Object.assign(POSES, {
     set(t, K.fL, 0.1, 0.16 + 0.015 * q + 0.1 * b, -0.12 + 0.35 * b); set(t, K.fR, -0.09, 0.035 + 0.01 * r, -0.03 + 0.4 * b); set(t, K.fLR, 0.95 - 0.5 * b, 0.15, 0); set(t, K.fRR, 1.0 - 0.6 * b, -0.12, 0); set(t, K.kL, 0.22, 0, 1);
     set(t, K.hL, 0.36 + 0.14 * b, -0.36 + 0.015 * r + 0.24 * b, 0.05 + 0.25 * b); set(t, K.hR, -0.36 - 0.14 * b, -0.36 + 0.015 * q + 0.24 * b, 0.05 + 0.25 * b); t[K.curl] = t[K.curl + 1] = 0.3;
   },
-  heroFly(t, s) { // flat out along the line of flight: one fist leads, and at full push both arms go back and everything draws in
-    rest(t); const p = s.eyes ? 1 : s.boost, w = s.lean, n = 0.004 + 0.007 * p, f = (k) => n * Math.sin(s.time * 47 + k);
+  heroFly(t, s) { // flat out along the line of flight behind one fist; at full push everything draws in. Seen through his own eyes both arms are back
+    rest(t); const p = s.eyes ? 1 : s.boost, q = s.eyes ? 1 : 0, w = s.lean, n = 0.004 + 0.007 * p, f = (k) => n * Math.sin(s.time * 47 + k);
     set(t, K.hip, 0, 0.92, 0); set(t, K.hipR, 0.04, 0, 0); set(t, K.chest, -0.12, 0.1 * (1 - p), w * 0.14); set(t, K.head, -0.72, -w * 0.45, 0);
     set(t, K.fL, 0.075 + f(1), 0.05, -0.1); set(t, K.fR, -0.075, mix(0.17, 0.05, p) + f(3), mix(-0.17, -0.09, p)); set(t, K.fLR, 1.4, 0.1, 0); set(t, K.fRR, 1.4, -0.1, 0); set(t, K.kL, 0.12, 0, 1); set(t, K.kR, -0.12, 0, 1);
-    set(t, K.hL, mix(0.17, 0.3, p) + f(5), mix(0.6, -0.4, p) + w * 0.05, mix(0.1, -0.12, p)); set(t, K.eL, 0.9, mix(0.1, -0.1, p), -0.5); set(t, K.hR, -0.3 + f(7), -0.4 - w * 0.08, mix(0.04, -0.12, p)); set(t, K.eR, -0.7, 0, -0.7); t[K.curl] = t[K.curl + 1] = 1;
+    set(t, K.hL, mix(0.17 - 0.07 * p, 0.3, q) + f(5), mix(0.6, -0.4, q) + w * 0.05, mix(0.1, -0.12, q)); set(t, K.eL, 0.9, mix(0.1, -0.1, q), -0.5); set(t, K.hR, -0.3 + f(7), -0.4 - w * 0.08, mix(0.04, -0.12, p)); set(t, K.eR, -0.7, 0, -0.7); t[K.curl] = t[K.curl + 1] = 1;
   },
 });
 
@@ -89,15 +90,15 @@ export class Hero {
   camera(dt, view) {
     const { game, world } = this, chase = game.chase, player = game.player, T = world.terrain, vis = view.vis || {}, mine = game.sport.id === 'supersonic' && !world.riding && !vis.crash && vis.pose !== 'tumble';
     if (game.sport.id === 'supersonic' && player.swing) { chase.yaw += player.swing; player.swing = 0; } // what A and D have turned
-    const calm = still.matches ? 0.3 : 1; dt = Math.max(dt, 1e-4); this.on = world.riding ? 0 : clamp(this.on + (mine ? dt / 0.5 : -dt / 0.7), 0, 1); if (this.on <= 0) return; if (this.fresh && mine) this.on = 1;
+    const calm = still.matches ? 0.3 : 1, rush = shared.uRush.value; rush.z = 0; dt = Math.max(dt, 1e-4); this.on = world.riding ? 0 : clamp(this.on + (mine ? dt / 0.5 : -dt / 0.7), 0, 1); if (this.on <= 0) return; if (this.fresh && mine) this.on = 1;
     const v = this.vel.length(), fast = clamp(v / 250, 0, 1), over = clamp((v - 250) / 750, 0, 1), gather = vis.pose === 'heroGather' ? vis.tuck : 0, kneel = vis.pose === 'heroKneel' ? 1 : 0;
 
     // left behind, then catching up: `free` is how much of his motion the camera is given
     this.hold += dt; if (this.hold > 0.3) this.free = Math.min(1, this.free + dt / 0.55); const give = ease(this.free); this.away.addScaledVector(this.vel, -dt * (1 - give)); this.away.multiplyScalar(Math.exp(-5.5 * give * dt)); this.away.clampLength(0, 85 * calm); const gone = this.away.length(); if (gone < 0.01) this.away.set(0, 0, 0);
     this.snapTo = Math.max(0, this.snapTo - dt * 1.6); this.punch *= Math.exp(-3.2 * dt);
-    const long = clamp(gone / 45, 0, 1); let dist = 5.4 + 1.6 * fast + 2.6 * over - 1.5 * gather - 1.1 * kneel, fov = 60 + 7 * fast + 12 * over - 12 * gather - 4 * kneel - 36 * long * calm + 7 * this.punch * (1 - long) * calm, rise = 1.15 - 0.55 * this.low + 1.1 * fast + 0.4 * over - 0.55 * gather - 0.45 * kneel;
+    const long = clamp(gone / 45, 0, 1); let dist = 5.4 - 1.2 * fast - 0.5 * over - 1.5 * gather - 1.1 * kneel, fov = 60 + 11 * fast + 17 * over * (0.4 + 0.6 * calm) - 12 * gather - 4 * kneel - 36 * long * calm + 7 * this.punch * (1 - long) * calm, rise = 1.15 - 0.55 * this.low + 0.5 * fast + 0.1 * over - 0.55 * gather - 0.45 * kneel;
     if (this.fresh) { this.dist.x = dist * chase.zoom; this.fov.x = fov; this.rise.x = rise; this.dist.v = this.fov.v = this.rise.v = 0; this.lift = 0; }
-    spring(this.dist, dist * chase.zoom, 5, dt); spring(this.fov, clamp(fov, 24, 86), 4 + 13 * long + 5 * this.snapTo, dt); spring(this.rise, rise, 5, dt); spring(this.roll, clamp(vis.edge || 0, -1, 1) * (0.12 + 0.2 * fast) * calm, 4, dt);
+    spring(this.dist, dist * chase.zoom, 5, dt); spring(this.fov, clamp(fov, 24, 92), 4 + 13 * long + 5 * this.snapTo, dt); spring(this.rise, rise, 5, dt); spring(this.roll, clamp(vis.edge || 0, -1, 1) * (0.12 + 0.2 * fast) * calm, 4, dt);
 
     const pitch = clamp(chase.pitch, -1.35, 1.45), cp = Math.cos(pitch), dir = _a.set(-Math.sin(chase.yaw) * cp, Math.sin(pitch), -Math.cos(chase.yaw) * cp), focus = _b.copy(view.pos); focus.y += this.rise.x;
     const clear = v < 60 ? chase._probe(focus, dir, this.dist.x, world) : 1, eye = this.eye.copy(focus).addScaledVector(dir, Math.max(0.9, this.dist.x * clear)).add(this.away);
@@ -109,7 +110,9 @@ export class Hero {
     const cam = chase.camera, k = this.on * this.on * (3 - 2 * this.on), t = this.time, S = this.stir, slow = S * (0.0025 + 0.006 * fast + 0.012 * long), quick = S * (0.0006 * fast + 0.0036 * over * (0.6 + 0.4 * (vis.prox || 0)) + 0.0022 * gather * gather + 0.016 * Math.min(1.4, this.quake)); this.quake *= Math.exp(-3.4 * dt);
     cam.position.lerp(eye, k); cam.quaternion.slerp(_q, k); cam.rotateZ(-this.roll.x * k);
     cam.rotateX(k * (slow * (Math.sin(t * 2.3) + 0.6 * Math.sin(t * 5.1 + 1)) + quick * (Math.sin(t * 43) + 0.6 * Math.sin(t * 67 + 2)))); cam.rotateY(k * (slow * (Math.sin(t * 1.9 + 2) + 0.6 * Math.sin(t * 4.3)) + quick * 0.8 * (Math.sin(t * 37 + 1) + 0.6 * Math.sin(t * 71)))); cam.rotateZ(k * quick * 0.5 * Math.sin(t * 29));
-    const lens = mix(cam.fov, this.fov.x, k); if (Math.abs(cam.fov - lens) > 0.01) { cam.fov = lens; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); if (mine) link.rider.root.visible = cam.position.distanceToSquared(focus) > 0.8;
+    const lens = mix(cam.fov, this.fov.x, k); if (Math.abs(cam.fov - lens) > 0.01) { cam.fov = lens; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
+    if (mine && v > 150) { _a.copy(this.dir).applyQuaternion(_q.copy(cam.quaternion).invert()); const h = Math.tan(cam.fov * 0.00872665), ahead = _a.z < -0.25; rush.set(vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.x / _a.z / (2 * h * cam.aspect), 0, 1), vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.y / _a.z / (2 * h), 0, 1), (0.022 * clamp((v - 150) / 200, 0, 1) + 0.05 * over + 0.03 * this.punch) * Math.min(1, this.stir * 1.6) * (1 - long) * k, cam.aspect); }
+    if (mine) link.rider.root.visible = cam.position.distanceToSquared(focus) > 0.8;
   }
 
   update(dt, view) {
@@ -120,8 +123,9 @@ export class Hero {
     blast.lift(view.pos, active && vis.pose === 'heroGather' && !world.onRoof ? clamp(vis.tuck, 0.02, 1) : 0); if (vis.pose === 'heroGather' && dt > 0) this._gather(dt, view.pos, vis.tuck); blast.update(dt);
 
     // cloud: a faint cone while he is over the speed of sound, a full one as he crosses it
-    const mach = v / SOUND, near = Math.exp(-(((mach - 1) / 0.2) ** 2)); this.cone = Math.max(0, this.cone - dt / 0.9); blast.vapour(_a.copy(view.pos).addScaledVector(UP, 0.92), this.dir, active ? clamp(0.6 * near * vis.boost + 0.95 * this.cone + 0.1 * clamp(mach - 1.1, 0, 1), 0, 1) * (first ? 0 : 1) : 0, 1 + 1.6 * (1 - this.cone) * (this.cone > 0 ? 1 : 0) * 0.6);
+    const mach = v / SOUND, near = Math.exp(-(((mach - 1) / 0.2) ** 2)); this.cone = Math.max(0, this.cone - dt / 0.9); blast.vapour(_a.copy(view.pos).addScaledVector(UP, 0.92), this.dir, active ? clamp(0.6 * near * vis.boost + 0.95 * this.cone + 0.34 * clamp((mach - 0.95) * 4, 0, 1), 0, 1) * (first ? 0 : 1) : 0, 1 + 1.6 * (1 - this.cone) * (this.cone > 0 ? 1 : 0) * 0.6);
     for (let i = 0; i < 2; i++) rider.bones[i ? 'RightFoot' : 'LeftFoot'].getWorldPosition(this.tips[i]); if (dt > 0) { const to = active && !jump ? clamp((v - 200) / 250, 0, 1) : 0; this.streak = Math.min(to, this.streak + dt * 2.2); this.trail.update(dt, this.tips, this.streak); }
+    blast.stream(this.dir, active && !jump ? 0.25 * clamp((v - 180) / 420, 0, 1) * Math.min(1, 0.3 + this.stir) : 0, moved, v);
     this._rip(dt, view.pos, moved, v, agl, active && !jump, game.player.low > 0);
     this.sound.update(dt, active, v, agl, vis);
   }

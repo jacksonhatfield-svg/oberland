@@ -54,12 +54,16 @@ const DECK_GLSL = /* glsl */ `
 class AerialPerspective extends Effect {
   constructor(camera) {
     super('AerialPerspective', /* glsl */ `
-      uniform mat4 uProjInv, uViewInv; uniform vec3 uCam, uSun, uGlow, uMistCol; uniform float uDensity, uMist, uMistTop, uExposure, uMurk;
+      uniform mat4 uProjInv, uViewInv; uniform vec3 uCam, uSun, uGlow, uMistCol; uniform vec4 uRush; uniform float uDensity, uMist, uMistTop, uExposure, uMurk;
       ${FINITE_GLSL} ${SKY_GLSL} ${DECK_GLSL}
       float path(float k) { return abs(k) < 1e-3 ? 1.0 : (1.0 - exp(-k)) / k; }
       void mainImage(const in vec4 rawColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
         vec3 col = finite(rawColor.rgb);
         vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); v /= v.w;
+        if (uRush.z > 0.0) { // at the speed of sound the edges of the picture stream away from where one is heading; the middle and the flyer stay sharp
+          vec2 q = uv - uRush.xy; float s = uRush.z * smoothstep(0.17, 0.85, length(q * vec2(uRush.w, 1.0))) * smoothstep(6.0, 18.0, -v.z);
+          if (s > 0.002) { float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); for (int i = 0; i < 7; i++) col += finite(textureLod(inputBuffer, clamp(uv - q * s * (float(i) + n) / 7.0, 0.0, 1.0), 0.0).rgb); col *= 0.125; }
+        }
         vec3 ray = (uViewInv * v).xyz - uCam; float d = max(length(ray), 0.01); vec3 dir = ray / d; float mu = max(dot(dir, uSun), 0.0);
         vec3 air = vec3(0.0); float lift = uDensity * exp(-(uCam.y - 800.0) / 2600.0); bool sea = uDeck.z > 0.0;
         if (depth < 1.0 || sea) air = skyColor(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.5 + 0.055, dir.z))) + uGlow * (pow(mu, 10.0) * 0.08 + pow(mu, 80.0) * 0.12);
@@ -84,7 +88,7 @@ class AerialPerspective extends Effect {
       attributes: EffectAttribute.DEPTH,
       uniforms: new Map([
         ['uProjInv', new THREE.Uniform(camera.projectionMatrixInverse)], ['uViewInv', new THREE.Uniform(camera.matrixWorld)], ['uCam', new THREE.Uniform(camera.position)],
-        ['uSun', new THREE.Uniform(new THREE.Vector3())], ['uGlow', new THREE.Uniform(new THREE.Color())], ['uMistCol', new THREE.Uniform(new THREE.Color())], ['uSkyLut', shared.uSkyLut],
+        ['uSun', new THREE.Uniform(new THREE.Vector3())], ['uGlow', new THREE.Uniform(new THREE.Color())], ['uMistCol', new THREE.Uniform(new THREE.Color())], ['uSkyLut', shared.uSkyLut], ['uRush', shared.uRush],
         ['uDensity', new THREE.Uniform(0.00003)], ['uMist', new THREE.Uniform(0)], ['uMistTop', new THREE.Uniform(860)], ['uExposure', new THREE.Uniform(0.3)], ['uMurk', new THREE.Uniform(0)],
         ['uDeck', new THREE.Uniform(new THREE.Vector4(1400, 1080, 0, 80))], ['uDeckMove', new THREE.Uniform(new THREE.Vector2())], ['uDeckSun', new THREE.Uniform(new THREE.Vector3())], ['uDeckAmb', new THREE.Uniform(new THREE.Vector3())], ['uSunTo', new THREE.Uniform(new THREE.Vector3(0, 1, 0))],
         ['uFbm', shared.uFbm], ['uLightmap', shared.uLightmap], ['uWorldSize', shared.uWorldSize],
@@ -153,7 +157,7 @@ export class Post {
   }
   _order() { const last = this.composer.passes.filter((p) => p.enabled).at(-1); for (const p of this.composer.passes) p.renderToScreen = p === last; }
   /** Photo mode: soft focus and film, and a vignette that belongs to the frame of the picture rather than the window. */
-  photo(on) { this.film.enabled = on; this._order(); if (!on) this.frame(0.5, 0.5, 1, 1); }
+  photo(on) { shared.uRush.value.z = 0; this.film.enabled = on; this._order(); if (!on) this.frame(0.5, 0.5, 1, 1); }
   frame(x, y, w, h) { this.grade.uniforms.get('uFrame').value.set(x, y, w, h); }
 
   setSky(sky) {

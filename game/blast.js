@@ -90,11 +90,21 @@ export class Blast {
     { const g = new THREE.DodecahedronGeometry(1, 0), P = g.attributes.position; const jog = new Map(); let s = 9; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((x) => x.toFixed(2)).join(); if (!jog.has(k)) jog.set(k, 0.7 + rnd() * 0.5); const f = jog.get(k); P.setXYZ(i, P.getX(i) * f, P.getY(i) * f * 0.72, P.getZ(i) * f * 1.15); } g.computeVertexNormals();
       this.stones = new THREE.InstancedMesh(g, patchLit(new THREE.MeshStandardMaterial({ roughness: 0.95 }), { key: 'blast-stone', fragmentAlbedo: 'diffuseColor.rgb *= 0.75 + 0.5 * fbm( vWPos.xz * 9.0 + vWPos.y * 7.0 );' }), STONES); this.stones.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.stones.castShadow = true;
       this.bits = Array.from({ length: STONES }, (_, i) => { this.stones.setColorAt(i, _c.setRGB(1, 1, 1)); return { p: new V(), v: new V(), q: new THREE.Quaternion(), axis: new V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), size: 0, life: 0, up: false, lift: 0, turn: 0 }; }); this.lifting = 0; }
-    for (const o of [this.cone, this.ring, this.wave, this.crater, this.stones]) { o.frustumCulled = false; o.visible = false; scene.add(o); }
+    // the air going by: threads of vapour along the line of flight, all round the camera and never close to its lens
+    { const n = 110, pos = [], own = [], idx = [], g = new THREE.BufferGeometry(); let s = 77; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < n; i++) { const a = i / n * 25.1327 + rnd() * 0.4, r = 3.4 + 12 * rnd() ** 1.2, z = rnd(), k = i * 4; for (const [u, v] of [[0, -1], [0, 1], [1, -1], [1, 1]]) { pos.push(u, v, rnd()); own.push(a, r, z); } idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }
+      g.setIndex(idx); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aOwn', new THREE.Float32BufferAttribute(own, 3)); this.uAir = { uDir: { value: new V(0, 0, 1) }, uX: { value: new V(1, 0, 0) }, uY: { value: new V(0, 1, 0) }, uGo: { value: 0 }, uLen: { value: 6 }, uA: { value: 0 } };
+      this.air = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...AIR, uniforms: { ...light, ...this.uAir },
+        vertexShader: `attribute vec3 aOwn; uniform vec3 uDir, uX, uY; uniform float uGo, uLen; varying vec3 vA; void main(){ float at = fract( aOwn.z - uGo ), r = aOwn.y; vec3 p = ( uX * cos( aOwn.x ) + uY * sin( aOwn.x ) ) * r + uDir * ( ( at - 0.3 ) * 90.0 + ( position.x - 0.5 ) * uLen * ( 0.5 + aOwn.z ) ); float d = max( length( p ), 0.1 );
+          vec3 s = cross( uDir, p / d ); s /= max( length( s ), 1e-3 ); vA = vec3( position.xy, smoothstep( 0.0, 0.15, at ) * ( 1.0 - smoothstep( 0.6, 1.0, at ) ) * ( 0.35 + 0.65 * fract( aOwn.z * 7.3 ) ) ); gl_Position = projectionMatrix * viewMatrix * vec4( cameraPosition + p + s * position.y * ( 0.007 + 0.0013 * d ), 1.0 ); }`,
+        fragmentShader: `uniform vec3 uSun, uAmb; uniform float uA; varying vec3 vA; void main(){ float a = clamp( uA * vA.z * ( 1.0 - vA.y * vA.y ) * smoothstep( 0.0, 0.7, vA.x ) * ( 1.0 - smoothstep( 0.85, 1.0, vA.x ) ), 0.0, 1.0 ); gl_FragColor = vec4( ( uAmb * 0.9 + uSun * 0.6 ) * a, a ); }` })); this.air.renderOrder = 6; }
+    for (const o of [this.cone, this.ring, this.wave, this.crater, this.stones, this.air]) { o.frustumCulled = false; o.visible = false; scene.add(o); }
   }
 
   /** The cone round a body at `p` that moves along `dir`: `a` how dense, `size` how wide. */
   vapour(p, dir, a, size) { const c = this.cone; c.visible = a > 0.012; if (!c.visible) return; c.position.copy(p); c.quaternion.setFromUnitVectors(Z, dir); c.scale.set(size, size, 0.4 + 0.6 * size); this.uCone.uA.value = a; }
+
+  /** Threads of air round the camera: `a` how strong, flying along `dir`, `moved` metres since the last frame, at `v` metres a second. */
+  stream(dir, a, moved, v) { const u = this.uAir; this.air.visible = a > 0.012; if (!this.air.visible) return; across(dir); u.uDir.value.copy(dir); u.uX.value.copy(_u); u.uY.value.copy(_v); u.uGo.value = (u.uGo.value + moved / 90 * 0.37) % 1; u.uLen.value = 5 + Math.min(26, v * 0.03); u.uA.value = a; }
 
   /** A ring that opens at `p`, square to `n`, out to `r` metres in `life` seconds. */
   open(p, n, r, life, a) { let i = 0; for (let k = 1; k < RINGS; k++) if (this.rings[k].t / this.rings[k].life > this.rings[i].t / this.rings[i].life) i = k; Object.assign(this.rings[i], { t: 0, life, r, a }); const u = this.uRing; across(n); u.uPos.value[i].copy(p); u.uX.value[i].copy(_u); u.uY.value[i].copy(_v); u.uZ.value[i].copy(n); u.uS.value[i].w = Math.random(); }
@@ -147,5 +157,5 @@ export class Blast {
   }
   /** Nothing left over from before: for a new run or a rewind. */
   clear() { for (const r of this.rings) r.t = r.life; for (const w of this.waves) w.t = 1e3; for (const b of this.bits) { b.life = 0; b.up = false; } this.lifting = 0; }
-  dispose() { this.uCrater.uCrack.value.dispose(); for (const o of [this.cone, this.ring, this.wave, this.crater, this.stones]) { this.scene.remove(o); o.geometry.dispose(); o.material.dispose(); } }
+  dispose() { this.uCrater.uCrack.value.dispose(); for (const o of [this.cone, this.ring, this.wave, this.crater, this.stones, this.air]) { this.scene.remove(o); o.geometry.dispose(); o.material.dispose(); } }
 }
