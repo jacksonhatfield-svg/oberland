@@ -10,18 +10,25 @@ const ARCH = [[-1, 0], [-0.5, 0.75], [-0.1, 1], [0.15, 0]]; // cross-section of 
 /** Any direction to a pair at right angles to it. */
 const across = (n) => { _u.crossVectors(Math.abs(n.y) < 0.9 ? UP : Z, n).normalize(); _v.crossVectors(n, _u); };
 
-/** Cracks running out from the middle in straight, kinked pieces, with a few that run round it, drawn once at load. R: crack, G: rubble. */
-function crackSheet(size = 512) {
-  const d = new Uint8Array(size * size * 4), half = size / 2; let s = 4711; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, put = (i, j, c, v) => { if (i >= 0 && j >= 0 && i < size && j < size) { const k = (j * size + i) * 4 + c; d[k] = Math.max(d[k], v); } };
-  const line = (x0, y0, x1, y1, r0, r1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5); for (let q = 0; q <= n; q++) { const t = q / Math.max(n, 1), x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, r = r0 + (r1 - r0) * t; for (let j = Math.floor(y - r - 1); j <= y + r + 1; j++) for (let i = Math.floor(x - r - 1); i <= x + r + 1; i++) put(i, j, 0, 255 * clamp(r + 0.6 - Math.hypot(i - x, j - y), 0, 1)); } };
-  const run = (x, y, a, left, r, deep) => { while (left > 0) { const step = Math.min(left, 9 + rnd() * 26), out = Math.atan2(y - half, x - half), e = Math.atan2(Math.sin(out - a), Math.cos(out - a)), b = a + e * 0.5 + (rnd() - 0.5) * 1.1, u = x + Math.cos(b) * step, v = y + Math.sin(b) * step, thin = Math.max(0.25, r - step * 0.017); line(x, y, u, v, r, thin); if (deep < 2 && rnd() < 0.42) run(u, v, b + (rnd() < 0.5 ? -1 : 1) * (0.45 + rnd() * 0.5), left * (0.25 + rnd() * 0.35), thin * 0.7, deep + 1); x = u; y = v; a = b; r = thin; left -= step; } };
-  for (let i = 0; i < 17; i++) { const a = (i + rnd() * 0.8) / 17 * 6.2832; run(half + Math.cos(a) * 30, half + Math.sin(a) * 30, a, half * (0.28 + rnd() * 0.55), 1.6 + rnd() * 1.8, 0); }
-  for (let i = 0; i < 9; i++) { let a = rnd() * 6.2832, r = half * (0.36 + rnd() * 0.3), w = 1.7; for (let q = 2 + rnd() * 3; q > 0; q--) { const b = a + 0.12 + rnd() * 0.12, o = r + (rnd() - 0.5) * 14; line(half + Math.cos(a) * r, half + Math.sin(a) * r, half + Math.cos(b) * o, half + Math.sin(b) * o, w, w * 0.7); a = b; r = o; w *= 0.7; } }
-  for (let i = 0; i < 520; i++) { // angular lumps: a disc cut by three lines
-    const a = rnd() * 6.2832, r = half * (0.1 + 0.82 * rnd() ** 1.5), x = half + Math.cos(a) * r, y = half + Math.sin(a) * r, w = 1.4 + 6 * rnd() ** 3, cuts = [0, 1, 2].map(() => { const c = rnd() * 6.2832; return [Math.cos(c), Math.sin(c), w * (0.35 + rnd() * 0.5)]; }), tone = 150 + rnd() * 105;
-    for (let j = Math.floor(y - w); j <= y + w; j++) for (let k = Math.floor(x - w); k <= x + w; k++) { const u = k - x, v = j - y, f = Math.min(w - Math.hypot(u, v), ...cuts.map((c) => c[2] - u * c[0] - v * c[1])); if (f > 0) put(k, j, 1, tone * Math.min(1, f + 0.3)); }
+/**
+ * Broken ground, drawn once at load: long plates laid in rings round the middle, with cracks between them that thin out and stop towards the edge.
+ * R: crack, G: rubble, B and A: how each plate is tipped.
+ */
+function crackSheet(size = 384) {
+  const d = new Uint8Array(size * size * 4), half = size / 2, TAU = 6.2831853, R = [0.05, 0.2, 0.42, 0.72, 1.1], N = [5, 11, 17, 21, 25], from = [0, 5, 16, 33, 54], X = new Float32Array(79), Y = new Float32Array(79), luck = new Float32Array(79); let s = 4711; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let j = 0, k = 0; j < 5; j++) for (let i = 0; i < N[j]; i++, k++) { const a = (i + rnd()) / N[j] * TAU, q = R[j] * (0.72 + rnd() * 0.56); X[k] = Math.cos(a) * q; Y[k] = Math.sin(a) * q; luck[k] = rnd(); }
+  for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) {
+    let x = (u + 0.5) / half - 1, y = (v + 0.5) / half - 1; const r = Math.sqrt(x * x + y * y), k = (v * size + u) * 4; if (r > 1) continue; x += 0.012 * Math.sin(y * 31 + 2 * Math.sin(x * 17)); y += 0.012 * Math.sin(x * 37 + 2 * Math.sin(y * 13));
+    const at = Math.atan2(y, x) / TAU + 1, ring = r < 0.125 ? 0 : r < 0.31 ? 1 : r < 0.57 ? 2 : 3; let a = 0, b = 0, c = 0, da = 9, db = 9, dc = 9; // the three nearest plates
+    for (let j = Math.max(0, ring - 1); j <= ring + 1; j++) { const n = N[j], o = Math.floor(at * n); for (let i = -1; i <= 1; i++) { const q = from[j] + (o + i) % n, ex = x - X[q], ey = y - Y[q], e = ex * ex + ey * ey; if (e < da) { c = b; dc = db; b = a; db = da; a = q; da = e; } else if (e < db) { c = b; dc = db; b = q; db = e; } else if (e < dc) { c = q; dc = e; } } }
+    let crack = 0; for (let i = 0; i < 2; i++) { const q = i ? c : b, e = i ? dc : db, l = Math.sqrt((X[q] - X[a]) ** 2 + (Y[q] - Y[a]) ** 2) || 1, open = (luck[a] * 7 + luck[q] * 7) % 1; if (open > (r - 0.25) * 1.25) crack = Math.max(crack, clamp(3.4 * (1 - r) ** 1.3 * (0.15 + open * open) - (e - da) / (2 * l) * half + 0.5, 0, 1)); } // every edge has its own luck: far out only a few of them open
+    d[k] = crack * 255; d[k + 2] = luck[a] * 255; d[k + 3] = (luck[a] * 13 % 1) * 255;
   }
-  for (let i = 3; i < d.length; i += 4) d[i] = 255; const t = new THREE.DataTexture(d, size, size); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  for (let i = 0; i < 380; i++) { // angular lumps: a disc cut by three lines
+    const a = rnd() * TAU, r = half * (0.08 + 0.52 * rnd() ** 1.3), x = half + Math.cos(a) * r, y = half + Math.sin(a) * r, w = 1.4 + 4.5 * rnd() ** 3, cuts = [0, 1, 2].map(() => { const c = rnd() * TAU; return [Math.cos(c), Math.sin(c), w * (0.35 + rnd() * 0.5)]; }), tone = 150 + rnd() * 105;
+    for (let j = Math.floor(y - w); j <= y + w; j++) for (let k = Math.floor(x - w); k <= x + w; k++) { const u = k - x, v = j - y, f = Math.min(w - Math.hypot(u, v), ...cuts.map((c) => c[2] - u * c[0] - v * c[1])), o = (j * size + k) * 4 + 1; if (f > 0) d[o] = Math.max(d[o], tone * Math.min(1, f + 0.3)); }
+  }
+  const t = new THREE.DataTexture(d, size, size); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
 const AIR = { transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
@@ -65,19 +72,19 @@ export class Blast {
     { const n = CRATERS * GRID * GRID, g = new THREE.BufferGeometry(), uv = new Float32Array(n * 3), idx = []; this.cPos = new Float32Array(n * 3); this.cNrm = new Float32Array(n * 3); this.cSnow = new Float32Array(n); this.cNext = 0;
       for (let c = 0; c < CRATERS; c++) for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) { const k = (c * GRID + j) * GRID + i; uv.set([i / (GRID - 1) * 2 - 1, j / (GRID - 1) * 2 - 1, c], k * 3); if (i < GRID - 1 && j < GRID - 1) idx.push(k, k + 1, k + GRID, k + 1, k + GRID + 1, k + GRID); }
       g.setIndex(idx); g.setAttribute('position', (this.aCrater = new THREE.BufferAttribute(this.cPos, 3))); g.setAttribute('normal', (this.aNormal = new THREE.BufferAttribute(this.cNrm, 3))); g.setAttribute('aSnow', (this.aSnow = new THREE.BufferAttribute(this.cSnow, 1))); g.setAttribute('aUv', new THREE.BufferAttribute(uv, 3));
-      this.craters = Array.from({ length: CRATERS }, () => ({ t: LASTS })); this.uCrater = { uShow: { value: Array.from({ length: CRATERS }, () => new THREE.Vector4()) }, uCrack: { value: crackSheet() } }; // uShow: alpha, depth, turn, (unused)
+      this.craters = Array.from({ length: CRATERS }, () => ({ t: LASTS })); this.uCrater = { uShow: { value: Array.from({ length: CRATERS }, () => new THREE.Vector4()) }, uCrack: { value: crackSheet() } }; // uShow: alpha, depth, turn
       this.crater = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, uniforms: { ...light, ...this.uCrater },
         vertexShader: `attribute vec3 aUv; attribute float aSnow; uniform vec4 uShow[ ${CRATERS} ]; varying vec3 vN, vW; varying vec2 vU; varying vec4 vS; void main(){ vec4 s = uShow[ int( aUv.z + 0.5 ) ]; vU = aUv.xy; vN = normal; vW = position; vS = vec4( s.xy, s.z, aSnow ); vec3 e = cameraPosition - position; float d = max( length( e ), 0.1 ); gl_Position = s.x > 0.0 ? projectionMatrix * viewMatrix * vec4( position + e / d * min( 0.12 + 0.02 * d, d * 0.3 ), 1.0 ) : vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
         fragmentShader: `uniform vec3 uSun, uAmb, uLightDir; uniform sampler2D uNoise, uCrack; varying vec3 vN, vW; varying vec2 vU; varying vec4 vS; ${LIGHT_GLSL}
           void main(){ float r = length( vU ), n1 = texture2D( uNoise, vW.xz * 0.013 ).r - 0.5, n2 = texture2D( uNoise, vW.zx * 0.05 ).g - 0.5, w = r + n1 * 0.12 + n2 * 0.08; if ( r > 1.0 ) discard;
-            float c = cos( vS.z ), s = sin( vS.z ); vec2 q = mat2( c, s, -s, c ) * vU; vec2 k = texture2D( uCrack, q * 0.5 + 0.5 ).rg; vec2 e = vec2( 1.0 / 512.0, 0.0 ); float gx = texture2D( uCrack, q * 0.5 + 0.5 + e ).g - k.g, gy = texture2D( uCrack, q * 0.5 + 0.5 + e.yx ).g - k.g;
-            float bowl = 1.0 - smoothstep( 0.30, 0.46, w ), rim = smoothstep( 0.36, 0.48, w ) * ( 1.0 - smoothstep( 0.52, 0.80, w ) ), slope = ( smoothstep( 0.10, 0.34, w ) * ( 1.0 - smoothstep( 0.40, 0.47, w ) ) * 1.2 - smoothstep( 0.50, 0.58, w ) * ( 1.0 - smoothstep( 0.62, 0.84, w ) ) * 0.7 ) * vS.y;
+            float c = cos( vS.z ), s = sin( vS.z ); vec2 q = mat2( c, s, -s, c ) * vU; vec4 k = texture2D( uCrack, q * 0.5 + 0.5 ); vec2 e = vec2( 1.0 / 384.0, 0.0 ); float gx = texture2D( uCrack, q * 0.5 + 0.5 + e ).g - k.g, gy = texture2D( uCrack, q * 0.5 + 0.5 + e.yx ).g - k.g;
+            float plate = smoothstep( 0.1, 0.3, r ) * ( 1.0 - smoothstep( 0.55, 0.85, w ) ), bowl = 1.0 - smoothstep( 0.30, 0.46, w ), rim = smoothstep( 0.36, 0.48, w ) * ( 1.0 - smoothstep( 0.52, 0.80, w ) ), slope = ( smoothstep( 0.10, 0.34, w ) * ( 1.0 - smoothstep( 0.40, 0.47, w ) ) * 1.2 - smoothstep( 0.50, 0.58, w ) * ( 1.0 - smoothstep( 0.62, 0.84, w ) ) * 0.7 ) * vS.y;
             vec3 N = vN / max( length( vN ), 1e-4 ), T = cross( vec3( 0.0, 0.0, 1.0 ), N ); T /= max( length( T ), 1e-4 ); vec3 B = cross( N, T ); vec2 o = vU / max( r, 1e-3 ); // T runs with u, B against v
-            vec3 M = N - ( T * o.x - B * o.y ) * slope - ( T * ( c * gx - s * gy ) - B * ( s * gx + c * gy ) ) * 1.6 * vS.y + ( T * n2 + B * n1 ) * 0.5; M /= max( length( M ), 1e-4 );
-            float crack = smoothstep( 0.25, 0.75, k.r ) * ( 1.0 - smoothstep( 0.78, 0.96, r ) ), stone = smoothstep( 0.42, 0.62, k.g ); vec3 rock = mix( vec3( 0.105, 0.098, 0.092 ), vec3( 0.24, 0.225, 0.205 ), clamp( n1 + n2 + 0.5, 0.0, 1.0 ) ), earth = vec3( 0.115, 0.085, 0.058 ) * ( 1.0 + n2 ), white = vec3( 0.86, 0.9, 0.96 );
+            vec3 M = N - ( T * o.x - B * o.y ) * slope - ( T * ( c * gx - s * gy ) - B * ( s * gx + c * gy ) ) * 1.6 * vS.y + ( T * n2 + B * n1 ) * 0.5 + ( T * ( k.b - 0.5 ) + B * ( k.a - 0.5 ) ) * plate * ( 0.5 + vS.y ); M /= max( length( M ), 1e-4 );
+            float crack = smoothstep( 0.25, 0.75, k.r ) * ( 1.0 - smoothstep( 0.78, 0.96, r ) ), stone = smoothstep( 0.42, 0.62, k.g ); vec3 rock = mix( vec3( 0.105, 0.098, 0.092 ), vec3( 0.24, 0.225, 0.205 ), clamp( n1 + n2 + 0.5, 0.0, 1.0 ) ), earth = mix( rock * 0.62, vec3( 0.115, 0.085, 0.058 ) * ( 1.0 + n2 ), smoothstep( 0.45, 0.75, N.y ) ), white = vec3( 0.86, 0.9, 0.96 );
             vec3 col = mix( earth, rock, stone ); float bare = mix( 1.0, clamp( bowl * ( 0.75 + n1 * 1.6 ) + stone * 0.85, 0.0, 1.0 ), vS.w ); col = mix( mix( white, white * vec3( 0.80, 0.875, 0.955 ), bowl ), col, bare ); col = mix( col, mix( vec3( 0.03, 0.028, 0.028 ), vec3( 0.16, 0.22, 0.31 ), vS.w * smoothstep( 0.35, 0.6, r ) ), crack * 0.9 ); // out in the snow a crack is only a deep blue shadow
             vec2 lit = terrainLight( vW ); col *= uAmb * lit.y * ( 1.0 - 0.55 * bowl * vS.y ) * ( 1.0 - 0.5 * crack ) + uSun * lit.x * max( dot( M, uLightDir ), 0.0 );
-            float a = max( max( bowl, rim * ( 0.65 + n2 ) ), max( crack, stone * ( 1.0 - smoothstep( 0.7, 0.98, r ) ) ) ) * vS.x; gl_FragColor = vec4( col, clamp( a, 0.0, 1.0 ) ); }` })); this.crater.renderOrder = 1; }
+            float a = max( max( bowl, max( rim, plate * 0.8 ) * ( 0.65 + n2 ) ), max( crack, stone * ( 1.0 - smoothstep( 0.7, 0.98, r ) ) ) ) * vS.x; gl_FragColor = vec4( col, clamp( a, 0.0, 1.0 ) ); }` })); this.crater.renderOrder = 1; }
 
     // stones and clods
     { const g = new THREE.DodecahedronGeometry(1, 0), P = g.attributes.position; const jog = new Map(); let s = 9; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((x) => x.toFixed(2)).join(); if (!jog.has(k)) jog.set(k, 0.7 + rnd() * 0.5); const f = jog.get(k); P.setXYZ(i, P.getX(i) * f, P.getY(i) * f * 0.72, P.getZ(i) * f * 1.15); } g.computeVertexNormals();
@@ -97,12 +104,12 @@ export class Blast {
 
   /** Break the ground round `p`, whose normal is `n`, `r` metres across the crater. */
   crack(p, n, r, depth) {
-    const c = this.cNext, T = this.terrain; this.cNext = (c + 1) % CRATERS; this.craters[c].t = 0; this.uCrater.uShow.value[c].set(1, depth, Math.random() * 6.28, 0); across(n); // the patch is laid along the slope, then every point pulled onto the ground
+    const c = this.cNext, T = this.terrain; this.cNext = (c + 1) % CRATERS; this.craters[c].t = 0; this.uCrater.uShow.value[c].set(1, depth, Math.random() * 6.28, 0); across(n); // the patch is laid along the slope, then every point is dropped along the normal until it meets the ground: on a cliff that is the only way to find it
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
-      const k = (c * GRID + j) * GRID + i, u = (i / (GRID - 1) * 2 - 1) * r, v = (j / (GRID - 1) * 2 - 1) * r; _a.copy(p).addScaledVector(_u, u).addScaledVector(_v, v); for (let s = 0; s < 3; s++) _a.addScaledVector(n, (T.height(_a.x, _a.z) - _a.y) * clamp(n.y, 0.15, 1));
+      const k = (c * GRID + j) * GRID + i, u = (i / (GRID - 1) * 2 - 1) * r, v = (j / (GRID - 1) * 2 - 1) * r; _a.copy(p).addScaledVector(_u, u).addScaledVector(_v, v); let out = 0.8 * r, step = out / 7, on = false; _a.addScaledVector(n, out); for (let s = 0; s < 20; s++) { if (T.height(_a.x, _a.z) > _a.y) { on = true; _a.addScaledVector(n, step); step /= 4; if (step < 0.03) break; } else { _a.addScaledVector(n, -step); out -= step; } } if (!on) _a.copy(p).addScaledVector(_u, u).addScaledVector(_v, v);
       T.normal(_a.x, _a.z, _b); const d = Math.hypot(u, v) / r, rim = Math.exp(-(((d - 0.52) / 0.13) ** 2)) * r * 0.05 * depth; _a.addScaledVector(_b, 0.03 + rim).toArray(this.cPos, k * 3); _b.toArray(this.cNrm, k * 3); this.cSnow[k] = T.snowAt(_a.x, _a.z, _a.y);
     }
-    const from = c * GRID * GRID; for (const a of [this.aCrater, this.aNormal, this.aSnow]) { a.clearUpdateRanges(); a.addUpdateRange(from * a.itemSize, GRID * GRID * a.itemSize); a.needsUpdate = true; }
+    const from = c * GRID * GRID; for (const a of [this.aCrater, this.aNormal, this.aSnow]) { a.addUpdateRange(from * a.itemSize, GRID * GRID * a.itemSize); a.needsUpdate = true; }
   }
 
   /** `power` 0 to 1 while strength is being gathered at `p`: stones shiver, then rise. Zero lets them drop. */

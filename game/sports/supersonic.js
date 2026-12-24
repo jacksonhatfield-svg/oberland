@@ -82,7 +82,7 @@ function touch(p, world, inp, v) {
   }
   p.onGround = true; vel.set(0, 0, 0); p.surge = p.push = p.heat = p.drop = 0;
   if (into < 13) { p.mode = 'ground'; world.events.emit('land', { impact: into * 0.6 }); return; }
-  p.mode = 'kneel'; p.rest = into > 90 ? 1 : 0.5; tell(world, into > 90 ? 'impact' : 'touchdown', p, { speed: v, power: clamp(into / (into > 90 ? 500 : 90), 0.2, 1), nx: n.x, ny: n.y, nz: n.z });
+  p.mode = 'kneel'; p.rest = into > 90 ? 1 : 0.85; tell(world, into > 90 ? 'impact' : 'touchdown', p, { speed: v, power: clamp(into / (into > 90 ? 500 : 90), 0.2, 1), nx: n.x, ny: n.y, nz: n.z });
 }
 
 /** Move by the velocity in paces short enough that neither a ridge nor a wall can slip between two of them. */
@@ -148,7 +148,7 @@ function leave(p, world, power) {
 function air(p) { p.mode = 'fly'; p.onGround = false; p.air = 0; p.wait = ''; p.gather = 0; p.rest = 0; }
 
 function onFoot(p, inp, dt, world) {
-  if (p.mode === 'kneel') { p.rest -= dt; if (p.rest <= 0) p.mode = 'ground'; }
+  if (p.mode === 'kneel') { p.rest -= dt; if (p.rest <= 0 || p.rest < 0.3 && inp.moveY > 0.5) p.mode = 'ground'; }
   if (p.onGround && !p.wait && (p.mode === 'ground' || p.rest < 0.55)) for (const k of ['jump', 'boost']) if (inp.pressed.has(k)) { p.wait = k; p.gather = 0; p.mode = 'ground'; break; }
   if (p.wait) {
     p.swing -= inp.moveX * 1.4 * dt;

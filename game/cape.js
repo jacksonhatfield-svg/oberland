@@ -40,14 +40,14 @@ export class Cape {
     this.mesh.visible = on; if (!on) { this.fresh = true; return; }
     const { p, o, a, b, len, firm } = this; this._pin(); this.mesh.position.copy(this.rider.root.position); if (this.fresh) { this.vel.copy(vel); this.acc.set(0, 0, 0); this._hang(); }
     if (dt > 0) { _w.subVectors(vel, this.vel).multiplyScalar(1 / dt).clampLength(0, 70); this.acc.lerp(_w, 1 - Math.exp(-14 * dt)); this.vel.copy(vel); }
-    const v = vel.length(), blow = v > 0.01 ? 34 * (1 - Math.exp(-v / 30)) / v : 0, taut = clamp(v / 60, 0, 1); this.t = Math.min(this.t + dt, STEP * 3);
+    const v = vel.length(), blow = v > 0.01 ? 34 * (1 - Math.exp(-v / 30)) / v : 0, taut = clamp(v / 60, 0, 1), fall = 18 - 8 * taut; this.t = Math.min(this.t + dt, STEP * 3);
     while (this.t >= STEP) {
       this.t -= STEP; time += STEP;
       for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) { // air: pushes on the face of the cloth, drags a little along it, and flutters more towards the hem
         const k = (j * W + i) * 3, h = j / (H - 1), f = Math.sin(time * (9 + 26 * taut) - j * 1.15 + i * 0.5) + 0.6 * Math.sin(time * (5.3 + 17 * taut) - j * 0.7 - i * 0.9), g = (0.35 + blow * v * 0.11) * h * f;
         const px = (p[k] - o[k]) / STEP, py = (p[k + 1] - o[k + 1]) / STEP, pz = (p[k + 2] - o[k + 2]) / STEP, nx = this.nrm[k], ny = this.nrm[k + 1], nz = this.nrm[k + 2];
         const ux = -vel.x * blow - px + nx * g, uy = -vel.y * blow - py + ny * g, uz = -vel.z * blow - pz + nz * g, d = (ux * nx + uy * ny + uz * nz) * 5.5;
-        const ax = d * nx + ux * 1.3 - this.acc.x * 0.6, ay = d * ny + uy * 1.3 - this.acc.y * 0.6 - 9.8, az = d * nz + uz * 1.3 - this.acc.z * 0.6, s = STEP * STEP;
+        const ax = d * nx + ux * 1.3 - this.acc.x * 0.6, ay = d * ny + uy * 1.3 - this.acc.y * 0.6 - fall, az = d * nz + uz * 1.3 - this.acc.z * 0.6, s = STEP * STEP;
         const x = p[k], y = p[k + 1], z = p[k + 2]; p[k] += clamp((x - o[k]) * 0.985 + ax * s, -0.12, 0.12); p[k + 1] += clamp((y - o[k + 1]) * 0.985 + ay * s, -0.12, 0.12); p[k + 2] += clamp((z - o[k + 2]) * 0.985 + az * s, -0.12, 0.12); o[k] = x; o[k + 1] = y; o[k + 2] = z;
       }
       for (let n = 0; n < 7; n++) {
