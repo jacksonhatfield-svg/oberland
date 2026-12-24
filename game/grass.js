@@ -27,7 +27,7 @@ Lay lay(vec2 w){
   L.s = sward(w, L.g.x, L.n.y, alb, broad, li, textureLod(tLines, uv, 3.6).g, cov, nA, L.nB, L.worn, 0.0);
   vec2 lying = snowOn(L.g.x, L.n.z, nA, L.nB, L.worn, uSnowLine, 0.0); L.melt = lying.y; float house = textureLod(tPlot, uv, 0.0).r;
   L.grow = smoothstep(0.25, 0.75, L.s.grass) * smoothstep(0.24, 0.13, li.r) * smoothstep(0.40, 0.15, max(li.g, li.b)) * (1.0 - 0.75 * smoothstep(0.15, 0.6, cov.r)) * smoothstep(0.62, 0.76, L.n.y) * smoothstep(0.30, 0.05, lying.x) * smoothstep(0.93, 0.80, house);
-  L.s.tall *= 1.0 - 0.75 * L.melt; L.s.dry = max(L.s.dry, L.melt * 0.9); L.s.color = mix(L.s.color, vec3(0.120, 0.098, 0.052), L.melt * 0.5); return L; }
+  L.s.tall = mix(L.s.tall, 0.13, L.melt); L.s.dry = max(L.s.dry, L.melt * 0.9); L.s.color = mix(L.s.color, vec3(0.120, 0.098, 0.052), L.melt * 0.5); return L; }
 /** Wind at a plant of height 1: waves that travel over the field, and the small quiver of each plant. */
 vec2 windAt(vec2 w, float own){ float gust = textureLod(uFbm, (w - uDrift) / 160.0, 0.0).g, v = min(uWind.z, 14.0); return uWind.xy * (0.10 + (0.10 + 0.055 * v) * smoothstep(0.32, 0.72, gust)) + vec2(sin(uTime * (2.1 + own) + own * 40.0 + w.x), cos(uTime * (1.7 + own) + own * 60.0 + w.y)) * (0.025 + 0.004 * v); }
 /** Plants give way to the rider: which way, and how much. */

@@ -389,7 +389,7 @@ const TERRAIN_FRAG = /* glsl */ `
 #ifndef FAR_TERRAIN
   // --- turf, soil and forest floor, coloured by the aerial photo
   float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 700.0 ? mix(textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b, 0.5, smoothstep(450.0, 700.0, dist)) : 0.5;
-  float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.15, 0.75, cov.r);
+  float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.30, 0.62, cov.r + (worn - 0.5) * 0.55 + (nB.g - 0.5) * 0.25) * step(0.02, cov.r) * (1.0 - 0.8 * smoothstep(0.3, 0.8, cov.g)); // the mask is 8 m coarse: give the edge of the wood its bays back
   Sward S = sward(vWPos.xz, vWPos.y, nW.y, alb, textureLod(tAlbedo, uv, broadLod).rgb, lines.rgb, textureLod(tLines, uv, max(3.6, broadLod)).g, cov, nA, nB, worn, pix);
   float lum = dot(alb, vec3(0.3, 0.55, 0.15)), green = S.grass, lay = 0.0, forest0 = canopy;
   if (rock < 0.99 && near > 0.0 && vWPos.y < uSnowLine + 420.0) {
@@ -409,10 +409,11 @@ const TERRAIN_FRAG = /* glsl */ `
   col *= mix(0.84 + 0.32 * nB.g, 1.0, green) * (0.28 + 1.44 * turfH);
   if (green > 0.3 && dist < 700.0) { // waves of wind through standing hay, and drifts of flowers too far off to be drawn singly
     float gust = textureLod(uFbm, (vWPos.xz - uDrift) / 160.0, 0.0).g; col *= 1.0 + (gust - 0.5) * 0.55 * smoothstep(0.35, 0.8, S.tall) * (1.0 - smoothstep(300.0, 700.0, dist));
-    float f = bloomDensity(nB, worn, S.tall, 0.0) * green * (1.0 - forest0), heads = f * smoothstep(8.0, 25.0, dist) * smoothstep(75.0, 35.0, dist);
+    float f = bloomDensity(nB, worn, S.tall, 0.0) * green * (1.0 - forest0), heads = f * smoothstep(8.0, 25.0, dist) * smoothstep(0.10, 0.04, pix);
     if (heads > 0.0) col = mix(col, bloomColor(bloomKind(clamp(0.5 + (worn - 0.5) * 2.5, 0.0, 1.0), vWPos.y, S.tall, S.wet, 0.0, nB)), heads * 0.6 * smoothstep(0.62, 0.80, vnoise(vWPos.xz * 3.7) * 0.6 + vnoise(vWPos.zx * 1.3) * 0.4)); // single heads, then only their colour
     col = mix(col, mix(vec3(0.30, 0.24, 0.05), vec3(0.24, 0.20, 0.17), smoothstep(0.35, 0.65, nB.b)), f * 0.16 * smoothstep(20.0, 60.0, dist));
   }
+  col *= 1.0 + green * ((vnoise(vWPos.xz * 0.42) - 0.5) * smoothstep(1.2, 0.4, pix) * 0.32 + (vnoise(vWPos.zx * 1.7) - 0.5) * smoothstep(0.30, 0.10, pix) * smoothstep(6.0, 25.0, dist) * 0.40); // tussocks, for as long as one is wider than a pixel
   col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * smoothstep(0.75, 0.6, nW.y) * 0.6);
   float forest = forest0, farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
   col = mix(col, mix(vec3(0.062, 0.046, 0.028), vec3(0.035, 0.050, 0.020), smoothstep(0.4, 0.6, nB.b)) * (0.35 + 1.3 * turfH), forest * 0.88);
@@ -438,9 +439,10 @@ const TERRAIN_FRAG = /* glsl */ `
 
   // --- limestone: bedded walls, read side-on across the face at up to three scales
   if (rock > 0.004) {
+    float groove = 0.0;
     vec2 aw = abs(nW.xz) + 1e-4; float side = smoothstep(0.32, 0.68, aw.x / (aw.x + aw.y)); // 1: the wall faces east or west
 #ifndef FAR_TERRAIN
-    if (dist < 900.0) { vec3 bN = unpackN(textureLod(tNormal, uv, 2.3).rg); // the 2 m survey only drapes over a wall; keep its broad shape
+    if (dist < 1800.0) { vec3 bN = unpackN(textureLod(tNormal, uv, 2.3).rg); groove = smoothstep(0.10, 0.45, 1.0 - dot(nW, bN)) * (1.0 - smoothstep(1200.0, 1800.0, dist)); // the 2 m survey only drapes over a wall; keep its broad shape
       nW = unit(mix(nW, bN, 0.85 * rock * (1.0 - smoothstep(500.0, 900.0, dist)) * (1.0 - smoothstep(0.2, 0.45, bN.y - nW.y)))); } // but the two sides of a gully average to level ground, which would grow moss
 #endif
     float bend = (nA.g - 0.5) * 60.0; vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.5, 0.5, 0.5, 0.0); vec3 g = vec3(0.0);
@@ -456,18 +458,18 @@ const TERRAIN_FRAG = /* glsl */ `
       if (close > 0.0) s2 = textureGrad(tRock, p / 9.0 + 0.17, a / 9.0, b / 9.0);
       r0 += s0 * k; r1 += s1 * k; r2 = mix(r2, s2, k); vec2 q = (s0.rg * 0.9 + s1.rg * 1.1 * mid + s2.rg * 1.5 * close - (0.45 + 0.55 * mid + 0.75 * close)) * 2.0; g += vec3(q, 0.0) * k; }
     r1 = mix(vec4(0.5, 0.5, 0.5, 0.0), r1, mid);
-    float cav = r0.b * 0.40 + r1.b * 0.40 + mix(0.5, r2.b, close) * 0.20;
+    float cav = mix(r0.b * 0.40 + r1.b * 0.40 + mix(0.5, r2.b, close) * 0.20, 0.72, groove * 0.7); // the pale sides of a narrow gully light each other
     vec3 rN = unit(nW + vec3(0.0, 0.12, 0.0) - g * 0.85);
     vec3 lime = mix(vec3(0.225, 0.207, 0.183), vec3(0.45, 0.402, 0.325), smoothstep(0.30, 0.68, r0.b * 0.55 + nB.b * 0.45));
     lime = mix(lime, vec3(0.42, 0.315, 0.20), smoothstep(0.56, 0.74, nB.g * 0.6 + nA.b * 0.4) * 0.65);       // iron-stained patches
     lime = mix(lime, vec3(0.20, 0.215, 0.235), smoothstep(0.54, 0.70, nA.g) * 0.55);                       // blue-grey marl
     float stain = smoothstep(0.25, 0.9, r0.a * 0.75 + r1.a * 0.55) * smoothstep(0.32, 0.55, slope);
-    lime *= vec3(1.05, 1.0, 0.93) * (0.30 + 1.40 * cav) * mix(1.0, 0.44, stain * 0.8);
+    lime *= vec3(1.05, 1.0, 0.93) * (0.30 + 1.40 * cav) * mix(1.0, 0.44, stain * 0.8 * (1.0 - groove));
     // grass and shrubs hold on wherever a ledge is wide enough, thinning out with height
-    float moss = smoothstep(0.30, 0.50, rN.y + (0.5 - cav) * 0.9 + (nB.r - 0.5) * 0.3) * smoothstep(1950.0, 1350.0, vWPos.y + (nA.b - 0.5) * 500.0) * (1.0 - stain);
+    float moss = smoothstep(0.30, 0.50, rN.y + (0.5 - cav) * 0.9 + (nB.r - 0.5) * 0.3) * smoothstep(1950.0, 1350.0, vWPos.y + (nA.b - 0.5) * 500.0) * (1.0 - stain) * (1.0 - groove);
     lime = mix(lime, vec3(0.070, 0.078, 0.032) * (0.3 + 1.4 * r2.b), moss * 0.80);
     ao = mix(1.0, clamp(0.35 + 1.3 * cav, 0.0, 1.0), rock); shelf = mix(shelf, rN.y + (cav - 0.5) * 0.4, rock);
-    col = mix(col, lime, rock); tN = unit(mix(tN, rN, rock)); tRough = mix(tRough, 0.80 - 0.35 * stain, rock);
+    col = mix(col, lime, rock); tN = unit(mix(tN, rN, rock)); lmSky = max(lmSky, 0.9 * groove * rock); tRough = mix(tRough, 0.80 - 0.35 * stain, rock);
   }
 
   // --- snow: lies on anything flat enough, higher on sunny southern slopes, blown thin on ribs and deep in hollows
@@ -476,7 +478,7 @@ const TERRAIN_FRAG = /* glsl */ `
   float snow = max(smoothstep(sl - 45.0, sl + 60.0, vWPos.y), smoothstep(sl - 260.0, sl - 20.0, vWPos.y) * smoothstep(0.53, 0.60, nB.g) * 0.92);
 #else
   vec2 lying = snowOn(vWPos.y, nW.z, nA, nB, worn, uSnowLine, (0.5 - turfH) * 0.1); float snow = lying.x;
-  col = mix(col, vec3(0.120, 0.098, 0.052) * (0.35 + 1.3 * turfH), lying.y * green * (1.0 - rock) * 0.62); // flattened, sodden grass where the snow has only just gone
+  col = mix(col, vec3(0.120, 0.098, 0.052) * (0.35 + 1.3 * turfH), lying.y * green * (1.0 - rock) * 0.45); // flattened, sodden grass where the snow has only just gone
 #endif
   float hold = mix(smoothstep(0.62, 0.72, nW.y + (nB.g - 0.5) * 0.12), smoothstep(0.50, 0.66, shelf), smoothstep(0.0, 0.5, rock));
 #ifdef FAR_TERRAIN

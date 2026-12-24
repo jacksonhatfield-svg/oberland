@@ -32,7 +32,7 @@ vec4 parcel(vec2 w){
 
 // spring grass: fresh in the hay meadows, straw where the snow has just gone, olive on the high pasture
 vec3 turfColor(vec4 nA, vec4 nB, float y){ vec3 g = mix(vec3(0.060, 0.122, 0.018), vec3(0.104, 0.146, 0.026), smoothstep(0.42, 0.66, nB.b));
-  return mix(g, vec3(0.15, 0.135, 0.062), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }
+  return mix(g, vec3(0.128, 0.132, 0.050), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }
 
 struct Sward { vec3 color; float grass, tall, dry, wet; }; // how much of the ground is grass, how high it stands (0..1), last year's straw in it, how wet it is
 /**
@@ -44,7 +44,7 @@ Sward sward(vec2 w, float y, float up, vec3 alb, vec3 broad, vec3 li, float damp
   float low = 1.0 - smoothstep(1350.0, 1600.0, y), open = low * smoothstep(0.78, 0.90, up) * (1.0 - smoothstep(0.1, 0.4, cov.r));
   vec3 p = mix(alb, broad, open * 0.85); float lum = max(dot(p, vec3(0.3, 0.55, 0.15)), 0.01), green = smoothstep(0.0, 0.18, (p.g - max(p.r, p.b)) / lum);
   float dry = smoothstep(0.17, 0.32, (p.r - p.b) / lum) * low * (1.0 - green);
-  green = max(max(green, dry), 0.6 * (1.0 - smoothstep(1500.0, 1900.0, y))); // trodden village ground still has grass in it
+  green = max(max(green, dry), 0.85 * (1.0 - smoothstep(1750.0, 2150.0, y))); // trodden village ground still has grass in it
   green = mix(green, smoothstep(0.26, 0.44, green + (worn - 0.5) * 0.9 + (nB.r - 0.5) * 0.4), open);
   Sward s; s.grass = green; s.wet = clamp(smoothstep(0.02, 0.22, damp) * 0.9 + smoothstep(0.60, 0.74, nB.g) * open * 0.6, 0.0, 1.0);
   float tone = clamp(lum / 0.085, 0.45, 1.7); tone = mix(tone, clamp(sqrt(tone), 0.82, 1.22), open); vec3 g = turfColor(nA, nB, y);
@@ -68,7 +68,8 @@ Sward sward(vec2 w, float y, float up, vec3 alb, vec3 broad, vec3 li, float damp
 vec2 snowOn(float y, float south, vec4 nA, vec4 nB, float worn, float line, float fine){
   float sl = line + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + south * 130.0, lie = nB.g * 0.72 + worn * 0.28 + fine;
   float reach = smoothstep(sl - 260.0, sl - 20.0, y), s = max(smoothstep(sl - 45.0, sl + 60.0, y + fine * 400.0), reach * smoothstep(0.515, 0.560, lie) * 0.96);
-  return vec2(s, reach * smoothstep(0.42, 0.51, lie) * (1.0 - s)); }
+  s = smoothstep(0.28, 0.72, s + 4.0 * s * (1.0 - s) * ((worn - 0.5) * 1.1 + fine * 2.5)); // half thawed is a patchwork of snow and grass, not a thin grey veil
+  return vec2(s, max(reach * smoothstep(0.37, 0.49, lie), smoothstep(sl - 130.0, sl - 40.0, y)) * (1.0 - s)); }
 
 // Which flower. h: 0..1, one flower's own number; neighbours mostly share a kind
 int bloomKind(float h, float y, float tall, float wet, float melt, vec4 nB){

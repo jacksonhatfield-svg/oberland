@@ -81,7 +81,7 @@ function spruceTiers(tiers, seg, teeth, seed, overlap, boughs) {
   return s.build();
 }
 
-const LEAF = [0.072, 0.105, 0.030], LEAF_DARK = [0.020, 0.030, 0.012];
+const LEAF = [0.112, 0.172, 0.040], LEAF_DARK = [0.030, 0.050, 0.015];
 const LOBES = [[0, 0.63, 0, 0.27], [0.19, 0.50, 0.06, 0.20], [-0.16, 0.54, 0.13, 0.20], [-0.05, 0.47, -0.20, 0.20], [0.10, 0.76, -0.08, 0.19], [-0.10, 0.80, 0.05, 0.16]];
 /** Maple, ash and birch: sprays of leaves over the lobes of the crown, darker towards the middle, on a trunk that forks. */
 function broadLeaves(count, size, inner, seed) {
