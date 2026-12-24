@@ -2,14 +2,14 @@
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), rand = (a, b) => a + Math.random() * (b - a);
 
 export class HeroSound {
-  constructor(audio, world) { this.audio = audio; this.world = world; this.hush = 0; this.level = -1; this.was = false; }
+  constructor(audio, world) { this.audio = audio; this.world = world; this.hush = 0; this.was = false; }
 
   /** The voices, made the first time they are needed: sound may only start after a click. */
   _build() {
     const a = this.audio, ctx = a.ctx, out = (this.out = ctx.createGain()); out.gain.value = 0; out.connect(a.master);
     const loop = (kind, type, f, q) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = a.buf[kind]; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(out); s.start(0, Math.random() * 2); return { s, f: b.frequency, g: g.gain }; };
     this.v = { rumble: loop('brown', 'lowpass', 60, 1.2), stir: loop('pink', 'bandpass', 420, 0.6), body: loop('pink', 'lowpass', 500, 0.5), thin: loop('white', 'bandpass', 2400, 0.7), cloth: loop('brown', 'bandpass', 210, 1.4) };
-    const o = (this.osc = ctx.createOscillator()), g = ctx.createGain(); o.frequency.value = 32; g.gain.value = 0; o.connect(g).connect(out); o.start(); this.v.hum = { s: o, f: o.frequency, g: g.gain };
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 32; g.gain.value = 0; o.connect(g).connect(out); o.start(); this.v.hum = { s: o, f: o.frequency, g: g.gain };
     const beat = (this.beat = ctx.createOscillator()), depth = (this.depth = ctx.createGain()); beat.frequency.value = 13; depth.gain.value = 0; beat.connect(depth).connect(this.v.cloth.g); beat.start();
   }
 

@@ -37,7 +37,7 @@ Object.assign(POSES, {
     set(t, K.hL, 0.36 + 0.14 * b, -0.36 + 0.015 * r + 0.24 * b, 0.05 + 0.25 * b); set(t, K.hR, -0.36 - 0.14 * b, -0.36 + 0.015 * q + 0.24 * b, 0.05 + 0.25 * b); t[K.curl] = t[K.curl + 1] = 0.3;
   },
   heroFly(t, s) { // flat out along the line of flight: one fist leads, and at full push both arms go back and everything draws in
-    rest(t); const p = s.boost, w = s.lean, n = 0.004 + 0.007 * p, f = (k) => n * Math.sin(s.time * 47 + k);
+    rest(t); const p = s.eyes ? 1 : s.boost, w = s.lean, n = 0.004 + 0.007 * p, f = (k) => n * Math.sin(s.time * 47 + k);
     set(t, K.hip, 0, 0.92, 0); set(t, K.hipR, 0.04, 0, 0); set(t, K.chest, -0.12, 0.1 * (1 - p), w * 0.14); set(t, K.head, -0.72, -w * 0.45, 0);
     set(t, K.fL, 0.075 + f(1), 0.05, -0.1); set(t, K.fR, -0.075, mix(0.17, 0.05, p) + f(3), mix(-0.17, -0.09, p)); set(t, K.fLR, 1.4, 0.1, 0); set(t, K.fRR, 1.4, -0.1, 0); set(t, K.kL, 0.12, 0, 1); set(t, K.kR, -0.12, 0, 1);
     set(t, K.hL, mix(0.17, 0.3, p) + f(5), mix(0.6, -0.4, p) + w * 0.05, mix(0.1, -0.12, p)); set(t, K.eL, 0.9, mix(0.1, -0.1, p), -0.5); set(t, K.hR, -0.3 + f(7), -0.4 - w * 0.08, mix(0.04, -0.12, p)); set(t, K.eR, -0.7, 0, -0.7); t[K.curl] = t[K.curl + 1] = 1;
@@ -48,7 +48,7 @@ export class Hero {
   constructor(game, scene, world, fx, water) {
     this.game = game; this.world = world; this.scene = scene; this.water = water; this.cape = new Cape(link.rider); this.blast = new Blast(scene, world.terrain, fx.light); this.sound = new HeroSound(game.audio, world);
     this.trail = new Trails(fx.light, { n: 72, every: 0.034, gap: 95, wide: [0.07, 1.3], thick: 0.26, near: [5, 26], soft: 2 }); this.trench = new Track(fx.light, 700); scene.add(this.cape.mesh, this.trail.mesh, this.trench.mesh); this.tips = [new V(), new V()];
-    this.last = new V(); this.vel = new V(); this.dir = new V(0, 0, 1); this.fresh = true; this.carry = 0; this.time = 0; this.cone = 0; this.punch = 0; this.quake = 0; this.wet = 0; this.wetT = 0; this.streak = 0; this.tear = 0; this.low = 0; this.home = link.rider.gear.pack.parent;
+    this.last = new V(); this.vel = new V(); this.dir = new V(0, 0, 1); this.fresh = true; this.carry = 0; this.time = 0; this.cone = 0; this.punch = 0; this.quake = 0; this.wet = 0; this.wetT = 0; this.streak = 0; this.tear = 0; this.low = 0;
     // the camera's own state: how much of it is in charge, where it was left, and springs for distance, lens and roll
     this.on = 0; this.away = new V(); this.hold = 9; this.free = 1; this.dist = { x: 6, v: 0 }; this.fov = { x: 62, v: 0 }; this.roll = { x: 0, v: 0 }; this.rise = { x: 1.1, v: 0 }; this.lift = 0; this.snapTo = 0; this.eye = new V();
     const on = (k, f) => world.events.on(k, f), cut = () => { this.fresh = true; this.away.set(0, 0, 0); this.hold = 9; this.blast.clear(); }; this.off = [on('hero', (e) => this._hear(e)), on('spawn', cut), on('rewind', cut), on('sport', () => { this.blast.lifting = 0; })];
@@ -58,7 +58,7 @@ export class Hero {
   get stir() { return this.game.settings.get('shake') / 100 * (still.matches ? 0.25 : 1); }
 
   _hear(e) {
-    const { blast, game, world } = this, P = world.particles, T = world.terrain, p = _d.set(e.x, e.y, e.z), n = _n.set(e.nx || 0, e.ny ?? 1, e.nz || 0), snow = T.snowAt(e.x, e.z, e.y), roof = world.onRoof; this.sound.hear(e);
+    const { blast, world } = this, T = world.terrain, p = _d.set(e.x, e.y, e.z), n = _n.set(e.nx || 0, e.ny ?? 1, e.nz || 0), snow = T.snowAt(e.x, e.z, e.y), roof = world.onRoof; this.sound.hear(e);
     if (e.what === 'gather') this.quake = 0.12;
     if (e.what === 'launch') {
       const w = 0.3 + 0.7 * e.power; if (!roof) { blast.crack(p, n, 2.2 + 4.2 * w, 0.35 + 0.45 * w); blast.roll(e.x, e.z, 0.2 + 0.7 * w); this._burst(p, n, w, snow, 1.6); } blast.scatter(p, n, 0.3 + 0.5 * w, 10); blast.lift(p, 0); blast.open(_a.copy(p).addScaledVector(UP, 1.5), n, 9 + 16 * w, 0.7, 0.55 * w);

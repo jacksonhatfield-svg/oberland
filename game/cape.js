@@ -21,7 +21,7 @@ export class Cape {
       fragmentAlbedo: `{ vec2 q = vCape * vec2( 0.8, 1.22 ); float edge = min( min( vCape.x, 1.0 - vCape.x ) * 0.75, ( 1.0 - vCape.y ) * 1.22 ), hem = smoothstep( 0.02, 0.025, edge ), seam = smoothstep( 0.0025, 0.0, abs( edge - 0.027 ) ) * step( 0.45, fract( ( q.x + q.y ) * 70.0 ) );
         float nap = fbm( q * 46.0 ) - 0.5, twill = sin( ( q.x + q.y ) * 900.0 ) * clamp( 1.0 - fwidth( ( q.x + q.y ) * 900.0 ) * 0.4, 0.0, 1.0 );
         vec3 wool = vec3( 0.66, 0.335, 0.022 ) * ( 1.0 + 0.3 * nap + 0.1 * twill ), lining = vec3( 0.028, 0.034, 0.045 ) * ( 1.0 + 0.5 * nap ); diffuseColor.rgb = gl_FrontFacing ? lining : mix( wool * 0.8, wool, hem ) * ( 1.0 - 0.45 * seam ); }`,
-      fragmentRough: 'diffuseColor.rgb += diffuseColor.rgb * 0.5 * pow( clamp( 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), 0.0, 1.0 ), 3.0 );' });
+      fragmentRough: 'diffuseColor.rgb += diffuseColor.rgb * 0.5 * pow( clamp( 1.0 - abs( dot( vNormal / max( length( vNormal ), 1e-4 ), vViewPosition / max( length( vViewPosition ), 1e-4 ) ) ), 0.0, 1.0 ), 3.0 );' });
     this.mesh = new THREE.Mesh(g, m); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.visible = false;
   }
 

@@ -114,7 +114,7 @@ function fly(p, inp, dt, world) {
   p.push = clamp(p.push + (fast ? dt / (v < 90 && p.surge <= 0 ? 0.5 : 0.22) : -dt / 0.35), 0, 1); if (fast && !p.fast) { p.fast = true; if (v < SOUND) tell(world, 'draw', p, { speed: v }); } else if (!fast) p.fast = false;
   p.heat = clamp(p.heat + (fast ? dt * 2 : go > 0.6 ? dt / 5 : -dt / 1.5), 0, 1); if (back) p.heat = 0;
   const top = back > 0.1 ? 0 : fast ? (p.surge > 0 && !inp.boost ? p.surgeTop : SUPER) * (1 + 0.28 * p.sling) : go > 0.05 ? (CALM + (FAST - CALM) * ease(p.heat * 1.25 - 0.25)) * go : 0;
-  if (top > 0 || v > 60 && back < 0.1) {
+  if (top > 0 || v > 60 && back < 0.1 && !(inp.sink && Math.hypot(vel.x, vel.z) < 40)) {
     if (v > 1.5) dir.copy(vel).multiplyScalar(1 / v); else dir.copy(aim);
     const turn = Math.acos(clamp(dir.dot(aim), -1, 1)), rate = (v < 60 ? 3.4 : v < FAST ? 3.4 - 1.5 * (v - 60) / (FAST - 60) : 1.9 - 0.75 * Math.min(1, (v - FAST) / (SUPER - FAST))) * (1 + 0.6 * Math.min(1, p.up + Math.abs(p.way)) + 0.35 * p.sling + p.rush), bend = Math.min(turn, Math.min(rate, turn * 7) * dt);
     if (turn > 1e-4) { axis.crossVectors(dir, aim); if (axis.lengthSq() < 1e-8) axis.set(0, 1, 0); dir.applyAxisAngle(axis.normalize(), bend).normalize(); }
@@ -123,7 +123,7 @@ function fly(p, inp, dt, world) {
     vel.copy(dir).multiplyScalar(v);
   } else { // hovering, or stopping
     const cy = world.camYaw + p.swing, room = pos.y - T.height(pos.x, pos.z); p.drop = inp.sink ? p.drop + dt : 0; p.lift = Math.max(0, p.lift - dt);
-    wish.set(0, inp.jump ? 30 : inp.sink ? -Math.min(22 + 120 * ease(p.drop - 0.8), p.drop < 0.9 ? 3 + room * 1.5 : 200) : p.lift > 0 ? 7 : 0, 0); if (back && v < 26) wish.addScaledVector(fwd(cy, side), -15 * back); if (!back && v < 26) wish.addScaledVector(right(cy, side), inp.moveX * 6);
+    wish.set(0, inp.jump ? 30 : inp.sink ? -Math.min(22 + 62 * ease(p.drop - 0.8), p.drop < 0.9 ? 3 + room * 1.5 : 200) : p.lift > 0 ? 7 : 0, 0); if (back && v < 26) wish.addScaledVector(fwd(cy, side), -15 * back); if (!back && v < 26) wish.addScaledVector(right(cy, side), inp.moveX * 6);
     if (v > 90 && back > 0.1 && !p.stopped) { p.stopped = true; tell(world, 'stop', p, { speed: v }); } else if (v < 40) p.stopped = false;
     vel.lerp(wish, damp(back > 0.1 && v > 26 ? 8 : 3.2, dt));
   }
