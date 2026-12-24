@@ -9,7 +9,7 @@ import { INK } from './gear.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = (rate, dt) => 1 - Math.exp(-rate * dt), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const calm = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null, GLANCE_MS = 350, UP = new V(0, 1, 0);
 const _f = new V(), _u = new V(), _p = new V(), _a = new V(), _b = new V(), _d = new V(), _n = new V(), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new THREE.Quaternion();
-const LEVEL = { ski: 0.31, board: 0.42, pogo: 0.5 }, WIDE = { board: 7, pogo: 7 }, TURN = 1.15; // how far down the eyes rest on level ground: skis, the nose of the board and the handlebar stay in the picture, with a little help from the lens
+const LEVEL = { ski: 0.31, board: 0.42, pogo: 0.57 }, WIDE = { board: 7, pogo: 7 }, TURN = 1.15; // how far down the eyes rest on level ground: skis, the nose of the board and the handlebar stay in the picture, with a little help from the lens
 const COLLAR = { at: [0, 1.505, -0.015], r: [0.108, 0.07, 0.108] }, HEAD = { at: [0, 1.71, 0.01], r: [0.115, 0.15, 0.14] };
 // what the eyes keep clear of, as bones with a thickness
 const SOLID = [['LeftArm', 'RightArm', 0.135], ['Neck', 'Spine2', 0.13], ['Spine2', 'Hips', 0.16], ['LeftArm', 'LeftForeArm', 0.08], ['RightArm', 'RightForeArm', 0.08], ['LeftForeArm', 'LeftHand', 0.06], ['RightForeArm', 'RightHand', 0.06]], CLEAR = 0.2;
