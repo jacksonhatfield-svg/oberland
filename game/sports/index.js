@@ -20,7 +20,7 @@ export function initWorld(world, data) {
   world.reserved = data.reserved; world.surface = new Surface(world.terrain);
   world.collision = new Collision(data, world.terrain, world.buildings);
   world.flow = new Flow(world.events);
-  world.rewind = new Rewind();
+  world.rewind = new Rewind(world);
   world.events.on('spawn', () => { world.rewind.clear(); world.flow.reset(); }); // a new run: its past and its combo start here
 }
 

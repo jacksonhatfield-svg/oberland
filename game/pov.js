@@ -67,7 +67,7 @@ export class PointOfView {
   }
 
   _first(dt, player, rider, chase, c) {
-    const jet = player.sportId === 'superman', cut = this.fresh, k = (r) => (cut ? 1 : damp(r, dt)), still = calm?.matches, onto = (key, to, r) => { this[key] = still ? 0 : wrap(this[key] + wrap(to - this[key]) * k(r)); };
+    const jet = player.sportId === 'superman' || player.sportId === 'supersonic', cut = this.fresh, k = (r) => (cut ? 1 : damp(r, dt)), still = calm?.matches, onto = (key, to, r) => { this[key] = still ? 0 : wrap(this[key] + wrap(to - this[key]) * k(r)); };
     const air = !player.onGround; onto('spin', air && !jet ? player.spinA || 0 : 0, air ? 40 : 7); onto('flip', air && player.flipT < 1 ? player.flipA || 0 : 0, air ? 40 : 7); onto('roll', jet ? player.rollA || 0 : 0, 40);
     // which way the head points: the look, a little of the horizon's roll, then whatever the whole body is doing
     const yaw = chase.yaw + this.spin, pitch = clamp(chase.pitch - (chase.sinceLook > 9 && player.sportId === 'walk' ? 0.12 : 0), -1.4, 1.4), cp = Math.cos(pitch), turned = player.yaw + this.spin; _f.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp);

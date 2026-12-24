@@ -100,7 +100,7 @@ export class GameAudio {
     this.t += dt; this._tick = (this._tick || 0) + dt; if (this._tick < 1 / 45) return; dt = this._tick; this._tick = 0;
     if (!this.scape && world.weather) this.scape = new Soundscape(this, world.weather.game);
     const mood = world.weather?.now, still = (this.quiet = mood ? clamp(mood.fall + 0.6 * mood.deck) : 0), blow = mood ? clamp((mood.wind - 3) / 6) : 0; // falling snow and fog swallow sound; a change in the weather brings wind
-    const v = this.v, t = this.t, vis = player.vis, V = player.vel.length(), y = player.pos.y, ground = player.onGround, snow = world.terrain.snowAt(player.pos.x, player.pos.z, y);
+    const v = this.v, t = this.t, vis = player.vis, V = Math.min(130, player.vel.length()), y = player.pos.y, ground = player.onGround, snow = world.terrain.snowAt(player.pos.x, player.pos.z, y);
     const gust = 0.82 + 0.1 * Math.sin(t * 0.41) + 0.08 * Math.sin(t * 0.97 + 1.3) + 0.05 * Math.sin(t * 2.3);
     const high = clamp((y - 900) / 1900), flying = vis.pose === 'wing', chute = vis.pose === 'chute', sliding = ground && (vis.gear === 'ski' || vis.gear === 'board') && vis.pose !== 'tumble';
 

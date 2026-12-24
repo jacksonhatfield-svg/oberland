@@ -45,8 +45,8 @@ export class People {
   cheer(you) { for (const p of this.places) if ((p.clip === 'cheers' || p.clip === 'sitbeer') && Math.hypot(p.x - you.pos.x, p.z - you.pos.z) < 14) p.toast = p.r() * 0.5; }
   /** Head and shoulders follow a passer-by who is near and roughly in front. */
   notice(p, you, dt) {
-    const dx = you.pos.x - p.x, dz = you.pos.z - p.z, d2 = dx * dx + dz * dz; let look = 0;
-    if (d2 < 100 && Math.abs(you.pos.y - p.y) < 4) { const a = wrap(Math.atan2(dx, dz) - p.yaw); if (Math.abs(a) < 1.9) look = clamp(a, -1.15, 1.15); }
+    const dx = you.pos.x - p.x, dz = you.pos.z - p.z, d2 = dx * dx + dz * dz, fast = you.vel.lengthSq() > 3600; let look = 0;
+    if (d2 < (fast ? 6400 : 100) && Math.abs(you.pos.y - p.y) < (fast ? 60 : 4)) { const a = wrap(Math.atan2(dx, dz) - p.yaw); if (Math.abs(a) < 1.9) look = clamp(a, -1.15, 1.15); }
     p.look += (look - p.look) * ease(4, dt); return d2;
   }
   walk(p, town, you, dt, time) {

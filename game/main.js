@@ -123,7 +123,7 @@ async function run(host, params, game, data, need) {
   await built(0.03, 'Opening the village');
 
   const world = (game.world = { terrain, buildings, lifts, particles, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
-  initWorld(world, data); world.rewind.world = world;
+  initWorld(world, data);
   const fx = new Fx(scene, world, data);
   await built(0.04);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });

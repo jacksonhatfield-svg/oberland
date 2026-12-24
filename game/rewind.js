@@ -6,7 +6,7 @@ import { sportById } from './sports/index.js';
 
 const EVERY = 0.1, KEEP = 300, RECENT = 60, RUN_UP = 30; // in snapshots: how long a crash counts as the reason, and how far before it to go
 const FREE = 2.2, STEP = 1 / 120; // seconds a rider who does nothing should have before the next fall, and the length of a physics step
-const FLYERS = new Set(['wingsuit', 'superman']); // for the others the air is only the way to the same landing
+const FLYERS = new Set(['wingsuit', 'superman', 'supersonic']); // for the others the air is only the way to the same landing
 const SKIP = new Set(['vis', 'params', 'gait', 'crash', 'normal', 'upV', 'sportId', 'quat']); // presentation, rebuilt every step
 const MUTE = { emit() {}, on() {} }, NONE = new Set(), IDLE = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, action: false, suit: false, boostAmount: 0, brakeAmount: 0, pressed: NONE, released: NONE };
 const TURNS = [0.4, -0.4, 0.9, -0.9, 1.5, -1.5]; // where nothing in the past is clear: the same place, facing another way and slower

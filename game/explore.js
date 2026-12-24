@@ -80,7 +80,7 @@ export class Explore {
 
   /** After every fixed physics step. */
   step(p, dt, inp) {
-    this.moved += p.vel.length() * dt; if ((this.lookT -= dt) <= 0) { this.lookT = LOOK; if (this.moved > OWN_WAY) this._stamps(p.pos); }
+    this.moved += p.vel.length() * dt; if ((this.lookT -= dt) <= 0) { this.lookT = LOOK; if (this.moved > OWN_WAY && !(p.sport === 'supersonic' && p.vel.lengthSq() > 900)) this._stamps(p.pos); }
     const { riding } = this.game.world; if (riding) { this.prompt = this.lesson = null; if (riding.kind !== 'seat') this.fall.break(); return; } // a beer on the way down is allowed
     this.skims.step(p, dt); const { run } = this; this.lesson = null;
     if (run && this.wrong) { this.game.hud.toast('Line stopped, you changed sport'); return this.stop(); } // judged here, since travelling changes the sport too

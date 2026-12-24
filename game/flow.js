@@ -1,6 +1,6 @@
 // Flow and combos. Flow (0-100) is the energy you earn by riding well and spend on boost. The chain is everything
 // done since you last came to rest: its points are multiplied by how many different sports it links and banked when it ends.
-const BOOST_MIN = 25, IDLE = 4, CHAIN_MAX = 24;
+const BOOST_MIN = 25, IDLE = 4, CHAIN_MAX = 24, POWERED = new Set(['superman', 'supersonic']); // POWERED: free flight, which earns nothing
 
 export class Flow {
   constructor(events) { this.events = events; this.value = 0; this.total = 0; this.boosting = false; this.chain = []; this.sports = new Set(); this.names = new Set(); this.sport = null; this.settle = 0; this.reset(); }
@@ -29,7 +29,7 @@ export class Flow {
     if ((this.settle += dt) < 0.5) return;
     const from = this.sport; this.sport = sport; this.settle = 0;
     if (!from || sport === 'walk' || from === 'walk') return;
-    if (!alive || from === 'superman' || sport === 'superman') { this.bank(); return; } // free flight is for sightseeing
+    if (!alive || POWERED.has(from) || POWERED.has(sport)) { this.bank(); return; } // free flight is for sightseeing
     this.sports.add(from); if (this.sports.has(sport)) return;
     this.sports.add(sport); this.links++; this.add('link', `${from} to ${sport}`, 150, 12); this._multiply();
     this.events.emit('link', { from, to: sport });
