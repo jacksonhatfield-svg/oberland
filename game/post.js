@@ -166,6 +166,15 @@ export class Post {
 
   setSize(w, h) { this.composer.setSize(w, h); }
 
+  /** Have the shaders of the finish built while the valley is still going up. Resolves when they are ready. */
+  compile() {
+    const { composer, camera, bloom, smaa } = this, renderer = composer.getRenderer(), was = renderer.getRenderTarget(), jobs = [], blur = bloom.mipmapBlurPass, edges = smaa?.effects[0];
+    const build = (pass, material = pass.fullscreenMaterial) => { const own = pass.fullscreenMaterial; pass.fullscreenMaterial = material; renderer.setRenderTarget(pass.renderToScreen ? null : composer.inputBuffer); jobs.push(renderer.compileAsync(pass.scene, camera)); pass.fullscreenMaterial = own; };
+    for (const p of composer.passes) if (p.enabled && p.fullscreenMaterial) build(p);
+    build(bloom.luminancePass); build(blur, blur.downsamplingMaterial); build(blur, blur.upsamplingMaterial); if (this.smaa?.enabled) { build(edges.edgeDetectionPass); build(edges.weightsPass); }
+    renderer.setRenderTarget(was); return Promise.all(jobs);
+  }
+
   render(dt) {
     // Depth precision is set almost entirely by the near plane, so push it out as far as the nearest thing (the rider, or the ground) allows.
     if (this.sky && this.sky.version !== this.version) this.setSky(this.sky);

@@ -1,6 +1,10 @@
 // Oberland: boot, game states, the main loop and the glue between systems.
 import * as THREE from 'three';
 import { loadWorldData } from './data.js';
+import { Progress } from './progress.js';
+import { Loading } from './ui/loading.js';
+import { Stats } from './ui/stats.js';
+import { buildShaders } from './shaders.js';
 import { Terrain } from './terrain.js';
 import { SkySystem } from './sky.js';
 import { Post } from './post.js';
@@ -12,7 +16,7 @@ import { Water } from './water.js';
 import { loadCharacter } from './character.js';
 import { Input, blankStep } from './input.js';
 import { FixedClock, STEP } from './clock.js';
-import { AdaptiveResolution } from './resolution.js';
+import { AdaptiveResolution, displayPeriod } from './resolution.js';
 import { load, save, number, choice, loadPosition, clock as clockText } from './settings.js';
 import { ChaseCamera } from './camera.js';
 import { PointOfView } from './pov.js';
@@ -49,7 +53,8 @@ class Emitter {
 function hasWebGL2() {
   try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; }
 }
-const nextTask = () => new Promise((r) => setTimeout(r, 30));
+const breath = new MessageChannel(), waiting = []; breath.port1.onmessage = () => waiting.shift()?.(); // a timer would be held up to a second in a hidden tab
+const nextTask = () => new Promise((r) => { waiting.push(r); breath.port2.postMessage(0); });
 
 export async function start(host) {
   const params = new URLSearchParams(location.search);
@@ -59,24 +64,25 @@ export async function start(host) {
     await hud.ask('This browser cannot draw the valley', 'Oberland needs WebGL 2. Turn on graphics acceleration in the browser settings (in Chrome: Settings, System), or try another browser.', 'Try again');
     location.reload(); return { dispose() { hud.dispose(); } };
   }
-  let data, character;
+  game.display = displayPeriod(); let data, character; const screen = Loading.on(host), progress = (game.progress = new Progress((f, text, info) => screen.progress(f, text, info)));
   while (!data || !character) {
-    try { [data, character] = await Promise.all([data || loadWorldData((f) => hud.setProgress(f * 0.92)), character || loadCharacter(), loadLife()]); }
+    try { [data, character] = await Promise.all([data || loadWorldData(), character || loadCharacter(), loadLife()]); }
     catch (err) { console.error(err); await hud.ask('The valley did not finish loading', 'Check your connection. Whatever has already arrived is kept.', 'Try again'); }
   }
-  hud.setProgress(0.95, 'Building the terrain'); await nextTask();
-  try { return run(host, params, game, data, character); }
+  progress.arrived();
+  try { return await run(host, params, game, data, character); }
   catch (err) {
     console.error(err); await hud.ask('The valley could not be built', `The graphics card or browser reported a problem: ${err.message}`, 'Reload');
     location.reload(); return { dispose() { hud.dispose(); } };
   }
 }
 
-function run(host, params, game, data, character) {
-  const { hud, events } = game;
+/** Builds the valley a piece at a time, so that the loading screen keeps moving. */
+async function run(host, params, game, data, character) {
+  const { hud, events, progress } = game, built = (share, text, phase = 'build') => { progress.step(share, phase, text); return nextTask(); };
   let quality = QUALITY[game.qualityName];
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  const resolution = new AdaptiveResolution(quality.ratio, window.devicePixelRatio || 1);
+  const resolution = new AdaptiveResolution(quality.ratio, window.devicePixelRatio || 1); game.display.then((period) => resolution.setDisplay(period));
   renderer.setPixelRatio(resolution.ratio); renderer.setSize(host.clientWidth, host.clientHeight);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   const canvas = renderer.domElement; host.prepend(canvas);
@@ -84,12 +90,18 @@ function run(host, params, game, data, character) {
   shared.uNoise.value = makeNoiseTexture();
 
   groundworks(data); // stations and railways stand on levelled ground
+  await built(0.04, 'Laying the ground');
   const terrain = (game.terrain = new Terrain(data, renderer)); scene.add(terrain.group);
   terrain.snowLine = shared.uSnowLine.value = number(params.get('snow') ?? load('snow'), 700, 2600, terrain.snowLine);
+  await built(0.10);
   const trees = new Trees(data, terrain, quality); scene.add(trees.group);
+  await built(0.10, 'Planting the trees');
   const buildings = new Buildings(data, terrain); scene.add(buildings.group);
+  await built(0.10, 'Raising the houses');
   const lifts = new Lifts(data, terrain); scene.add(lifts.group);
+  await built(0.03);
   const water = (game.water = new Water(data, terrain)); scene.add(water.group);
+  await built(0.08);
   const cliffLip = (p) => { // walk east to the lip of the big wall
     let x = p.x;
     for (let i = 0; i < 300; i++, x++) if (terrain.height(x, p.z) - terrain.height(x + 40, p.z) > 55) break;
@@ -100,17 +112,24 @@ function run(host, params, game, data, character) {
   trees.clearFor(water, lifts, PLACES.filter((p) => !p.alt).flatMap((p) => { const x = p.edge ? cliffLip(p) : p.x; return [{ x, z: p.z }, { x: x - Math.sin(p.yaw) * 6, z: p.z - Math.cos(p.yaw) * 6 }]; }));
   const particles = new Particles(); scene.add(particles.points);
   const sky = (game.sky = new SkySystem(scene, renderer, terrain)); sky.setQuality(quality);
+  await built(0.05, 'Preparing the light', 'light');
   const post = new Post(renderer, scene, camera, quality);
+  const early = Promise.all([buildShaders(renderer, scene, camera, post.composer.inputBuffer), post.compile()]); early.catch(() => {}); // the card gets on with these while the rest is built
   scene.add(character.root);
   hud.buildMapImage(data, terrain);
+  await built(0.03);
 
   const world = (game.world = { terrain, buildings, lifts, particles, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
   initWorld(world, data);
   const fx = new Fx(scene, world, data);
+  await built(0.08, 'Opening the village');
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
   world.crowd = []; // places for people, filled by the village and the stations before life is made: { x, y, z, yaw, pose, prop }
-  const transit = (game.transit = new Transit(scene, world, data, game)), village = (game.village = new Village(scene, world, data, game)), life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
+  const transit = (game.transit = new Transit(scene, world, data, game)); await built(0.04);
+  const village = (game.village = new Village(scene, world, data, game)); await built(0.05);
+  const life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
+  await built(0.03);
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();
   const clock = new FixedClock(player, view);
@@ -275,8 +294,8 @@ function run(host, params, game, data, character) {
 
   // --- frame loop
   const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), pivot = new THREE.Vector3(), snow = new THREE.Vector3(), noLook = { lookX: 0, lookY: 0, wheel: 0 }, hints = {};
-  const adaptive = !game.scripted, stats = params.has('stats') ? { times: [], cpu: 0, next: 0 } : null;
-  let raf = 0, last = performance.now(), frame = 0, time = 0, pivotY = 0, saveT = 10;
+  const adaptive = !game.scripted, stats = params.has('stats') ? new Stats(host, () => [['Resolution', `${canvas.width} × ${canvas.height}`], ['Of the display', `${Math.round(resolution.ratio / (window.devicePixelRatio || 1) * 100)}% each way (${resolution.ratio.toFixed(2)})`], ['Quality', game.qualityName], ['Last picture', `${drawn.calls} draws, ${(drawn.triangles / 1e6).toFixed(2)}M triangles`], ['Shaders', String(renderer.info.programs.length)]]) : null, drawn = { calls: 0, triangles: 0 };
+  let raf = 0, last = performance.now(), frame = 0, time = 0, pivotY = 0, saveT = 10, rest = 0;
   const drawRider = (dt) => {
     const v = player.vis, r = character.root; v.time = time; v.speed = player.vel.length(); v.eyes = pov.active === 'first';
     r.position.copy(view.pos); r.quaternion.copy(view.quat); v.snow = null;
@@ -328,11 +347,12 @@ function run(host, params, game, data, character) {
     particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time, world.collision);
     if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
-    // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
-    if (!hud.covers && (state !== 'paused' || hud.sub === 'shop' || frame % 4 === 0)) { renderer.info.reset(); post.render(dt); }
+    // behind a menu nothing moves, and nobody is watching a window that is not in front: draw less and let the machine cool
+    const lazy = !game.scripted && !snapPicture ? (state === 'paused' && hud.sub !== 'shop' ? 0.066 : state !== 'playing' && state !== 'loading' && !document.hasFocus() ? 0.12 : 0) : 0;
+    if (!hud.covers && (rest += raw) >= lazy - 0.004) { renderer.info.reset(); post.render(Math.min(rest, 0.1)); rest = 0; }
     if (snapPicture) { snapPicture = false; canvas.toBlob(savePicture, 'image/png'); }
 
-    if (stats) showStats(now, raw);
+    if (stats) { drawn.calls = renderer.info.render.calls; drawn.triangles = renderer.info.render.triangles; if (running) stats.frame(raw * 1000, performance.now() - now); stats.show(now); }
     if (state === 'loading' && frame >= (game.scripted ? 2 : 24)) { hud.reveal(); if (game.scripted) go('playing'); else if (params.has('photo')) { menuFrom = 'title'; go('photo'); } else go('title'); }
     if (frame === 30) window.__ready = true;
   };
@@ -340,18 +360,13 @@ function run(host, params, game, data, character) {
     if (!blob) return; const a = document.createElement('a'), url = URL.createObjectURL(blob);
     a.href = url; a.download = `oberland-${clockText(sky.hour).replace(':', '')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
-  const showStats = (now, raw) => {
-    const s = stats, i = renderer.info; s.times.push(raw * 1000); s.cpu += (performance.now() - now - s.cpu) * 0.1; if (now < s.next) return;
-    s.next = now + 500; const t = s.times.sort((a, b) => a - b), mean = t.reduce((a, b) => a + b, 0) / t.length;
-    hud.showStats(`${(1000 / mean).toFixed(0)} fps   ${mean.toFixed(1)} ms   worst ${t[t.length - 1].toFixed(0)} ms\nscript ${s.cpu.toFixed(1)} ms\n${i.render.calls} draws   ${(i.render.triangles / 1e6).toFixed(2)}M triangles\n${game.qualityName}   ${canvas.width}×${canvas.height}   ratio ${resolution.ratio.toFixed(2)}\n${i.memory.textures} textures   ${i.memory.geometries} meshes   ${i.programs.length} shaders`); s.times.length = 0;
-  };
 
   // --- first scene
   applyHour(number(params.get('t') ?? load('hour'), DAWN, DUSK, NOON));
   const saved = !params.has('spawn') && !game.scripted && loadPosition(terrain.size, SPORTS.map((s) => s.id));
   if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn'));
   if (SPORTS.some((s) => s.id === params.get('sport'))) game.setSport(params.get('sport'));
-  views.enterTitle(view.pos, sky.sunDir); views.title(0); hud.setProgress(0.97, 'Preparing the light');
+  views.enterTitle(view.pos, sky.sunDir); views.title(0); await built(0.04, 'Preparing the light', 'light');
 
   /** Step the physics without rendering, for scripted play-tests. `held` is a set of controls, plus camYaw and camPitch. */
   game.sim = (seconds, held = {}, press = [], release = []) => {
@@ -371,16 +386,15 @@ function run(host, params, game, data, character) {
       const key = `${[].concat(o.material).map((m) => m.uuid)} ${o.isInstancedMesh ? !!o.instanceColor : ''} ${o.isSkinnedMesh} ${o.castShadow} ${o.receiveShadow}`;
       o.visible = !seen.has(key) || o.children.length > 0; o.frustumCulled = false; seen.add(key);
     });
-    renderer.setRenderTarget(post.composer.inputBuffer); // shaders for a buffer differ from those for the screen
-    const built = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); await built; if (gone) return;
+    await Promise.all([early, buildShaders(renderer, scene, camera, post.composer.inputBuffer), post.compile()]); if (gone) return; await built(0.10);
     renderer.info.reset(); post.render(0); for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
-    hud.setProgress(1); last = performance.now(); window.__game = game; loop();
+    progress.finish(); last = performance.now(); window.__game = game; loop();
   };
   warmUp().catch((err) => { console.error(err); hud.ask('The valley could not be built', `The graphics card or browser reported a problem: ${err.message}`, 'Reload').then(() => location.reload()); });
 
   return {
     dispose() {
-      gone = true; cancelAnimationFrame(raf); clearTimeout(rescue); offs.forEach((f) => f()); input.dispose(); audio.dispose(); hud.dispose(); fx.dispose(); renderer.dispose(); canvas.remove(); delete window.__game;
+      gone = true; cancelAnimationFrame(raf); clearTimeout(rescue); offs.forEach((f) => f()); input.dispose(); audio.dispose(); hud.dispose(); stats?.dispose(); fx.dispose(); renderer.dispose(); canvas.remove(); delete window.__game;
     },
   };
 }

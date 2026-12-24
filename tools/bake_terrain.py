@@ -6,7 +6,7 @@ from scipy.ndimage import map_coordinates
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
 CACHE = os.path.join(os.path.dirname(__file__), '..', '.cache', 'terrarium'); os.makedirs(CACHE, exist_ok=True)
-OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'data')
+OUT = os.path.join(os.path.dirname(__file__), '..', '.cache', 'world')
 def tile(z, x, y):
     p = f'{CACHE}/{z}_{x}_{y}.png'
     if not os.path.exists(p):
@@ -43,7 +43,7 @@ def write(name, h, step=0.1):
 if __name__ == '__main__':
     z = int(sys.argv[1]) if len(sys.argv) > 1 else 14
     e, n = grid(N, CELL); h = sample(z, e, n)
-    np.save(f'{OUT}/../../.cache/height.npy', h.astype(np.float32))
+    np.save(f'{OUT}/../height.npy', h.astype(np.float32))
     lo, hi = write('height', h)
     e, n = grid(FAR_N, FAR_CELL); hf = sample(11, e, n)
     flo, fhi = write('far', hf)
@@ -52,4 +52,4 @@ if __name__ == '__main__':
     print(meta, os.path.getsize(f'{OUT}/height.bin.gz') / 1e6, 'MB')
     # preview hillshade
     gy, gx = np.gradient(h, CELL); sh = np.clip((-gx * -0.6 + gy * -0.6 + 1) / np.sqrt(gx**2 + gy**2 + 1) / 1.3, 0, 1)
-    Image.fromarray((sh * 255).astype(np.uint8)).resize((1024, 1024)).save(f'{OUT}/../../.cache/hillshade.png')
+    Image.fromarray((sh * 255).astype(np.uint8)).resize((1024, 1024)).save(f'{OUT}/../hillshade.png')

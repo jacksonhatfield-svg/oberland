@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { preload } from '@/game/data.js';
 import { Loading } from '@/game/ui/loading.js';
 
 /** Mounts the three.js game. All game code lives in /game and is loaded only in the browser. */
@@ -10,6 +11,7 @@ export default function Game() {
     let disposed = false;
     let game: { dispose: () => void } | undefined;
     if (host.current) Loading.on(host.current); // paper and contours are up before the game itself has arrived
+    preload();
     import('@/game/main.js')
       .then(async (m) => {
         if (disposed || !host.current) return;

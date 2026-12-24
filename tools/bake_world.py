@@ -6,12 +6,12 @@ from scipy import ndimage as ndi
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
 import bake_terrain
-ROOT = os.path.join(os.path.dirname(__file__), '..'); CACHE = f'{ROOT}/.cache'; OUT = f'{ROOT}/public/data'
+ROOT = os.path.join(os.path.dirname(__file__), '..'); CACHE = f'{ROOT}/.cache'; OUT = f'{ROOT}/public/data'; RAW = f'{CACHE}/world'; os.makedirs(RAW, exist_ok=True)  # RAW is packed for the browser by bake_pack.mjs and bake_pictures.py
 dtm = np.load(f'{CACHE}/dtm.npy')[0]; dsm = np.load(f'{CACHE}/dsm.npy')[0]; rgb = np.moveaxis(np.load(f'{CACHE}/ortho.npy'), 0, -1)
 lines = json.load(open(f'{CACHE}/lines.json'))
 def gz(name, arr):
-    with gzip.open(f'{OUT}/{name}', 'wb', 9) as f: f.write(arr.tobytes())
-    print(name, round(os.path.getsize(f'{OUT}/{name}') / 1e6, 2), 'MB')
+    with gzip.open(f'{RAW}/{name}', 'wb', 9) as f: f.write(arr.tobytes())
+    print(name, round(os.path.getsize(f'{RAW}/{name}') / 1e6, 2), 'MB')
 def hsample(x, z):
     x = np.asarray(x, np.float64); sh = x.shape
     c = np.clip(np.atleast_1d(x) / CELL - 0.5, 0, N - 1); r = np.clip(np.atleast_1d(np.asarray(z, np.float64)) / CELL - 0.5, 0, N - 1)
@@ -113,11 +113,11 @@ def draw_lines(items, widths, default=0):
 roadw = dict(secondary=7, tertiary=6, residential=5, unclassified=4.5, living_street=4.5, pedestrian=4, service=3.5, track=3, unknown=3, footway=1.6, path=1.3, steps=1.6)
 roads = draw_lines(lines['roads'], roadw); rail = draw_lines(lines['rail'], {}, 3.2)
 water = draw_lines(lines['water'], dict(river=9, stream=2.4, ditch=1.5, pond=1, lake=1, water=1, reservoir=1))
-Image.fromarray(np.dstack([np.maximum(roads, (rail * 0.6).astype(np.uint8)), water, (rail > 0).astype(np.uint8) * 255])).save(f'{OUT}/lines.png', optimize=True)
+Image.fromarray(np.dstack([np.maximum(roads, (rail * 0.6).astype(np.uint8)), water, (rail > 0).astype(np.uint8) * 255])).save(f'{RAW}/lines.png', optimize=True)
 canopy = ndi.gaussian_filter((veg & (chm > 3)).astype(np.float32), 3.0); built = np.clip(ndi.gaussian_filter(bm.astype(np.float32), 6.0) * 2.5, 0, 1)
 cov = np.dstack([canopy, built, np.clip(chm / 40.0, 0, 1)])
-Image.fromarray((np.clip(cov, 0, 1) * 255).astype(np.uint8)).resize((1024, 1024), Image.BOX).save(f'{OUT}/cover.png', optimize=True)
-for nme in ('lines.png', 'cover.png'): print(nme, round(os.path.getsize(f'{OUT}/{nme}') / 1e6, 2), 'MB')
+Image.fromarray((np.clip(cov, 0, 1) * 255).astype(np.uint8)).resize((1024, 1024), Image.BOX).save(f'{RAW}/cover.png', optimize=True)
+for nme in ('lines.png', 'cover.png'): print(nme, round(os.path.getsize(f'{RAW}/{nme}') / 1e6, 2), 'MB')
 
 # ---------- albedo: orthophoto with baked shadows lifted ----------
 f = rgb.astype(np.float32) / 255.0; lum = f @ np.array([0.3, 0.55, 0.15], np.float32)
@@ -141,4 +141,4 @@ json.dump(feat, open(f'{OUT}/features.json', 'w'), separators=(',', ':'))
 print('features.json', round(os.path.getsize(f'{OUT}/features.json') / 1e6, 2), 'MB')
 meta = dict(step=0.1, n=N, cell=CELL, size=SIZE, min=lo, max=hi, farN=FAR_N, farCell=FAR_CELL, farMin=flo, farMax=fhi, e0=E0, n0=N0, treeChunks=CH, buildings=bid, trees=int(len(order)),
             source='swisstopo swissALTI3D / swissSURFACE3D / SWISSIMAGE / swissBUILDINGS3D 2.0; OpenStreetMap via Overture Maps; Mapzen terrain tiles (backdrop)')
-json.dump(meta, open(f'{OUT}/meta.json', 'w'))
+json.dump(meta, open(f'{RAW}/meta.json', 'w'))

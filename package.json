@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "npx serve out",
-    "bake": "python3 tools/bake_swiss.py && python3 tools/bake_overture.py && python3 tools/bake_world.py"
+    "bake": "python3 tools/bake_swiss.py && python3 tools/bake_overture.py && python3 tools/bake_world.py && node --no-warnings tools/bake_pack.mjs && python3 tools/bake_pictures.py"
   },
   "dependencies": {
     "n8ao": "^2.1.2",

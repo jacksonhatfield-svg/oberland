@@ -16,8 +16,8 @@ UNIT, TOL, MIN_LEN, STEP = 3, 2.6, 60, 20
 
 
 def heights():
-    meta = json.loads((ROOT / 'public/data/meta.json').read_text()); n = meta['n']
-    b = np.frombuffer(gzip.open(ROOT / 'public/data/height.bin.gz').read(), np.uint8)
+    meta = json.loads((ROOT / '.cache/world/meta.json').read_text()); n = meta['n']
+    b = np.frombuffer(gzip.open(ROOT / '.cache/world/height.bin.gz').read(), np.uint8)
     q = (b[:n * n].astype(np.uint32) | (b[n * n:2 * n * n].astype(np.uint32) << 8)).reshape(n, n)
     return ((np.cumsum(np.cumsum(q, 0), 1) & 0xffff) * meta['step'] + meta['min']).astype(np.float32), meta['cell']
 
