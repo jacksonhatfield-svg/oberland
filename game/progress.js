@@ -24,7 +24,7 @@ export class Progress {
   /** The building stands still until `promise` is there, which says nothing about how fast this machine is. */
   async wait(promise) { const t = performance.now(); try { return await promise; } finally { this.waited += performance.now() - t; } }
   /** A part of the building work is done: `share` of all of it. */
-  step(share, phase, text) { this.info.phase = phase; this.text = text; this.left = Math.max(0, this.left - share); this._news(undefined, share * this.build); }
+  step(share, phase, text) { this.info.phase = phase; if (text) this.text = text; this.left = Math.max(0, this.left - share); this._news(undefined, share * this.build); }
   finish() { this.stop(); save('build', ((performance.now() - this.began - this.waited) / 1000).toFixed(2)); save('unpack', unpackTime().toFixed(2)); this.f = 1; this.show(1, this.text, this.info); }
   dispose() { this.stop(); }
 }

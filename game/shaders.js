@@ -23,3 +23,9 @@ export function buildShaders(renderer, scene, camera, target) {
   const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); // shaders for a buffer differ from those for the screen
   try { return Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(casters(scene), camera, scene)]); } finally { renderer.setRenderTarget(was); }
 }
+
+/** Waits for all of `jobs`, and tells what further share of the shaders is ready as it goes. */
+export async function whenBuilt(renderer, jobs, tell) {
+  let ready = 0; const look = setInterval(() => { const all = renderer.info.programs, f = all.reduce((n, p) => n + (p.isReady() ? 1 : 0), 0) / Math.max(1, all.length); if (f > ready) { tell(f - ready); ready = f; } }, 120);
+  try { await Promise.all(jobs); tell(1 - ready); } finally { clearInterval(look); }
+}

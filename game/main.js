@@ -4,7 +4,7 @@ import { letGo, loadLand, loadTrees, peopleArrived } from './data.js';
 import { Progress } from './progress.js';
 import { Loading } from './ui/loading.js';
 import { Stats } from './ui/stats.js';
-import { buildShaders } from './shaders.js';
+import { buildShaders, whenBuilt } from './shaders.js';
 import { Terrain } from './terrain.js';
 import { SkySystem } from './sky.js';
 import { Post } from './post.js';
@@ -49,7 +49,7 @@ const QUALITY = {
   medium: { ratio: { min: 0.8, start: 1.25, max: 1.5 }, shadow: 2048, shadowExtent: 90, treeFar: 2600, treeHi: 260, meadow: 1, ao: null, smaa: true },
   high: { ratio: { min: 1.1, start: 1.75, max: 2 }, shadow: 4096, shadowExtent: 120, treeFar: 3800, treeHi: 380, meadow: 1.3, ao: 'Medium', smaa: true },
 };
-const DAWN = 5, DUSK = 22, NOON = 10.75, HOLD_TO_RESPAWN = 0.6;
+const DAWN = 5, DUSK = 22, NOON = 10.75, HOLD_TO_RESPAWN = 0.6, BATCHES = 6, SETTLE = 24; // in how many parts everything is drawn once behind the loading screen, and the frames before it goes
 const clamp = THREE.MathUtils.clamp;
 
 class Emitter {
@@ -372,7 +372,8 @@ async function run(host, params, game, data, need) {
     if (state === 'photo') photo.shoot(photoScreen.print);
 
     if (stats) { drawn.calls = renderer.info.render.calls; drawn.triangles = renderer.info.render.triangles; if (running) stats.frame(raw * 1000, performance.now() - now); stats.show(now); }
-    if (state === 'loading' && frame >= (game.scripted ? 2 : 24)) { hud.reveal(); if (game.scripted) go('playing'); else if (params.has('photo')) { menuFrom = 'title'; go('photo'); } else go('title'); }
+    if (state === 'loading' && frame < (game.scripted ? 2 : SETTLE)) progress.step(0.04 / SETTLE, 'light');
+    else if (state === 'loading') { progress.finish(); hud.reveal(); if (game.scripted) go('playing'); else if (params.has('photo')) { menuFrom = 'title'; go('photo'); } else go('title'); }
     if (frame === 30) window.__ready = true; if (frame === 120) photo.warm();
   };
 
@@ -395,15 +396,21 @@ async function run(host, params, game, data, need) {
   /** Build every shader behind the loading screen, so none is built mid-run: one object of each material, hidden or out of view included, is compiled and then drawn once with its shadow. */
   let gone = false;
   const warmUp = async () => {
-    const seen = new Set(), was = [];
+    const seen = new Set(), was = [], first = [];
     scene.updateMatrixWorld(); scene.traverse((o) => {
       was.push([o, o.visible, o.frustumCulled]); if (!o.material || o.isScene) { o.visible = true; return; }
       const key = `${[].concat(o.material).map((m) => m.uuid)} ${o.isInstancedMesh ? !!o.instanceColor : ''} ${o.isSkinnedMesh} ${o.castShadow} ${o.receiveShadow}`;
-      o.visible = !seen.has(key) || o.children.length > 0; o.frustumCulled = false; seen.add(key);
+      o.visible = !seen.has(key) || o.children.length > 0; o.frustumCulled = false; if (!seen.has(key) && !o.children.length) first.push(o); seen.add(key);
     });
-    await Promise.all([...early, buildShaders(renderer, scene, camera, post.composer.inputBuffer), post.compile()]); if (gone) return; await built(0.10);
-    renderer.info.reset(); post.render(0); for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
-    progress.finish(); last = performance.now(); window.__game = game; loop();
+    await whenBuilt(renderer, [...early, buildShaders(renderer, scene, camera, post.composer.inputBuffer), post.compile()], (share) => progress.step(share * 0.1, 'light', 'Letting the light in')); if (gone) return;
+    // a few of them at a time, because the page stands still while a card draws something for the first time
+    const each = Math.ceil(first.length / BATCHES); for (const o of first) o.visible = false;
+    for (let i = 0; i < BATCHES; i++) {
+      progress.step(0.06 / BATCHES, 'light', 'Drawing the first picture'); await new Promise((r) => setTimeout(r, 20)); if (gone) return;
+      const some = first.slice(i * each, (i + 1) * each); for (const o of some) o.visible = true; renderer.info.reset(); post.render(0); for (const o of some) o.visible = false;
+    }
+    for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
+    last = performance.now(); window.__game = game; loop();
   };
   warmUp().catch((err) => { console.error(err); hud.ask('The valley could not be built', `The graphics card or browser reported a problem: ${err.message}`, 'Reload').then(() => location.reload()); });
 
