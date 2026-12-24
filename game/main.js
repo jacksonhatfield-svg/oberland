@@ -364,7 +364,7 @@ async function run(host, params, game, data, need) {
     if (film && state === 'loading' && frame > 3) intro.prepare(); else if (intro.on) intro.advance(dt);
     const who = intro.on ? intro.actor.view : view, place = intro.on ? intro.place : world; // may have ended just now
     drawRider(still ? 0 : dt, who, place);
-    if (intro.on) intro.shoot(); else if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') views.title(dt); else if (state === 'photo') { photoScreen.update(dt); photo.update(dt, look); }
+    if (intro.on) intro.shoot(); else if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') { shared.uRush.value.z = 0; views.title(dt); } else if (state === 'photo') { photoScreen.update(dt); photo.update(dt, look); }
 
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
