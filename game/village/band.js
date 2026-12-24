@@ -139,7 +139,7 @@ export class Band {
   }
   _note({ who, note, len, loud }, t) {
     const { ctx, wire } = this; t = Math.max(t, ctx.currentTime);
-    if (who === 'string') return this._sample(this.strings, note, wire.string, t, len, loud * loud * 1.25, 0.16); if (who === 'bass') return this._sample(this.basses, note, wire.bass, t, len, loud, 0.05);
+    if (who === 'string') return this._sample(this.strings, note, wire.string, t, len, loud ** 1.6, 0.16); if (who === 'bass') return this._sample(this.basses, note, wire.bass, t, len, loud, 0.05);
     const g = ctx.createGain(); g.connect(wire[who]);
     if (who === 'brush') { const s = ctx.createBufferSource(); s.buffer = this.hiss; s.loop = true; s.playbackRate.value = 0.9 + 0.2 * this.rnd(); if (note) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + len * 0.4); g.gain.linearRampToValueAtTime(loud * 0.25, t + len); g.gain.linearRampToValueAtTime(0, t + len + 0.05); } else { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.006); g.gain.setTargetAtTime(0, t + 0.012, len * 0.32); } s.connect(g); s.start(t, this.rnd() * 0.8); s.stop(t + len * 2 + 0.1); return this._keep(s); }
     const rise = who === 'pad' ? 0.05 : who === 'pipe' ? 0.045 : 0.03, stay = Math.max(rise + 0.01, len - 0.05), swell = len > 0.5 ? 1.12 : 1; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * 0.86, t + rise); g.gain.linearRampToValueAtTime(loud * swell, t + rise + (stay - rise) * 0.45); g.gain.linearRampToValueAtTime(loud * 0.8, t + stay); g.gain.linearRampToValueAtTime(0, t + stay + 0.08);
