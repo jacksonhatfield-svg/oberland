@@ -4,7 +4,7 @@ import { Digits, arm, cap, el, flag, labelKeys, length, metres, namePlate, point
 import { RockLine } from './rock.js';
 import { stampArt } from './stamps.js';
 
-const MPH = 0.621371, PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
+const MPH = 0.621371, SOUND = 343,  PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
 const RIDE_KEYS = {
   walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Tuck']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
   wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['Space'], 'Hold, let go to take off'], [['W'], 'Fly'], [['Shift'], 'Faster than sound'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
@@ -21,9 +21,10 @@ export class Hud {
     this.game = game; this.known = {};
     this.place = namePlate(); this.speed = new Digits(4); this.unit = el('span', 'unit', 'km/h'); this.flow = new Digits(3); this.bar = el('i', 'fill'); this.agl = new Digits(4);
     this.flowCell = el('div', 'cell flow', el('div', '', el('span', '', 'Flow'), this.flow.el), el('div', 'bar', this.bar, el('i', 'ticks')));
+    this.machText = el('b'); this.machNote = el('span'); this.machBar = el('i', 'fill'); this.soundCell = el('div', 'cell sound gone', el('div', '', this.machText, this.machNote), el('div', 'bar', this.machBar, el('i', 'barrier')));
     this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
     this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
-    this.main = el('div', 'plate main', (this.speedCell = el('div', 'cell speed', this.speed.el, this.unit)), this.flowCell, this.aglCell, this.downCell);
+    this.main = el('div', 'plate main', (this.speedCell = el('div', 'cell speed', this.speed.el, this.unit)), this.flowCell, this.soundCell, this.aglCell, this.downCell);
     this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), (this.trip = el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar))));
     this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), (this.aim = el('i', 'aim')), this.gate, this.gap);
     this.stampArt = el('div', 'art'); this.stampNote = el('span'); this.stampBook = el('p', '', cap('J'), ' Stamp book'); this.stamp = el('div', 'plate stamped paper', this.stampArt, this.stampNote, this.stampBook);
@@ -69,7 +70,7 @@ export class Hud {
 
   sport(id, playing) {
     const s = SPORTS.find((q) => q.id === id); this.id = id; this.keysT = 0; this.rock.reset(); this.lipT = 0; if (!s) return;
-    flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id));
+    flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id) || id === 'supersonic'); flag(this.soundCell, 'gone', id !== 'supersonic');
     for (const a of this.arms) flag(a, 'is', a.sport === id); flag(this.speedCell, 'wide', id === 'supersonic'); if (playing) this.switchT = 1.2;
     if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], id === 'supersonic' ? 7 : 5.5); // on a cliff edge the only thing to know is how to jump
   }
@@ -102,6 +103,11 @@ export class Hud {
       flag(this.prompt, 'on', !!want);
     } else { this.asked = text; this.askT = 0; this.promptT -= dt; }
   }
+  /** How far to the speed of sound, on a scale where every tenfold is as long as the last; past it, how many times over. */
+  _sound(ms) {
+    const past = ms >= SOUND, v = ms * 3.6 * (this.mph ? MPH : 1), step = past ? Math.round((ms / SOUND) * 10) : -Math.round(((SOUND * 3.6 * (this.mph ? MPH : 1)) - v) / 10); if (step === this._step && this.mph === this._stepMph) return; this._step = step; this._stepMph = this.mph;
+    put(this.machText, past ? `Mach ${(step / 10).toFixed(1)}` : 'Below sound'); put(this.machNote, past ? `${((ms / 1000) * (this.mph ? MPH : 1)).toFixed(2)} ${this.mph ? 'miles' : 'km'}/s` : `${Math.max(0, -step * 10)} to go`); flag(this.soundCell, 'past', past); this.machBar.style.transform = `scaleX(${Math.max(0, Math.min(1, Math.log(Math.max(ms * 3.6, 50) / 50) / Math.log(100))).toFixed(3)})`;
+  }
   _worded(note, pad) { if (note !== this._note || pad !== this._notePad) { this._note = note; this._notePad = pad; this._noteText = wording(note, pad); } return this._noteText; }
   /** Point the arrow on the prompt at a place, as the camera sees it, and say how far it is. */
   _toward({ x, z }) {
@@ -126,7 +132,7 @@ export class Hud {
 
   update(dt) {
     const g = this.game, p = g.player, flow = g.world.flow, { pad } = g.input;
-    this.speed.set(p.vel.length() * 3.6 * (this.mph ? MPH : 1));
+    const ms = p.vel.length(), shown = ms * 3.6 * (this.mph ? MPH : 1); this.speed.set(shown < 1000 ? shown : Math.round(shown / 10) * 10); if (this.id === 'supersonic') this._sound(ms);
     if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } }
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt);
