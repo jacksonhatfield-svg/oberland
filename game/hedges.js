@@ -11,9 +11,11 @@ export function plant(data, terrain) {
   const { meta: { size }, features: { obbs }, trees } = data, n = trees.chunks, at = new Map(), added = Array.from({ length: n * n }, () => []); let count = 0;
   obbs.forEach((o, i) => { if (o[4] < 1) return; const k = Math.floor(o[1] / CELL) * 512 + Math.floor(o[0] / CELL); if (!at.has(k)) at.set(k, []); at.get(k).push(i); });
   const houses = (x, z, r, fn) => { for (let b = Math.floor((z - r) / CELL); b <= Math.floor((z + r) / CELL); b++) for (let a = Math.floor((x - r) / CELL); a <= Math.floor((x + r) / CELL); a++) for (const i of at.get(b * 512 + a) || []) fn(obbs[i], i); };
-  const spots = [...PLACES.filter((p) => !p.alt).map((p) => [p.x, p.z, 45]), ...LINES.flatMap((l) => l.gates.map((g) => [g[0], g[1], l.field ? 90 : 30]))]; // room to arrive, to land and to ride
+  const M = size >> 3, open = new Uint8Array(M * M); // room to arrive, to land and to ride, in cells of 8 m
+  for (const [x, z, r] of [...PLACES.filter((p) => !p.alt).map((p) => [p.x, p.z, 45]), ...LINES.flatMap((l) => l.gates.map((g) => [g[0], g[1], l.field ? 90 : 30]))])
+    for (let b = Math.max(0, z - r >> 3); b <= Math.min(M - 1, z + r >> 3); b++) for (let a = Math.max(0, x - r >> 3); a <= Math.min(M - 1, x + r >> 3); a++) if (Math.hypot(a * 8 + 4 - x, b * 8 + 4 - z) < r + 4) open[b * M + a] = 1;
   const free = (x, z, room) => {
-    if (!terrain.inside(x, z, 40)) return false; const y = terrain.height(x, z); if (y < LOW || y > HIGH || terrain.canopyAt(x, z) > 0.12 || data.reserved(x, z) || spots.some(([a, b, r]) => Math.hypot(a - x, b - z) < r)) return false;
+    if (!terrain.inside(x, z, 40) || open[(z >> 3) * M + (x >> 3)]) return false; const y = terrain.height(x, z); if (y < LOW || y > HIGH || terrain.canopyAt(x, z) > 0.12 || data.reserved(x, z)) return false;
     const gx = (terrain.height(x + 3, z) - terrain.height(x - 3, z)) / 6, gz = (terrain.height(x, z + 3) - terrain.height(x, z - 3)) / 6; if (gx * gx + gz * gz > 0.1) return false;
     let near = false; houses(x, z, 24, (o) => { const dx = x - o[0], dz = z - o[1]; if (Math.abs(dx * o[2] + dz * o[3]) < o[4] + room && Math.abs(dz * o[2] - dx * o[3]) < o[5] + room) near = true; }); return !near;
   };
