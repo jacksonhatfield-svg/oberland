@@ -22,6 +22,7 @@ import { GameAudio } from './audio.js';
 import { Ui } from './ui/index.js';
 import { SPORTS, sportById, initWorld, afterStep, rewind } from './sports/index.js';
 import { Fx } from './fx.js';
+import { Hero } from './hero.js';
 import { groundAt, keepInside } from './sports/common.js';
 import { PLACES, nearestPlace } from './places.js';
 import { Explore } from './explore.js';
@@ -116,6 +117,7 @@ function run(host, params, game, data, character) {
   const clock = new FixedClock(player, view);
   const chase = (game.chase = new ChaseCamera(camera, terrain)), pov = (game.pov = new PointOfView(camera, chase, terrain)), views = (game.views = new Views(camera, world, data.trees));
   const audio = (game.audio = new GameAudio(load('mute') === '1')); hud.setMuted(audio.muted);
+  const hero = (game.hero = new Hero(game, scene, world, fx, water));
   audio.setVolume(game.settings.get('volume') / 100); events.on('setting', (s) => { if (s.name === 'volume') audio.setVolume(s.value / 100); });
 
   // --- game state: loading → title → playing ⇄ paused / map / photo
@@ -184,7 +186,7 @@ function run(host, params, game, data, character) {
   const blank = blankStep();
   const settle = () => { world.camYaw = player.yaw; game.sport.update(player, blank, 1e-4, world); clock.reset(); };
   const switchSport = (next) => {
-    const changed = game.sport !== next; game.sport = next; player.sport = next.id; player.stun = 0; player.vis = { gear: null }; world.agl = world.glide = world.carve = 0;
+    const changed = game.sport !== next; if (changed) game.sport?.leave?.(player, world, next.id); game.sport = next; player.sport = next.id; player.stun = 0; player.vis = { gear: null }; world.agl = world.glide = world.carve = 0;
     player.mode = 'ground'; next.enter(player, world); if (changed) { hud.setSport(next.id); events.emit('sport', { id: next.id }); }
   };
   game.setSport = (id) => { const next = sportById(id); if (game.sport !== next) { switchSport(next); settle(); } };
@@ -212,7 +214,7 @@ function run(host, params, game, data, character) {
   };
   const persist = () => {
     if (game.scripted || !game.sport) return;
-    const flying = !player.onGround && world.agl > 20 && (game.sport.id === 'wingsuit' || game.sport.id === 'superman');
+    const flying = !player.onGround && world.agl > 20 && ['wingsuit', 'superman', 'supersonic'].includes(game.sport.id);
     save('position', JSON.stringify({ x: +player.pos.x.toFixed(1), z: +player.pos.z.toFixed(1), yaw: +player.yaw.toFixed(3), sport: game.sport.id, alt: flying ? Math.round(player.pos.y) : undefined, speed: flying ? Math.round(Math.hypot(player.vel.x, player.vel.z)) : 0 }));
     save('hour', sky.hour.toFixed(2)); save('snow', terrain.snowLine);
   };
@@ -297,7 +299,7 @@ function run(host, params, game, data, character) {
     for (const k in hints) hints[k] = undefined;
     Object.assign(hints, cam, world.riding?.camera);
     hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
-    pov.hint(hints, player); chase.update(dt, view, look, hints, world); pov.update(dt, view, world); views.glide(dt, view.pos);
+    pov.hint(hints, player); chase.update(dt, view, look, hints, world); hero.camera(dt, view); pov.update(dt, view, world); views.glide(dt, view.pos);
   };
   const loop = () => {
     raf = requestAnimationFrame(loop); if (lost) return;
@@ -325,7 +327,7 @@ function run(host, params, game, data, character) {
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
-    particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time, world.collision);
+    particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); hero.update(worldDt, view); sky.update(worldDt, view.pos, time, world.collision);
     if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
@@ -380,7 +382,7 @@ function run(host, params, game, data, character) {
 
   return {
     dispose() {
-      gone = true; cancelAnimationFrame(raf); clearTimeout(rescue); offs.forEach((f) => f()); input.dispose(); audio.dispose(); hud.dispose(); fx.dispose(); renderer.dispose(); canvas.remove(); delete window.__game;
+      gone = true; cancelAnimationFrame(raf); clearTimeout(rescue); offs.forEach((f) => f()); input.dispose(); audio.dispose(); hud.dispose(); fx.dispose(); hero.dispose(); renderer.dispose(); canvas.remove(); delete window.__game;
     },
   };
 }

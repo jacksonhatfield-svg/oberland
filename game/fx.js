@@ -8,7 +8,7 @@ const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, rnd = () => Math.random(
 const _a = new V(), _b = new V(), _n = new V(), _s = new V(), _v = new V(), _q = new THREE.Quaternion(), UP = new V(0, 1, 0);
 
 /** Ribbon pressed into the snow, stored as a ring of cross-sections so a long run stays visible without growing. */
-class Track {
+export class Track {
   constructor(uniforms, max = 1500) {
     this.max = max; this.head = 0; this.count = 0; this.on = false; this.last = new V(); const n = max * 2;
     this.pos = new Float32Array(n * 3); this.lat = new Float32Array(n * 3); this.dat = new Float32Array(n * 4); // side, depth, serial number, ploughed snow
@@ -52,21 +52,22 @@ class Track {
   }
 }
 
-/** Two short vapour ribbons from the wing tips. */
-class Trails {
-  constructor(uniforms, n = 40) {
+/** Two vapour ribbons, from the wing tips or behind a body. `every`: seconds between points; `gap`: metres between two of them that mean a jump; `wide`: half width when new and by the end; `near`: how close to the lens it fades; `soft`: 1 for a firm edge; `thick`: how dense. */
+export class Trails {
+  constructor(uniforms, { n = 40, every = 0.016, gap = 30, wide = [0.008, 0.043], thick = 0.2, near = [3, 9], soft = 1 } = {}) {
+    this.every = every; this.gap = gap * gap;
     this.n = n; const v = n * 4; this.pos = new Float32Array(v * 3); this.tan = new Float32Array(v * 3); this.dat = new Float32Array(v * 2); const g = new THREE.BufferGeometry(), idx = []; this.hist = [0, 1].map(() => Array.from({ length: n }, () => ({ p: new V(), a: 0 }))); this.t = 0;
     this.attrs = [['position', this.pos, 3], ['aTan', this.tan, 3], ['aDat', this.dat, 2]].map(([k, a, s]) => { const b = new THREE.BufferAttribute(a, s).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
     for (let r = 0; r < 2; r++) for (let i = 0; i < n - 1; i++) { const a = (r * n + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms,
-      vertexShader: 'attribute vec3 aTan; attribute vec2 aDat; varying vec2 vD; void main(){ vec3 e = position - cameraPosition, s = cross( aTan, e ); s /= max( length( s ), 1e-4 ); float w = 0.008 + 0.035 * ( 1.0 - aDat.y ); vD = vec2( aDat.x, aDat.y * smoothstep( 3.0, 9.0, length( e ) ) ); gl_Position = projectionMatrix * viewMatrix * vec4( position + s * w * aDat.x, 1.0 ); }',
-      fragmentShader: 'uniform vec3 uSun, uAmb; varying vec2 vD; void main(){ float a = ( 1.0 - vD.x * vD.x ) * vD.y * 0.2; gl_FragColor = vec4( uAmb + uSun * 0.7, clamp( a, 0.0, 1.0 ) ); }' }));
+      vertexShader: `attribute vec3 aTan; attribute vec2 aDat; varying vec2 vD; void main(){ vec3 e = position - cameraPosition, s = cross( aTan, e ); s /= max( length( s ), 1e-4 ); float w = mix( ${wide[1].toFixed(3)}, ${wide[0].toFixed(3)}, aDat.y ); vD = vec2( aDat.x, aDat.y * smoothstep( ${near[0].toFixed(1)}, ${near[1].toFixed(1)}, length( e ) ) ); gl_Position = projectionMatrix * viewMatrix * vec4( position + s * w * aDat.x, 1.0 ); }`,
+      fragmentShader: `uniform vec3 uSun, uAmb; varying vec2 vD; void main(){ float a = pow( max( 1.0 - vD.x * vD.x, 0.0 ), ${soft.toFixed(1)} ) * vD.y * ${thick.toFixed(2)}; gl_FragColor = vec4( uAmb + uSun * 0.7, clamp( a, 0.0, 1.0 ) ); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.visible = false;
   }
   update(dt, tips, strength) {
-    const { n } = this; let any = strength > 0.02; this.t += dt; const shift = this.t > 0.016; if (shift) this.t = 0;
+    const { n } = this; let any = strength > 0.02; this.t += dt; const shift = this.t > this.every; if (shift) this.t = 0;
     for (let r = 0; r < 2; r++) { const h = this.hist[r]; if (shift) { const last = h.pop(); h.unshift(last); } h[0].p.copy(tips[r]); h[0].a = strength;
-      for (let i = 0; i < n; i++) { const c = h[i], f = c.a * (1 - i / (n - 1)); if (i && h[i].p.distanceToSquared(h[i - 1].p) > 900) c.a = 0; if (f > 0.02) any = true; const q = h[Math.min(n - 1, i + 1)].p, o = h[Math.max(0, i - 1)].p; for (let s = 0; s < 2; s++) { const k = (r * n + i) * 2 + s; c.p.toArray(this.pos, k * 3); this.tan[k * 3] = o.x - q.x; this.tan[k * 3 + 1] = o.y - q.y; this.tan[k * 3 + 2] = o.z - q.z; this.dat[k * 2] = s ? 1 : -1; this.dat[k * 2 + 1] = f; } } }
+      for (let i = 0; i < n; i++) { const c = h[i], f = c.a * (1 - i / (n - 1)); if (i && h[i].p.distanceToSquared(h[i - 1].p) > this.gap) c.a = 0; if (f > 0.02) any = true; const q = h[Math.min(n - 1, i + 1)].p, o = h[Math.max(0, i - 1)].p; for (let s = 0; s < 2; s++) { const k = (r * n + i) * 2 + s; c.p.toArray(this.pos, k * 3); this.tan[k * 3] = o.x - q.x; this.tan[k * 3 + 1] = o.y - q.y; this.tan[k * 3 + 2] = o.z - q.z; this.dat[k * 2] = s ? 1 : -1; this.dat[k * 2 + 1] = f; } } }
     this.mesh.visible = any; if (any) for (const a of this.attrs) a.needsUpdate = true;
   }
 }
@@ -98,7 +99,7 @@ export class Fx {
     const vis = player.vis || {}, T = world.terrain, P = world.particles, rider = link.rider; this.time += dt; if (!rider) return;
     snowLight(sky, this.light.uSun.value, this.light.uAmb.value);
     // motion comes from the drawn position, so nothing sprays while the game is paused
-    _v.subVectors(player.pos, this.pos); this.pos.copy(player.pos); if (this.fresh || _v.length() > Math.max(12, dt * 500)) { _v.set(0, 0, 0); this.fresh = false; this.cut = true; } else this.cut = false;
+    _v.subVectors(player.pos, this.pos); this.pos.copy(player.pos); if (this.fresh || _v.length() > Math.max(12, dt * (vis.gear === 'hero' ? 1700 : 500))) { _v.set(0, 0, 0); this.fresh = false; this.cut = true; } else this.cut = false;
     const moved = _v.length(); this.vel.copy(_v).multiplyScalar(1 / Math.max(dt, 1e-3)); const speed = this.vel.length(), moving = moved > 1e-4;
     const slide = (vis.pose === 'ski' || vis.pose === 'board') && !vis.crash, ground = T.height(player.pos.x, player.pos.z), agl = player.pos.y - ground, touching = slide && (player.onGround ? agl < 0.6 : agl < 0.18) && !world.onRoof && rider.source === 'pose' && rider.blend < 0.15, snow = this._snow(player.pos.x, player.pos.z, player.pos.y);
     this._slide(dt, vis, T, P, rider, slide, touching && snow > 0.25, speed, moving, snow);
@@ -114,7 +115,7 @@ export class Fx {
     if (wing || jet) { if (wing) { rider.bones.LeftHand.getWorldPosition(this.tips[0]); rider.bones.RightHand.getWorldPosition(this.tips[1]); } else { rider.gear.jetL.localToWorld(this.tips[0].set(0.86, -0.5, 0)); rider.gear.jetR.localToWorld(this.tips[1].set(-0.86, -0.5, 0)); } tip = moving ? clamp((speed - 30) / 40, 0, 1) * (0.35 + 0.65 * Math.min(1, Math.abs(vis.edge ?? player.roll ?? player.bank ?? 0) * 1.4 + (vis.boost || 0))) : 0; }
     if (moving || !this.trails.mesh.visible) this.trails.update(dt, this.tips, this.cut ? 0 : tip);
 
-    const rush = clamp((speed - 20) / 45, 0, 1) * (vis.crash ? 0 : 1); this.uStreak.uA.value = moving ? 0.05 + 0.2 * rush + 0.12 * Math.max(vis.boost || 0, vis.prox || 0) * rush : 0; this.streaks.visible = rush > 0.01 && moving; this.uStreak.uVel.value.copy(this.vel).clampLength(0, 90);
+    const rush = clamp((speed - 20) / 45, 0, 1) * (vis.crash ? 0 : 1); this.uStreak.uA.value = moving ? 0.05 + 0.2 * rush + 0.12 * Math.max(vis.boost || 0, vis.prox || 0) * rush : 0; this.streaks.visible = rush > 0.01 && moving; this.uStreak.uVel.value.copy(this.vel).clampLength(0, vis.gear === 'hero' ? 150 : 90);
   }
 
   /** Tracks and spray for skis and board. */
