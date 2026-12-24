@@ -81,7 +81,7 @@ function spruceTiers(tiers, seg, teeth, seed, overlap, boughs) {
   return s.build();
 }
 
-const LEAF = [0.072, 0.105, 0.030], LEAF_DARK = [0.020, 0.030, 0.012];
+const LEAF = [0.104, 0.158, 0.038], LEAF_DARK = [0.030, 0.050, 0.015];
 const LOBES = [[0, 0.63, 0, 0.27], [0.19, 0.50, 0.06, 0.20], [-0.16, 0.54, 0.13, 0.20], [-0.05, 0.47, -0.20, 0.20], [0.10, 0.76, -0.08, 0.19], [-0.10, 0.80, 0.05, 0.16]];
 /** Maple, ash and birch: sprays of leaves over the lobes of the crown, darker towards the middle, on a trunk that forks. */
 function broadLeaves(count, size, inner, seed) {
@@ -90,7 +90,7 @@ function broadLeaves(count, size, inner, seed) {
   for (let i = 0; i < count; i++) {
     const L = LOBES[i % LOBES.length], cy = R() * 1.8 - 0.8, sy = Math.sqrt(Math.max(0, 1 - cy * cy)), a = R() * 6.2832, d = [sy * Math.cos(a), cy, sy * Math.sin(a)], deep = i < count * inner ? 0.45 : 0.84 + R() * 0.30, r = L[3] * deep, c = [L[0] + d[0] * r, L[1] + d[1] * r, L[2] + d[2] * r];
     const z = new THREE.Vector3(d[0] + (R() - 0.5) * 1.5, d[1] + (R() - 0.5) * 1.5, d[2] + (R() - 0.5) * 1.5).normalize(), x = new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).cross(z).normalize(), y = z.clone().cross(x), k = size * (0.8 + R() * 0.45);
-    const col = mix3(LEAF_DARK, LEAF, deep < 0.5 ? 0.12 : 0.42 + 0.50 * (d[1] * 0.5 + 0.5) + R() * 0.22);
+    const col = mix3(LEAF_DARK, LEAF, deep < 0.5 ? 0.12 : 0.05 + 0.62 * Math.max(0, (c[1] - 0.32) / 0.62) + 0.38 * (1 - Math.min(1, Math.hypot(c[0], c[2]) / 0.42)) + R() * 0.12);
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) s.v([c[0] + (x.x * u + y.x * v) * k, c[1] + (x.y * u + y.y * v) * k, c[2] + (x.z * u + y.z * v) * k], [d[0] + (x.x * u + y.x * v) * 0.35, d[1] + 0.35 + (x.y * u + y.y * v) * 0.35, d[2] + (x.z * u + y.z * v) * 0.35], col, ...leafUv(u, v));
   }
   return s.build();
@@ -142,7 +142,7 @@ export class Trees {
   /** Apply a quality preset ({ treeFar, treeHi, shadowExtent }) without a reload. */
   setQuality(q) {
     this.shadowR = q.shadowExtent * 1.1; this.reach = [8 + q.treeHi * 0.14, q.treeHi, q.treeHi * 1.7, q.treeFar];
-    this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar;
+    this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar; this.terrain.grass.setQuality(q);
   }
 
   /** One draw: a model and the trees that currently wear it. Every vertex knows its level, because materials are shared and uniforms are not refreshed between their meshes. */
@@ -192,7 +192,7 @@ export class Trees {
       line.forEach(([x, z], i) => { const [u, v] = line[(i + 1) % line.length], steps = Math.ceil(Math.hypot(u - x, v - z) / C) || 1; for (let s = 0; s < steps; s++) paint(x + (u - x) * s / steps, z + (v - z) * s / steps, C, 1); });
       if (box.max.x - box.min.x > C && box.max.y - box.min.y > C) for (let z = box.min.y; z < box.max.y; z += C) for (let x = box.min.x; x < box.max.x; x += C) if (water.inRiver(x, z)) paint(x, z, 1, 1);
     }
-    const round = [...water.falls.map((f) => [f.lip.x, f.lip.z, 16]), ...spots.map((s) => [s.x, s.z, 12])]; for (const [x, z, r] of round) paint(x, z, r, 2);
+    const round = [...water.falls.map((f) => [f.lip.x, f.lip.z, 16]), ...(water.crossings?.plots || []).map((p) => [p[0], p[1], p[4] + 1.5]), ...spots.map((s) => [s.x, s.z, 12])]; for (const [x, z, r] of round) paint(x, z, r, 2);
     for (const l of lifts.lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 6) { lane.at(s, p); paint(p.x, p.z, 6, 4); const k = (p.z >> 4) * n + (p.x >> 4); if (!near.has(k)) near.set(k, []); near.get(k).push(p.x, p.y, p.z); }
     for (let i = 0, total = this.offsets.at(-1) + this.counts.at(-1); i < total; i++) {
       const o = i * 6, x = rec.getUint16(o, true) / 65535 * size, z = rec.getUint16(o + 2, true) / 65535 * size, m = mark[Math.min(n - 1, z >> 4) * n + Math.min(n - 1, x >> 4)]; if (!m) continue;

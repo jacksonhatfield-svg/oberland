@@ -4,6 +4,7 @@ import { patchLit } from './lighting.js';
 import { Kit, kitMaterial, ROCK } from './kit.js';
 import { batch } from './horizon.js';
 import { ORDER } from './terrain.js';
+import { crossings } from './crossings.js';
 
 const G = 9.81, VT = 34; // gravity, and the terminal speed of a falling curtain of water
 const MIN_FALL = 25, BIG_FALLS = 24;
@@ -34,6 +35,7 @@ export class Water {
     for (const f of this.falls) if (f.drop > 60) for (let i = 0; i < 16; i++) { // what the water has brought down with it
       const a = rand() * 6.283, d = 2.5 + rand() * (5 + f.wide * 4), x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (terrain.inside(x, z, 4)) rocks.push([x, terrain.height(x, z), z, 0.3 + rand() ** 3 * 1.8]);
     }
+    this.crossings = crossings(terrain); terrain.grass?.keepBare(this.crossings.plots);
     this._addRibbon(ribbon); this._addRocks(rocks); this._addVeils(veil); this._addWetRock(); this._addSpray(); this._addPonds(data.features.water);
   }
 
@@ -205,6 +207,7 @@ export class Water {
       }
       parts.push({ geo: k.build(), range: 600 });
     }
+    parts.push(...this.crossings.parts);
     this.group.add(batch(this.terrain, parts, kitMaterial(), { order: ORDER.houses, cast: true }));
   }
 

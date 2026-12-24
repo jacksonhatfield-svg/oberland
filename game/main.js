@@ -13,6 +13,8 @@ import { Trees } from './trees.js';
 import { Buildings } from './buildings.js';
 import { Lifts } from './lifts.js';
 import { Water } from './water.js';
+import { plant } from './hedges.js';
+import { addCrossings, clearBridge } from './crossings.js';
 import { loadCharacter } from './character.js';
 import { Input, blankStep } from './input.js';
 import { FixedClock, STEP } from './clock.js';
@@ -41,9 +43,9 @@ import { Weather } from './weather.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
 const QUALITY = {
-  low: { ratio: { min: 0.6, start: 0.8, max: 1 }, shadow: 1024, shadowExtent: 60, treeFar: 1500, treeHi: 150, ao: null, smaa: false },
-  medium: { ratio: { min: 0.8, start: 1.25, max: 1.5 }, shadow: 2048, shadowExtent: 90, treeFar: 2600, treeHi: 260, ao: null, smaa: true },
-  high: { ratio: { min: 1.1, start: 1.75, max: 2 }, shadow: 4096, shadowExtent: 120, treeFar: 3800, treeHi: 380, ao: 'Medium', smaa: true },
+  low: { ratio: { min: 0.6, start: 0.8, max: 1 }, shadow: 1024, shadowExtent: 60, treeFar: 1500, treeHi: 150, meadow: 0.65, ao: null, smaa: false },
+  medium: { ratio: { min: 0.8, start: 1.25, max: 1.5 }, shadow: 2048, shadowExtent: 90, treeFar: 2600, treeHi: 260, meadow: 1, ao: null, smaa: true },
+  high: { ratio: { min: 1.1, start: 1.75, max: 2 }, shadow: 4096, shadowExtent: 120, treeFar: 3800, treeHi: 380, meadow: 1.3, ao: 'Medium', smaa: true },
 };
 const DAWN = 5, DUSK = 22, NOON = 10.75, HOLD_TO_RESPAWN = 0.6;
 const clamp = THREE.MathUtils.clamp;
@@ -90,11 +92,11 @@ async function run(host, params, game, data, need) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, host.clientWidth / Math.max(1, host.clientHeight), 0.4, 70000);
   shared.uNoise.value = makeNoiseTexture();
 
-  groundworks(data); // stations and railways stand on levelled ground
+  clearBridge(data); groundworks(data); // stations and railways stand on levelled ground
   await built(0.09, 'Laying the ground');
   const terrain = (game.terrain = new Terrain(data, renderer)); scene.add(terrain.group);
   terrain.snowLine = shared.uSnowLine.value = number(params.get('snow') ?? load('snow'), 700, 2600, terrain.snowLine);
-  await built(0.08, 'Planting the trees'); data.trees = await need(() => loadTrees(data.meta));
+  await built(0.08, 'Planting the trees'); data.trees = await need(() => loadTrees(data.meta)); plant(data, terrain);
   const trees = new Trees(data, terrain, quality); scene.add(trees.group);
   await built(0.05, 'Raising the houses');
   const buildings = new Buildings(data, terrain); scene.add(buildings.group);
@@ -123,7 +125,7 @@ async function run(host, params, game, data, need) {
   await built(0.03, 'Opening the village');
 
   const world = (game.world = { terrain, buildings, lifts, particles, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
-  initWorld(world, data);
+  initWorld(world, data); addCrossings(world.collision, water.crossings);
   const fx = new Fx(scene, world, data);
   await built(0.04);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
