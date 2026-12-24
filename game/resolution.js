@@ -2,7 +2,7 @@
 // Browsers only report whole refresh intervals, so spare GPU time cannot be measured: it is found by trying a slightly higher
 // resolution, and each size that turns out to be too much is left alone for twice as long as the one before.
 const FRAMES = 40, STEP = 0.05, FIRST = 5, LONGEST = 480; // frames in a sample; seconds before a larger picture is tried, at first and at most
-const SLOW = 1.12, LATE = 1.045; // too slow: one sample this far over the target, or a few seconds of it
+const SLOW = 1.12, LATE = 1.03; // too slow: one sample this far over the target, or a few seconds of it
 
 /** Seconds between two refreshes of the display, seen while there is nothing to draw. Resolves to null in a hidden tab. */
 export function displayPeriod() {

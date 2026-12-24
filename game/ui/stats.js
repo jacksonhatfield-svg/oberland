@@ -10,7 +10,7 @@ export class Stats {
     this.rows = el('dl'); this.button = el('button', '', 'Copy'); this.button.type = 'button'; this.button.addEventListener('click', () => this._copy()); this.root = el('div', 'ui', el('style', '', `
       .readout { position: absolute; left: 12px; bottom: 12px; pointer-events: auto; background: #fff; border: 1px solid #111; padding: 8px 10px; font-size: 13px; line-height: 1.35; }
       .readout dl { display: grid; grid-template-columns: auto auto; gap: 0 14px; } .readout dt { color: #5b5852; } .readout dd { text-align: right; font-variant-numeric: tabular-nums; }
-      .readout button { display: block; width: 100%; margin-top: 7px; padding: 4px 0; border: 1px solid #111; border-radius: 0; background: #ffcb05; color: #111; font: inherit; font-weight: 700; cursor: pointer; }`), el('div', 'readout', this.rows, this.button)); host.append(this.root);
+      .readout button { display: block; width: 100%; margin-top: 7px; padding: 4px 0; border: 1px solid #111; border-radius: 0; background: #ffcb05; color: #111; font: inherit; font-weight: 700; cursor: pointer; }`), el('div', 'readout', this.rows, this.button)); this.root.style.setProperty('--u', 1); host.append(this.root);
   }
   /** A frame of play: `ms` since the one before, `cpu` spent in script. */
   frame(ms, cpu) {
@@ -25,7 +25,7 @@ export class Stats {
     a.sort(); const k = Math.max(1, Math.ceil(n / 100)); for (let i = n - k; i < n; i++) slow += a[i]; return [sum / n, slow / k];
   }
   lines() {
-    const fps = (ms) => (ms > 0 ? (1000 / ms).toFixed(ms > 100 ? 1 : 0) : '0'), pair = ([mean, worst]) => `${fps(mean)} fps, worst 1% ${fps(worst)}`;
+    const fps = (ms) => (ms > 0 ? (1000 / ms).toFixed(ms > 100 ? 1 : 0) : '0'), pair = ([mean, worst]) => `${fps(mean)} fps, worst 1% ${fps(worst)} fps`;
     return [['Since the start', this.count ? pair([this.sum / this.count, this._worst()]) : 'Not played yet'], ['Last minute', this.kept ? pair(this._lately()) : 'Not played yet'], ...this.facts(), ['Script', `${this.cpu.toFixed(1)} ms a frame`]];
   }
   /** Bring the panel up to date, twice a second at most. */
