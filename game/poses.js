@@ -39,7 +39,7 @@ export const POSES = {
     set(t, K.hipR, mix(0.32, 0.62, c) - a * 0.1, L * 0.22, E - L * 0.12);
     set(t, K.chest, mix(0.62, 1.16, c) - 0.18 * s.reach * a - s.az * 0.012 + a * 0.05, L * 0.5 + s.sw * 0.7, E - L * 0.62 - s.grab * 0.25);
     set(t, K.head, mix(0.12, 0.2, c), -L * 0.55 + s.sw * 2.1 + s.look * 0.2, E - L * 0.75);
-    if (s.eyes) { t[K.chest] -= 0.34 * s.eyes; t[K.hip + 2] -= 0.05 * s.eyes; } // seen from inside: a taller back, so the skis are ahead of the eyes and not under them
+    if (s.eyes) { t[K.chest] -= 0.5 * s.eyes; t[K.hip + 2] -= 0.12 * s.eyes; } // seen from inside: a taller back, so the skis are ahead of the eyes and not under them
     // hands: wide and forward, dropped low together in a tuck, thrown out in the air
     const k = s.tuck * (1 - a), o = l * side; // o > 0 leaning right: left (outside) hand reaches forward, right hand stays low
     set(t, K.hL, mix(0.37, 0.12, k) + a * 0.16 - s.ax * 0.006, mix(-0.17, -0.05, k) + a * 0.13 - o * 0.1 + 0.02 * Math.sin(s.time * 2.3), mix(0.37, 0.43, k) - a * 0.1 + o * 0.12);
@@ -62,13 +62,14 @@ export const POSES = {
     set(t, K.hipR, mix(0.18, 0.4, c) - toe * 0.3 + heel * 0.35, 0.3 + s.sw * -0.6 + s.grab * 0.1, 0);
     set(t, K.chest, mix(0.36, 0.72, c) + E * 0.6 - toe * 0.25 + heel * 0.42 + s.grab * 0.35, 0.62 + L * -0.2 + s.sw * -1.24, 0.06 - s.grab * 0.35);
     set(t, K.head, 0.16 - E * 0.3, 1.18 + s.sw * -2.3 - L * 0.15, 0);
+    if (s.eyes) { t[K.hip] -= 0.14 * s.eyes * (1 - 2 * s.sw); t[K.chest] -= 0.12 * s.eyes; } // weight over the tail, so the nose shows
     set(t, K.hL, 0.5 + a * 0.05, -0.02 + a * 0.12 + l * 0.05 + 0.02 * Math.sin(s.time * 2.1), 0.2 + heel * 0.16); set(t, K.hR, -0.42 - a * 0.08, -0.04 + a * 0.16 + l * 0.12, 0.02 + heel * 0.3 + 0.02 * Math.sin(s.time * 1.9));
     set(t, K.eL, 0.3, -0.8, -0.5); set(t, K.eR, -0.4, -0.8, -0.4); t[K.curl] = t[K.curl + 1] = 0.45; t[K.load] = s.load;
   },
   pogo(t, s) {
     base(t); const c = clamp(s.crouch + s.dip * 0.3, 0, 1), h = mix(0.84, 0.5, c), y = s.sole, bar = y + POGO_BAR * Math.cos(0.1) - 0.02, z = 0.03 + POGO_BAR * Math.sin(0.1);
     for (const [f, q, k, sg] of [[K.fL, K.fLR, K.kL, 1], [K.fR, K.fRR, K.kR, -1]]) { set(t, f, sg * 0.125, y, 0.01); set(t, q, 0.08, sg * 0.16, 0); set(t, k, sg * mix(0.35, 0.8, c), 0, 1); }
-    set(t, K.hip, 0, y + h, mix(-0.08, -0.26, c)); set(t, K.hipR, mix(0.12, 0.5, c), 0, 0); set(t, K.chest, mix(0.16, 0.62, c), 0, 0); set(t, K.head, mix(0.05, 0.12, c), s.look * 0.3, 0);
+    set(t, K.hip, 0, y + h, mix(-0.08, -0.26, c)); set(t, K.hipR, mix(0.12, 0.5, c), 0, 0); set(t, K.chest, mix(0.16, 0.62, c), 0, 0); set(t, K.head, mix(0.05, 0.12, c), s.look * 0.3, 0); if (s.eyes) { t[K.hip + 2] -= 0.17 * s.eyes; t[K.chest] -= 0.1 * s.eyes; }
     s.fixL.set(0.215, bar, z); s.fixR.set(-0.215, bar, z); s.fix = 1; // the hands stay on the handlebar whatever the chest does
     set(t, K.eL, 0.8, -0.4, -0.45); set(t, K.eR, -0.8, -0.4, -0.45); set(t, K.gL, 0.97, 0.05, 0.2); set(t, K.gR, 0.97, -0.05, -0.2); t[K.grip] = 1; t[K.grip + 1] = -1; t[K.curl] = t[K.curl + 1] = 1;
   },
