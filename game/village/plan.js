@@ -9,6 +9,8 @@ export const NAMES = { bar: 'Zum müden Murmeli', shop: 'Kante & Kurve', shopLow
 const WALL = { bar: [3585.22, 1655.858, 5461.78, 0.8973], shop: [3570.32, 1655.873, 5479.5, -2.8698], low: [4418.0, 0, 2047.1, 1.6208] };
 const FLOOR = 0.16; // the balcony, above the ground floor of the house it leans on
 const PI = Math.PI;
+/** Under the balcony, or on the doorstep of a shop: no gardens or fences there. */
+export const built = (x, z) => { for (const id in WALL) { const [wx, , wz, yaw] = WALL[id], c = Math.cos(yaw), n = Math.sin(yaw), dx = x - wx, dz = z - wz, u = dx * c - dz * n, d = dx * n + dz * c, bar = id === 'bar'; if (Math.abs(u) < (bar ? 9 : 5) && d > -1 && d < (bar ? 12 : 3.5)) return true; } return false; };
 
 /** The bar and its balcony. */
 export function terrace(T) {

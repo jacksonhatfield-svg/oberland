@@ -5,6 +5,7 @@ import { Kit, kitMaterial, STONE, TIMBER } from './kit.js';
 import { addVillageProps, roadMap } from './props.js';
 import { ORDER } from './terrain.js';
 import { batch } from './horizon.js';
+import { built } from './village/plan.js';
 
 export const ROOF = 0.24, SLAB = 0.42; // thickness of a roof, and of the snow on it
 /** Share of the full snow slab that a roof of upward normal `ny` holds; it lies from 190 m below the snow line, whole from 60 m above. */
@@ -23,7 +24,7 @@ vec3 timberTone( float h ) { return h < 0.4 ? mix( vec3( 0.085, 0.045, 0.024 ), 
 // vInfo: distance along the wall, height above the building's datum, kind + seed, wall length. vTop: wall-top height at the start, peak and end, and where the peak is. vGnd: ground at both ends, building height.
 const WALL_FRAG = /* glsl */ `
 {
-  float kind = floor( vInfo.z + 0.0005 ); bool shop = kind > 15.5; if ( shop ) kind -= 16.0; float seed = floor( fract( vInfo.z ) * 1024.0 + 0.5 ) / 1024.0, hgt = vGnd.z, u = vInfo.x, v = vInfo.y, W = max( vInfo.w, 0.5 );
+  float kind = floor( vInfo.z + 0.0005 ); bool shop = kind > 15.5; if ( shop ) kind -= 16.0; float seed = floor( fract( vInfo.z ) * 1024.0 + 0.5 ) / 1024.0, hgt = vGnd.z, u = vInfo.x, v = vInfo.y, W = max( floor( vInfo.w * 20.0 + 0.5 ) / 20.0, 0.5 );
   bool church = mod( kind, 8.0 ) >= 4.0, open = kind >= 8.0, barn = hgt < 4.6 || open;
   float h1 = fract( seed * 17.31 ), h2 = fract( seed * 53.7 ), h3 = fract( seed * 91.3 );
   vec2 fw = max( vec2( fwidth( u ), fwidth( v ) ), vec2( 0.002 ) ); float top = wallTop( u, W ), ground = mix( vGnd.x, vGnd.y, clamp( u / W, 0.0, 1.0 ) );
@@ -52,7 +53,7 @@ const WALL_FRAG = /* glsl */ `
 
   // --- windows, laid out to fit each wall and each gable
   if ( !barn && W > 2.4 && v > 0.0 ) {
-    float st = church ? 6.0 : STOREY, sIdx = floor( v / st ), sv = v - sIdx * st, room = W - 1.0, n = max( 1.0, floor( room / ( church ? 3.4 : hotel ? 2.5 : 2.7 ) ) ), sp = room / n;
+    float st = church ? 6.0 : STOREY, sIdx = floor( v / st ), sv = v - sIdx * st, room = W - 1.0, n = max( 1.0, floor( room / ( church ? 3.4 : hotel ? 2.5 : 2.7 ) + 0.002 ) ), sp = room / n;
     float cell = clamp( floor( ( u - 0.5 ) / sp ), 0.0, n - 1.0 ), mid = 0.5 + ( cell + 0.5 ) * sp, du = u - mid, id = dot( vec3( cell, sIdx, wall ), vec3( 12.9898, 78.233, 0.371 ) ) + seed * 37.7;
     float r1 = h11( id ), r2 = h11( id + 1.7 ); bool front = shop && sIdx < 0.5; float hw = church ? 0.5 : min( mix( 0.46, 0.68, h2 ), sp * 0.5 - 0.62 ), wb = church ? 1.3 : 0.92, wt = church ? 4.2 : 2.14;
     float topHere = min( wallTop( mid - hw - 0.3, W ), wallTop( mid + hw + 0.3, W ) ), gHere = mix( vGnd.x, vGnd.y, mid / W );
@@ -329,7 +330,7 @@ export class Buildings {
 
   /** True on station and railway ground, or if a building stands within `pad` of (x, z), leaving out building `skip`. */
   occupied(x, z, pad, skip = -1) {
-    if (this.reserved(x, z)) return true;
+    if (this.reserved(x, z) || built(x, z)) return true;
     for (const i of this.grid.get(Math.floor(z / this.cell) * this.gn + Math.floor(x / this.cell)) || []) {
       const o = this.obbs[i], dx = x - o[0], dz = z - o[1]; if (i !== skip && Math.abs(dx * o[2] + dz * o[3]) < o[4] + pad && Math.abs(-dx * o[3] + dz * o[2]) < o[5] + pad) return true;
     }

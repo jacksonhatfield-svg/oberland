@@ -25,7 +25,7 @@ export class People {
   /** Where the village and the stations asked for people. */
   settle(crowd) {
     this.places = crowd.map((c, i) => {
-      const p = person(i + 101), beer = c.prop === 'beer', skis = c.prop === 'skis', stand = p.body === 'woman' ? 'standf' : 'stand'; if (beer) p.flags |= BEER; if (skis) p.flags |= UPRIGHT;
+      const p = person(i + 101), beer = c.prop === 'beer', skis = c.prop === 'skis', stand = p.body === 'woman' ? 'standf' : 'stand'; if (beer) p.flags |= BEER; if (skis) p.flags |= c.pose === 'walk' ? PACK : UPRIGHT; // skis are planted in the snow, so only by someone standing still
       p.clip = c.pose === 'sit' ? (beer ? 'sitbeer' : 'sit') : c.pose === 'lean' ? (beer ? 'leanbeer' : 'lean') : c.pose === 'cheers' || beer ? 'cheers' : skis ? 'skis' : c.group && i % 2 ? 'talk' : stand;
       if (c.pose === 'cheers') p.flags |= BEER; return Object.assign(p, { x: c.x, y: c.y, z: c.z, yaw: c.yaw || 0, strolls: c.pose === 'walk', toast: -1});
     });
