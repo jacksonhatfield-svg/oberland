@@ -74,6 +74,10 @@ export async function beasts(table) {
   add('ibexstand', goat, watch(goat, 35), 5); add('ibexgraze', goat, graze(goat, 35), 6);
   const dog = await beast('Dog_GermanShepard_01.fbx', 'shepherd_dog_color.tga', 'dog_', [768, 1024, 512, 512], 850); out.dog = dog.mesh;
   add('dogstand', dog, watch(dog, 28), 7); add('dogwalk', dog, walk(dog, 16, 0.95, 0.09, { duty: 0.58, head: 0 }), 16 / 0.7);
+  // asleep in front of a fire: flat on the belly, paws forward, chin down, breathing
+  const lie = (i, n) => { const { rig } = dog, R = rig.rest, breath = 0.006 * wave(i / n), p = rig.pose(); p.hip.y = 0.17 + breath; rig.turn(p, 'Spine', X, 0.05); rig.turn(p, 'Neck', X, 0.62); if (R.Neck1) rig.turn(p, 'Neck1', X, 0.3); rig.turn(p, 'Head', X, -0.5); rig.turn(p, 'Head', Z, 0.1); rig.turn(p, 'Tail', X, 0.5); rig.turn(p, 'Tail1', Y, 0.7); rig.turn(p, 'Tail2', Y, 0.6);
+    const at = rig.joints(p); for (const a of ['Lf', 'Rf']) { const s = a[0] === 'L' ? 1 : -1; rig.reach(p, [a + 'Up', a + 'Low', a + 'Past'], new V(at[a + 'Up'].x, 0.05, at[a + 'Up'].z + 0.27), new V(s * 0.4, 0.2, -1)); for (const b of ['Past', 'Hoof']) p.r[a + b].setFromAxisAngle(X, -1.25); } for (const a of ['Lh', 'Rh']) { const s = a[0] === 'L' ? 1 : -1; rig.reach(p, [a + 'Up', a + 'Low', a + 'Past'], new V(at[a + 'Up'].x + s * 0.05, 0.05, at[a + 'Up'].z - 0.05), new V(s * 0.5, 0.5, 1)); for (const b of ['Past', 'Hoof']) p.r[a + b].setFromAxisAngle(X, -1.3); } return p; };
+  add('doglie', dog, Array.from({ length: 21 }, (_, i) => lie(i, 21)), 6);
   return { out, rigs: { cow: cow.rig, sheep: sheep.rig, ibex: goat.rig, dog: dog.rig } };
 }
 

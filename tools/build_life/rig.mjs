@@ -37,7 +37,7 @@ export function motion(file, rig, source, restTurn) {
 }
 
 /** Rows of bone transforms: turn, then move, so that p' = turn(p) + move. Bone 31 never moves. */
-export const WIDTH = 32;
+export const WIDTH = 32, BELLOWS = 30; // bone 30 is free on people, and moves the far end of the accordion
 export class Table {
   constructor() { this.rows = []; this.clips = {}; }
   /** frames: poses. A looping clip repeats its first frame at the end so that filtering between rows never jumps. */
