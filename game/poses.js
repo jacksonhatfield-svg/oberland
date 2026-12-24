@@ -77,8 +77,8 @@ export const POSES = {
     base(t); const w = s.spread, b = 0.01 * s.rough, f = (k) => b * Math.sin(s.time * 37 + k);
     set(t, K.hip, 0, 0, 0); set(t, K.hipR, 0.1 - s.flare * 0.12, 0, s.lean * 0.12); set(t, K.chest, -0.1 - s.flare * 0.16, 0, s.lean * 0.2); set(t, K.head, -0.62 - s.flare * 0.15, -s.lean * 0.35, 0);
     for (const [q, r, k, sg] of [[K.fL, K.fLR, K.kL, 1], [K.fR, K.fRR, K.kR, -1]]) { set(t, q, sg * mix(0.12, 0.4, w) + f(sg), -0.84 + mix(-0.03, 0.07, w), -0.05 - s.flare * 0.03 + f(sg * 3)); set(t, r, 1.3, sg * 0.25, 0); set(t, k, sg * 0.3, 0, 1); }
-    const y = mix(-0.36, 0.0, w); // hands relative to the chest; the inside arm drops to bank
-    set(t, K.hL, mix(0.42, 0.74, w) + f(5), y + s.lean * 0.12, -0.03 + f(6)); set(t, K.hR, -mix(0.42, 0.74, w) + f(7), y - s.lean * 0.12, -0.03 + f(8)); set(t, K.eL, 0.1, 1, -0.5); set(t, K.eR, -0.1, 1, -0.5); t[K.curl] = t[K.curl + 1] = 0.35;
+    const q = s.eyes ? 1 : 0, x = mix(mix(0.42, 0.74, w), 0.86, q), y = mix(mix(-0.36, 0.0, w), 0.1, q); // hands relative to the chest; the inside arm drops to bank. Seen through his own eyes the arms are straight, or an elbow hides its hand
+    set(t, K.hL, x + f(5), y + s.lean * 0.12, -0.03 + f(6)); set(t, K.hR, -x + f(7), y - s.lean * 0.12, -0.03 + f(8)); set(t, K.eL, 0.1, 1, -0.5); set(t, K.eR, -0.1, 1, -0.5); t[K.curl] = t[K.curl + 1] = 0.35;
   },
   superman(t, s) { // jet wing at speed: a clean arrow, arms swept back just off the thighs
     base(t); const f = 0.006 * s.rough, w = s.lean;
