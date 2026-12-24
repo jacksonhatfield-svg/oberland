@@ -62,11 +62,6 @@ export function skiRack(k, x, z, wide = 1.8, seed = 1) {
 export function planter(k, x, z, wide, hue, snowy) { k.mat(...wood).box(x, 0.24, z, wide, 0.5, 0.44).mat(snowy ? ROCK : FLOWERS, snowy ? 0x2c4a22 : hue, { rough: 0.95 }).tube([x - wide / 2 + 0.06, 0.52, z], [x + wide / 2 - 0.06, 0.52, z], 0.24, 0.24, 7); }
 /** Luggage trolley. */
 export function trolley(k, x, z) { k.mat(...zinc).box(x, 0.2, z, 0.5, 0.04, 0.85); for (const e of [-1, 1]) { k.beam([x + e * 0.24, 0.2, z - 0.4], [x + e * 0.24, 1.0, z - 0.55], 0.03); for (const f of [-0.3, 0.32]) k.tube([x + e * 0.2 - 0.02, 0.09, z + f], [x + e * 0.2 + 0.02, 0.09, z + f], 0.09, 0.09, 8); } k.box(x, 1.0, z - 0.55, 0.54, 0.04, 0.04).mat(MESH, 0x8d9396, { rough: 0.5, snow: false }).box(x, 0.45, z - 0.46, 0.46, 0.46, 0.015); }
-/** Railing along x, or along z with `turn`. */
-export function railing(k, [x0, y0, z0], [x1, y1, z1], posts = 1.4) {
-  const l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / posts)); k.mat(...iron); for (let i = 0; i <= n; i++) { const f = i / n, y = y0 + (y1 - y0) * f; k.box(x0 + (x1 - x0) * f, y + 0.45, z0 + (z1 - z0) * f, 0.05, 1.2, 0.05); }
-  for (const u of [0.35, 0.68, 1.02]) k.beam([x0, y0 + u, z0], [x1, y1 + u, z1], u > 1 ? 0.06 : 0.03);
-}
 /**
  * Open shelter, `wide` by `deep`, back wall at z = -deep: boards below, glass above, a bench inside, and a small gabled roof of boards and sheet metal.
  * `gable`: the ridge runs along x, else the roof falls to the back.

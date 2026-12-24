@@ -1,7 +1,7 @@
 // The villages: real roofs and walls from swissBUILDINGS3D, given eaves, snow, balconies and chimneys, and dressed in the shader (timber, plaster, recessed windows).
 import * as THREE from 'three';
 import { patchLit } from './lighting.js';
-import { Kit, kitMaterial, STONE, TIMBER, STEEL, PAINT } from './kit.js';
+import { Kit, kitMaterial, STONE, TIMBER, STEEL } from './kit.js';
 import { addVillageProps, roadMap } from './props.js';
 import { ORDER } from './terrain.js';
 import { batch } from './horizon.js';
@@ -31,7 +31,7 @@ const ROOF_FRAG = /* glsl */ `
   else if ( part > 0.5 && part < 1.5 ) { float g = texture2D( uNoise, vec2( ( vWPos.x + vWPos.z ) * 1.3, vWPos.y * 20.0 ) / 256.0 ).r; col = ( plain && h1 > 0.45 ? vec3( 0.23, 0.225, 0.215 ) : timberTone( h2 * 0.8 ) ) * ( 0.7 + 0.6 * g ) * 0.8; }
   else {
     // courses are measured down the slope, not in height, so shallow roofs keep narrow rows
-    float down = dot( vWPos.xz, d ) / max( N.y, 0.25 ), across = dot( vWPos.xz, vec2( -d.y, d.x ) ); bool metal = plain ? h1 > 0.3 : h1 > 0.86 && !church;
+    float down = dot( vWPos.xz, d ) / max( N.y, 0.25 ), across = dot( vWPos.xz, vec2( -d.y, d.x ) ); bool metal = kind == 3.0 ? true : plain ? h1 > 0.3 : h1 > 0.86 && !church;
     vec2 t = metal ? vec2( across / 0.55, down / 40.0 ) : vec2( across / 0.24, down / 0.32 ); t.x += metal ? 0.0 : 0.5 * mod( floor( t.y ), 2.0 ); vec2 tf = fract( t ), aw = max( vec2( fwidth( across / ( metal ? 0.55 : 0.24 ) ), fwidth( t.y ) ), vec2( 1e-3 ) );
     vec3 tone = kind == 3.0 ? vec3( 0.36, 0.36, 0.345 ) * ( 0.75 + 0.35 * h2 ) : plain && metal ? ( h2 < 0.35 ? vec3( 0.115, 0.055, 0.042 ) : h2 < 0.7 ? vec3( 0.13, 0.135, 0.14 ) : vec3( 0.085, 0.10, 0.085 ) ) : church ? vec3( 0.085, 0.10, 0.085 ) : h1 < 0.38 ? vec3( 0.105, 0.105, 0.11 ) : h1 < 0.62 ? vec3( 0.215, 0.095, 0.06 ) : h1 < 0.86 ? vec3( 0.17, 0.14, 0.115 ) : vec3( 0.20, 0.21, 0.215 );
     float fine = 1.0 - smoothstep( 0.25, 0.9, max( aw.x, aw.y ) ), fineRow = 1.0 - smoothstep( 0.25, 0.9, aw.y );

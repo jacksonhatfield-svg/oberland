@@ -1,14 +1,14 @@
 // The railways as you see them: ballast, rails and sleepers, bridges and tunnels, platforms, masts and wire, and the trains on them.
 import * as THREE from 'three';
 import { patchLit } from '../lighting.js';
-import { Kit, PAINT, STEEL, TIMBER, STONE, GLASS, LAMP, ROCK, PAVING } from '../kit.js';
+import { Kit, PAINT, STEEL, TIMBER, STONE, LAMP, ROCK, PAVING } from '../kit.js';
 import { STEP, RAIL, GAP, WIRE, layTracks } from './track.js';
 import { Timetable } from './timetable.js';
 import { dressStation, wheelStop } from '../town/station.js';
 import { coach, funicularCar, COACH, FUNICULAR, RISE, roomMaterial, coachPrints, carPrints, leaning } from './stock.js';
 import { artGeometry, artMaterial } from '../art.js';
 
-const { clamp } = THREE.MathUtils, stone = [STONE, 0x8b8478, { rough: 0.9 }], coping = [STONE, 0xa39c8f, { rough: 0.9 }], steel = [STEEL, 0x5c6367, { rough: 0.6 }], timber = [TIMBER, 0x5d4029, { rough: 0.85 }];
+const { clamp } = THREE.MathUtils, stone = [STONE, 0x8b8478, { rough: 0.9 }], coping = [STONE, 0xa39c8f, { rough: 0.9 }], steel = [STEEL, 0x5c6367, { rough: 0.6 }];
 const TIE = 0.65, PIECE = 4 * TIE, NEAR = 120, FAR = 2600, MAST = 36, REACH = 2.45; // sleeper spacing; length of one modelled piece of track and how far off it is shown; trains; masts
 const a = new THREE.Vector3(), b = new THREE.Vector3(), eu = new THREE.Euler(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
 

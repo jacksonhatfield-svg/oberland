@@ -16,10 +16,10 @@ export class Smoke {
         void main(){
           vec3 c = aAt.xyz, right = vec3( viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0] ), up = vec3( viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1] ); float seed = fract( aAt.w ), l = length( cameraPosition - c ), life = fract( uTime * 0.085 + floor( aAt.w ) / ${PUFFS}.0 + seed ), a = seed * 6.28;
           float lift = 7.0 * life * ( 1.5 - 0.5 * life ); c.y += lift; c.xz += vec2( 0.8, 0.35 ) * lift * life * 1.3 + vec2( sin( life * 6.0 + a ), cos( life * 5.0 + a ) ) * 0.35 * life;
-          float s = 0.16 + 1.55 * life; vUv = position.xy; vPuff = vec2( seed + floor( aAt.w ) * 0.37, smoothstep( 0.0, 0.08, life ) * ( 1.0 - life ) * ( 1.0 - life ) * 0.55 * ( 1.0 - smoothstep( ${SEEN - 130}.0, ${SEEN - 50}.0, l ) ) * smoothstep( 1.0, 5.0, l ) );
+          float s = 0.34 + 1.7 * life; vUv = position.xy; vPuff = vec2( seed + floor( aAt.w ) * 0.37, smoothstep( 0.0, 0.08, life ) * ( 1.0 - life ) * ( 1.0 - life * 0.6 ) * 0.62 * ( 1.0 - smoothstep( ${SEEN - 130}.0, ${SEEN - 50}.0, l ) ) * smoothstep( 1.0, 5.0, l ) );
           gl_Position = projectionMatrix * viewMatrix * vec4( c + ( right * position.x + up * position.y ) * s, 1.0 ); }`,
       fragmentShader: `varying vec2 vUv; varying vec2 vPuff; uniform float uTime; uniform vec3 uAmb, uSun; ${NOISE_GLSL}
-        void main(){ float n = fbm( vUv * 0.9 + vPuff.x * 50.0 - vec2( 0.0, uTime * 0.12 ) ), a = clamp( smoothstep( 1.0, 0.05, length( vUv ) + ( n - 0.5 ) * 1.1 ) * vPuff.y, 0.0, 1.0 ); gl_FragColor = vec4( ( uAmb * 1.25 + uSun * 0.3 ) * a, a ); }`,
+        void main(){ float n = fbm( vUv * 0.9 + vPuff.x * 50.0 - vec2( 0.0, uTime * 0.12 ) ), a = clamp( smoothstep( 1.0, 0.1, length( vUv ) + ( n - 0.5 ) * 0.9 ) * vPuff.y, 0.0, 1.0 ); gl_FragColor = vec4( ( uAmb * 1.25 + uSun * 0.3 ) * a, a ); }`,
     }));
     this.mesh.renderOrder = 11; this.mesh.frustumCulled = false; group.add(this.mesh);
   }

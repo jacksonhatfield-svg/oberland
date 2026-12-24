@@ -1,6 +1,6 @@
 // What people need at a lift: its name over the way in, a clock, notices, a counter, somewhere to sit and somewhere to lean the skis.
 import { PAINT, STEEL, TIMBER, LAMP } from '../kit.js';
-import { bench, bin, ticketMachine, skiRack, noticeCase, planter, iron, slab } from './furniture.js';
+import { bench, bin, ticketMachine, skiRack, noticeCase, iron, slab } from './furniture.js';
 import { signOf } from './station.js';
 
 const BOARDS = ['allmendhubel', 'kandahar', 'muttleren', 'riggli', 'winteregg', 'maulerhubel', 'schiltgrat', 'wixi', 'fallboden', 'innerwengen', 'lauberhorn', 'laeger'], POSTERS = ['poster_birg', 'poster_moonlight', 'poster_race', 'poster_flying_day', 'poster_alpabzug', 'poster_wengernalp'];
