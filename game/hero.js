@@ -64,7 +64,7 @@ export class Hero {
     if (e.what === 'launch') {
       const w = 0.3 + 0.7 * e.power; if (!roof) { blast.crack(p, n, 2.2 + 4.2 * w, 0.35 + 0.45 * w); blast.roll(e.x, e.z, 0.2 + 0.7 * w); this._burst(p, n, w, snow, 1.6); } blast.scatter(p, n, 0.3 + 0.5 * w, 10); blast.lift(p, 0); blast.open(_a.copy(p).addScaledVector(UP, 1.5), n, 9 + 16 * w, 0.7, 0.55 * w);
       this.hold = 0; this.free = 0; this.quake = 0.4 + 0.8 * w; this.punch = 1; this.snapTo = 1;
-    } else if (e.what === 'boom') { blast.open(p, n, 46, 1.3, 0.8); this.cone = 1; this.punch = 1; this.quake = 1.3; if (this.free > 0.8) { this.hold = 0.28; this.free = 0.25; } }
+    } else if (e.what === 'boom') { blast.open(p, n, 46, 1.3, 0.8); this.cone = 1; this.punch = 1; this.quake = 1.3; this.dist.v += 14 * (still.matches ? 0.3 : 1); }
     else if (e.what === 'draw') this.snapTo = 0.6;
     else if (e.what === 'stop') { this.dist.v -= Math.min(16, e.speed * 0.02) * (still.matches ? 0.3 : 1); this.quake = Math.max(this.quake, 0.25 + e.speed / 2600); blast.open(_a.copy(p).addScaledVector(this.dir, 1), this.dir, 5 + e.speed * 0.012, 0.6, 0.5); this._burst(_a.copy(p).addScaledVector(this.dir, 2), this.dir, 0.12 + e.speed / 5000, 1, 0.4, true); }
     else if (e.what === 'impact' || e.what === 'touchdown') {
@@ -94,7 +94,7 @@ export class Hero {
     const v = this.vel.length(), fast = clamp(v / 250, 0, 1), over = clamp((v - 250) / 750, 0, 1), gather = vis.pose === 'heroGather' ? vis.tuck : 0, kneel = vis.pose === 'heroKneel' ? 1 : 0;
 
     // left behind, then catching up: `free` is how much of his motion the camera is given
-    this.hold += dt; if (this.hold > 0.3) this.free = Math.min(1, this.free + dt / 0.55); const give = ease(this.free); this.away.addScaledVector(this.vel, -dt * (1 - give)); this.away.multiplyScalar(Math.exp(-5.5 * give * dt)); this.away.clampLength(0, 85 * calm); const gone = this.away.length(); if (gone < 0.01) this.away.set(0, 0, 0);
+    this.hold += dt; if (this.hold > 0.2) this.free = Math.min(1, this.free + dt / 0.45); const give = ease(this.free); this.away.addScaledVector(this.vel, -dt * (1 - give)); this.away.multiplyScalar(Math.exp(-11 * give * dt)); this.away.clampLength(0, 55 * calm); const gone = this.away.length(); if (gone < 0.01) this.away.set(0, 0, 0);
     this.snapTo = Math.max(0, this.snapTo - dt * 1.6); this.punch *= Math.exp(-3.2 * dt);
     const long = clamp(gone / 45, 0, 1); let dist = 5.4 - 1.2 * fast - 0.5 * over - 1.5 * gather - 1.1 * kneel, fov = 60 + 11 * fast + 17 * over * (0.4 + 0.6 * calm) - 12 * gather - 4 * kneel - 36 * long * calm + 7 * this.punch * (1 - long) * calm, rise = 1.15 - 0.55 * this.low + 0.5 * fast + 0.1 * over - 0.55 * gather - 0.45 * kneel;
     if (this.fresh) { this.dist.x = dist * chase.zoom; this.fov.x = fov; this.rise.x = rise; this.dist.v = this.fov.v = this.rise.v = 0; this.lift = 0; }
@@ -123,7 +123,7 @@ export class Hero {
     blast.lift(view.pos, active && vis.pose === 'heroGather' && !world.onRoof ? clamp(vis.tuck, 0.02, 1) : 0); if (vis.pose === 'heroGather' && dt > 0) this._gather(dt, view.pos, vis.tuck); blast.update(dt);
 
     // cloud: a faint cone while he is over the speed of sound, a full one as he crosses it
-    const mach = v / SOUND, near = Math.exp(-(((mach - 1) / 0.2) ** 2)); this.cone = Math.max(0, this.cone - dt / 0.9); blast.vapour(_a.copy(view.pos).addScaledVector(UP, 0.92), this.dir, active ? clamp(0.6 * near * vis.boost + 0.95 * this.cone + 0.34 * clamp((mach - 0.95) * 4, 0, 1), 0, 1) * (first ? 0 : 1) : 0, 1 + 1.6 * (1 - this.cone) * (this.cone > 0 ? 1 : 0) * 0.6);
+    const mach = v / SOUND, near = Math.exp(-(((mach - 1) / 0.2) ** 2)); this.cone = Math.max(0, this.cone - dt / 0.9); blast.vapour(_a.copy(view.pos).addScaledVector(UP, 0.92), this.dir, active ? clamp(0.6 * near * vis.boost + 2.2 * this.cone + 0.4 * clamp((mach - 0.95) * 4, 0, 1), 0, 2.2) * (first ? 0 : 1) : 0, 0.62 + 0.5 * this.cone * (1 - this.cone));
     for (let i = 0; i < 2; i++) rider.bones[i ? 'RightFoot' : 'LeftFoot'].getWorldPosition(this.tips[i]); if (dt > 0) { const to = active && !jump ? clamp((v - 200) / 250, 0, 1) : 0; this.streak = Math.min(to, this.streak + dt * 2.2); this.trail.update(dt, this.tips, this.streak); }
     blast.stream(this.dir, active && !jump ? 0.25 * clamp((v - 180) / 420, 0, 1) * Math.min(1, 0.3 + this.stir) : 0, moved, v);
     this._rip(dt, view.pos, moved, v, agl, active && !jump, game.player.low > 0);
