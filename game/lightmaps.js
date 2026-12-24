@@ -7,7 +7,7 @@ const STRIPS = 24;
 export class LightMaps {
   constructor(terrain) {
     this.terrain = terrain; this.at = STRIPS; this.last = 0;
-    const spare = (t) => new THREE.WebGLRenderTarget(t.width, t.height, { format: THREE.RGFormat, type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
+    const spare = (this.spare = (t) => new THREE.WebGLRenderTarget(t.width, t.height, { format: THREE.RGFormat, type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }));
     this.maps = terrain.lightMaps.map((m) => ({ m, back: spare(m.target), front: spare(m.target), last: 0 }));
     this.mix = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tNext: { value: null }, tSky: { value: null } }, blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor,
@@ -15,7 +15,11 @@ export class LightMaps {
       fragmentShader: 'precision highp float; uniform highp sampler2D tNext; uniform sampler2D tSky; out vec4 o; void main(){ ivec2 p = ivec2(gl_FragCoord.xy); o = vec4(texelFetch(tNext, p, 0).rg, texelFetch(tSky, p, 0).r, 1.0); }',
     });
   }
-  bakeNow(dir) { this.at = STRIPS; this.terrain.bakeLight(dir, true); }
+  bakeNow(dir) { this.at = STRIPS; this.terrain.bakeLight(dir, true); for (const { m } of this.maps) m.target.scissorTest = false; } // the bake leaves it on its last strip, and no fade would reach the rest
+  /** Copies of the visible maps, and the way back. */
+  keep() { return this.maps.map(({ m }) => { const t = this.spare(m.target); this._copy(m.target, m, t); return t; }); }
+  recall(kept) { this.at = STRIPS; this.maps.forEach(({ m }, i) => this._copy(kept[i], m, m.target)); }
+  _copy(from, m, into) { const u = this.mix.uniforms; this.mix.blendAlpha = 1; u.tNext.value = from.texture; u.tSky.value = m.skyTarget.texture; this.terrain._run(this.mix, into); }
   begin(dir) { this.at = 0; for (const { m } of this.maps) m.uniforms.uSun.value.copy(dir); }
   /** March one more strip. True once the spare maps are complete. */
   strip() {

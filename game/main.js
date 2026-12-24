@@ -30,6 +30,7 @@ import { groundworks } from './transit/track.js';
 import { Village } from './village.js';
 import { Life, loadLife } from './life.js';
 import { Weather } from './weather.js';
+import { Intro } from './intro.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
 const QUALITY = {
@@ -37,7 +38,7 @@ const QUALITY = {
   medium: { ratio: { min: 0.8, start: 1.25, max: 1.5 }, shadow: 2048, shadowExtent: 90, treeFar: 2600, treeHi: 260, ao: null, smaa: true },
   high: { ratio: { min: 1.1, start: 1.75, max: 2 }, shadow: 4096, shadowExtent: 120, treeFar: 3800, treeHi: 380, ao: 'Medium', smaa: true },
 };
-const DAWN = 5, DUSK = 22, NOON = 10.75, HOLD_TO_RESPAWN = 0.6;
+const DAWN = 5, DUSK = 22, HOLD_TO_RESPAWN = 0.6;
 const clamp = THREE.MathUtils.clamp;
 
 class Emitter {
@@ -150,7 +151,7 @@ function run(host, params, game, data, character) {
     if (name === 'reset') { if (down && game.state === 'playing') rHeld = 0; else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
     if (name === 'timeFwd' || name === 'timeBack') { timeDir = down ? (name === 'timeFwd' ? 1 : -1) : 0; timeWait = 0; return; }
     if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing') pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
-    if (!down || game.state === 'loading') return;
+    if (!down || game.state === 'loading' || game.state === 'intro') return;
     if ((name === 'menuBack' || name === 'pause') && hud.back()) return; // the interface closed a screen of its own
     if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); return; }
     if (name.startsWith('menu')) return hud.nav(name);
@@ -211,7 +212,7 @@ function run(host, params, game, data, character) {
     sinceSpawn = Math.max(0.2, sinceSpawn - ago); pace = 0; clock.reset(); chase.snap(view);
   };
   const persist = () => {
-    if (game.scripted || !game.sport) return;
+    if (game.scripted || !game.sport || intro.own) return;
     const flying = !player.onGround && world.agl > 20 && (game.sport.id === 'wingsuit' || game.sport.id === 'superman');
     save('position', JSON.stringify({ x: +player.pos.x.toFixed(1), z: +player.pos.z.toFixed(1), yaw: +player.yaw.toFixed(3), sport: game.sport.id, alt: flying ? Math.round(player.pos.y) : undefined, speed: flying ? Math.round(Math.hypot(player.vel.x, player.vel.z)) : 0 }));
     save('hour', sky.hour.toFixed(2)); save('snow', terrain.snowLine);
@@ -277,19 +278,19 @@ function run(host, params, game, data, character) {
   const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), pivot = new THREE.Vector3(), snow = new THREE.Vector3(), noLook = { lookX: 0, lookY: 0, wheel: 0 }, hints = {};
   const adaptive = !game.scripted, stats = params.has('stats') ? { times: [], cpu: 0, next: 0 } : null;
   let raf = 0, last = performance.now(), frame = 0, time = 0, pivotY = 0, saveT = 10;
-  const drawRider = (dt) => {
-    const v = player.vis, r = character.root; v.time = time; v.speed = player.vel.length(); v.eyes = pov.active === 'first';
-    r.position.copy(view.pos); r.quaternion.copy(view.quat); v.snow = null;
-    if (player.onGround && !world.onRoof && (v.pose === 'ski' || v.pose === 'board')) { // lay the skis along the drawn snow, bridging a dip as long as they are
-      const { x, z } = view.pos, s = Math.sin(player.yaw), c = Math.cos(player.yaw), a = terrain.height(x + s * 0.8, z + c * 0.8), b = terrain.height(x - s * 0.8, z - c * 0.8), along = (a - b) / 1.6, across = (terrain.height(x + c * 0.4, z - s * 0.4) - terrain.height(x - c * 0.4, z + s * 0.4)) / 0.8;
+  const drawRider = (dt, who = view, place = world) => {
+    const v = who.vis, r = character.root; v.time = time; v.speed = who.vel.length(); v.eyes = pov.active === 'first';
+    r.position.copy(who.pos); r.quaternion.copy(who.quat); v.snow = null;
+    if (who.onGround && !place.onRoof && (v.pose === 'ski' || v.pose === 'board')) { // lay the skis along the drawn snow, bridging a dip as long as they are
+      const { x, z } = who.pos, s = Math.sin(who.yaw), c = Math.cos(who.yaw), a = terrain.height(x + s * 0.8, z + c * 0.8), b = terrain.height(x - s * 0.8, z - c * 0.8), along = (a - b) / 1.6, across = (terrain.height(x + c * 0.4, z - s * 0.4) - terrain.height(x - c * 0.4, z + s * 0.4)) / 0.8;
       v.snow = snow.set(-along * s - across * c, 1, -along * c + across * s).normalize(); r.position.y += clamp((a + b) / 2 - terrain.height(x, z), 0, 0.2) * 0.8;
     }
-    if (v.pose === 'board' && player.onGround) r.position.y += Math.abs(Math.sin(v.edge || 0)) * 0.13; // a tilted board stands on its edge, not on its middle
+    if (v.pose === 'board' && who.onGround) r.position.y += Math.abs(Math.sin(v.edge || 0)) * 0.13; // a tilted board stands on its edge, not on its middle
     // these poses hang from the hips: near the ground, lift them by whatever the body needs under it
-    if (v.anchor === 'hips' && v.pose) r.position.y += v.pose === 'tumble' ? 0.9 : Math.max(0, (v.pose === 'hover' ? 0.9 : 0.35) - Math.max(0, world.agl));
+    if (v.anchor === 'hips' && v.pose) r.position.y += v.pose === 'tumble' ? 0.9 : Math.max(0, (v.pose === 'hover' ? 0.9 : 0.35) - Math.max(0, place.agl));
     // flips and spins turn around the body, not the feet; eased, so taking off or landing on a slope never jolts it sideways
     pivotY += ((v.pivot || 0) - pivotY) * (1 - Math.exp(-14 * dt));
-    if (pivotY > 0.005) { r.position.y += pivotY; r.position.sub(pivot.set(0, pivotY, 0).applyQuaternion(view.quat)); }
+    if (pivotY > 0.005) { r.position.y += pivotY; r.position.sub(pivot.set(0, pivotY, 0).applyQuaternion(who.quat)); }
     character.update(dt, v);
   };
   const followCamera = (dt, look) => {
@@ -299,10 +300,13 @@ function run(host, params, game, data, character) {
     hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
     pov.hint(hints, player); chase.update(dt, view, look, hints, world); pov.update(dt, view, world); views.glide(dt, view.pos);
   };
+  // the film before the title: only on a fresh visit, with its own riders in `intro.place`
+  const intro = (game.intro = new Intro(game, { camera, world, fx, particles, character, drawRider, canvas, done: () => { drawRider(0); game.toTitle(); } })); offs.push(() => intro.dispose());
+  const film = !game.scripted && !params.has('spawn') && !params.has('photo') && game.settings.get('intro') !== false;
   const loop = () => {
     raf = requestAnimationFrame(loop); if (lost) return;
     const now = performance.now(), raw = (now - last) / 1000, dt = Math.min(raw, 0.1), state = game.state; last = now; frame++;
-    const running = state === 'playing' && !frozen, still = state === 'paused' || state === 'map' || state === 'photo', worldDt = still ? 0 : dt;
+    const running = state === 'playing' && !frozen, still = state === 'paused' || state === 'map' || state === 'photo' || intro.held, worldDt = still ? 0 : dt;
     const look = input.frame(dt), ease = game.settings.get('lookSpeed') / 50; look.lookX *= ease; look.lookY *= game.settings.get('invertLook') ? -ease : ease;
 
     if (resized) { resized = false; const dpr = window.devicePixelRatio || 1; if (Math.min(quality.ratio.max, dpr) !== resolution.max) resolution.setLimits(quality.ratio, dpr); applySize(); }
@@ -319,13 +323,16 @@ function run(host, params, game, data, character) {
       pace = Math.min(1, pace + dt / 1.8); clock.advance(dt * (0.12 + 0.88 * pace * pace), liveStep); // after a rewind time picks up slowly, so there is a moment to steer
       if ((saveT -= dt) < 0) { saveT = 10; persist(); }
     } else clock.reset();
-    drawRider(still ? 0 : dt);
-    if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') views.title(dt); else if (state === 'photo') views.photo(dt, look);
+    if (film && state === 'loading' && frame > 3) intro.prepare(); else if (intro.on) intro.advance(dt);
+    const who = intro.on ? intro.actor.view : view, place = intro.on ? intro.place : world; // may have ended just now
+    drawRider(still ? 0 : dt, who, place);
+    if (intro.on) intro.shoot(); else if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') views.title(dt); else if (state === 'photo') views.photo(dt, look);
 
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
-    particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time, world.collision);
+    terrain.update(camera); trees.update(camera.position, frustum, who.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, who, camera); weather.update(worldDt, time, view, camera);
+    particles.update(worldDt, sky); fx.update(worldDt, who, place, sky, camera); sky.update(worldDt, who.pos, time, world.collision);
+    if (intro.on && intro.loud) audio.update(dt, who, place, sky, camera, water.falls);
     if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
@@ -333,7 +340,7 @@ function run(host, params, game, data, character) {
     if (snapPicture) { snapPicture = false; canvas.toBlob(savePicture, 'image/png'); }
 
     if (stats) showStats(now, raw);
-    if (state === 'loading' && frame >= (game.scripted ? 2 : 24)) { hud.reveal(); if (game.scripted) go('playing'); else if (params.has('photo')) { menuFrom = 'title'; go('photo'); } else go('title'); }
+    if (state === 'loading' && frame >= (game.scripted ? 2 : 24) && (!film || intro.ready)) { hud.reveal(); if (film) { go('intro'); intro.start(); } else if (game.scripted) go('playing'); else if (params.has('photo')) { menuFrom = 'title'; go('photo'); } else go('title'); }
     if (frame === 30) window.__ready = true;
   };
   const savePicture = (blob) => {
@@ -347,7 +354,7 @@ function run(host, params, game, data, character) {
   };
 
   // --- first scene
-  applyHour(number(params.get('t') ?? load('hour'), DAWN, DUSK, NOON));
+  applyHour(number(params.get('t') ?? load('hour'), DAWN, DUSK, PLACES[0].hour));
   const saved = !params.has('spawn') && !game.scripted && loadPosition(terrain.size, SPORTS.map((s) => s.id));
   if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn'));
   if (SPORTS.some((s) => s.id === params.get('sport'))) game.setSport(params.get('sport'));

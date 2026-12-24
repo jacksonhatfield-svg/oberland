@@ -55,17 +55,27 @@ const TESTS = {
   },
 
   start({ G, ok, PLACES }) {
-    const run = (yaw, hz = 120, inp = {}, sec = 75, id = null) => { const s = G(); const q = id ? PLACES.find((p) => p.id === id) : PLACES[0]; s.at(q.x, q.z, q.yaw + yaw); s.set(q.sport); s.p.vel.set(Math.sin(q.yaw + yaw) * (q.speed || 0), 0, Math.cos(q.yaw + yaw) * (q.speed || 0)); let sum = 0, n = 0, air = 0, hop = 9; s.run(sec, inp, hz, () => { sum += s.p.vel.length(); n++; if (!s.p.onGround) air += 1 / hz; }); for (const e of s.ev) if (e.type === 'land') hop = Math.min(hop, e.air); return { avg: (sum / n) * 3.6, air, hop, crash: s.ev.filter((e) => e.type === 'crash').map((e) => e.kind + '@' + e.t.toFixed(0)), s: s.s() }; };
+    const run = (yaw, hz = 120, inp = {}, sec = 75, id = null) => { const s = G(); const q = PLACES.find((p) => p.id === (id || 'below-birg')); s.at(q.x, q.z, q.yaw + yaw); s.set(q.sport); s.p.vel.set(Math.sin(q.yaw + yaw) * (q.speed || 0), 0, Math.cos(q.yaw + yaw) * (q.speed || 0)); let sum = 0, n = 0, air = 0, hop = 9; s.run(sec, inp, hz, () => { sum += s.p.vel.length(); n++; if (!s.p.onGround) air += 1 / hz; }); for (const e of s.ev) if (e.type === 'land') hop = Math.min(hop, e.air); return { avg: (sum / n) * 3.6, air, hop, crash: s.ev.filter((e) => e.type === 'crash').map((e) => e.kind + '@' + e.t.toFixed(0)), s: s.s() }; };
     const r = [-0.1, -0.05, 0, 0.05, 0.1].map((y) => run(y));
-    ok('new start: 75 s without input, no crash, 8 s of air, 75 km/h', r.every((x) => !x.crash.length && x.air >= 8 && x.avg >= 75), r.map((x) => `${x.avg | 0} km/h ${x.air.toFixed(1)} s${x.crash.length ? ' ' + x.crash : ''}`).join(' | '));
+    ok('Below Birg: 75 s without input, no crash, 8 s of air, 75 km/h', r.every((x) => !x.crash.length && x.air >= 8 && x.avg >= 75), r.map((x) => `${x.avg | 0} km/h ${x.air.toFixed(1)} s${x.crash.length ? ' ' + x.crash : ''}`).join(' | '));
     ok('no hop under 0.4 s', r.every((x) => x.hop >= 0.39), `shortest ${Math.min(...r.map((x) => x.hop)).toFixed(2)} s`);
     const rows = [], fair = [null, 'birg', 'schiltgrat'].every((id) => { const a = [60, 120, 240].map((hz) => run(0, hz, {}, 40, id).air), mid = a[1]; rows.push(a.map((x) => x.toFixed(1)).join('/')); return a.every((x) => Math.abs(x - mid) <= Math.max(0.15 * mid, 0.5)); });
     ok('air time agrees at 60, 120 and 240 Hz', fair, rows.join('  '));
+    // the place where everyone begins: whatever a beginner does there, the first run holds, with a jump early on
+    const first = PLACES[0], falls = [], jumps = [], ways = [-0.2, -0.1, 0, 0.1, 0.2].map((yaw) => ['no input', () => ({}), yaw]); ways.push(['tuck', () => ({ boost: true }), 0]);
+    for (const T of [2.4, 3.2, 4, 5]) for (const a of [0.4, 0.7]) for (const side of [1, -1]) ways.push([`carve ${T} s ${a * side}`, (t) => ({ moveX: Math.sin((t * 2 * Math.PI) / T) * side > 0 ? a : -a }), 0]);
+    for (let k = 1; k < 7; k++) { let g = k * 7919, x = 0, next = 0; ways.push([`random ${k}`, (t) => { if (t >= next) { g = (g * 16807) % 2147483647; x = ((g % 201) / 100 - 1) * 0.8; next = t + 0.5 + (g % 90) / 60; } return { moveX: x }; }, 0]); }
+    for (const [name, inp, dy] of ways) {
+      const s = G(), yaw = first.yaw + dy; s.at(first.x, first.z, yaw); s.set(first.sport); s.p.vel.set(Math.sin(yaw) * first.speed, 0, Math.cos(yaw) * first.speed); s.run(45, inp);
+      if (s.ev.some((e) => e.type === 'crash')) falls.push(name); if (!s.ev.some((e) => e.type === 'land' && e.air > 1.2 && e.t < 16)) jumps.push(name);
+    }
+    ok(`${first.name}: 45 s from the start, ${ways.length} ways to ride it, at most two falls`, falls.length <= 2 && !falls.includes('no input'), `falls: ${falls.join(', ') || 'none'}`);
+    ok('nearly all of them jump within 16 s', jumps.length <= 4, `no jump: ${jumps.join(', ') || 'none'}`);
   },
 
   assist({ G, ok, PLACES }) {
     const rows = {}; let trees = 0, houses = 0, runs = 0;
-    for (const id of [PLACES[0].id, 'birg', 'schiltgrat']) for (const [name, f] of [['no input', () => ({})], ['slalom', (t) => ({ moveX: Math.sin(t * 1.6) > 0 ? 0.6 : -0.6 })], ['tuck', () => ({ boost: true })]]) for (const dy of [-0.4, -0.2, 0, 0.2, 0.4]) {
+    for (const id of ['below-birg', 'birg', 'schiltgrat']) for (const [name, f] of [['no input', () => ({})], ['slalom', (t) => ({ moveX: Math.sin(t * 1.6) > 0 ? 0.6 : -0.6 })], ['tuck', () => ({ boost: true })]]) for (const dy of [-0.4, -0.2, 0, 0.2, 0.4]) {
       const s = G(), q = PLACES.find((p) => p.id === id); s.at(q.x, q.z, q.yaw + dy); s.set('ski'); s.run(60, f); runs++;
       for (const e of s.ev) if (e.type === 'crash') { rows[`${name} ${e.kind}`] = (rows[`${name} ${e.kind}`] || 0) + 1; if (e.kind === 'tree') trees++; if (e.kind === 'building') houses++; }
     }

@@ -120,6 +120,14 @@ export class SkySystem {
     this._compose(this.light, this.grey, this.look ||= newLook()); this._direct(this.hour); this.maps.bakeNow(this.lightDir); this._environment(this.look); this._show();
   }
 
+  /** Set the light now on screen aside, baked mountain shadows included. `recall` brings it back within a frame, `forget` frees the memory (about 20 MB). */
+  keep() { return { hour: this.hour, grey: this.grey, light: this.light, maps: this.maps.keep() }; }
+  recall(k) {
+    this.plan = { hour: (this.hour = k.hour), grey: (this.grey = k.grey) }; this.next = this.to = null; this._compose((this.light = k.light), k.grey, this.look); this._direct(k.hour); this.maps.recall(k.maps); this._environment(this.look); this._show();
+    this._last.set(1e9, 0, 0); // the eye is used to it already
+  }
+  forget(k) { for (const t of k.maps) t.dispose(); }
+
   /** The moving light. A moment ahead is prepared in small pieces: the sky in a worker, the mountain shadows a strip a frame. Then the picture fades over to it. */
   _advance(dt) {
     if (dt === 0) { if (++this._still > 3 && (this.hour !== this.plan.hour || this.grey !== this.plan.grey)) this._jump(); return; } // paused, with a setting being changed

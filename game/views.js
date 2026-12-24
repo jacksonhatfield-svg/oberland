@@ -40,28 +40,28 @@ export class Views {
       this.focus.y = Math.max(pos.y + 12, ...this.crowns.map((t) => t.top)) + 4; this._bestHeading(pos, sunDir);
     }
     // drift only as far each way as the camera has room, so it never has to jump out of something
-    const room = this._clear(this.home, 0.1, 8), reach = (side) => { let a = 0; while (a < 0.6 && this._clear(this.home + side * (a + 0.1), 0.1, 8) >= room) a += 0.05; return a; };
-    this.dist = Math.max(1.8, 8 * room - 0.3); const left = reach(-1), right = reach(1); this.home += (right - left) / 2; this.sweep = (left + right) / 2;
+    const room = this._clear(this.home, this.tilt, 8), reach = (side) => { let a = 0; while (a < 0.6 && this._clear(this.home + side * (a + 0.1), this.tilt, 8) >= room) a += 0.05; return a; };
+    this.dist = Math.max(1.8, 8 * room - 0.3); const left = reach(-1), right = reach(1); const shift = clamp((right - left) / 2, -0.1, 0.1); this.home += shift; this.sweep = Math.min(left + shift, right - shift);
   }
   /** Set `home` to the heading with the best view and return how much room the camera has there. */
   _bestHeading(pos, sunDir) {
     const terrain = this.world.terrain, peak = Math.atan2(JUNGFRAU.x - pos.x, JUNGFRAU.z - pos.z); let best = -Infinity;
-    for (let i = 0; i < 32; i++) {
-      const yaw = peak + (i / 32) * Math.PI * 2; let score = Math.cos(yaw - peak) * 1.1;
-      for (const o of [-0.5, 0, 0.5]) score += this._clear(yaw + o, 0.1, 8) * 1.6;
+    for (let i = 0; i < 64; i++) { // the second round looks from higher up, for a slope that rises behind the rider
+      const yaw = peak + (i / 32) * Math.PI * 2, tilt = i < 32 ? 0.1 : 0.4; let score = Math.cos(yaw - peak) * 1.1 - (tilt - 0.1);
+      for (const o of [-1, 0, 1]) score += this._clear(yaw + o * (i < 32 ? 0.5 : 0.1), tilt, 8) * 1.6;
       for (const d of [30, 80, 180, 400]) { // ground rising close in front of the lens hides the valley
         const rise = (terrain.height(pos.x + Math.sin(yaw) * d, pos.z + Math.cos(yaw) * d) - this.focus.y) / d; score -= Math.max(0, rise) * 1.6;
       }
       if (sunDir) score -= Math.abs(Math.sin(yaw) * sunDir.x + Math.cos(yaw) * sunDir.z) * 0.5; // light from the side shapes the snow
-      if (score > best) { best = score; this.home = yaw; }
+      if (score > best) { best = score; this.home = yaw; this.tilt = tilt; }
     }
-    return this._clear(this.home, 0.1, 8);
+    return this._clear(this.home, this.tilt, 8);
   }
   title(dt) {
     this.t += dt; const c = this.camera, yaw = this.home + Math.sin(this.t * 0.07) * this.sweep;
-    this._place(yaw, 0.1, this.dist); this._fov(46);
+    this._place(yaw, this.tilt, this.dist); this._fov(46);
     // aim beside the rider, so the title has the left of the picture and the rider the right, and a little up at the peaks
-    const side = this.dist * 0.2; _pos.copy(this.focus); _pos.x += Math.cos(yaw) * side; _pos.z -= Math.sin(yaw) * side; _pos.y += this.dist * 0.1;
+    const side = this.dist * 0.2; _pos.copy(this.focus); _pos.x += Math.cos(yaw) * side; _pos.z -= Math.sin(yaw) * side; _pos.y += this.dist * (0.07 + this.tilt * 0.3);
     c.lookAt(_pos); c.updateMatrixWorld();
   }
   _place(yaw, pitch, dist) {

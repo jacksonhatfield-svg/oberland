@@ -7,7 +7,7 @@ import { choice } from './settings.js';
 
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
 // cover: scattered cloud; shade: strength of cloud shadows; grey: closed sky; murk: light lost per metre; fall: snowflakes; deck: cloud in the valley; wind in m/s
-const KINDS = {
+export const KINDS = {
   clear: { cover: 0.44, shade: 0, grey: 0, murk: 0, fall: 0, deck: 0, wind: 3 },
   changing: { cover: 0.60, shade: 0.86, grey: 0.10, murk: 0.000012, fall: 0, deck: 0, wind: 8 },
   snow: { cover: 0.70, shade: 0, grey: 1, murk: 0.00085, fall: 1, deck: 0, wind: 5 },

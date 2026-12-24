@@ -63,7 +63,7 @@ export class Particles {
     if (dt > 0) for (let i = 0; i < this.max; i++) {
       const k = i * 4; if (data[k] <= 0) continue; alive++; const j = i * 3, grain = data[k + 3] > 2; data[k] -= dt * rate[i];
       const f = Math.exp(-drag[i] * dt); vel[j] *= f; vel[j + 2] *= f; vel[j + 1] = grain ? vel[j + 1] - 9.8 * dt : vel[j + 1] * f - 1.5 * dt; pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt;
-    }
+    } else alive = +this.points.visible; // frozen, not gone
     this.points.visible = alive > 0; if (!alive) return; this.aPos.needsUpdate = this.aData.needsUpdate = true;
     if (sky) snowLight(sky, this.uniforms.uSun.value, this.uniforms.uAmb.value);
   }
