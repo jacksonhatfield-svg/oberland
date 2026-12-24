@@ -27,7 +27,7 @@ export class AdaptiveResolution {
     if (dt > 0.25) { this.hold(1); return false; }
     if (this.skip > 0) { this.skip -= dt; return false; }
     this.slow += Math.min(dt, this.target * 2); this.sum += dt; if (++this.n < FRAMES) return false; // a longer frame is a hitch and says nothing about the card
-    const mean = this.slow / FRAMES, seconds = this.sum; this.n = this.sum = this.slow = 0; this.trend += (mean - this.trend) * 0.25; if (mean < this.target * 0.85 && this.target > this.best) { this.target = this.best; this.trend = mean; } // the display or the processor is quicker again
+    const mean = this.slow / FRAMES, seconds = this.sum; this.n = this.sum = this.slow = 0; this.trend += (mean - this.trend) * 0.25; if (this.target > this.best && mean < Math.max(this.target * 0.85, this.best * 1.05)) { this.target = this.best; this.trend = mean; } // the display or the processor is quicker again
     if (mean > this.target * SLOW || this.trend > this.target * LATE) {
       this.good = 0; const over = this.tried; this.tried = false;
       if (over) { this.wait = Math.min(LONGEST, this.wait * 2); return this._set(this.ratio - STEP); }

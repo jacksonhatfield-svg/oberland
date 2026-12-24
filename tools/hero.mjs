@@ -24,6 +24,18 @@ const TESTS = {
     const s = hero(3590, 5464, 1.6); s.go(0.6, { jump: true }, ['jump']); s.go(1, {}); ok('a key lost with the window does not launch', s.p.onGround && !s.has('launch'), '');
   },
 
+  // where people really launch from: the seats of the bar, every arrival spot, and anywhere in the villages, with railings and bridges in the way
+  async away({ hero, ok, terrain, world }) {
+    const { terrace, lane, lauterbrunnen } = await import('../game/village/plan.js'), { addSolids } = await import('../game/village/ground.js'), { crossings, addCrossings } = await import('../game/crossings.js'), { PLACES } = await import('../game/places.js');
+    const plans = [terrace, lane, lauterbrunnen].map((f) => f(terrain)); addSolids(world.collision, plans.map((p) => p.site)); addCrossings(world.collision, crossings(terrain));
+    const go = (x, z, yaw, y, held) => { const s = hero(x, z, yaw); if (y != null) s.p.pos.y = y; s.go(0.1, {}); if (!s.p.onGround) return null; s.go(held, { jump: true }, ['jump']); if (!s.p.onGround) return null; s.go(DT, {}, [], ['jump']); s.go(1, {}); return !s.has('impact'); };
+    const spots = [...plans[0].seats.map((q) => [`the seat ${q.id}`, q.out[0], q.out[2], q.yaw, q.out[1]]), ...PLACES.filter((q) => !q.alt && !q.edge).map((q) => [q.name, q.x, q.z, q.yaw])], bad = [];
+    for (const [name, x, z, yaw, y] of spots) for (const held of [0.4, 1.3]) for (const turn of [0, 1.6, 3.1, 4.7]) if (go(x, z, yaw + turn, y, held) === false) bad.push(`${name} ${turn}`);
+    ok('a launch from a seat or an arrival spot hits nothing', !bad.length, bad.join(', ') || `${spots.length} places, four ways, two strengths`);
+    const d = dice(7), out = []; let hits = 0, n = 0; for (const id of ['murren', 'wengen', 'gimmelwald', 'lauterbrunnen']) { const q = PLACES.find((k) => k.id === id); let h = 0; for (let i = 0; i < 60; i++) { const a = d() * 6.283, r = 8 + d() * 90, was = go(q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, d() * 6.283, null, 1.3); if (was == null) continue; n++; if (!was) h++; } hits += h; out.push(`${q.name} ${h}`); }
+    ok('nor from most places in a village', hits / n < 0.03, `${hits} of ${n}: ${out.join(', ')}`);
+  },
+
   speeds({ hero, ok }) {
     const at = (inp, sec) => { const s = hero(4000, 6500, Math.PI, 0, 4600); s.go(sec, inp); return s; };
     const calm = at({ moveY: 1 }, 1.6).p.vel.length() * 3.6, fast = at({ moveY: 1 }, 9).p.vel.length() * 3.6, top = at({ moveY: 1, boost: true }, 3).p.vel.length() * 3.6;

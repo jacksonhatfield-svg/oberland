@@ -6,6 +6,7 @@ import { fwd, right, damp, clamp, wrap, lerpAngle, groundUnder, normalOf, walkSt
 
 export const SOUND = 343, HIP = 0.92;
 const CALM = 56, FAST = 250, SUPER = 1111, CEILING = 6200, RIM = 70, REST = 0.12; // m/s; metres; REST: how far the lens looks down when the player means straight ahead
+const CLEAR = 90, ROUND = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]; // metres of the way up that are looked over before a launch, and how far round it may be
 const TAP = 0.2, FULL = 1.1; // seconds a key is held: below one it is a tap, at the other nothing more is gained
 const LOOK = [0.02, 0.045, 0.075, 0.11, 0.15, 0.195, 0.245, 0.3, 0.36, 0.43, 0.51, 0.6, 0.7, 0.8, 0.9, 1], AROUND = [0.22, 0.45, 0.72, 1.02, 1.35]; // where along the way ahead, and how far to either side, the ground is felt
 const NONE = new Set(), foot = { moveX: 0, moveY: 0, boost: false, pressed: NONE, released: NONE }, STILL = { moveX: 0, moveY: 0, boost: false, pressed: NONE, released: NONE }, NO_JUMP = { noJump: true };
@@ -139,11 +140,20 @@ function fly(p, inp, dt, world) {
   if (was < SOUND && v >= SOUND) { if (!p.boomed) { p.boomed = true; dir.copy(vel).multiplyScalar(1 / v); tell(world, 'boom', p, { speed: v, nx: dir.x, ny: dir.y, nz: dir.z }); } } else if (v < SOUND * 0.8) p.boomed = false;
 }
 
-/** Up and away along the look, or as steeply as the slope ahead asks for. */
+/** Up and away along the look, or as steeply as the slope ahead, the railing in front and the houses behind it ask for; with a wall in his face, round it. */
 function leave(p, world, power) {
-  const yaw = world.camYaw + p.swing, T = world.terrain, { pos } = p, up = clamp(Math.max(REST - world.camPitch, 0.3, steepest(T, pos.x, pos.y + 1, pos.z, yaw, 320, 3) + 0.08), 0.3, 1.45), c = Math.cos(up), v = 70 + 130 * power;
-  p.vel.set(Math.sin(yaw) * c, Math.sin(up), Math.cos(yaw) * c).multiplyScalar(v); p.up = Math.max(0, up - (REST - world.camPitch)); p.upTo = p.up; p.feelT = 0.12; air(p); p.surge = 0.35 + 0.95 * power; p.surgeTop = FAST + (SUPER - FAST) * ease(power * 1.3 - 0.2); p.push = 0.2 + 0.2 * power; p.yaw = yaw; p.fast = true;
-  tell(world, 'launch', p, { power, nx: p.normal.x, ny: p.normal.y, nz: p.normal.z }); pos.y += 0.7; p.last = v;
+  const look = world.camYaw + p.swing, T = world.terrain, C = world.collision, { pos } = p, v = 70 + 130 * power, off = C.roof(pos.x, pos.z, pos.y + 12, null) > pos.y + 0.6 ? 0.7 : 1.9; let best = -1, up = 0, way = 0;
+  prev.copy(pos); prev.y += off;
+  for (const turn of ROUND) {
+    const yaw = look + turn, sx = Math.sin(yaw) * CLEAR, sz = Math.cos(yaw) * CLEAR;
+    for (let a = clamp(Math.max(REST - world.camPitch, 0.3, steepest(T, pos.x, pos.y + 1, pos.z, yaw, 320, 3) + 0.08), 0.3, 1.45); a < 1.5 && best < 1; a += 0.05) {
+      const c = Math.cos(a); axis.set(prev.x + sx * c, prev.y + Math.sin(a) * CLEAR, prev.z + sz * c); const f = C.built ? C.built(prev, axis, 0.7) : 1; if (f > best) { best = f; up = a; way = turn; }
+    }
+    if (best === 1) break;
+  }
+  const yaw = look + way, c = Math.cos(up);
+  p.vel.set(Math.sin(yaw) * c, Math.sin(up), Math.cos(yaw) * c).multiplyScalar(v); p.up = Math.max(0, up - (REST - world.camPitch)); p.upTo = p.up; p.way = p.wayTo = way; p.feelT = 0.12; air(p); p.surge = 0.35 + 0.95 * power; p.surgeTop = FAST + (SUPER - FAST) * ease(power * 1.3 - 0.2); p.push = 0.2 + 0.2 * power; p.yaw = yaw; p.fast = true;
+  tell(world, 'launch', p, { power, nx: p.normal.x, ny: p.normal.y, nz: p.normal.z }); pos.y += off; p.last = v;
 }
 function air(p) { p.mode = 'fly'; p.onGround = false; p.air = 0; p.wait = ''; p.gather = 0; p.rest = 0; }
 
