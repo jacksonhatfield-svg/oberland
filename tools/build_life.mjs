@@ -1,7 +1,7 @@
 // Builds public/life: people, animals and flyers with their motion, one colour sheet, and where everyone goes.
 // Bodies and motion capture come from Microsoft Rocketbox (MIT, https://github.com/microsoft/Microsoft-Rocketbox): put these files side by side in one folder:
 //   Male_Adult_10, Male_Adult_05, Female_Adult_04, Fire_Male_01 and the animals Cow_Brown_01, Goat_Brown_01, Sheep_White_01, Dog_GermanShepard_01 (.fbx and *_color.tga), and
-//   m_/f_ idle_neutral_01, m_/f_ walk_neutral, m_sit_chair_idle_neutral_01, m_drink_drinking, m_gestic_talk_relaxed_01 (.max.fbx).
+//   m_/f_ idle_neutral_01, m_/f_ walk_neutral, m_sit_chair_idle_neutral_01, m_drink_drinking, m_gestic_talk_relaxed_01, m_gestic_talk_neutral_01 (.max.fbx).
 // meshoptimizer is needed only here: npm install --no-save meshoptimizer, or point MESHOPT at a folder that has it. Then: node tools/build_life.mjs <folder>
 import { gzipSync } from 'zlib';
 import { mkdirSync, writeFileSync } from 'fs';
@@ -9,7 +9,7 @@ import { root, V } from './build_life/source.mjs';
 import { people, PART, SLOT, RIDER } from './build_life/people.mjs';
 import { clips, frames, still, rig } from './build_life/clips.mjs';
 import { beasts, birds, paraglider, wingsuit } from './build_life/animals.mjs';
-import { Table, WIDTH } from './build_life/rig.mjs';
+import { Table, WIDTH, BELLOWS } from './build_life/rig.mjs';
 import { W, H, sheets } from './build_life/atlas.mjs';
 import { streets, run, patch, open, ledges, clear, height, lip, flight } from './build_life/routes.mjs';
 
@@ -21,14 +21,14 @@ const rigs = { ...animals.rigs, ...wings.rigs };
 // ---- meshes: whole numbers in separate streams, which pack well
 const parts = [], put = (a) => { parts.push(Buffer.from(a.buffer, a.byteOffset, a.byteLength)); if (a.byteLength & 3) parts.push(Buffer.alloc(4 - (a.byteLength & 3))); }, byte = (x) => Math.max(0, Math.min(255, Math.round(x))), half = 2000;
 const HEAD = new Set(['Head', 'Neck2']), used = (m) => { const seen = new Map(), v = []; const t = m.t.map((f) => f.map((i) => { if (!seen.has(i)) { seen.set(i, v.length); v.push(m.v[i]); } return seen.get(i); })); return { v, t }; };
-const head = { meshes: [], clips: table.clips, stride: table.stride, rows: table.rows.length, part: PART, slot: SLOT };
+const head = { meshes: [], clips: table.clips, stride: table.stride, rows: table.rows.length, part: PART, slot: SLOT, hand: rig.names.indexOf('RightHand'), grip: [...frames.grip.p.toArray(), ...frames.grip.q.toArray()].map((x) => +x.toFixed(4)) }; // hand and grip: where a glass is held
 for (const [name, mesh] of Object.entries(meshes)) {
   const { v, t } = used(mesh), r = rigs[name] || rig, n = v.length, pos = new Int16Array(n * 4), nrm = new Int8Array(n * 4), uv = new Uint16Array(n * 2), paint = new Uint8Array(n * 4), bone = new Uint8Array(n * 4), weight = new Uint8Array(n * 4); let radius = 0;
   v.forEach((q, i) => {
     const o = i * 4, w = Object.entries(q.w).filter((e) => e[1] > 0.02).sort((a, b) => b[1] - a[1]).slice(0, 3), s = w.reduce((a, e) => a + e[1], 0); radius = Math.max(radius, q.p.length());
     q.p.toArray().forEach((x, k) => { pos[o + k] = Math.round(x * half); nrm[o + k] = Math.round(q.n.getComponent(k) * 127); }); uv[i * 2] = Math.round(q.uv[0] * 65535); uv[i * 2 + 1] = Math.round(q.uv[1] * 65535);
     (q.paint || [1, 1, 1]).forEach((x, k) => { paint[o + k] = byte(Math.sqrt(Math.max(0, x) / 2) * 255); }); paint[o + 3] = q.slot || 0; bone[o + 3] = q.part || 0;
-    let left = 255; w.forEach(([b, x], k) => { const g = k === w.length - 1 ? left : byte(x / s * 255); left -= g; const at = r.names.indexOf(b); if (at < 0 && b !== 'Root') throw new Error(`${name}: no bone ${b}`); bone[o + k] = at < 0 ? WIDTH - 1 : at; weight[o + k] = g; });
+    let left = 255; w.forEach(([b, x], k) => { const g = k === w.length - 1 ? left : byte(x / s * 255); left -= g; const at = b === 'Bellows' ? BELLOWS : r.names.indexOf(b); if (at < 0 && b !== 'Root') throw new Error(`${name}: no bone ${b}`); bone[o + k] = at < 0 ? WIDTH - 1 : at; weight[o + k] = g; });
     weight[o + 3] = byte(w.reduce((a, [b, x]) => a + (HEAD.has(b) ? x / s : 0), 0) * 255);
   });
   head.meshes.push({ name, v: n, t: t.length, radius: +radius.toFixed(2), head: (r.rest.Head || new V()).toArray().map((x) => +x.toFixed(3)) });

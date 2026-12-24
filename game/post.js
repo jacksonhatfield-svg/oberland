@@ -4,6 +4,7 @@ import { EffectComposer, RenderPass, EffectPass, Effect, EffectAttribute, BloomE
 import { N8AOPostPass } from 'n8ao';
 import { shared, ground, LM_BASE } from './lighting.js';
 import { SKY_GLSL } from './atmosphere.js';
+import { Film } from './photo.js';
 
 // Replaces NaN / infinite pixels with black. The exponent bits are tested because GPU compilers may optimise isnan() away.
 const FINITE_GLSL = 'vec3 finite(highp vec3 c) { return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : c; }';
@@ -53,12 +54,16 @@ const DECK_GLSL = /* glsl */ `
 class AerialPerspective extends Effect {
   constructor(camera) {
     super('AerialPerspective', /* glsl */ `
-      uniform mat4 uProjInv, uViewInv; uniform vec3 uCam, uSun, uGlow, uMistCol; uniform float uDensity, uMist, uMistTop, uExposure, uMurk;
+      uniform mat4 uProjInv, uViewInv; uniform vec3 uCam, uSun, uGlow, uMistCol; uniform vec4 uRush; uniform float uDensity, uMist, uMistTop, uExposure, uMurk;
       ${FINITE_GLSL} ${SKY_GLSL} ${DECK_GLSL}
       float path(float k) { return abs(k) < 1e-3 ? 1.0 : (1.0 - exp(-k)) / k; }
       void mainImage(const in vec4 rawColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
         vec3 col = finite(rawColor.rgb);
         vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); v /= v.w;
+        if (uRush.z > 0.0) { // at the speed of sound the edges of the picture stream away from where one is heading; the middle and the flyer stay sharp
+          vec2 q = uv - uRush.xy; float s = uRush.z * smoothstep(0.17, 0.85, length(q * vec2(uRush.w, 1.0))) * smoothstep(6.0, 18.0, -v.z);
+          if (s > 0.002) { float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); for (int i = 0; i < 7; i++) col += finite(textureLod(inputBuffer, clamp(uv - q * s * (float(i) + n) / 7.0, 0.0, 1.0), 0.0).rgb); col *= 0.125; }
+        }
         vec3 ray = (uViewInv * v).xyz - uCam; float d = max(length(ray), 0.01); vec3 dir = ray / d; float mu = max(dot(dir, uSun), 0.0);
         vec3 air = vec3(0.0); float lift = uDensity * exp(-(uCam.y - 800.0) / 2600.0); bool sea = uDeck.z > 0.0;
         if (depth < 1.0 || sea) air = skyColor(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.5 + 0.055, dir.z))) + uGlow * (pow(mu, 10.0) * 0.08 + pow(mu, 80.0) * 0.12);
@@ -83,7 +88,7 @@ class AerialPerspective extends Effect {
       attributes: EffectAttribute.DEPTH,
       uniforms: new Map([
         ['uProjInv', new THREE.Uniform(camera.projectionMatrixInverse)], ['uViewInv', new THREE.Uniform(camera.matrixWorld)], ['uCam', new THREE.Uniform(camera.position)],
-        ['uSun', new THREE.Uniform(new THREE.Vector3())], ['uGlow', new THREE.Uniform(new THREE.Color())], ['uMistCol', new THREE.Uniform(new THREE.Color())], ['uSkyLut', shared.uSkyLut],
+        ['uSun', new THREE.Uniform(new THREE.Vector3())], ['uGlow', new THREE.Uniform(new THREE.Color())], ['uMistCol', new THREE.Uniform(new THREE.Color())], ['uSkyLut', shared.uSkyLut], ['uRush', shared.uRush],
         ['uDensity', new THREE.Uniform(0.00003)], ['uMist', new THREE.Uniform(0)], ['uMistTop', new THREE.Uniform(860)], ['uExposure', new THREE.Uniform(0.3)], ['uMurk', new THREE.Uniform(0)],
         ['uDeck', new THREE.Uniform(new THREE.Vector4(1400, 1080, 0, 80))], ['uDeckMove', new THREE.Uniform(new THREE.Vector2())], ['uDeckSun', new THREE.Uniform(new THREE.Vector3())], ['uDeckAmb', new THREE.Uniform(new THREE.Vector3())], ['uSunTo', new THREE.Uniform(new THREE.Vector3(0, 1, 0))],
         ['uFbm', shared.uFbm], ['uLightmap', shared.uLightmap], ['uWorldSize', shared.uWorldSize],
@@ -96,7 +101,7 @@ class AerialPerspective extends Effect {
 class Grade extends Effect {
   constructor() {
     super('Grade', /* glsl */ `
-      uniform vec3 uShadow, uLight; uniform float uSat, uContrast;
+      uniform vec3 uShadow, uLight; uniform float uSat, uContrast; uniform vec4 uFrame; // the middle and the size of the picture, when it is less than the window
       const mat3 IN = mat3(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859);
       const mat3 OUT = mat3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
       const mat3 TO2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956);
@@ -110,11 +115,11 @@ class Grade extends Effect {
         l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSat), vec3(0.0));
         c = max(FROM2020 * pow(max(OUT * c, vec3(0.0)), vec3(2.2)) * 1.05, vec3(0.0));
         c = min(c * (1.0 + 0.2 * smoothstep(0.32, 0.75, dot(c, vec3(0.2126, 0.7152, 0.0722)))), vec3(1.0)); // the film curve alone leaves sunlit snow grey: open up the top
-        vec2 q = (uv - 0.5) * vec2(1.0, 0.85); c *= 1.0 - smoothstep(0.12, 0.62, dot(q, q)) * 0.42;
+        vec2 q = (uv - uFrame.xy) * uFrame.zw * vec2(1.0, 0.85); c *= 1.0 - smoothstep(0.12, 0.62, dot(q, q)) * 0.42;
         float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
         outputColor = vec4(max(c + n * (0.3 + sqrt(c)) / 200.0, 0.0), inputColor.a);
       }`, {
-      uniforms: new Map([['uShadow', new THREE.Uniform(new THREE.Color(1, 1, 1))], ['uLight', new THREE.Uniform(new THREE.Color(1, 1, 1))], ['uSat', new THREE.Uniform(1.22)], ['uContrast', new THREE.Uniform(1.30)]]),
+      uniforms: new Map([['uShadow', new THREE.Uniform(new THREE.Color(1, 1, 1))], ['uLight', new THREE.Uniform(new THREE.Color(1, 1, 1))], ['uSat', new THREE.Uniform(1.22)], ['uContrast', new THREE.Uniform(1.30)], ['uFrame', new THREE.Uniform(new THREE.Vector4(0.5, 0.5, 1, 1))]]),
     });
   }
 }
@@ -132,7 +137,8 @@ export class Post {
     lum.fragmentShader = lum.fragmentShader.replace('void main()', `${FINITE_GLSL}\nuniform float uExposure;\nvoid main()`).replace(read, `${read}texel.rgb=min(finite(texel.rgb)*uExposure,vec3(40.0));`);
     lum.uniforms.uExposure = this.aerial.uniforms.get('uExposure');
     this.grade = new Grade();
-    this.composer.addPass(new EffectPass(camera, this.aerial, this.bloom, this.grade));
+    this.main = new EffectPass(camera, this.aerial, this.bloom, this.grade); this.film = new EffectPass(camera, new Film()); this.film.enabled = false; this.gain = 1;
+    this.composer.addPass(this.main); this.composer.addPass(this.film);
     this.setQuality(quality);
   }
 
@@ -147,8 +153,12 @@ export class Post {
     if (this.ao) { this.ao.enabled = !!quality.ao; if (quality.ao) this.ao.setQualityMode(quality.ao); }
     if (quality.smaa && !this.smaa) { this.smaa = new EffectPass(this.camera, new SMAAEffect({ preset: SMAAPreset.HIGH })); this.composer.addPass(this.smaa); }
     if (this.smaa) this.smaa.enabled = !!quality.smaa;
-    const last = this.composer.passes.filter((p) => p.enabled).at(-1); for (const p of this.composer.passes) p.renderToScreen = p === last;
+    this._order();
   }
+  _order() { const last = this.composer.passes.filter((p) => p.enabled).at(-1); for (const p of this.composer.passes) p.renderToScreen = p === last; }
+  /** Photo mode: soft focus and film, and a vignette that belongs to the frame of the picture rather than the window. */
+  photo(on) { shared.uRush.value.z = 0; this.film.enabled = on; this._order(); if (!on) this.frame(0.5, 0.5, 1, 1); }
+  frame(x, y, w, h) { this.grade.uniforms.get('uFrame').value.set(x, y, w, h); }
 
   setSky(sky) {
     const u = this.aerial.uniforms, g = this.grade.uniforms, { day, warm } = sky, dusk = warm * day, night = 1 - day, h = sky.shown;
@@ -166,11 +176,20 @@ export class Post {
 
   setSize(w, h) { this.composer.setSize(w, h); }
 
+  /** Have the shaders of the finish built while the valley is still going up. Resolves when they are ready. */
+  compile() {
+    const { composer, camera, bloom, smaa } = this, renderer = composer.getRenderer(), was = renderer.getRenderTarget(), jobs = [], blur = bloom.mipmapBlurPass, edges = smaa?.effects[0];
+    const build = (pass, material = pass.fullscreenMaterial) => { const own = pass.fullscreenMaterial; pass.fullscreenMaterial = material; renderer.setRenderTarget(pass.renderToScreen ? null : composer.inputBuffer); jobs.push(renderer.compileAsync(pass.scene, camera)); pass.fullscreenMaterial = own; };
+    for (const p of composer.passes) if (p.enabled && p.fullscreenMaterial) build(p);
+    build(bloom.luminancePass); build(blur, blur.downsamplingMaterial); build(blur, blur.upsamplingMaterial); if (this.smaa?.enabled) { build(edges.edgeDetectionPass); build(edges.weightsPass); }
+    renderer.setRenderTarget(was); return Promise.all(jobs);
+  }
+
   render(dt) {
     // Depth precision is set almost entirely by the near plane, so push it out as far as the nearest thing (the rider, or the ground) allows.
     if (this.sky && this.sky.version !== this.version) this.setSky(this.sky);
     if (this.sky) { const u = this.aerial.uniforms, d = this.sky.deck; u.get('uMurk').value = this.sky.murk; u.get('uDeck').value.set(d.top, d.base, d.density, d.billow); u.get('uDeckMove').value.set(d.x, d.z); }
-    if (this.sky) this.aerial.uniforms.get('uExposure').value = 0.56 * this.sky.exposure * this.sky.adapt;
+    if (this.sky) this.aerial.uniforms.get('uExposure').value = 0.56 * this.sky.exposure * this.sky.adapt * this.gain;
     const c = this.camera, p = c.position, room = Math.min(p.distanceTo(shared.uFocus.value) * 0.16, (p.y - ground.height(p.x, p.z)) * 0.4, 3), near = Math.max(0.4, Math.round(room * 5) / 5);
     if (!c.userData.near && Math.abs(c.near - near) > 0.15) { c.near = near; c.updateProjectionMatrix(); }
     this.composer.render(dt);

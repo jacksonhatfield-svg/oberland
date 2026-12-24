@@ -2,7 +2,8 @@
 // valley, and the surrounding peaks out to 16 km with eroded relief added on the graphics card.
 import * as THREE from 'three';
 import { shared, ground, patchLit, LM_BASE } from './lighting.js';
-import { DetailTextures } from './detail.js';
+import { DetailTextures, SWARD_TILE } from './detail.js';
+import { MEADOW_GLSL } from './meadow.js';
 import { Grass } from './grass.js';
 import { Horizon } from './horizon.js';
 
@@ -35,7 +36,7 @@ export class Terrain {
     this._buildLightmapper();
     this._buildMesh();
     this._buildFar();
-    this.grass = new Grass(this); this.group.add(this.grass.mesh);
+    this.grass = new Grass(this, data.features.obbs); this.group.add(this.grass.group);
   }
 
   /** Redraw every texture that was made on the graphics card. The caller then re-bakes the light. */
@@ -138,7 +139,7 @@ export class Terrain {
   _buildMesh() {
     this.uniforms = {
       tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tAlbedo: { value: this.tAlbedo }, tLines: { value: this.tLines }, tCover: { value: this.tCover },
-      uTexel: { value: this.cell }, uN: { value: this.n }, uTreeFar: { value: 2600 },
+      uTexel: { value: this.cell }, uN: { value: this.n }, uTreeFar: { value: 2600 }, uDrift: { value: new THREE.Vector2() },
     };
     const mat = this._surface('terrain', this.uniforms, /* glsl */ `
         uniform highp sampler2D tHeight; uniform float uTexel; uniform float uN;
@@ -152,8 +153,8 @@ export class Terrain {
   }
 
   _surface(key, uniforms, vertexPars, chunk, lightmap) {
-    return patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
-      key, uniforms: { ...uniforms, tRock: { value: this.detail.rock }, tSnowD: { value: this.detail.snow }, tTurf: { value: this.detail.turf } }, vertexPars, lightmap,
+    const mat = patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
+      key, uniforms: { ...uniforms, tRock: { value: this.detail.rock }, tSnowD: { value: this.detail.snow }, tTurf: { value: this.detail.turf }, tLush: { value: this.detail.lush }, tShort: { value: this.detail.short } }, vertexPars, lightmap,
       vertex: lightmap ? `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0), w.y); }` : /* glsl */ `
         { vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; w += step(0.5, w); // onto the survey points, so the drawn ground is the ground underfoot
           float y = hAt(w) - 0.045 * smoothstep(16.0, 5.0, distance(w, uFocus.xz)); // a flat triangle can stand a hand higher than the ground: keep skis and boots out of it
@@ -161,7 +162,10 @@ export class Terrain {
           transformed = vec3(w.x, y, w.y); }`,
       fragmentPars: (lightmap ? '#define FAR_TERRAIN\n' : '') + TERRAIN_PARS, fragmentColor: TERRAIN_FRAG, fragmentRough: 'roughnessFactor = tRough;',
       fragmentNormal: 'normal = unit( mat3( viewMatrix ) * tN );', fragmentEmissive: TERRAIN_GLOW,
-    });
+    }), compile = mat.onBeforeCompile;
+    // turf is a volume of blades, not a skin: without this a flat meadow mirrors the sky at a low angle and looks like dust
+    mat.onBeforeCompile = (shader) => { compile(shader); shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nfloat gloss_ = 1.0 - 0.92 * tLeaf; material.specularF90 *= gloss_; material.specularColor *= gloss_; material.specularColorBlended *= gloss_;'); };
+    return mat;
   }
 
   _lods(levels, chunk, max, mat) {
@@ -185,7 +189,7 @@ export class Terrain {
     if (looked) { this._look(this.lods, CHUNK, this.chunksPerSide, 0, this.chunkMax, 2); this._look(this.farLods, FAR_CHUNK, this.farChunks, this.farOrigin, this.farMax, 0); }
     this._select(this.lods, CHUNK, this.chunksPerSide, 0, this.chunkMin, this.chunkMax, p, LOD_DIST.length, this.lodDist);
     this._select(this.farLods, FAR_CHUNK, this.farChunks, this.farOrigin, this.farMin, this.farMax, p, 0, FAR_DIST);
-    this.grass.update(camera);
+    this.grass.update(camera, this.frustum);
     for (const f of this.followers) f(camera, this.frustum, this.horizon, looked);
     if (this._strip < STRIPS) this._bakeStrip();
   }
@@ -341,20 +345,15 @@ function gridWithSkirt(cells) {
   return { pos: new Float32Array(verts), idx: verts.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx) };
 }
 
-// spring grass: fresh in the hay meadows, straw where the snow has just gone, olive on the high pasture
-export const TURF_GLSL = /* glsl */ `
-vec3 turfColor(vec4 nA, vec4 nB, float y){ vec3 g = mix(vec3(0.060, 0.122, 0.018), vec3(0.104, 0.146, 0.026), smoothstep(0.42, 0.66, nB.b));
-  return mix(g, vec3(0.15, 0.135, 0.062), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }`;
-
 const TERRAIN_PARS = /* glsl */ `
-${TURF_GLSL}
+${MEADOW_GLSL}
 #ifdef FAR_TERRAIN
   uniform sampler2D tFarNormal; uniform float uOrg;
 #else
-  uniform sampler2D tNormal, tAlbedo, tLines, tCover; uniform float uTreeFar;
+  uniform sampler2D tNormal, tAlbedo, tLines, tCover, tLush, tShort; uniform float uTreeFar; uniform vec2 uDrift;
 #endif
   uniform sampler2D tRock, tSnowD, tTurf;
-  vec3 tN; float tRough, tSnow, tDist;
+  vec3 tN; float tRough, tSnow, tDist, tLeaf;
 #ifndef FAR_TERRAIN
   /** Cubic B-spline through the 2 m masks, so an edge is a clean curve up close: road, its slope per metre, and rail. */
   vec4 roadAt(vec2 uv){
@@ -372,7 +371,11 @@ const TERRAIN_FRAG = /* glsl */ `
 {
   float dist = tDist = distance(vWPos, cameraPosition);
   vec3 px = dFdx(vWPos), py = dFdy(vWPos);
-  vec2 skew = vWPos.xz + vWPos.y * vec2(0.73, -0.47); // slanted, so noise does not smear down vertical walls
+#ifdef FAR_TERRAIN
+  vec2 skew = vWPos.xz;
+#else
+  vec2 skew = vWPos.xz + vWPos.y * vec2(0.36, -0.23); // slanted, so noise does not smear down vertical walls; no more than this, or it smears down every slope of 45 degrees instead
+#endif
   vec4 nA = texture2D(uFbm, skew / 4400.0), nB = texture2D(uFbm, skew / 410.0);
 #ifdef FAR_TERRAIN
   vec4 fn = texture2D(tFarNormal, (vWPos.xz - uOrg) / uWorldSize);
@@ -392,21 +395,37 @@ const TERRAIN_FRAG = /* glsl */ `
 
 #ifndef FAR_TERRAIN
   // --- turf, soil and forest floor, coloured by the aerial photo
-  float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 500.0 ? textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b : 0.5;
-  float lum = dot(alb, vec3(0.3, 0.55, 0.15));
-  float forest0 = smoothstep(0.15, 0.75, cov.r), green = smoothstep(0.0, 0.18, (alb.g - max(alb.r, alb.b)) / max(lum, 0.01));
-  green = max(green, 0.6 * (1.0 - smoothstep(1500.0, 1900.0, vWPos.y))); // trodden village ground still has grass in it
-  if (rock < 0.99 && near > 0.0 && vWPos.y < uSnowLine + 420.0) {
-    vec4 t = textureGrad(tTurf, vWPos.xz / 0.95, px.xz / 0.95, py.xz / 0.95); t.rg = mix(vec2(0.5), t.rg, 0.35 + 0.65 * green); vec2 b = textureGrad(tTurf, vWPos.zx / 11.0, px.zx / 11.0, py.zx / 11.0).rg * 2.0 - 1.0;
-    turfH = mix(0.5, t.b, near); peb = mix(0.4, t.a, near);
-    tN = unit(nW - (vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.34 + vec3(b.y, 0.0, b.x) * (0.08 + 0.12 * green)) * near * (1.0 - rock));
+  float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 700.0 ? mix(textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b, 0.5, smoothstep(450.0, 700.0, dist)) : 0.5;
+  float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.30, 0.62, cov.r + (worn - 0.5) * 0.55 + (nB.g - 0.5) * 0.25) * step(0.02, cov.r) * (1.0 - 0.8 * smoothstep(0.3, 0.8, cov.g)); // the mask is 8 m coarse: give the edge of the wood its bays back
+  bool hidden = rock >= 0.99 || rock <= 0.0 && canopy <= 0.0 && lines.r + lines.g + lines.b < 0.02 && nW.y + (nB.g - 0.5) * 0.12 > 0.73 && vWPos.y > uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0 + 90.0; // under bare rock or full snow: the most of any view, and none of the turf would show
+  Sward S = Sward(alb, 0.0, 0.0, 0.0, 0.0); if (!hidden) S = sward(vWPos.xz, vWPos.y, nW.y, alb, textureLod(tAlbedo, uv, broadLod).rgb, lines.rgb, textureLod(tLines, uv, max(3.6, broadLod)).g, cov, nA, nB, worn, pix);
+  float lum = dot(alb, vec3(0.3, 0.55, 0.15)), green = S.grass, lay = 0.0, forest0 = canopy;
+  if (!hidden && near > 0.0) {
+    vec2 b = textureGrad(tTurf, vWPos.zx / 11.0, px.zx / 11.0, py.zx / 11.0).rg * 2.0 - 1.0; vec3 bump = vec3(b.y, 0.0, b.x) * (0.08 + 0.12 * green);
+    if (green < 0.98 || canopy > 0.02) { vec4 t = textureGrad(tTurf, vWPos.xz / 0.95, px.xz / 0.95, py.xz / 0.95); turfH = mix(0.5, t.b, near); peb = mix(0.4, t.a, near); bump += vec3(t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0) * 0.34 * (1.0 - 0.65 * green); }
+    if (green > 0.02) { // real blades in two lies of the same tile, swapped every stride or two so that it never repeats
+      float turn = smoothstep(0.42, 0.58, vnoise(vWPos.xz * 0.9) * 0.6 + vnoise(vWPos.zx * 0.37 + 40.0) * 0.4), lush = smoothstep(0.22, 0.42, S.tall + (worn - 0.5) * 0.3); const mat2 Q = mat2(0.36, 0.76, -0.76, 0.36); const float K = ${(1 / SWARD_TILE).toFixed(4)};
+      vec2 p0 = vWPos.xz * K, a0 = px.xz * K, b0 = py.xz * K, p1 = Q * p0 + 0.37, a1 = Q * a0, b1 = Q * b0; vec4 t = vec4(0.5, 0.1, 0.5, 0.5);
+      if (turn < 0.99) t = mix(lush > 0.0 ? textureGrad(tLush, p0, a0, b0) : t, lush < 1.0 ? textureGrad(tShort, p0, a0, b0) : t, 1.0 - lush);
+      if (turn > 0.01) { vec4 u = mix(lush > 0.0 ? textureGrad(tLush, p1, a1, b1) : t, lush < 1.0 ? textureGrad(tShort, p1, a1, b1) : t, 1.0 - lush); vec2 n = (u.ba * 2.0 - 1.0) * Q; u.ba = n * 0.5 / 0.84 + 0.5; t = mix(t, u, turn); } // vector times matrix turns the slope back
+      turfH = mix(turfH, mix(0.5, t.r, near), green); lay = clamp(t.g * (0.55 + 0.9 * S.dry) * near, 0.0, 1.0) * green; bump += vec3(t.b * 2.0 - 1.0, 0.0, t.a * 2.0 - 1.0) * 0.42 * green; }
+    tN = unit(nW - bump * near * (1.0 - rock));
   }
-  vec3 grass = turfColor(nA, nB, vWPos.y);
-  float tone = clamp(lum / 0.085, 0.45, 1.7);
-  vec3 col = mix(mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), grass * tone, green * 0.88);
+  float scree = 0.0; // stones that came off the wall lie in fans at its foot
+  if (slope > 0.05 && !hidden && vWPos.y < 1500.0) { scree = smoothstep(0.86, 0.70, unpackN(textureLod(tNormal, uv, 5.0).rg).y) * smoothstep(0.06, 0.15, slope) * smoothstep(0.50, 0.62, nB.r * 0.5 + nB.g * 0.25 + worn * 0.25 + (peb - 0.4) * 0.22 * near); green *= 1.0 - scree * 0.92; }
+  vec3 soil = mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), col = mix(mix(soil, vec3(0.27, 0.255, 0.23) * (0.45 + 1.0 * peb) * (0.7 + 0.6 * nB.b), scree), S.color, green);
   float bare = (1.0 - green) * (1.0 - forest0); col *= 1.0 + bare * (worn - 0.5) * 1.5; turfH = mix(turfH, 0.2 + 0.75 * peb, bare);
-  col *= (0.84 + 0.32 * nB.g) * (0.28 + 1.44 * turfH);
-  col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * 0.6);
+  col = mix(col, STRAW * mix(0.35, 1.1, smoothstep(0.25, 0.6, turfH)), lay * (0.32 + 0.45 * S.dry));
+  col *= mix(0.84 + 0.32 * nB.g, 1.0, green) * (0.28 + 1.44 * turfH);
+  if (green > 0.3 && dist < 700.0) { // waves of wind through standing hay, and drifts of flowers too far off to be drawn singly
+    float gust = textureLod(uFbm, (vWPos.xz - uDrift) / 160.0, 0.0).g; col *= 1.0 + (gust - 0.5) * 0.55 * smoothstep(0.35, 0.8, S.tall) * (1.0 - smoothstep(300.0, 700.0, dist));
+    float f = bloomDensity(nB, worn, S.tall, 0.0) * green * (1.0 - forest0), heads = f * smoothstep(8.0, 25.0, dist) * smoothstep(0.045, 0.015, pix);
+    if (heads > 0.0) col = mix(col, bloomColor(bloomKind(clamp(0.5 + (worn - 0.5) * 2.5, 0.0, 1.0), vWPos.y, S.tall, S.wet, 0.0, nB)), heads * 0.7 * smoothstep(0.80, 0.90, vnoise(vWPos.xz * 13.0))); // single heads, then only their colour
+    col = mix(col, mix(vec3(0.30, 0.24, 0.05), vec3(0.24, 0.20, 0.17), smoothstep(0.35, 0.65, nB.b)), f * 0.16 * smoothstep(20.0, 60.0, dist));
+  }
+  if (green > 0.02 && dist < 900.0) { vec2 q = vec2(0.81 * vWPos.x - 0.59 * vWPos.z, 0.59 * vWPos.x + 0.81 * vWPos.z), qa = vec2(0.81 * px.x - 0.59 * px.z, 0.59 * px.x + 0.81 * px.z), qb = vec2(0.81 * py.x - 0.59 * py.z, 0.59 * py.x + 0.81 * py.z); // tussocks and trodden places, down to a hand's width
+    float m = textureGrad(uFbm, vWPos.xz / 37.0, px.xz / 37.0, py.xz / 37.0).r + textureGrad(uFbm, q / 29.0, qa / 29.0, qb / 29.0).r - 1.0; col *= max(1.0 + green * m * (0.45 + 0.65 * smoothstep(4.0, 30.0, dist)) * (0.7 + 0.6 * S.tall), 0.3); }
+  col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * smoothstep(0.75, 0.6, nW.y) * 0.6);
   float forest = forest0, farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
   col = mix(col, mix(vec3(0.062, 0.046, 0.028), vec3(0.035, 0.050, 0.020), smoothstep(0.4, 0.6, nB.b)) * (0.35 + 1.3 * turfH), forest * 0.88);
   col = mix(col, vec3(0.021, 0.036, 0.019) * (0.45 + 0.7 * nB.g + 0.5 * cov.b), farForest);
@@ -414,12 +433,13 @@ const TERRAIN_FRAG = /* glsl */ `
   // --- roads, tracks, rails and stream beds
   float edgeN = (turfH - 0.5) * 0.5 + (nB.r - 0.5) * 0.35, road = smoothstep(0.34, 0.60, lines.r), rail = smoothstep(0.35, 0.7, lines.b), wet = smoothstep(0.15, 0.7, lines.g + edgeN * near), bank = 0.0; vec2 lean = vec2(0.0);
   float track = smoothstep(1000.0, 1250.0, vWPos.y), crisp = 1.0 - smoothstep(110.0, 190.0, dist), white = smoothstep(uSnowLine - 170.0, uSnowLine - 40.0, vWPos.y); // tarmac in the valley, gravel above
-  vec3 paved = mix(vec3(0.115, 0.112, 0.110) * (0.85 + 0.3 * nB.r), vec3(0.27, 0.245, 0.205) * (0.45 + 1.1 * peb), track) * (0.45 + 1.1 * worn);
+  if (lines.r > 0.02) track = max(track, 1.0 - smoothstep(0.20, 0.36, max(textureLod(tLines, uv, 2.0).r, lines.r - 0.62))); // and where it is no wider than a cart
+  vec3 paved = mix(vec3(0.150, 0.146, 0.136) * (0.85 + 0.3 * nB.r) * (0.80 + 0.40 * peb), vec3(0.25, 0.225, 0.185) * (0.45 + 1.1 * peb), track) * (0.62 + 0.76 * worn); road = mix(road, smoothstep(0.16, 0.42, lines.r) * 0.85, track);
   if (crisp > 0.0 && lines.r + lines.b > 0.02) { // up close: a clean edge, a gravelled shoulder, wheel tracks, and the snow the plough threw aside
-    vec4 f = roadAt(uv); rail = mix(rail, smoothstep(0.24, 0.32, f.w + (peb - 0.4) * 0.12 * near), crisp); f.xyz *= 1.0 - smoothstep(0.05, 0.3, f.w); float w = clamp(dot(abs(f.yz), abs(px.xz) + abs(py.xz)), 0.012, 0.2), e = f.x + (peb - 0.4) * 0.05 * (1.0 + track) * near, inside = smoothstep(0.36 - w, 0.36 + w, e);
-    float shoulder = smoothstep(0.17, 0.25, e + (nB.r - 0.5) * 0.12) * (1.0 - white), rut = smoothstep(0.10, 0.03, abs(f.x - 0.66)) * 0.7 + smoothstep(0.9, 1.0, f.x) * 0.25, kerb = smoothstep(0.045 + w, 0.02, abs(e - 0.395)) * (1.0 - track);
+    vec4 f = roadAt(uv); rail = mix(rail, smoothstep(0.24, 0.32, f.w + (peb - 0.4) * 0.12 * near), crisp); f.xyz *= 1.0 - smoothstep(0.05, 0.3, f.w); float w = clamp(dot(abs(f.yz), abs(px.xz) + abs(py.xz)), 0.012, 0.2), e = f.x + (peb - 0.4) * 0.05 * (1.0 + track) * near, rim = mix(0.36, 0.21, track), inside = smoothstep(rim - w, rim + w, e);
+    float shoulder = smoothstep(rim - 0.19, rim - 0.11, e + (nB.r - 0.5) * 0.12) * (1.0 - white), rut = smoothstep(0.10, 0.03, abs(f.x - 0.66)) * 0.7 + smoothstep(0.9, 1.0, f.x) * 0.25, kerb = smoothstep(0.045 + w, 0.02, abs(e - 0.395)) * (1.0 - track);
     col = mix(col, vec3(0.19, 0.175, 0.15) * (0.35 + 1.2 * peb), shoulder * 0.85 * crisp);
-    paved *= mix(1.0, 1.0 - 0.28 * rut + 0.10 * (nA.r - 0.5), crisp); paved = mix(paved, vec3(0.26, 0.255, 0.245) * (0.7 + 0.6 * peb), kerb * 0.75 * crisp);
+    paved *= mix(1.0, 1.0 - 0.28 * rut + 0.10 * (nA.r - 0.5), crisp); paved = mix(paved, vec3(0.21, 0.205, 0.19) * (0.6 + 0.8 * peb), kerb * 0.55 * crisp);
     road = mix(road, inside, crisp);
     float v = f.x + (nB.r - 0.5) * 0.12, h = smoothstep(0.02, 0.17, v) * smoothstep(0.42, 0.29, v), rise = (smoothstep(0.42, 0.29, v + 0.03) * smoothstep(0.02, 0.17, v + 0.03) - h) / 0.03; bank = h * white * crisp; lean = f.yz * rise * white * crisp * 0.9;
   }
@@ -430,9 +450,10 @@ const TERRAIN_FRAG = /* glsl */ `
 
   // --- limestone: bedded walls, read side-on across the face at up to three scales
   if (rock > 0.004) {
+    float groove = 0.0;
     vec2 aw = abs(nW.xz) + 1e-4; float side = smoothstep(0.32, 0.68, aw.x / (aw.x + aw.y)); // 1: the wall faces east or west
 #ifndef FAR_TERRAIN
-    if (dist < 900.0) { vec3 bN = unpackN(textureLod(tNormal, uv, 2.3).rg); // the 2 m survey only drapes over a wall; keep its broad shape
+    if (dist < 1800.0) { vec3 bN = unpackN(textureLod(tNormal, uv, 2.3).rg); groove = smoothstep(0.10, 0.45, 1.0 - dot(nW, bN)) * (1.0 - smoothstep(1200.0, 1800.0, dist)); // the 2 m survey only drapes over a wall; keep its broad shape
       nW = unit(mix(nW, bN, 0.85 * rock * (1.0 - smoothstep(500.0, 900.0, dist)) * (1.0 - smoothstep(0.2, 0.45, bN.y - nW.y)))); } // but the two sides of a gully average to level ground, which would grow moss
 #endif
     float bend = (nA.g - 0.5) * 60.0; vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.5, 0.5, 0.5, 0.0); vec3 g = vec3(0.0);
@@ -448,24 +469,28 @@ const TERRAIN_FRAG = /* glsl */ `
       if (close > 0.0) s2 = textureGrad(tRock, p / 9.0 + 0.17, a / 9.0, b / 9.0);
       r0 += s0 * k; r1 += s1 * k; r2 = mix(r2, s2, k); vec2 q = (s0.rg * 0.9 + s1.rg * 1.1 * mid + s2.rg * 1.5 * close - (0.45 + 0.55 * mid + 0.75 * close)) * 2.0; g += vec3(q, 0.0) * k; }
     r1 = mix(vec4(0.5, 0.5, 0.5, 0.0), r1, mid);
-    float cav = r0.b * 0.40 + r1.b * 0.40 + mix(0.5, r2.b, close) * 0.20;
+    float cav = mix(r0.b * 0.40 + r1.b * 0.40 + mix(0.5, r2.b, close) * 0.20, 0.72, groove * 0.7); // the pale sides of a narrow gully light each other
     vec3 rN = unit(nW + vec3(0.0, 0.12, 0.0) - g * 0.85);
     vec3 lime = mix(vec3(0.225, 0.207, 0.183), vec3(0.45, 0.402, 0.325), smoothstep(0.30, 0.68, r0.b * 0.55 + nB.b * 0.45));
     lime = mix(lime, vec3(0.42, 0.315, 0.20), smoothstep(0.56, 0.74, nB.g * 0.6 + nA.b * 0.4) * 0.65);       // iron-stained patches
     lime = mix(lime, vec3(0.20, 0.215, 0.235), smoothstep(0.54, 0.70, nA.g) * 0.55);                       // blue-grey marl
     float stain = smoothstep(0.25, 0.9, r0.a * 0.75 + r1.a * 0.55) * smoothstep(0.32, 0.55, slope);
-    lime *= vec3(1.05, 1.0, 0.93) * (0.30 + 1.40 * cav) * mix(1.0, 0.44, stain * 0.8);
+    lime *= vec3(1.05, 1.0, 0.93) * (0.30 + 1.40 * cav) * mix(1.0, 0.44, stain * 0.8 * (1.0 - groove));
     // grass and shrubs hold on wherever a ledge is wide enough, thinning out with height
-    float moss = smoothstep(0.30, 0.50, rN.y + (0.5 - cav) * 0.9 + (nB.r - 0.5) * 0.3) * smoothstep(1950.0, 1350.0, vWPos.y + (nA.b - 0.5) * 500.0) * (1.0 - stain);
+    float moss = smoothstep(0.30, 0.50, rN.y + (0.5 - cav) * 0.9 + (nB.r - 0.5) * 0.3) * smoothstep(1950.0, 1350.0, vWPos.y + (nA.b - 0.5) * 500.0) * (1.0 - stain) * (1.0 - groove);
     lime = mix(lime, vec3(0.070, 0.078, 0.032) * (0.3 + 1.4 * r2.b), moss * 0.80);
     ao = mix(1.0, clamp(0.35 + 1.3 * cav, 0.0, 1.0), rock); shelf = mix(shelf, rN.y + (cav - 0.5) * 0.4, rock);
-    col = mix(col, lime, rock); tN = unit(mix(tN, rN, rock)); tRough = mix(tRough, 0.80 - 0.35 * stain, rock);
+    col = mix(col, lime, rock); tN = unit(mix(tN, rN, rock)); lmSky = max(lmSky, 0.9 * groove * rock); tRough = mix(tRough, 0.80 - 0.35 * stain, rock);
   }
 
   // --- snow: lies on anything flat enough, higher on sunny southern slopes, blown thin on ribs and deep in hollows
   float sl = uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0;
-  float snow = smoothstep(sl - 45.0, sl + 60.0, vWPos.y + (0.5 - turfH) * 40.0);
-  snow = max(snow, smoothstep(sl - 260.0, sl - 20.0, vWPos.y) * smoothstep(0.53, 0.60, nB.g + (0.5 - turfH) * 0.1) * 0.92);
+#ifdef FAR_TERRAIN
+  float snow = max(smoothstep(sl - 45.0, sl + 60.0, vWPos.y), smoothstep(sl - 260.0, sl - 20.0, vWPos.y) * smoothstep(0.53, 0.60, nB.g) * 0.92);
+#else
+  vec2 lying = snowOn(vWPos.y, nW.z, nA, nB, worn, uSnowLine, (0.5 - turfH) * 0.1); float snow = lying.x;
+  col = mix(col, vec3(0.120, 0.098, 0.052) * (0.35 + 1.3 * turfH), lying.y * green * (1.0 - rock) * 0.45); // flattened, sodden grass where the snow has only just gone
+#endif
   float hold = mix(smoothstep(0.62, 0.72, nW.y + (nB.g - 0.5) * 0.12), smoothstep(0.50, 0.66, shelf), smoothstep(0.0, 0.5, rock));
 #ifdef FAR_TERRAIN
   hold = smoothstep(0.60, 0.74, shelf + (cavity - 0.5) * -0.30 + smoothstep(2400.0, 3600.0, vWPos.y) * 0.10);
@@ -487,7 +512,11 @@ const TERRAIN_FRAG = /* glsl */ `
     col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15), snow);
     tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }
-  tSnow = snow; lmSky = max(lmSky, 0.7 * (1.0 - smoothstep(0.35, 0.7, nW.y))) * max(ao, 0.6); // the baked value belongs to the foot of a wall; its face sees half the sky
+  tSnow = snow; tLeaf = 0.0;
+#ifndef FAR_TERRAIN
+  tLeaf = green * (1.0 - snow) * (1.0 - rock) * (1.0 - road) * (1.0 - wet) * (1.0 - forest0);
+#endif
+  lmSky = max(lmSky, 0.7 * (1.0 - smoothstep(0.35, 0.7, nW.y))) * max(ao, 0.6); // the baked value belongs to the foot of a wall; its face sees half the sky
   diffuseColor.rgb = col;
 }`;
 
@@ -495,6 +524,8 @@ const TERRAIN_FRAG = /* glsl */ `
 const TERRAIN_GLOW = /* glsl */ `
 // what the sunlit wall across the valley throws back onto steep rock in the shade
 totalEmissiveRadiance += diffuseColor.rgb * uLightCol * 0.045 * smoothstep(0.1, 0.5, uLightDir.y) * (1.0 - 0.7 * lmSun) * (1.0 - smoothstep(0.35, 0.75, tN.y));
+// and sun coming through the grass, as through the blades that stand on it
+totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 1.05, 0.55) * uLightCol * lmSun * tLeaf * (0.04 + 0.15 * smoothstep(0.15, 1.0, dot(unit(vWPos - cameraPosition), uLightDir)));
 if (tSnow > 0.01) {
   float nl = dot(tN, uLightDir);
   totalEmissiveRadiance += uLightCol * vec3(0.016, 0.030, 0.052) * tSnow * (0.25 + 0.75 * lmSun) * smoothstep(-0.55, 0.05, nl) * smoothstep(0.85, 0.05, nl);

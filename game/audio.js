@@ -6,11 +6,12 @@ import { Soundscape } from './soundscape.js';
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const rand = (a, b) => a + Math.random() * (b - a);
 const VOICES = 90; // one-shots sounding or waiting; ambient noise bursts are dropped beyond this
+const ROLL = 0.6; // seconds a barrel roll is heard
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]; // major pentatonic: any run of combo notes sounds deliberate
 
 /** Looping stereo noise, with the seam cross-faded so it never clicks. */
-function noise(ctx, kind, seconds) {
-  const n = Math.floor(ctx.sampleRate * seconds), fade = Math.floor(ctx.sampleRate * 0.25), buf = ctx.createBuffer(2, n, ctx.sampleRate);
+function noise(kind, seconds) {
+  const sampleRate = 48000, n = sampleRate * seconds, fade = sampleRate / 4, buf = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate });
   for (let ch = 0; ch < 2; ch++) {
     const raw = new Float32Array(n + fade); let a = 0, b = 0, c = 0, peak = 1e-6;
     for (let i = 0; i < raw.length; i++) {
@@ -25,6 +26,10 @@ function noise(ctx, kind, seconds) {
   }
   return buf;
 }
+
+const NOISE = { white: 3, pink: 5, brown: 6 }, noises = {}; // seconds of each
+/** Make the noise while the valley loads, one kind at a time, so the first press of Start does not wait for it. */
+export function* makeNoise() { for (const kind in NOISE) { noises[kind] ||= noise(kind, NOISE[kind]); yield; } }
 
 /** Two seconds of valley: a sparse early slap off the opposite wall, then a dull tail. */
 function valleyEcho(ctx) {
@@ -58,7 +63,7 @@ export class GameAudio {
     const soft = ctx.createBiquadFilter(); soft.type = 'highshelf'; soft.frequency.value = 5200; soft.gain.value = -7; soft.connect(limiter);
     this.master = gain(0, soft); this.world = gain(1, this.master);
     const echo = ctx.createConvolver(); echo.normalize = true; echo.buffer = valleyEcho(ctx); this.send = gain(1, echo); const back = gain(0.7, this.master); echo.connect(back); this.echo = back.gain;
-    this.buf = { white: noise(ctx, 'white', 3), pink: noise(ctx, 'pink', 5), brown: noise(ctx, 'brown', 6) };
+    for (const _ of makeNoise()); this.buf = noises;
 
     const voice = (kind, type, freq, q = 0.7) => {
       const src = ctx.createBufferSource(); src.buffer = this.buf[kind]; src.loop = true;
@@ -99,7 +104,7 @@ export class GameAudio {
     this.t += dt; this._tick = (this._tick || 0) + dt; if (this._tick < 1 / 45) return; dt = this._tick; this._tick = 0;
     if (!this.scape && world.weather) this.scape = new Soundscape(this, world.weather.game);
     const mood = world.weather?.now, still = (this.quiet = mood ? clamp(mood.fall + 0.6 * mood.deck) : 0), blow = mood ? clamp((mood.wind - 3) / 6) : 0; // falling snow and fog swallow sound; a change in the weather brings wind
-    const v = this.v, t = this.t, vis = player.vis, V = player.vel.length(), y = player.pos.y, ground = player.onGround, snow = world.terrain.snowAt(player.pos.x, player.pos.z, y);
+    const v = this.v, t = this.t, vis = player.vis, V = Math.min(130, player.vel.length()), y = player.pos.y, ground = player.onGround, snow = world.terrain.snowAt(player.pos.x, player.pos.z, y);
     const gust = 0.82 + 0.1 * Math.sin(t * 0.41) + 0.08 * Math.sin(t * 0.97 + 1.3) + 0.05 * Math.sin(t * 2.3);
     const high = clamp((y - 900) / 1900), flying = vis.pose === 'wing', chute = vis.pose === 'chute', sliding = ground && (vis.gear === 'ski' || vis.gear === 'board') && vis.pose !== 'tumble';
 
@@ -108,9 +113,11 @@ export class GameAudio {
     this._set(v.peaks.g, (0.03 + 0.13 * high) * gust * gust * (1 - 0.45 * still + 0.9 * blow), 0.5); this._set(v.hush.g, 0.05 * (mood?.fall || 0) * (0.85 + 0.15 * gust), 0.6); this._set(v.peaks.f, 380 + 130 * Math.sin(t * 0.23) + 60 * Math.sin(t * 0.61), 0.5); this._set(v.peaks.p, 0.5 * Math.sin(t * 0.17), 0.5);
 
     // --- air: in a ski jump the roar thins out at the top of the arc and builds again on the way down
-    const w = clamp(V / 75), apex = !ground && !flying && !chute ? 0.55 + 0.45 * clamp(Math.abs(player.vel.y) / 9) : 1, air = apex * gust * (1 - 0.25 * (vis.tuck || 0)) * (chute ? 0.7 : 1);
-    this._set(v.low.g, 0.7 * Math.pow(w, 1.3) * air); this._set(v.low.f, 130 + V * 5);
-    this._set(v.mid.g, 0.6 * Math.pow(w, 1.15) * air); this._set(v.mid.f, 360 + V * 13 * (0.92 + 0.08 * Math.sin(t * 5.1)));
+    const since = (t - (this.lastRoll ?? -9)) / ROLL, over = since < 1 ? Math.sin(Math.PI * since) : 0, round = since < 1 ? 0.7 * this.rollSide * Math.sin(2 * Math.PI * since) : 0; // in a barrel roll the body shades one ear, then the other
+    this._set(v.low.p, -round * 0.5, 0.04); this._set(v.mid.p, -round, 0.04);
+    const w = clamp(V / 75), apex = !ground && !flying && !chute ? 0.55 + 0.45 * clamp(Math.abs(player.vel.y) / 9) : 1, air = apex * gust * (1 - 0.25 * (vis.tuck || 0)) * (chute ? 0.7 : 1) * (1 - 0.45 * over);
+    this._set(v.low.g, 0.56 * Math.pow(w, 1.3) * air); this._set(v.low.f, 130 + V * 5);
+    this._set(v.mid.g, 0.48 * Math.pow(w, 1.15) * air); this._set(v.mid.f, 360 + V * 13 * (0.92 + 0.08 * Math.sin(t * 5.1)));
     this._set(v.high.g, 0.05 * Math.pow(clamp((V - 20) / 60), 1.5) * air);
     const beat = flying ? clamp((V - 14) / 45) : 0; this._set(v.flutter.g, 0.34 * beat); this._set(this.flapDepth, 0.26 * beat); this._set(this.flap.frequency, 10 + V * 0.17);
     this._set(v.rush.g, ground ? 0 : 0.5 * clamp(vis.prox || 0) * clamp(V / 45), 0.06); this._set(v.rush.f, 600 + V * 9);
@@ -132,8 +139,8 @@ export class GameAudio {
       const p = clamp(f.drop / 140, 0.3, 1) / (1 + Math.pow(d / 60, 1.6)); power += p; pan += p * (dx * c[0] + dy * c[1] + dz * c[2]) / Math.max(d, 20); near = Math.min(near, d);
     }
     const side = power > 1e-4 ? clamp(pan / power, -1, 1) * 0.75 : 0; power = Math.min(1.1, power);
-    this._set(v.fall.g, power * 0.55, 0.25); this._set(v.fall.p, side, 0.2); this._set(v.fall.f, 160 + 260 / (1 + near / 200), 0.3);
-    this._set(v.wash.g, power * 0.3, 0.25); this._set(v.wash.p, side, 0.2); this._set(v.wash.f, 350 + 3600 / (1 + near / 70), 0.3);
+    this._set(v.fall.g, power * 0.44, 0.25); this._set(v.fall.p, side, 0.2); this._set(v.fall.f, 160 + 260 / (1 + near / 200), 0.3);
+    this._set(v.wash.g, power * 0.24, 0.25); this._set(v.wash.p, side, 0.2); this._set(v.wash.f, 350 + 3600 / (1 + near / 70), 0.3);
 
     this.scape?.update(dt, player, world, camera, sky, still);
     // --- distant life on the green side of the snow line, by day
@@ -204,8 +211,13 @@ export class GameAudio {
     this._burst('pink', 'bandpass', 320, 1300, 0.32, 0.28, 0.12, { q: 0.6 }); this._burst('pink', 'lowpass', 1500, 180, 0.75, 0.006, 0.3, { delay: 0.36, echo: 0.6 }); this._tone('sine', 120, 45, 0.4, 0.005, 0.2, { delay: 0.36 });
   }
   touchdown() { if (!this._ready()) return; this.land(4); this._burst('pink', 'bandpass', 700, 260, 0.16, 0.12, 0.9, { q: 0.5 }); }
-  leap() { if (this._ready()) this._burst('pink', 'bandpass', 380, 900, 0.13, 0.05, 0.22, { q: 0.6 }); }
+  leap() { if (this._ready()) this._burst('pink', 'bandpass', 380, 900, 0.26, 0.05, 0.22, { q: 0.6 }); }
   exit() { if (this._ready()) this._burst('pink', 'bandpass', 240, 1000, 0.26, 0.5, 0.5, { q: 0.6 }); }
+  /** Going over: the wind drops as the body turns through it (see `update`) and comes back round the other side. */
+  roll(side = 1) {
+    if (!this._ready() || this.t - (this.lastRoll ?? -9) < ROLL * 0.6) return; this.lastRoll = this.t; this.rollSide = side;
+    this._burst('pink', 'bandpass', 240, 1150, 0.62, 0.26, 0.2, { q: 0.9, pan: -0.5 * side }); this._burst('pink', 'bandpass', 1250, 210, 0.7, 0.2, 0.42, { q: 0.9, pan: 0.5 * side, delay: 0.24 });
+  }
   near(distance = 10) {
     if (!this._ready() || this.t - this.lastNear < 0.35) return; this.lastNear = this.t;
     const k = clamp(1 - distance / 25, 0.25, 1), pan = Math.random() < 0.5 ? -0.6 : 0.6;

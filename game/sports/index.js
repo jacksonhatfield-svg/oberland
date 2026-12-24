@@ -4,12 +4,13 @@ import { ski, board } from './slide.js';
 import { wingsuit } from './wingsuit.js';
 import { superman } from './superman.js';
 import { pogo } from './pogo.js';
+import { supersonic } from './supersonic.js';
 import { Surface } from '../surface.js';
 import { Collision } from '../collision.js';
 import { Flow } from '../flow.js';
 import { Rewind } from '../rewind.js';
 
-export const SPORTS = [walk, ski, board, wingsuit, superman, pogo];
+export const SPORTS = [walk, ski, board, wingsuit, superman, pogo, supersonic];
 export const sportById = (id) => SPORTS.find((s) => s.id === id) || walk;
 const SPENDS = new Set(['ski', 'board', 'wingsuit']); // sports whose Shift spends Flow continuously
 const near = { id: -1, kind: null, distance: 0 };
@@ -19,7 +20,7 @@ export function initWorld(world, data) {
   world.reserved = data.reserved; world.surface = new Surface(world.terrain);
   world.collision = new Collision(data, world.terrain, world.buildings);
   world.flow = new Flow(world.events);
-  world.rewind = new Rewind();
+  world.rewind = new Rewind(world);
   world.events.on('spawn', () => { world.rewind.clear(); world.flow.reset(); }); // a new run: its past and its combo start here
 }
 
@@ -36,7 +37,7 @@ export function afterStep(p, world, dt) {
 function nearMiss(p, world, dt) {
   p.nearWait = Math.max(0, (p.nearWait || 0) - dt);
   if (p.touch > 0 || p.stun > 0) { p.nearWait = 0.5; p.nearD = 9; return; }
-  if (p.sportId === 'superman' || p.nearWait > 0 || p.vel.lengthSq() < 121) { p.nearD = 9; return; }
+  if (p.sportId === 'superman' || p.sportId === 'supersonic' || p.nearWait > 0 || p.vel.lengthSq() < 121) { p.nearD = 9; return; }
   world.collision.nearest(p.pos, 2.1, near); const d = near.id < 0 ? 9 : near.distance - 0.35;
   if (d < p.nearD) { p.nearD = d; p.nearKind = near.kind; }
   else if (p.nearD < 1.4 && d > p.nearD + 0.25) { world.flow.near(p.nearKind, Math.max(0, p.nearD)); p.nearD = 9; p.nearWait = 0.4; }

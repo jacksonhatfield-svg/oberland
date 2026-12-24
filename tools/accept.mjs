@@ -82,6 +82,26 @@ const TESTS = {
     ok('steering assist: at most one trunk or wall crash in 10 minutes', trees + houses <= runs / 10, `${runs} min: ${JSON.stringify(rows)}`);
   },
 
+  async pairs({ G, plane, ok, PLACES }) {
+    const { HANDLING } = await import('../game/sports/slide.js'), SKIS = ['grat', 'direkt', 'guxa', 'gumpi', 'fell'], BOARDS = ['plangge', 'bretzeli', 'schwalbe'];
+    const on = (id, deg, deep, v = 0) => { const kind = SKIS.includes(id) ? 'ski' : 'board', ground = plane(deg), s = G(ground); s.world.pair = { [kind]: id }; s.world.terrain.snowAt = (x, z, y) => (deep || y > ground(x, z) - 60 ? 1 : 0); s.at(4000, 200, 0); s.set(kind); s.p.vel.set(0, -v * Math.sin(deg * DEG), v * Math.cos(deg * DEG)); return s; };
+    const each = (ids, fn) => Object.fromEntries(ids.map((id) => [id, fn(id)])), show = (r, d = 1) => Object.entries(r).map(([k, v]) => `${k} ${v.toFixed(d)}`).join(', ');
+    const top = (deep, deg) => (id) => { const s = on(id, deg, deep); s.run(40, { boost: true }); return s.p.vel.length() * 3.6; }, most = (r) => Object.keys(r).reduce((a, b) => (r[a] > r[b] ? a : b)), least = (r) => Object.keys(r).reduce((a, b) => (r[a] < r[b] ? a : b));
+    const hard = each(SKIS, top(false, 22)); ok('skis: the race pair is fastest on hard snow', most(hard) === 'direkt' && hard.direkt > hard.grat * 1.08, show(hard, 0) + ' km/h');
+    const slow = each([...SKIS, ...BOARDS], top(true, 9)); ok('powder pairs run where the others stick, and the race pair sticks most', slow.guxa > slow.grat * 1.1 && slow.schwalbe > slow.plangge * 1.1 && least(slow) === 'direkt', show(slow, 0) + ' km/h in deep snow on 9 degrees');
+    const wide = (id) => { const s = on(id, 15, false, 20); s.run(1.2, { moveX: 1 }); const a = Math.atan2(s.p.vel.x, s.p.vel.z), v = s.p.vel.length(); s.run(0.5, { moveX: 1 }); return (v * 0.5) / Math.abs(Math.atan2(Math.sin(Math.atan2(s.p.vel.x, s.p.vel.z) - a), Math.cos(Math.atan2(s.p.vel.x, s.p.vel.z) - a))); };
+    const r = each([...SKIS, ...BOARDS], wide); ok('the race pair turns tightest at speed, the powder pairs widest', least(r) === 'direkt' && r.guxa > r.grat && r.schwalbe >= r.bretzeli, show(r) + ' m radius');
+    const over = each([...SKIS, ...BOARDS], (id) => { const s = on(id, 15, false, 12); let t = 0; s.run(1, { moveX: 1 }); s.run(3, (now) => { t = now; return s.p.steer < -0.7 ? null : { moveX: -1 }; }); return t * 1000; }); ok('from edge to edge: race quickest, powder slowest', least(over) === 'direkt' && over.guxa > over.grat * 1.2 && over.bretzeli < over.plangge, show(over, 0) + ' ms');
+    const high = each([...SKIS, ...BOARDS], (id) => { const s = on(id, 0, false, 12); s.run(0.7, { jump: true }); let y = 0; const y0 = s.p.pos.y; s.step(1 / 120, { released: ['jump'] }); s.run(3, () => { y = Math.max(y, s.p.pos.y - y0); return {}; }); return y; }); ok('park pairs jump highest', most(each(SKIS, (id) => high[id])) === 'gumpi' && high.bretzeli > high.plangge * 1.2, show(high) + ' m');
+    const spin = each([...SKIS, ...BOARDS], (id) => { const s = on(id, 15, false, 16); s.step(1 / 120, { released: ['jump'] }); s.p.vel.y = 13; s.p.landT = 0; s.run(0.05); s.run(1.6, { moveX: 1 }); return Math.abs(s.p.spinA) / DEG; }); ok('park pairs spin quickest', most(each(SKIS, (id) => spin[id])) === 'gumpi' && spin.gumpi > spin.grat * 1.15 && spin.bretzeli > spin.plangge * 1.15, show(spin, 0) + ' degrees in 1.6 s');
+    const climb = each(SKIS, (id) => { const s = on(id, 25, false); s.at(4000, 2000, Math.PI); s.set('ski'); const y = s.p.pos.y; s.run(30, { moveY: 1 }); return s.p.pos.y - y; }); ok('only the touring pair climbs a red run', climb.fell > 60 && SKIS.every((id) => id === 'fell' || climb[id] < 3), show(climb, 0) + ' m up in 30 s on 25 degrees');
+    const wall = (() => { const s = on('fell', 50, false); s.at(4000, 2000, Math.PI); s.set('ski'); const y = s.p.pos.y; s.run(20, { moveY: 1 }); return s.p.pos.y - y; })(); ok('skins let go on a wall', wall < 3, `${wall.toFixed(0)} m up on 50 degrees`);
+    const back = each([...SKIS, ...BOARDS], (id) => { const s = on(id, 10, false, 7); s.p.switch = true; s.run(0.3, { moveX: 1 }); const a = s.p.yaw; s.run(0.4, { moveX: 1 }); return Math.abs(s.p.yaw - a) / 0.4 / DEG; }); ok('twin tips turn as well backwards as forwards', back.gumpi > back.direkt * 1.1 && back.bretzeli > back.schwalbe * 1.3, show(back, 0) + ' degrees a second');
+    const falls = {}; let runs = 0; for (const id of [...SKIS, ...BOARDS]) for (const from of [PLACES[0].id, 'birg', 'schiltgrat']) for (const f of [{}, { boost: true }]) { const kind = SKIS.includes(id) ? 'ski' : 'board', q = PLACES.find((p) => p.id === from), s = G(); s.world.pair = { [kind]: id }; s.at(q.x, q.z, q.yaw); s.set(kind); s.run(50, f); runs++; for (const e of s.ev) if (e.type === 'crash') falls[id] = (falls[id] || 0) + 1; }
+    ok('nobody falls more often for having chosen another pair', [...SKIS, ...BOARDS].every((id) => (falls[id] || 0) <= (falls[SKIS.includes(id) ? 'grat' : 'plangge'] || 0) + 1), `${runs} runs, falls ${JSON.stringify(falls)}`);
+    ok('the first pair and the first board are the handling as it was', HANDLING.grat === HANDLING.plangge && Object.values(HANDLING.grat).flat().every((v) => v === 1 || v === false), '');
+  },
+
   walls({ G, ok, data, world, terrain, THREE }) {
     // every eleventh building, from four sides, by every moving sport: nobody gets through a wall
     const { position: P, info: I, count } = data.buildings; let n = 0, through = 0, crashes = 0, slides = 0, stuck = 0; const v3 = new THREE.Vector3(), kinds = ['ski', 'wingsuit', 'superman', 'pogo'];
@@ -180,6 +200,19 @@ const TESTS = {
     const s = G(); s.at(1000, 5375, 1.1); s.set('ski'); const path = []; s.run(20, {}, 120, () => path.push(s.p.pos.x, s.p.pos.z)); const want = path.length - 3 * 240; s.rewind(3); const err = Math.hypot(s.p.pos.x - path[want], s.p.pos.z - path[want + 1]); s.rewind(3); const err2 = Math.hypot(s.p.pos.x - path[want - 720], s.p.pos.z - path[want - 719]); const v = s.p.vel.length(); s.run(1);
     ok('rewind returns to 3 s and then 6 s earlier, still moving', err < 4 && err2 < 7 && v > 3 && s.p.vel.length() > 3, `${err.toFixed(1)} m and ${err2.toFixed(1)} m off, ${(v * 3.6) | 0} km/h`);
     s.at(3299, 5783, 0); s.run(0.05); ok('no history right after travelling', s.rewind(3) === false, '');
+  },
+
+  again({ G, ok, terrain }) {
+    // all over the valley: ride badly until something is hit, rewind, then let go of everything. There has to be time to look up before the next trouble
+    const FREE = 2, soon = [], back = [], rides = ['ski', 'board', 'ski', 'wingsuit', 'pogo', 'superman']; let ms = 0, r = 5; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, h = (x, z) => terrain.height(x, z);
+    for (let k = 0; k < 240; k++) {
+      const sport = rides[k % 6], fly = sport === 'wingsuit' || sport === 'superman', x = 900 + rnd() * 6000, z = 900 + rnd() * 6000, yaw = Math.atan2(h(x - 20, z) - h(x + 20, z), h(x, z - 20) - h(x, z + 20)) + rnd() - 0.5, s = G(); s.at(x, z, yaw, fly ? h(x, z) + 250 : undefined); s.set(sport); if (fly) { s.p.vel.set(Math.sin(yaw) * 40, -8, Math.cos(yaw) * 40); s.p.flyTime = 5; }
+      for (let fall = 0; fall < 4; fall++) {
+        let turn = 0, until = 0; s.ev.length = 0; s.run(30, (t) => { if (t > until) { turn = Math.round(rnd() * 2 - 1); until = t + 0.4 + rnd(); } return s.ev.some((e) => e.type === 'crash') ? null : { boost: k % 2, moveX: k % 3 ? turn : 0, moveY: 1, camYaw: s.p.yaw }; }); const hit = s.ev.find((e) => e.type === 'crash'); if (!hit) break;
+        s.run([0.05, 0.4, 1.5][fall % 3]); const t0 = performance.now(), ago = s.rewind(3); ms = Math.max(ms, performance.now() - t0); if (ago === false) break; back.push(ago); let up = 0; s.run(FREE, (t) => { up = t; return s.p.stun > 0 ? null : {}; }); if (s.p.stun > 0) soon.push(`${sport} ${hit.kind} after ${up.toFixed(1)} s`);
+      }
+    }
+    back.sort((a, b) => a - b); const n = back.length; ok(`after a rewind a hands-off rider has ${FREE} s before the next fall`, n > 200 && !soon.length, `${n} rewinds, ${soon.length} into another fall${soon.length ? ': ' + soon.slice(0, 8).join(', ') : ''}; ${back[n >> 1].toFixed(1)} s back as a rule, at most ${back[n - 1].toFixed(1)} s; looking ahead takes up to ${ms.toFixed(0)} ms`);
   },
 
   fields({ G, ok, PLACES }) {

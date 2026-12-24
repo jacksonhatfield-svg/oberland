@@ -2,7 +2,7 @@
 
 **Decisions:** realistic world with game-like movement. Menus based on Swiss maps and yellow hiking signs, with small plates while riding. Everything open from the start; stamps and times are the reward. Target: steady 60 fps on an M3 MacBook Air (16 GB, built-in display) at the default setting.
 
-**Status:** steps 1 to 9 are live on `main`. Step 10 is in progress (faster loading, smaller download, photo mode, and the owner's notes below), then `docs/backlog.md`. Not yet confirmed on real hardware: frame rate, heat, sound, gamepad. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains); `?stats=1` shows frame time and draw calls.
+**Status:** steps 1 to 9 are live on `main`. Step 10 (smaller download, new loading sheet, photo mode, and the owner's notes below) is built and checked in software, and has yet to be played on real hardware. After it comes `docs/backlog.md`. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
 
 Working order. Detail for each step is in the phase notes below and in `audit-findings.md` and `physics-design.md`.
 
@@ -31,6 +31,19 @@ The owner plays at a steady 60 fps on an M3 MacBook Air (steps 1 to 9), so there
 - More detailed grass, with flowers
 - First person: looking round must not cut into shoulders or clothes
 - Loading screen on first open: design audit and redesign
+
+What was built for them:
+
+- Bar, houses, stations and bus stops rebuilt, with printed faces drawn in Figma (`game/art.js`, `game/town/`, `game/village/`)
+- Valley floor: fields, hedges, roads and bridges (`game/meadow.js`, `game/hedges.js`, `game/crossings.js`)
+- Checkpoints: chosen in the stamp book or on the map, shown on the minimap and by a signpost where they stand
+- The beer: a band that plays at every hour, candles and lamps, guests, and a closer camera
+- Supersonic on key 8, beside the jet wing on key 5
+- Five pairs of skis and three boards that ride differently, chosen in a new shop
+- First person keeps clear of the rider's own shoulders and never looks straight down his back
+- The first visit downloads 16 MB instead of 25, behind a map sheet that draws itself as the data arrives
+
+Limits kept against steps 1 to 9 at Medium, in twelve usual views: at most 25 more draw calls and 30% more triangles. Measured: 18 and 25%.
 
 ---
 

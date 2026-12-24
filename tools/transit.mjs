@@ -1,13 +1,10 @@
 // Proof that everything which carries people works, on the real terrain in plain Node: node --no-warnings tools/transit.mjs [name filter]
-import fs from 'node:fs'; import zlib from 'node:zlib'; import * as THREE from 'three';
+import * as THREE from 'three'; import { openWorld } from './world.mjs';
 import { Terrain } from '../game/terrain.js'; import { Lifts, CROWN } from '../game/lifts.js'; import { Trees } from '../game/trees.js'; import { Transit } from '../game/transit.js'; import { groundworks, WIRE } from '../game/transit/track.js'; import { CAR, CHAIR } from '../game/transit/site.js';
 import { sportById, initWorld, afterStep } from '../game/sports/index.js'; import { keepInside, groundAt } from '../game/sports/common.js'; import { ChaseCamera } from '../game/camera.js';
 
-const DATA = new URL('../public/data/', import.meta.url), read = (f) => fs.readFileSync(new URL(f, DATA)), t0 = performance.now(), only = process.argv[2], STEP = 1 / 120;
-const meta = JSON.parse(read('meta.json')), n = meta.n, raw = zlib.gunzipSync(read('height.bin.gz')), q = new Uint16Array(n * n), h = new Float32Array(n * n);
-for (let r = 0, i = 0; r < n; r++) for (let c = 0; c < n; c++, i++) { const v = ((raw[i] | (raw[n * n + i] << 8)) + (c ? q[i - 1] : 0) + (r ? q[i - n] : 0) - (r && c ? q[i - n - 1] : 0)) & 0xffff; q[i] = v; h[i] = meta.min + v * meta.step; }
-const slice = (f) => { const b = zlib.gunzipSync(read(f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }, bb = slice('buildings.bin.gz'), nv = new DataView(bb).getUint32(0, true), tb = slice('trees.bin.gz'), nc = meta.treeChunks ** 2;
-const data = { meta, heights: h, features: JSON.parse(read('features.json')), buildings: { count: nv, position: new Float32Array(bb.slice(4, 4 + nv * 12)), info: new Float32Array(bb.slice(4 + nv * 15, 4 + nv * 31)) }, trees: { counts: new Uint32Array(tb.slice(0, nc * 4)), records: new DataView(tb, nc * 4), chunks: meta.treeChunks } };
+const t0 = performance.now(), only = process.argv[2], STEP = 1 / 120;
+const data = openWorld(), { meta, heights: h } = data, n = meta.n, nc = meta.treeChunks ** 2;
 const natural = h.slice(), before = data.buildings.count, w0 = performance.now(), tracks = groundworks(data), works = performance.now() - w0;
 const terrain = Object.assign(Object.create(Terrain.prototype), { n, cell: meta.cell, size: meta.size, h, snowLine: 1560 }), lifts = new Lifts(data, terrain);
 const { counts, records } = data.trees, offsets = new Uint32Array(nc); for (let i = 1; i < nc; i++) offsets[i] = offsets[i - 1] + counts[i - 1];

@@ -18,6 +18,8 @@ const { lerp, clamp, smoothstep, smootherstep } = THREE.MathUtils, V = THREE.Vec
 const at = (x, y, z) => (s, o) => o.set(x, y, z);
 /** Moving with the rider: metres ahead, to the left and up. */
 const by = (ahead, left, up) => (s, o) => s.beside(s.t, ahead, left, up, o, true);
+/** Pinned to the rider as drawn, for speeds at which a hundredth of a second is ten metres. */
+const on = (ahead, left, up) => (s, o) => s.along(s.actor.view.pos, Math.atan2(s.actor.p.vel.x, s.actor.p.vel.z), ahead, left, up, o);
 /** Standing still, beside the spot the rider passes `when` seconds into the clip; `up` is above the snow there or, for a clip that sets off in the air, above the rider's way. */
 const mark = (when, ahead, left, up) => (s, o) => { s.beside(when, ahead, left, up, o); if (s.clip.ride?.alt == null) o.y = s.ground(o.x, o.z) + up; return o; };
 /** Moving with the clip's train or cable car, in its own frame. */
@@ -32,16 +34,15 @@ const car = (ahead, left, up) => (s, o) => s.along(s.car.pos, s.car.yaw, ahead, 
  *   eye, aim       a point, or two to travel between. lens: degrees, or two. roll: radians
  *   train          { line, i, k, u }: where a train or cable car is at the first frame
  *   seat           which seat of the bar the rider has taken, and `toast`, when the glasses meet
- * Example, for when the Supersonic is in: low over the valley and gone past the lens before you hear it.
- *   { id: 'supersonic', secs: 1.0, hour: 8, ride: { sport: 'supersonic', x: 4350, z: 6900, yaw: 3.14, alt: 1300, sink: 0, speed: 200, from: 1.5 }, held: (t, i) => { i.moveY = 1; i.boost = true; }, eye: mark(0.55, 0, 9, -3), aim: by(0, 0, 0), lens: 50 },
  */
 export const CLIPS = [
   { id: 'dawn', secs: 1.9, hour: 7.4, weather: 'fog', eye: [at(5010, 1790, 3200), at(4930, 1640, 3520)], aim: [at(3780, 1600, 6800), at(3900, 1640, 6800)], lens: [41, 38] },
-  { id: 'plume', secs: 1.15, hour: 8, ride: { sport: 'ski', x: 1306, z: 3886, yaw: 2, speed: 24, from: 1.65 }, held: (t, i) => { i.moveX = t < -0.25 ? 0.7 : -1; i.brake = t > 0.5; }, eye: mark(0.5, 1.5, -5, 0.4), aim: by(0, 0, 0.7), lens: [30, 38] },
-  { id: 'cable car', secs: 1.1, hour: 8, train: { line: 'Mürren - Birg', i: 0, k: 0, u: 0.6 }, eye: [car(15, 13, -1), car(6, 15, 1)], aim: car(0, 0, -3.3), lens: 41 },
-  { id: 'flip', secs: 0.95, hour: 17.4, ride: { sport: 'ski', x: 1597, z: 4073, yaw: 1, speed: 20, from: 2.35 }, held: (t, i) => { i.jump = t > -1.7 && t < -0.5; i.moveY = t > -0.25 && t < 2 ? -1 : 0; }, eye: mark(0.6, 11, 6, 1.2), aim: by(0, 0, 0.9), lens: [21, 25] },
+  { id: 'plume', secs: 0.9, hour: 8, ride: { sport: 'ski', x: 1306, z: 3886, yaw: 2, speed: 24, from: 1.65 }, held: (t, i) => { i.moveX = t < -0.25 ? 0.7 : -1; i.brake = t > 0.5; }, eye: mark(0.5, 1.5, -5, 0.4), aim: by(0, 0, 0.7), lens: [30, 38] },
+  { id: 'cable car', secs: 1.0, hour: 8, train: { line: 'Mürren - Birg', i: 0, k: 0, u: 0.6 }, eye: [car(15, 13, -1), car(6, 15, 1)], aim: car(0, 0, -3.3), lens: 41 },
+  { id: 'flip', secs: 0.95, hour: 17.4, ride: { sport: 'ski', x: 1597, z: 4073, yaw: 1, speed: 20, from: 2.35 }, held: (t, i) => { i.jump = t > -1.7 && t < -0.5; i.moveY = t > -0.25 && t < 2 ? -1 : 0; }, eye: mark(0.6, 11, 6, 1.2), aim: by(0, 0, 0.9), lens: [13, 16] },
   { id: 'wall', secs: 1.6, hour: 17.4, ride: { sport: 'wingsuit', x: 5022, z: 6120, alt: 1900, yaw: 2.9, speed: 42, from: 0.6 }, eye: [by(-4, 4, 0.8), by(-6.5, 2.5, 1.7)], aim: [by(3, 0, -0.2), by(12, 0, -1)], lens: [44, 52] },
-  { id: 'bar', secs: 1.5, hour: 18.2, seat: 0, toast: 0.25, eye: [by(-2.3, -1.3, 1.15), by(-1.8, -0.9, 1.25)], aim: [by(3, 0.4, 0.95), by(3, 0.2, 1)], lens: [46, 42] },
+  { id: 'supersonic', secs: 1.1, hour: 17.4, ride: { sport: 'supersonic', x: 4700, z: 7300, yaw: 3, alt: 1950, sink: 0, speed: 220, from: 1.4 }, held: (t, i) => { i.moveY = 1; i.boost = t > -0.9; }, eye: [on(5.5, 3, 0.9), on(-5.5, 1.8, 1.5)], aim: [on(0, 0, 0.5), on(4, 0, 0.3)], lens: [48, 62] },
+  { id: 'bar', secs: 1.4, hour: 18.2, seat: 0, toast: 0.25, eye: [by(-2.3, -1.3, 1.15), by(-1.8, -0.9, 1.25)], aim: [by(3, 0.4, 0.95), by(3, 0.2, 1)], lens: [46, 42] },
 ];
 const LEAD = 1.2, FILM = 1 / 60; // seconds played unseen before each first frame, so that snow, cloth and tracks are already in motion
 

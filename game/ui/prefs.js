@@ -14,6 +14,8 @@ const DEFAULTS = {
   units: 'km/h', // or 'mph'
   plateSize: 'normal', // 'small', 'normal' or 'large'
   plates: true, // plates while riding
+  minimap: 'turn', // 'turn': the way you look is up, 'north' or 'off'
+  intro: true, // the film before the title
   frameRate: false,
 };
 const DETAIL = ['low', 'medium', 'high'];
@@ -22,7 +24,7 @@ const saved = (name) => { const text = load(`set.${name}`), was = DEFAULTS[name]
 export class Prefs {
   constructor(game) {
     this.game = game; this.values = {}; for (const name of Object.keys(DEFAULTS)) this.values[name] = saved(name);
-    if (!['km/h', 'mph'].includes(this.values.units)) this.values.units = 'km/h'; if (!['small', 'normal', 'large'].includes(this.values.plateSize)) this.values.plateSize = 'normal'; if (!['clear', 'changing', 'snow', 'fog'].includes(this.values.weather)) this.values.weather = 'clear';
+    if (!['km/h', 'mph'].includes(this.values.units)) this.values.units = 'km/h'; if (!['small', 'normal', 'large'].includes(this.values.plateSize)) this.values.plateSize = 'normal'; if (!['clear', 'changing', 'snow', 'fog'].includes(this.values.weather)) this.values.weather = 'clear'; if (!['turn', 'north', 'off'].includes(this.values.minimap)) this.values.minimap = 'turn';
   }
   /** Time of day, snow line and detail belong to the game itself; the rest are kept here. */
   get(name) { const g = this.game; return name === 'hour' ? g.sky?.hour ?? 10.5 : name === 'snowLine' ? g.terrain?.snowLine ?? 1560 : name === 'detail' ? g.qualityName : this.values[name]; }

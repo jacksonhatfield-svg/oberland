@@ -11,14 +11,25 @@ const GEAR = {
   wingsuit: '<circle cx="20" cy="6.4" r="3.2"/><path d="M17.5 10.5h5l16 3v2.6L27 25l5.5 11.5h-3.2l-9.3-8-9.3 8H7.5L13 25 1.5 16.1v-2.6z"/>',
   superman: '<path d="M1 14.5C7 11 13 11.5 18.5 16.8c.8-3.3 2.6-5.4 5.4-6.2l3.6.9-2.7 1.5c-.3 1.3-.2 2.4.2 3.5 4.5-4 9-5.3 14.5-3.5-5.3.9-8.5 3.6-10.5 8-1.7 3.7-4.5 5.7-8.5 6.1l-4.2 5.4-2.7-.8 1.6-6.4C12.5 19.5 8 15.6 1 14.5z"/>',
   shop: '<path d="M5 5h30l3 10a4.5 4.5 0 0 1-8.7 1.2 4.7 4.7 0 0 1-9.3 0 4.7 4.7 0 0 1-9.3 0A4.5 4.5 0 0 1 2 15z"/><path d="M6 23h28v13H22V26h-7v10H6z"/>',
+  supersonic: '<path d="M39 20C30 15.500 22 9.500 15 1.500M39 20C30 24.500 22 30.500 15 38.500" class="wire air"/><path d="M38 19.300v1.400l-12.500 1.900c-1.800 3-4.700 4.300-8.700 4.400L9 26.800.8 28.600l-.5-2 7.200-3.400L.6 21.400l.3-2.100 9.300.8 7-3.300c2-.9 3.700-.8 5.300.300l1.300.900z"/><circle cx="24.300" cy="15.200" r="2.900"/>',
   pogo: '<path d="M10 5h20v3.4h-8.2V22H27v3.4h-5.2v1.4h-3.6v-1.4H13V22h5.2V8.4H10z"/><path d="M15.5 28.5l9 1.7-9 1.9 9 1.9" class="wire"/><path d="M18.2 34.5h3.6V39h-3.6z"/>',
 };
 function gear(id) { const t = document.createElement('template'); t.innerHTML = `<svg class="gear" viewBox="0 0 40 40" aria-hidden="true">${GEAR[id] || ''}</svg>`; return t.content.firstChild; }
 
-const PAD = { Esc: 'Menu', Space: 'A', Shift: 'RT', Q: 'LT', E: 'X', C: 'B', F: 'B', R: 'View', M: 'Y', W: 'LS', S: 'LS', A: 'LS', D: 'LS', Mouse: 'RS' };
-/** A key cap. It names the gamepad button instead while one is in use: see `labelKeys`. */
-export function cap(key) { const k = el('kbd', 'cap', key); k.dataset.key = key; return k; }
-export function labelKeys(root, pad) { for (const k of root.querySelectorAll('.cap')) { const text = (pad && PAD[k.dataset.key]) || k.dataset.key; if (k.textContent !== text) k.textContent = text; k.hidden = pad && !!k.previousElementSibling?.matches('.cap') && k.previousElementSibling.textContent === text; } }
+const PAD = { Esc: 'Menu', Space: 'A', Enter: 'A', Shift: 'RT', Q: 'LT', E: 'X', C: 'B', F: 'B', R: 'View', M: 'Y', O: 'RS press', P: 'D-pad up', K: 'D-pad down', W: 'LS', S: 'LS', A: 'LS', D: 'LS', Mouse: 'RS', Click: 'RS' };
+const SONY = { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', 'LB RB': 'L1 R1', LT: 'L2', RT: 'R2', LS: 'L', RS: 'R', 'RS press': 'R3', Menu: 'Options', View: 'Create' };
+/** What a gamepad calls `key`, or '' when it has no button for it. `pad` is false, 'pad' or 'sony'. */
+const called = (b, pad) => (pad === 'sony' ? SONY[b] || b : b), button = (key, pad) => called(PAD[key] || '', pad);
+/** A key cap. It names the gamepad button instead while one is in use: see `labelKeys`. 'Q|LB' gives a button of its own. */
+export function cap(key) { const [text, pad] = key.split('|'), k = el('kbd', 'cap', text); k.dataset.key = text; if (pad != null) k.dataset.pad = pad; return k; }
+export function labelKeys(root, pad) {
+  for (const k of root.querySelectorAll('.cap')) {
+    const { key, pad: own } = k.dataset, text = pad ? (own != null ? called(own, pad) : button(key, pad)) : key, before = k.previousElementSibling;
+    if (k.textContent !== text) k.textContent = text; k.hidden = !!pad && (!text || (!!before?.matches('.cap') && !before.hidden && before.textContent === text));
+  }
+}
+/** The same for keys named inside a sentence: 'Space to stand up', 'Shift: go faster'. */
+export const wording = (text, pad) => (pad ? text.replace(/\b(Space|Shift|Enter|Q|E)\b(?= to |:)/g, (key) => button(key, pad)) : text);
 
 /** One arm of a signpost: the only kind of button there is. `size` is l, m or s; `left` points it the other way. */
 export function arm(label, press, { note, key, icon, size = 'm', left = false, cls = '' } = {}) {

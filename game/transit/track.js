@@ -2,7 +2,7 @@
 // Here they become continuous lines with a profile a train could climb, and the ground is cut and filled to carry them before the terrain is built.
 // The few surveyed sheds and halls standing on a line or in a lift's way make room, since stations of our own go there.
 import { MathUtils } from 'three';
-import { siteOf, roofIndex } from './site.js';
+import { siteOf, roofIndex, YARD } from './site.js';
 
 const { clamp, smoothstep } = MathUtils;
 export const STEP = 2, RAIL = 0.34, GAP = 0.8, WIRE = 5.2; // metres between samples; rail head above the formation; gap between coupled cars; contact wire above the rail
@@ -165,6 +165,9 @@ export function groundworks(data) {
       else if (kind === 1) { if (d < 3) h[k] = Math.min(h[k], y - 1.3); } // and nothing rises through a bridge
       else if (d < 0.5) taken.add(k); if (!kind && d <= REACH - BED && !(d > 1 && built(k % n, Math.floor(k / n)))) h[k] = shape(h[k], y, d);
     }
+  }
+  for (let r = Math.floor(YARD.z0 / cell) - 4; r <= YARD.z1 / cell + 4; r++) for (let c = Math.floor(YARD.x0 / cell) - 4; c <= YARD.x1 / cell; c++) { // the yard's paving lies a hand above the ground
+    const x = (c + 0.5) * cell, z = (r + 0.5) * cell, k = r * n + c, d = Math.max(0, YARD.x0 - x, YARD.z0 - z, z - YARD.z1); if (d > 0 && (taken.has(k) || built(c, r)) || x > YARD.x1 - 5 && h[k] < YARD.y - 0.14) continue; h[k] = d ? shape(h[k], YARD.y - 0.1, d) : YARD.y - 0.14; if (!d) taken.add(k);
   }
   return tracks;
 }

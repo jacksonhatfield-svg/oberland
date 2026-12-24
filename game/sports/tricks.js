@@ -9,14 +9,14 @@ export function startAir(p) {
   p.flipT = 1; p.flipDir = 1; p.flipA = 0; p.flips = 0; p.spinA = p.spinTo = p.spinV = 0; p.grabT = 0; p.grab ||= 0;
 }
 
-/** Advance flips (W/S), spins (A/D) and grabs (E). p.landIn is the time left before touch-down. */
-export function airTricks(p, inp, dt, rate) {
+/** Advance flips (W/S), spins (A/D) and grabs (E). p.landIn is the time left before touch-down; `rate` is the spin in radians a second, `flip` how much quicker than usual it goes over. */
+export function airTricks(p, inp, dt, rate, flip = 1) {
   const mx = inp.moveX, my = inp.moveY, left = p.landIn;
   if (Math.abs(my) < 0.3) { p.flipReady = true; p.flipOn = false; }
   if (Math.abs(mx) < 0.3) { p.spinReady = true; p.spinOn = false; }
 
-  if (p.flipT >= 1 && Math.abs(my) > 0.5 && (p.flipReady || p.flipOn) && left >= MIN_FLIP) {
-    p.flipT = 0; p.flipDir = Math.sign(my); p.flipDur = clamp(left - 0.12, 0.6, 0.9); p.flipOn = true; p.flipReady = false;
+  if (p.flipT >= 1 && Math.abs(my) > 0.5 && (p.flipReady || p.flipOn) && left >= MIN_FLIP / flip) {
+    p.flipT = 0; p.flipDir = Math.sign(my); p.flipDur = clamp(left - 0.12, 0.6 / flip, 0.9 / flip); p.flipOn = true; p.flipReady = false;
   }
   if (p.flipT < 1) {
     // if the ground comes up sooner than expected, turn faster rather than land short

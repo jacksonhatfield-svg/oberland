@@ -1,34 +1,39 @@
 // What shows while you ride. Plates are small, white and brief; numbers change by moving digits, never by laying out text.
 import { SPORTS } from '../sports/index.js';
-import { Digits, arm, cap, el, flag, labelKeys, metres, namePlate, points, post, put } from './dom.js';
+import { Digits, arm, cap, el, flag, labelKeys, length, metres, namePlate, points, post, put, wording } from './dom.js';
 import { RockLine } from './rock.js';
 import { stampArt } from './stamps.js';
 
-const MPH = 0.621371, PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman']);
+const MPH = 0.621371, SOUND = 343,  PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
 const RIDE_KEYS = {
   walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Tuck']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
-  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [['Q', 'E'], 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
+  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['Space'], 'Hold, let go to take off'], [['W'], 'Fly'], [['Shift'], 'Faster than sound'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
 };
 const AIR_KEYS = [[['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
 const PLATES = 3, STAMP_FOR = 3.4; // plates at once, and seconds a new stamp stays
 const TIMES = 2; // how often each set of keys is shown before it is taken as known
 
+/** The arms of the post beside the ride, in the order of their keys: one for each sport, and the ski shop. */
+export const onPost = (make, shop) => [...SPORTS.map((s) => [s.key, make(s)]), ['7', shop]].sort((a, b) => a[0] - b[0]).map(([, a]) => a);
+
 export class Hud {
   constructor(host, game) {
     this.game = game; this.known = {};
-    this.place = namePlate(); this.speed = new Digits(3); this.unit = el('span', 'unit', 'km/h'); this.flow = new Digits(3); this.bar = el('i', 'fill'); this.agl = new Digits(4);
+    this.place = namePlate(); this.speed = new Digits(4); this.unit = el('span', 'unit', 'km/h'); this.flow = new Digits(3); this.bar = el('i', 'fill'); this.agl = new Digits(4);
     this.flowCell = el('div', 'cell flow', el('div', '', el('span', '', 'Flow'), this.flow.el), el('div', 'bar', this.bar, el('i', 'ticks')));
+    this.machText = el('b'); this.machNote = el('span'); this.machBar = el('i', 'fill'); this.soundCell = el('div', 'cell sound gone', el('div', '', this.machText, this.machNote), el('div', 'bar', this.machBar, el('i', 'barrier')));
     this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
     this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
-    this.main = el('div', 'plate main', el('div', 'cell speed', this.speed.el, this.unit), this.flowCell, this.aglCell, this.downCell);
+    this.main = el('div', 'plate main', (this.speedCell = el('div', 'cell speed', this.speed.el, this.unit)), this.flowCell, this.soundCell, this.aglCell, this.downCell);
     this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), (this.trip = el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar))));
     this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), (this.aim = el('i', 'aim')), this.gate, this.gap);
-    this.stampArt = el('div', 'art'); this.stampNote = el('span'); this.stamp = el('div', 'plate stamped paper', this.stampArt, this.stampNote);
-    this.promptKey = el('span', 'caps'); this.promptText = el('b'); this.promptNote = el('span', 'note'); this.hold = el('i', 'hold'); this.prompt = el('div', 'arm prompt', el('i', 'tip face'), this.hold, el('span', 'on', this.promptKey, this.promptText, this.promptNote));
+    this.stampArt = el('div', 'art'); this.stampNote = el('span'); this.stampBook = el('p', '', cap('J'), ' Stamp book'); this.stamp = el('div', 'plate stamped paper', this.stampArt, this.stampNote, this.stampBook);
+    this.promptKey = el('span', 'caps'); this.promptAim = el('i', 'aim'); this.promptText = el('b'); this.promptNote = el('span', 'note'); this.hold = el('i', 'hold'); this.prompt = el('div', 'arm prompt', el('i', 'tip face'), this.hold, el('span', 'on', this.promptKey, this.promptAim, this.promptText, this.promptNote));
     this.keys = el('div', 'plate keys-plate'); this.trickName = el('b'); this.trickPoints = el('span'); this.trickTimes = el('b'); this.trickTotal = el('span'); this.trickMult = el('div', 'times', this.trickTimes, this.trickTotal);
     this.trick = el('div', 'plate trick', el('div', 'did', this.trickName, this.trickPoints), this.trickMult); this.toastEl = el('div', 'plate toast'); this.toastEl.setAttribute('role', 'status'); this.fps = el('div', 'plate fps');
-    this.switch = post(...SPORTS.map((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.tabIndex = -1; return a; }), (this.shop = arm('Ski shop', () => {}, { key: '7', icon: 'shop', size: 's', left: true }))); this.shop.tabIndex = -1; this.switch.classList.add('switch');
-    this.root = el('div', 'ride', this.place, this.clock, this.stamp, this.trick, this.toastEl, el('div', 'low', this.main, this.seat, el('div', 'say', this.prompt, this.keys)), this.switch, this.fps); this.root.inert = true;
+    this.arms = onPost((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.sport = s.id; return a; }, (this.shop = arm('Ski shop', () => {}, { key: '7', icon: 'shop', size: 's', left: true }))); this.switch = post(...this.arms); this.switch.classList.add('switch');
+    this.nook = el('div', 'nook'); // the corner for a small map
+    this.root = el('div', 'ride', this.place, this.clock, this.stamp, this.trick, this.toastEl, el('div', 'low', this.main, this.seat, el('div', 'say', this.prompt, this.keys)), this.switch, this.nook, this.fps); this.root.inert = true;
     this.rock = new RockLine(this.root, game); host.append(this.root);
     this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
     const on = (type, fn) => game.events.on(type, fn);
@@ -47,11 +52,11 @@ export class Hud {
   _gap(text, late) { put(this.gap, text); flag(this.gap, 'late', late); flag(this.gap, 'on', true); this.gapT = 2.2; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.gap.animate([{ transform: 'translateY(-60%)' }, { transform: 'none' }], { duration: 130, easing: 'ease-out' }); }
   /** A card drops in, and the stamp comes down on it hard. */
   _found(s) {
-    const { game: g } = this, all = g.explore.stamps; this.stampArt.innerHTML = stampArt(s, (x, z) => g.terrain.height(x, z)); put(this.stampNote, `${all.filter((q) => q.got).length} of ${all.length} stamps`); this.stampT = STAMP_FOR; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const { game: g } = this, all = g.explore.stamps; this.stampArt.innerHTML = stampArt(s, (x, z) => g.terrain.height(x, z)); const got = all.filter((q) => q.got).length; put(this.stampNote, `${got} of ${all.length} stamps`); flag(this.stampBook, 'gone', got > 1); this.stampT = got > 1 ? STAMP_FOR : STAMP_FOR * 2; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const turn = `rotate(${(s.x % 13) - 6}deg)`; this.stampArt.animate([{ transform: `scale(2.1) ${turn}`, opacity: 0 }, { transform: `scale(1.7) ${turn}`, opacity: 0.25, offset: 0.55 }, { transform: `scale(0.96) ${turn}`, opacity: 1, offset: 0.8 }, { transform: turn, opacity: 1 }], { duration: 420, delay: 160, fill: 'both', easing: 'ease-in' }); setTimeout(() => { g.audio?.land(7, 0); g.audio?.chime(3); }, 490);
   }
   _newest() { const c = this.game.world.flow?.chain; return c?.length ? c[c.length - 1].points : 0; }
-  settings() { const s = this.game.settings; this.mph = s.get('units') === 'mph'; put(this.unit, s.get('units')); this.root.dataset.size = s.get('plateSize'); flag(this.root, 'off', !s.get('plates')); this.showFps = s.get('frameRate'); flag(this.fps, 'on', this.showFps); }
+  settings() { const s = this.game.settings; this.mph = s.get('units') === 'mph'; put(this.unit, s.get('units')); this.root.dataset.size = s.get('plateSize'); flag(this.root, 'off', !s.get('plates')); this.showFps = s.get('frameRate'); flag(this.fps, 'on', this.showFps); flag(this.root, 'counts', this.showFps); }
 
   /** Name something just done, with what it is worth. It goes again in under two seconds. */
   did(name, worth, final = false) {
@@ -65,16 +70,16 @@ export class Hud {
 
   sport(id, playing) {
     const s = SPORTS.find((q) => q.id === id); this.id = id; this.keysT = 0; this.rock.reset(); this.lipT = 0; if (!s) return;
-    flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id));
-    SPORTS.forEach((q, i) => flag(this.switch.children[i + 1], 'is', q === s)); flag(this.shop, 'is', false); if (playing) this.switchT = 1.2;
-    if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], 5.5); // on a cliff edge the only thing to know is how to jump
+    flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id) || id === 'supersonic'); flag(this.soundCell, 'gone', id !== 'supersonic');
+    for (const a of this.arms) flag(a, 'is', a.sport === id); flag(this.speedCell, 'wide', id === 'supersonic'); if (playing) this.switchT = 1.2;
+    if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], id === 'supersonic' ? 7 : 5.5); // on a cliff edge the only thing to know is how to jump
   }
   /** Key 7 is on the same post as the sports. */
-  atShop() { for (const a of this.switch.children) flag(a, 'is', a === this.shop); this.switchT = 2.2; }
+  atShop() { for (const a of this.arms) flag(a, 'is', a === this.shop); this.switchT = 2.2; }
   _teach(id, keys, seconds) {
     if (!keys || (this.known[id] || 0) >= TIMES || ((id === 'ski' || id === 'board') && this.game.explore?.lessons.basics === false && !this.game.scripted)) return; // the first runs are taught one thing at a time instead
     this.known[id] = (this.known[id] || 0) + 1; this.keysT = seconds;
-    this.keys.replaceChildren(...keys.map(([caps, does]) => el('span', '', ...caps.map(cap), el('span', '', does)))); labelKeys(this.keys, this.game.input.usingPad);
+    this.keys.replaceChildren(...keys.map(([caps, does]) => el('span', '', ...caps.map(cap), el('span', '', does)))); labelKeys(this.keys, this.game.input.pad);
   }
   /** The one thing worth pressing right now, if any. */
   _wanted(p, dt) {
@@ -87,17 +92,28 @@ export class Hud {
     if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go at the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
     if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0) return ['Space', 'Jump off an edge'];
-    if (explore?.lesson) return explore.lesson;
+    if (explore?.lesson && !(explore.lesson.to && this.keysT > 0)) return explore.lesson; // the way somewhere can wait until the keys have been read
     return this.freeT > 1.5 && this.keysT <= 0 ? ['Click', 'Look around'] : null;
   }
   _say(want, dt) {
-    const text = want ? want.text || want[1] : null, note = want ? want.note ?? want[2] ?? '' : ''; if (want && text === this.saying) put(this.promptNote, note);
+    const { pad } = this.game.input, text = want ? want.text || want[1] : null, to = want?.to, note = !want ? '' : to ? this._toward(to) : this._worded(want.note ?? want[2] ?? '', pad); if (want && text === this.saying) put(this.promptNote, note);
     if (text !== this.saying) { // a wish has to last a moment before it is shown, and then stays long enough to read
       this.askT = (this.asked === text ? this.askT : 0) + dt; this.asked = text; this.promptT -= dt; if (this.askT < 0.12 || (this.promptT > 0 && !want)) return;
-      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, text); put(this.promptNote, note); this.promptKey.replaceChildren(cap(want.key || want[0]), want.key2 ? cap(want.key2) : ''); labelKeys(this.prompt, this.game.input.usingPad); }
+      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, text); put(this.promptNote, note); flag(this.prompt, 'way', !!to); this.promptKey.replaceChildren(...(to ? [] : [cap(want.key || want[0]), want.key2 ? cap(want.key2) : ''])); labelKeys(this.prompt, pad); }
       flag(this.prompt, 'on', !!want);
     } else { this.asked = text; this.askT = 0; this.promptT -= dt; }
   }
+  /** How far to the speed of sound, on a scale where every tenfold is as long as the last; past it, how many times over. */
+  _sound(ms) {
+    const past = ms >= SOUND, v = ms * 3.6 * (this.mph ? MPH : 1), step = past ? Math.round((ms / SOUND) * 10) : -Math.round(((SOUND * 3.6 * (this.mph ? MPH : 1)) - v) / 10); if (step === this._step && this.mph === this._stepMph) return; this._step = step; this._stepMph = this.mph;
+    put(this.machText, past ? `Mach ${(step / 10).toFixed(1)}` : 'Below sound'); put(this.machNote, past ? `${((ms / 1000) * (this.mph ? MPH : 1)).toFixed(2)} ${this.mph ? 'miles' : 'km'}/s` : `${Math.max(0, -step * 10)} to go`); flag(this.soundCell, 'past', past); this.machBar.style.transform = `scaleX(${Math.max(0, Math.min(1, Math.log(Math.max(ms * 3.6, 50) / 50) / Math.log(100))).toFixed(3)})`;
+  }
+  _worded(note, pad) { if (note !== this._note || pad !== this._notePad) { this._note = note; this._notePad = pad; this._noteText = wording(note, pad); } return this._noteText; }
+  /** Point the arrow on the prompt at a place, as the camera sees it, and say how far it is. */
+  _toward({ x, z }) {
+    const p = this.game.player.pos, d = Math.max(10, Math.round(Math.hypot(x - p.x, z - p.z) / 10) * 10); this._point(this.promptAim, x, z); if (d !== this._far) { this._far = d; this._farText = length(d); } return this._farText;
+  }
+  _point(node, x, z) { const p = this.game.player.pos, turn = Math.round((this.game.chase.yaw - Math.atan2(x - p.x, z - p.z)) * 14.324); if (turn !== node._turn) { node._turn = turn; node.style.rotate = `${turn * 4}deg`; } }
   setHold(f) { if (f !== this._hold) { this._hold = f; this.hold.style.transform = `scaleX(${f})`; if (f > 0) this.crashT = Math.max(this.crashT, 0.3); } }
 
   /** Let a plate be seen if there is room left for it. They are asked in order of importance. */
@@ -111,12 +127,12 @@ export class Hud {
   _line(x, dt) {
     const run = x?.run; this.timing = !!run; const fall = !run && x?.descent; flag(this.downCell, 'gone', !fall); if (fall) { this.down.set(fall.drop); const f = Math.round(fall.progress * 200) / 200; if (f !== this._down) { this._down = f; this.downBar.style.transform = `scaleX(${f})`; } }
     if (!run) { this.gapT = 0; flag(this.gap, 'on', false); return; } const t = Math.floor(run.time * 10 + 1e-6); this.min.set(Math.floor(t / 600)); this.sec.set(Math.floor(t / 10) % 60); this.tenth.set(t % 10); if (run.next !== this._next) { this._next = run.next; put(this.gate, `Gate ${run.next + 1} of ${x.active.gates.length}`); } if ((this.gapT -= dt) <= 0) flag(this.gap, 'on', false);
-    const gate = x.active.gates[run.next], p = this.game.player.pos; if (!gate) return; const turn = Math.round((this.game.chase.yaw - Math.atan2(gate[0] - p.x, gate[1] - p.z)) * 14.324); if (turn !== this._turn) { this._turn = turn; this.aim.style.rotate = `${turn * 4}deg`; } // where the next gate is, seen from the camera
+    const gate = x.active.gates[run.next]; if (gate) this._point(this.aim, gate[0], gate[1]); // where the next gate is, seen from the camera
   }
 
   update(dt) {
-    const g = this.game, p = g.player, flow = g.world.flow, pad = g.input.usingPad;
-    this.speed.set(p.vel.length() * 3.6 * (this.mph ? MPH : 1));
+    const g = this.game, p = g.player, flow = g.world.flow, { pad } = g.input;
+    const ms = p.vel.length(), shown = ms * 3.6 * (this.mph ? MPH : 1); this.speed.set(shown < 1000 ? shown : Math.round(shown / 10) * 10); if (this.id === 'supersonic') this._sound(ms);
     if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } }
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt);
@@ -124,9 +140,9 @@ export class Hud {
     this._riding(g.world.riding); this._line(g.explore, dt);
     this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 0.4) - dt : 0.4; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 2.2); } if (p.onGround) this.aired = false;
-    if (pad !== this._pad) { this._pad = pad; labelKeys(this.root, pad); }
+    if (pad !== this._pad) { this._pad = pad; g.hud.label(pad); }
     this._say(this._wanted(p, dt), dt);
-    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0);
+    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0 && this.stampT <= 0);
     this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing);
     if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }
     if ((this.slow -= dt) > 0) return; this.slow = 0.25; const near = g.nearest;

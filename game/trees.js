@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { patchLit } from './lighting.js';
 import { ORDER } from './terrain.js';
 import { makeFoliageTexture, boughUv, leafUv, BARK_UV, HEART_UV, SOLID } from './foliage.js';
+import { YARD_TREES } from './town/yard.js';
 
 const _foot = new Float32Array(6);
 const rand = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -81,7 +82,7 @@ function spruceTiers(tiers, seg, teeth, seed, overlap, boughs) {
   return s.build();
 }
 
-const LEAF = [0.072, 0.105, 0.030], LEAF_DARK = [0.020, 0.030, 0.012];
+const LEAF = [0.104, 0.158, 0.038], LEAF_DARK = [0.030, 0.050, 0.015];
 const LOBES = [[0, 0.63, 0, 0.27], [0.19, 0.50, 0.06, 0.20], [-0.16, 0.54, 0.13, 0.20], [-0.05, 0.47, -0.20, 0.20], [0.10, 0.76, -0.08, 0.19], [-0.10, 0.80, 0.05, 0.16]];
 /** Maple, ash and birch: sprays of leaves over the lobes of the crown, darker towards the middle, on a trunk that forks. */
 function broadLeaves(count, size, inner, seed) {
@@ -90,18 +91,18 @@ function broadLeaves(count, size, inner, seed) {
   for (let i = 0; i < count; i++) {
     const L = LOBES[i % LOBES.length], cy = R() * 1.8 - 0.8, sy = Math.sqrt(Math.max(0, 1 - cy * cy)), a = R() * 6.2832, d = [sy * Math.cos(a), cy, sy * Math.sin(a)], deep = i < count * inner ? 0.45 : 0.84 + R() * 0.30, r = L[3] * deep, c = [L[0] + d[0] * r, L[1] + d[1] * r, L[2] + d[2] * r];
     const z = new THREE.Vector3(d[0] + (R() - 0.5) * 1.5, d[1] + (R() - 0.5) * 1.5, d[2] + (R() - 0.5) * 1.5).normalize(), x = new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).cross(z).normalize(), y = z.clone().cross(x), k = size * (0.8 + R() * 0.45);
-    const col = mix3(LEAF_DARK, LEAF, deep < 0.5 ? 0.12 : 0.42 + 0.50 * (d[1] * 0.5 + 0.5) + R() * 0.22);
+    const col = mix3(LEAF_DARK, LEAF, deep < 0.5 ? 0.12 : 0.05 + 0.62 * Math.max(0, (c[1] - 0.32) / 0.62) + 0.38 * (1 - Math.min(1, Math.hypot(c[0], c[2]) / 0.42)) + R() * 0.12);
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) s.v([c[0] + (x.x * u + y.x * v) * k, c[1] + (x.y * u + y.y * v) * k, c[2] + (x.z * u + y.z * v) * k], [d[0] + (x.x * u + y.x * v) * 0.35, d[1] + 0.35 + (x.y * u + y.y * v) * 0.35, d[2] + (x.z * u + y.z * v) * 0.35], col, ...leafUv(u, v));
   }
   return s.build();
 }
-/** Far off a broadleaf crown is two lumpy bodies on a stem, dark below. */
+/** Far off a broadleaf crown is a few great sprays of leaves round a dark heart, so that its edge stays ragged. */
 function broadFar() {
-  const s = new Soup(), lumps = [[0.02, 0.62, 0.02, 0.36, 0.33], [-0.12, 0.46, 0.13, 0.24, 0.22]]; trunk(s, 0.022, 0.5, 3);
-  lumps.forEach(([x, y, z, r, h], i) => {
-    const g = new THREE.IcosahedronGeometry(1, 0).attributes.position, v = new THREE.Vector3(), bump = (p) => 0.86 + 0.30 * Math.abs(Math.sin(p.x * 5.1 + p.z * 3.3 + p.y * 4.7 + i * 2));
-    for (let k = 0; k < g.count; k++) { v.fromBufferAttribute(g, k); const b = bump(v); s.v([x + v.x * r * b, y + v.y * h * b, z + v.z * r * b], [v.x, v.y + 0.35, v.z], mix3(LEAF_DARK, LEAF, 0.15 + 0.75 * (v.y * 0.5 + 0.5)), ...HEART_UV); }
-  });
+  const s = new Soup(), R = rand(33), heart = new THREE.OctahedronGeometry(1, 0).attributes.position, v = new THREE.Vector3();
+  for (let k = 0; k < heart.count; k++) { v.fromBufferAttribute(heart, k); s.v([v.x * 0.25, 0.56 + v.y * 0.24, v.z * 0.25], [v.x, v.y + 0.35, v.z], mix3(LEAF_DARK, LEAF, 0.05 + 0.25 * (v.y * 0.5 + 0.5)), ...HEART_UV); }
+  for (const [turn, x, y, z, k] of [[0, 0.02, 0.62, 0, 0.37], [2.09, -0.03, 0.57, 0.03, 0.39], [4.19, 0.02, 0.54, -0.03, 0.38], [1.05, 0.19, 0.50, 0.08, 0.24], [3.3, -0.19, 0.48, -0.06, 0.25], [5.2, 0.02, 0.44, 0.2, 0.23], [0.5, -0.03, 0.80, 0.02, 0.22]]) {
+    const c = Math.cos(turn), n = Math.sin(turn), tip = (R() - 0.5) * 0.5; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { const h = y + b * k; s.v([x + c * a * k - n * b * k * tip, h, z + n * a * k + c * b * k * tip], [c * a - n * 0.4, b + 0.5, n * a + c * 0.4], mix3(LEAF_DARK, LEAF, 0.04 + 0.72 * Math.min(1, Math.max(0, (h - 0.24) / 0.7))), ...leafUv(a, b)); }
+  }
   return s.build();
 }
 
@@ -126,11 +127,11 @@ export class Trees {
     this.cleared = this._clearStrays(data.lines);
     this.uniforms = { uFoliage: { value: makeFoliageTexture() }, uWind: terrain.wind, uReach: { value: new THREE.Vector4() } }; this.parted = new Map(); this.table = null;
     const cut = { fade: this._material('near', true, true), cut: this._material('mid', false, true), snow: this._material('load', true, true, true), plain: this._material('far', false, false) };
-    this.lists = []; const far = broadFar(), add = (level, type, geo, mat) => (this.lists[level * 2 + type] = this._list(level, type, geo, cut[mat]));
+    this.lists = []; const add = (level, type, geo, mat) => (this.lists[level * 2 + type] = this._list(level, type, geo, cut[mat]));
     add(NEAR, SPRUCE, spruceNear(false), 'fade'); add(NEAR, LEAFY, broadLeaves(120, 0.098, 0.2, 21), 'fade');
     add(MID, SPRUCE, spruceTiers(10, 7, 0, 3, 1.75, true), 'cut'); add(MID, LEAFY, broadLeaves(34, 0.175, 0.15, 5), 'cut');
     add(FAR, SPRUCE, spruceTiers(3, 5, 0.24, 5, 2.3), 'plain'); add(FAR, LEAFY, broadLeaves(11, 0.30, 0, 8), 'cut');
-    add(DIST, SPRUCE, spruceTiers(2, 4, 0.10, 6, 1.7), 'plain'); add(DIST, LEAFY, far, 'plain');
+    add(DIST, SPRUCE, spruceTiers(2, 4, 0.10, 6, 1.7), 'plain'); add(DIST, LEAFY, broadFar(), 'cut');
     // snow on the boughs close up: a second skin over the same trees, only there at all where snow lies
     const near = this.lists[NEAR * 2 + SPRUCE], load = spruceNear(true), g = new THREE.InstancedBufferGeometry(); for (const k in load.attributes) g.setAttribute(k, load.attributes[k]);
     g.setAttribute('aLevel', new THREE.BufferAttribute(new Float32Array(load.attributes.position.count), 1)); g.setAttribute('aTree', near.trees); g.setAttribute('aFade', near.fade); g.instanceCount = 0; this.load = this._mesh(g, cut.snow, NEAR); near.load = this.load;
@@ -142,7 +143,7 @@ export class Trees {
   /** Apply a quality preset ({ treeFar, treeHi, shadowExtent }) without a reload. */
   setQuality(q) {
     this.shadowR = q.shadowExtent * 1.1; this.reach = [8 + q.treeHi * 0.14, q.treeHi, q.treeHi * 1.7, q.treeFar];
-    this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar;
+    this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar; this.terrain.grass.setQuality(q);
   }
 
   /** One draw: a model and the trees that currently wear it. Every vertex knows its level, because materials are shared and uniforms are not refreshed between their meshes. */
@@ -177,7 +178,7 @@ export class Trees {
         const o = k * 6, j = Math.min((b + 1) * band - 1, Math.max(b * band, dv.getUint16(o + 2, true) >> 4));
         const i = Math.min(N - 2, Math.max(1, dv.getUint16(o, true) >> 4)), p = ((j - b * band + 1) * N + i) * 4;
         const x = (i + 0.5) * 2, z = (j + 0.5) * 2, T = this.terrain, dx = T.height(x + 3, z) - T.height(x - 3, z), dz = T.height(x, z + 3) - T.height(x, z - 3);
-        if (dv.getUint8(o + 4) > 168 || dx * dx + dz * dz > 108 || Math.max(px[p], px[p + 1], px[p + 2]) > 80 || px[p + 6] > 80 || px[p - 2] > 80 || px[p + 2 + N * 4] > 80 || px[p + 2 - N * 4] > 80) { dv.setUint8(o + 4, 0); gone++; }
+        if (YARD_TREES.some(([a, c]) => Math.abs(a - x) < 2 && Math.abs(c - z) < 2)) continue; if (dv.getUint8(o + 4) > 168 || dx * dx + dz * dz > 108 || Math.max(px[p], px[p + 1], px[p + 2]) > 80 || px[p + 6] > 80 || px[p - 2] > 80 || px[p + 2 + N * 4] > 80 || px[p + 2 - N * 4] > 80) { dv.setUint8(o + 4, 0); gone++; }
       }
     }
     return gone;
@@ -192,7 +193,7 @@ export class Trees {
       line.forEach(([x, z], i) => { const [u, v] = line[(i + 1) % line.length], steps = Math.ceil(Math.hypot(u - x, v - z) / C) || 1; for (let s = 0; s < steps; s++) paint(x + (u - x) * s / steps, z + (v - z) * s / steps, C, 1); });
       if (box.max.x - box.min.x > C && box.max.y - box.min.y > C) for (let z = box.min.y; z < box.max.y; z += C) for (let x = box.min.x; x < box.max.x; x += C) if (water.inRiver(x, z)) paint(x, z, 1, 1);
     }
-    const round = [...water.falls.map((f) => [f.lip.x, f.lip.z, 16]), ...spots.map((s) => [s.x, s.z, 12])]; for (const [x, z, r] of round) paint(x, z, r, 2);
+    const round = [...water.falls.map((f) => [f.lip.x, f.lip.z, 16]), ...(water.crossings?.plots || []).map((p) => [p[0], p[1], p[4] + 1.5]), ...spots.map((s) => [s.x, s.z, 12])]; for (const [x, z, r] of round) paint(x, z, r, 2);
     for (const l of lifts.lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 6) { lane.at(s, p); paint(p.x, p.z, 6, 4); const k = (p.z >> 4) * n + (p.x >> 4); if (!near.has(k)) near.set(k, []); near.get(k).push(p.x, p.y, p.z); }
     for (let i = 0, total = this.offsets.at(-1) + this.counts.at(-1); i < total; i++) {
       const o = i * 6, x = rec.getUint16(o, true) / 65535 * size, z = rec.getUint16(o + 2, true) / 65535 * size, m = mark[Math.min(n - 1, z >> 4) * n + Math.min(n - 1, x >> 4)]; if (!m) continue;
@@ -234,7 +235,7 @@ export class Trees {
       vertex: /* glsl */ `
         { ${PLACE} vec3 ip = aTree.xyz; float fd = distance(ip, cameraPosition), own = fract(dot(ip.xz, vec2(0.1371, 0.2713))); int lv = int(aLevel + 0.5); float uTo = uReach[lv]; vLeaf = uv;
           vFade = step(lv > 0 ? at(uReach[max(lv - 1, 0)], own) : -1.0, fd) * ${key === 'far' ? '1.0' : '(1.0 - smoothstep(at(uTo, own), at(uTo, own) + 3.0 + uTo * 0.004, fd))'}${near ? ' * aFade' : ''};
-          ${key === 'far' ? 'if (lv == 3) transformed *= 1.0 - smoothstep(uTo * 0.84, uTo, fd); else vFade *= step(fd, at(uTo, own));' : ''}
+          if (lv == 3) transformed *= 1.0 - smoothstep(uTo * 0.84, uTo, fd);${key === 'far' ? ' else vFade *= step(fd, at(uTo, own));' : ''}
           ${load ? 'if (ip.y + position.y * tall_ < uSnowLine - 150.0) vFade = 0.0;' : ''}
           float bend = position.y * position.y * tall_ * (0.4 + uWind.z * 0.13), gust = 0.55 + 0.45 * sin(uTime * 0.7 - (ip.x + ip.z) * 0.025);
           vec2 sway = uWind.xy * gust * 0.010 + vec2(sin(uTime * 1.1 + ip.x * 0.21 + ip.z * 0.17), cos(uTime * 1.3 + ip.z * 0.23)) * 0.006;

@@ -43,7 +43,7 @@ export class Character {
     this.clips = {}; for (const c of gltf.animations) this.clips[c.name] = { dur: c.duration, tracks: c.tracks.map((k) => { const [bone, prop] = k.name.split('.'); return { bone, hip: prop === 'position', at: k.createInterpolant() }; }) };
     this.weights = { idle: 1, walk: 0, run: 0 }; this.phase = 0; this.idleTime = 0;
     this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, sip: 0, clink: 0, hold: 1, airTime: 0, fixL: new V(), fixR: new V(), fix: 0 };
-    this.normal = new V(0, 1, 0); this.snow = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.dip = 0; this.dipV = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.fold = 1; this.power = 0;
+    this.normal = new V(0, 1, 0); this.snow = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.dip = 0; this.dipV = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.fold = 1; this.power = 0; this.gaze = null; this.twist = 0;
     this.LEG = LEG; this.ARM = ARM; this.ragdoll = new Ragdoll(this); this._mount(); link.rider = this;
   }
 
@@ -136,7 +136,7 @@ export class Character {
     else for (let i = 0; i < SIZE; i++) { const w = OMEGA[i], d = x[i] - t[i], q = (v[i] + w * d) * dt, e = Math.exp(-w * dt); v[i] = (v[i] - w * q) * e; x[i] = t[i] + (d + q) * e; } // critically damped, exact at any frame rate
 
     const R = this.rot, P = this.pos; this.hip.set(x[K.hip], x[K.hip + 1], x[K.hip + 2]);
-    euler(R.Hips, x, K.hipR); euler(R.Spine2, x, K.chest); euler(R.Head, x, K.head); this._trunk(); if (vis.pose === 'drink') this._lift(vis.level ?? 1);
+    euler(R.Hips, x, K.hipR); euler(R.Spine2, x, K.chest); euler(R.Head, x, K.head); if (this._turn(dt, TWIST[vis.pose] ?? 0.6)) R.Spine2.multiply(_q.setFromAxisAngle(UP, this.twist)); this._trunk(); if (vis.pose === 'drink') this._lift(vis.level ?? 1);
     for (const [S, sg] of SIDES) {
       const f = sg > 0 ? K.fL : K.fR, r = sg > 0 ? K.fLR : K.fRR, foot = R[S + 'Foot'], sole = this.sole[S];
       euler(foot, x, r).multiply(_q.copy(sole.quaternion).invert()); // x holds the sole; the ankle sits above it
@@ -146,6 +146,17 @@ export class Character {
       if (s.fix) this._palmTo(S, _a, sg > 0 ? s.fixL : s.fixR); else if (s.grab > 0.01 && sg < 0 && s.air > 0.1) this._grab(vis.pose, _a);
       this._ik(S, ARM, _a, _c.set(x[el], x[el + 1], x[el + 2]).applyQuaternion(R.Spine2)); this._hand(S, sg);
     }
+  }
+
+  /** Through the rider's eyes the neck turns first and past a comfortable angle the shoulders follow, by at most `most`. `gaze` is the heading looked along, or null. */
+  _turn(dt, most) {
+    let to = 0;
+    if (this.gaze !== null && most) {
+      _a.set(Math.sin(this.gaze), 0, Math.cos(this.gaze)).applyQuaternion(_q.copy(this.root.quaternion).invert()); _b.set(0, 0, 1).applyQuaternion(this.rot.Spine2);
+      let r = Math.atan2(_a.x, _a.z) - Math.atan2(_b.x, _b.z); r = Math.atan2(Math.sin(r), Math.cos(r)); if (Math.abs(r) > 2.4 && r * this.twist < 0) r -= Math.sign(r) * Math.PI * 2; // straight behind: keep to the side it came from
+      to = Math.sign(r) * clamp((Math.abs(r) - 0.45) * 0.75, 0, most);
+    }
+    this.twist += (to - this.twist) * damp(8, dt); return Math.abs(this.twist) > 1e-3;
   }
 
   /** Spine, neck and shoulder roots from the hips, chest and head rotations. */
@@ -191,6 +202,7 @@ export class Character {
       for (const tr of c.tracks) { const r = tr.at.evaluate(at); if (tr.hip) { this.hip.x += r[0] * k; this.hip.y += r[1] * k; this.hip.z += r[2] * k; continue; } const q = R[tr.bone], sg = q.x * r[0] + q.y * r[1] + q.z * r[2] + q.w * r[3] < 0 ? -k : k; q.set(q.x + r[0] * sg, q.y + r[1] * sg, q.z + r[2] * sg, q.w + r[3] * sg); } }
     for (const n of BODY) { const q = R[n].normalize(); if (big > 1 && /UpLeg|Arm$/.test(n)) q.slerp(_q.identity(), 1 - big); const p = this.parent[n]; if (p) q.premultiply(R[p]); } // clips are bone-local
     this.hip.y -= s.dip * 0.2; const lean = clamp(speed / 60, 0, 0.12); for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder']) R[n].premultiply(_q.setFromAxisAngle(_a.set(1, 0, 0), lean));
+    if (this._turn(dt, 0.85)) for (const n of UPPER) R[n].premultiply(_q.setFromAxisAngle(UP, this.twist * (n === 'Spine' ? 0.35 : n === 'Spine1' ? 0.7 : 1)));
     const P = this.pos; P.Hips.copy(this.hip); for (const n of BODY) if (this.parent[n]) this._joint(n);
     // put each foot on the slope instead of a flat floor
     const dy = SIDES.map(([S]) => clamp(-(s.nx * P[S + 'Foot'].x + s.nz * P[S + 'Foot'].z), -0.3, 0.3)), drop = Math.min(dy[0], dy[1], 0);
@@ -250,4 +262,6 @@ function beerGlass() {
 }
 const GLASS = new V(-0.33, TABLE + 0.075, 0.5), TOAST = new V(-0.46, TABLE + 0.375, 0.52); // the middle of the glass, seen from the seat
 const TUMBLE = { t: 0, speed: 12, kind: 'fall' }, IDLE = { idle: 1 }, STRIDE = { walk: 1.496, run: 2.357 };
+const TWIST = { ski: 0.8, board: 0.8, pogo: 0.3, chute: 0.25, wing: 0, superman: 0, hover: 0.5 };
 const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'Toe'].map((n) => s + n))];
+const UPPER = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((n) => s + n))];

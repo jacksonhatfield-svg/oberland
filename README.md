@@ -1,8 +1,8 @@
 # Oberland
 
 An open-world extreme-sports sandbox set in the Lauterbrunnen valley, at 1:1 scale, running in the browser.
-Ski, snowboard, wingsuit (with a parachute to land), fly Superman-style, or bounce through the valley on a
-ridiculous pogo stick. Switch sport at any moment with keys 1–6.
+Ski, snowboard, wingsuit (with a parachute to land), fly, go supersonic, or bounce through the valley on a
+ridiculous pogo stick. Switch sport at any moment with keys 1 to 6 and 8.
 
 The world is 8.2 × 8.2 km around Lauterbrunnen, Mürren, Wengen, Gimmelwald and Stechelberg, built from Swiss
 open survey data: 2 m terrain, 3,988 buildings with their real roof shapes, 444,000 trees placed where the
@@ -18,33 +18,36 @@ npm run build      # static site in ./out — host it anywhere
 ```
 
 Needs a WebGL2 browser. Medium graphics are tuned for a MacBook Air: the render resolution eases up and down by itself
-to hold 60 fps. Low, Medium and High can be switched while playing (press M). First load downloads about 25 MB of world
-data; every file is addressed by its content hash, so later visits come from the browser cache.
+to hold 60 fps. Low, Medium and High can be switched while playing, in Settings. The first visit downloads about 16 MB; every file is addressed by its content hash, so later visits come from the browser cache.
 
 ## Controls
 
-| | |
-| --- | --- |
-| WASD / arrows | move, steer, lean |
-| Mouse | look (click the view to capture the pointer, or hold a button and drag) · scroll to zoom |
-| Space | jump · hold and release to pop on skis/board · wind up the pogo · wingsuit: jump, then parachute |
-| F | in a long fall: open the wingsuit |
-| Shift | run · tuck · boost |
-| E · Q | get on a lift or train, sit down, start a line · grab or parachute · brake |
-| Esc | pause |
-| C | descend (flying) |
-| 1–6 | on foot, ski, snowboard, wingsuit, fly, pogo |
-| 7 | the ski shop in Mürren, beside the bar |
-| J | stamp book |
-| M | map, travel, time of day, snow line, graphics |
-| T, [ ] | step / scrub the time of day |
-| R | rewind 3 seconds · hold to go back to the start of the run |
-| P | through your own eyes (hold for a glance) |
-| K | look back at yourself (hold for a glance) |
-| Q, E on the jet wing | barrel roll |
-| O | photo mode (drag to look, Enter saves the picture) |
-| N | sound on or off |
-| Gamepad | sticks move/look, A jump, B descend, X action, RT boost, LT brake, LB/RB change sport, Y map, Back rewind, Start pause |
+| Does | Keys | Gamepad |
+| --- | --- | --- |
+| Move, steer, lean; flip and spin in the air | WASD or arrows | left stick |
+| Look (click the view first, or drag); zoom | mouse, wheel | right stick |
+| Jump: hold, then let go on skis and board; parachute | Space | A |
+| Run, tuck, boost | Shift | RT |
+| Lifts, trains, seats, shops, start posts; grab in the air | E | X |
+| Drift on a snowboard, brake | Q | LT |
+| Barrel roll when flying | Q, E | LB, RB |
+| Open the wingsuit in a long fall | F | B |
+| Down when flying | C | B |
+| Rewind 3 seconds; hold to start the run again | R | View |
+| On foot, ski, snowboard, wingsuit, fly, pogo | 1 to 6 | LB, RB or d-pad left, right |
+| The ski shop | 7 | Menu, then Change sport |
+| Supersonic | 8 | LB, RB or d-pad left, right |
+| Through your own eyes; hold for a glance | P | d-pad up |
+| Look back at yourself; hold for a glance | K | d-pad down |
+| Photo: look round, save the picture, leave | O, Enter, O | press the right stick, A, B |
+| Map and travel | M | Y |
+| Stamps | J | Menu, then Stamps |
+| Pause | Esc | Menu |
+| Later in the day; scrub the time | T; [ ] | |
+| Sound on or off | N | |
+
+The labels in the game change to the gamepad's own, Xbox or PlayStation, as soon as one is used. Phones and tablets are shown a page
+that sends the link to a computer (`game/ui/computer.js`), before any of the game is fetched.
 
 URL parameters for sharing a moment: `?spawn=murren-edge&sport=wingsuit&t=17.5&q=high`. `?stats=1` shows frame rate, draw
 calls, triangles and render resolution. `?auto=1` skips the title for scripted runs. The game remembers where you were.
@@ -58,16 +61,21 @@ game/
   clock.js            fixed 1/120 s physics steps with interpolated drawing
   resolution.js       adaptive render resolution
   settings.js         stored and URL values, validated
-  views.js            title view, photo mode, the glide into play
-  data.js             loads and decodes the baked world in public/data
+  views.js            title view and the glide into play
+  pov.js              through the rider's eyes, and looking back at him
+  photo.js            photo mode: a free camera, light, lens and frame, and the picture it saves
+  data.js             fetches the baked world in public/data; data.worker.js unpacks it (codec.js), progress.js times the load
   terrain.js          heightfield queries + chunked-LOD terrain, snow/rock/grass/forest shading,
                       GPU-baked sun-shadow and sky-visibility map for the whole valley
   lighting.js         shared material hooks (every lit object reads the same terrain shadows)
   sky.js, post.js     sun position by time of day, sky and clouds, image-based light, haze, bloom, tone mapping
   trees.js            instanced forests streamed in chunks, four detail levels
   atmosphere.js       the scattering model behind sun, sky and haze colours
-  detail.js, grass.js rock, snow and turf textures made at load; grass blades near the rider
+  detail.js, grass.js rock, snow and turf textures made at load; grass and flowers near the rider
+  meadow.js           what grows where: hay, mown strips, pasture; hedges.js adds hedgerows and fruit trees
   buildings.js        houses (timber, plaster, windows, eaves, roof snow)
+  town/               fronts, stations, bus stops, roads and street furniture; crossings.js builds the bridges
+  art.js              printed faces for signs, posters, skis and shop fronts, drawn in Figma
   props.js, kit.js    balconies, signs, lamps, fences, benches; the mesh builder and material they share
   lifts.js            cable cars and chairlifts, with a path to follow for each cabin
   water.js            river, streams, waterfalls and spray
@@ -77,18 +85,21 @@ game/
   character.js        the rider: springs and IK (poses.js), gear (gear.js), wipeouts (ragdoll.js)
   fx.js, particles.js tracks, spray, contact shadow, wing-tip trails; the snow particle pool
   sports/             one module per sport + shared helpers; sports/index.js is the registry
+  hero.js             what Supersonic looks and sounds like: cape, blast, camera
   horizon.js          hides what lies behind a ridge; batches what is left into few draws
   transit.js          riding: cable cars, chairs and trains (transit/: track, coaches, stations)
-  village.js          the bar and its balcony, the punch stall, the ski shops and what you wear (village/)
+  village.js          the bar and its balcony, the band, the punch stall, the ski shops and what you wear (village/)
+  pairs.js            the five pairs of skis and three boards in the shops
   life.js             people, skiers, animals, birds and flyers (life/), all from one pose table
-  explore.js          stamps, timed lines with a ghost, The Descent (explore/)
+  explore.js          stamps, checkpoints, timed lines with a ghost, The Descent (explore/)
   weather.js          snow, fog and wind; daylight.js and lightmaps.js move the light with the clock
   audio.js            sounds, and soundscape.js for the villages, lifts and animals
-  ui/                 title, map, stamp book, shop, result and settings; hud.js is the plates in play
+  ui/                 loading sheet, title, map, minimap, stamp book, shop, result and settings; hud.js is the plates in play
   camera.js, input.js, places.js
 tools/                data pipeline (Python) and scripted play-tests (Playwright);
                       tools/accept.mjs checks the handling in plain Node, lines.mjs rides the timed
-                      lines, transit.mjs rides every lift and train
+                      lines (`people` sets the medals), transit.mjs rides every lift and train,
+                      hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma
 ```
 
 ### Extending it
@@ -114,28 +125,32 @@ npm run bake
 ```
 
 `bake_swiss.py` mosaics swisstopo rasters, `bake_overture.py` pulls lines from Overture Maps, and
-`bake_world.py` writes `public/data` (heights, building meshes, tree list, masks, imagery).
+`bake_world.py` writes the heights, building meshes, tree list, masks and imagery to `.cache/world`. `bake_pack.mjs` and
+`bake_pictures.py` pack them into `public/data`.
 
-## Open-source building blocks
+## Credits and licences
 
-- [three.js](https://threejs.org) — renderer, sky and cloud shader, glTF loader, PMREM image-based lighting
-- [postprocessing](https://github.com/pmndrs/postprocessing) and [n8ao](https://github.com/N8python/n8ao) — bloom, tone mapping, SMAA, ambient occlusion
-- The rider is adapted from the Microsoft Rocketbox avatar library (MIT, notice in `public/models/LICENSE-Microsoft-Rocketbox.txt`);
-  `tools/build_rider.mjs` rebuilds `public/models/rider.glb`. Sport poses, gear and crashes are procedural
-- The people, cows, sheep, ibex and dog are adapted from the same library (notice in
-  `public/life/LICENSE-Microsoft-Rocketbox.txt`); `tools/build_life.mjs` rebuilds `public/life`. Birds, paragliders and
-  wingsuits are modelled in code
-- [Next.js](https://nextjs.org) — app shell and static export
-
-## Data and credits
+The same list is in the game, under Settings and on the title page.
 
 - Terrain (swissALTI3D), surface model (swissSURFACE3D Raster), aerial imagery (SWISSIMAGE) and buildings
-  (swissBUILDINGS3D 2.0): © swisstopo, free geodata — source: Federal Office of Topography swisstopo
-- Streams, roads, railways and lifts: © OpenStreetMap contributors (ODbL), via Overture Maps
-- Distant backdrop terrain: Mapzen / AWS Terrain Tiles
+  (swissBUILDINGS3D 2.0): open data, source: Federal Office of Topography swisstopo
+- Streams, roads, railways and lifts: © OpenStreetMap contributors, Open Database Licence, via the Overture Maps Foundation
+- Mountains beyond the edge of the map: [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) by Mapzen on
+  AWS. EU-DEM was produced using Copernicus data and information funded by the European Union; SRTM and GMTED2010 courtesy of the
+  U.S. Geological Survey
+- The rider, the people and the animals: adapted from the Microsoft Rocketbox avatar library, © 2020 Microsoft, MIT licence (notices in
+  `public/models` and `public/life`). `tools/build_rider.mjs` and `tools/build_life.mjs` rebuild them. Poses, gear and crashes are
+  procedural; birds, paragliders and wingsuits are modelled in code
+- Fonts: Old Standard, © 2011 The Old Standard Project Authors, and Istok Web, © 2008 to 2014 Andrey V. Panov, both SIL Open Font
+  Licence 1.1 (in `public/fonts`)
+- [three.js](https://threejs.org) (MIT), [postprocessing](https://github.com/pmndrs/postprocessing) (Zlib),
+  [n8ao](https://github.com/N8python/n8ao) (CC0 1.0), [Next.js](https://nextjs.org) and [React](https://react.dev) (MIT)
+
+Places, lifts and railways are real. The shops, bars, brands and operators are invented, and the game has no connection with the
+companies that run the real lifts and trains.
 
 ## Known limits
 
-- Tested here only with scripted physics runs and software-rendered screenshots, not on a real GPU at speed.
+- Checked with scripted runs and software-rendered pictures. Sound and gamepads have had little testing on real hardware.
 - Buildings collide as oriented boxes, so steep roofs are walkable flat tops.
-- Keyboard, mouse and gamepad only — no touch controls yet.
+- Keyboard, mouse and gamepad only: no touch controls.
