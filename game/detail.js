@@ -69,6 +69,43 @@ const TURF = /* glsl */ `
 const FBM = /* glsl */ `
   void main(){ vec2 uv = vUv;
     o = 0.5 + vec4(fb(uv, ivec2(64), 4, 1) * 0.62, fb(uv, ivec2(16), 6, 11) * 0.72, fb(uv, ivec2(16), 6, 23) * 0.72, 0.30 - 0.9 * abs(fb(uv, ivec2(8), 6, 37))); }`;
+// The turf seen from above is laid blade by blade: tone, how much of straw or earth it is, and height. t runs along a blade, s across it.
+const BLADE_VERT = /* glsl */ `
+  precision highp float; in vec4 aAt, aHow, aLook; out vec2 vS; out vec3 vLook; out float vH;
+  void main(){ float t = position.y, a = aHow.x + aHow.w * t * t, len = aHow.y; vec2 d = vec2(cos(a), sin(a));
+    vec2 q = aAt.xy + d * len * t + vec2(-d.y, d.x) * position.x * aHow.z * (aLook.z > 1.5 ? sqrt(max(sin(3.1416 * clamp(t * 0.94 + 0.03, 0.0, 1.0)), 0.0)) : 1.0 - 0.8 * t * t);
+    vH = aAt.z + aAt.w * t * (1.9 - 1.1 * t); vS = vec2(position.x, t); vLook = aLook.xyz; gl_Position = vec4(q * 2.0 - 1.0, 0.9 - vH * 6.0, 1.0); }`;
+const BLADE_FRAG = /* glsl */ `
+  precision highp float; in vec2 vS; in vec3 vLook; in float vH; out vec4 o;
+  void main(){ float leaf = step(1.5, vLook.z), rib = smoothstep(0.30, 0.0, abs(vS.x)), tone = vLook.x * (0.50 + 0.62 * vS.y) * (1.0 + 0.16 * vS.x) * mix(1.0 - 0.16 * rib, 1.0 + 0.20 * rib, leaf);
+    if (leaf > 0.5) tone *= 1.0 + 0.35 * smoothstep(0.07, 0.0, abs(vS.y - 0.52 + 0.28 * abs(vS.x))); // the pale chevron of a clover leaf
+    o = vec4(tone, vLook.y, vH, 1.0); }`;
+const EARTH = /* glsl */ `
+  void main(){ float n = fb(vUv, ivec2(24), 4, 5), m = smoothstep(0.0, 0.3, fb(vUv, ivec2(7), 3, 9)); vec2 g = facets(vUv, ivec2(60), 13, 0.4); // crumbs of soil, moss between them
+    o = vec4(mix(0.10 + 0.10 * g.x * smoothstep(0.0, 0.3, g.y) + 0.12 * n, 0.24 + 0.2 * n, m), 1.0 - m * 0.75, -0.012 + 0.006 * n, 1.0); }`;
+// tone (0.5 is the average), straw or earth, slope
+const SWARD_PACK = /* glsl */ `
+  uniform sampler2D tH; uniform float uTexel, uTile;
+  void main(){ vec2 e = vec2(uTexel, 0.0); vec4 c = textureLod(tH, vUv, 1.0);
+    vec2 n = vec2(textureLod(tH, vUv + e.xy, 1.0).b - textureLod(tH, vUv - e.xy, 1.0).b, textureLod(tH, vUv + e.yx, 1.0).b - textureLod(tH, vUv - e.yx, 1.0).b) / (2.0 * uTexel * uTile); n /= sqrt(1.0 + dot(n, n));
+    float sunk = c.b - textureLod(tH, vUv, 5.0).b, mean = max(textureLod(tH, vUv, 11.0).r, 0.05);
+    o = vec4(clamp(0.5 * c.r / mean * clamp(1.0 + sunk * 14.0, 0.45, 1.35), 0.0, 1.0), clamp(c.g, 0.0, 1.0), n * 0.5 + 0.5); }`;
+export const SWARD_TILE = 1.6; // metres
+/** What lies in one tile. lush: long blades and clover, some earth showing; otherwise short turf with last year's straw pressed into it. */
+function swardBlades(lush) {
+  let seed = lush ? 5 : 6; const R = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, at = [], how = [], look = [], M = SWARD_TILE;
+  const put = (x, y, z, rise, a, len, w, bend, tone, dry, kind) => { // lengths in metres; whatever crosses the border is laid again on the far side
+    for (const ox of [-1, 0, 1]) for (const oy of [-1, 0, 1]) { const px = x + ox, py = y + oy, r = len / M; if (px < -r || py < -r || px > 1 + r || py > 1 + r) continue; at.push(px, py, z, rise); how.push(a, len / M, w / M, bend); look.push(tone, dry, kind, 0); }
+  };
+  for (let i = 0; i < (lush ? 2100 : 3000); i++) { // tufts: blades fanning out of one root
+    const x = R(), y = R(), n = 4 + R() * (lush ? 8 : 7), own = 0.42 + 0.30 * R(), old = R() < (lush ? 0.10 : 0.22), a0 = R() * 6.283;
+    for (let k = 0; k < n; k++) { const long = (lush ? 0.055 + 0.11 * R() : 0.022 + 0.040 * R()); put(x + (R() - 0.5) * 0.012, y + (R() - 0.5) * 0.012, 0, long * (0.25 + 0.5 * R()), a0 + k * 2.4 + R(), long, lush ? 0.0024 + 0.0018 * R() : 0.0017 + 0.0013 * R(), (R() - 0.5) * 1.6, own * (0.75 + 0.5 * R()) * (old ? 1.35 : 1), old || R() < 0.05 ? 0.75 + 0.25 * R() : R() * 0.12, 0); }
+  }
+  for (let i = 0; i < (lush ? 330 : 420); i++) { const x = R(), y = R(), a = R() * 6.283, s = (lush ? 0.013 : 0.009) * (0.7 + 0.7 * R()), z = lush ? 0.02 + 0.045 * R() : 0.012 * R(), own = 0.40 + 0.22 * R(); for (let k = 0; k < 3; k++) put(x, y, z, 0.002, a + k * 2.094, s, s * 0.46, 0, own, 0, 2); }
+  for (let i = 0; i < (lush ? 26 : 55); i++) { const x = R(), y = R(), a = R() * 6.283, s = 0.035 + 0.04 * R(), n = 6 + R() * 4; for (let k = 0; k < n; k++) put(x, y, 0.004, 0.012, a + k * 6.283 / n + R() * 0.3, s * (0.7 + 0.5 * R()), s * 0.14, 0.2, 0.40 + 0.16 * R(), 0.06, 2); } // rosettes of plantain and dandelion
+  for (let i = 0; i < (lush ? 420 : 1500); i++) put(R(), R(), lush ? 0.004 : 0.008 * R(), 0.004, R() * 6.283, 0.03 + 0.10 * R(), 0.0014 + 0.0012 * R(), (R() - 0.5) * 0.5, 0.62 + 0.42 * R(), 1, 0); // straw
+  return { at, how, look };
+}
 // height -> tangent-plane slope (rg), cavity: raised edges light, recesses dark (b), mask (a)
 const PACK = /* glsl */ `
   uniform sampler2D tH; uniform float uSlope, uCav, uTexel;
@@ -86,8 +123,8 @@ export class DetailTextures {
       const t = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
       t.texture.anisotropy = aniso; return t;
     };
-    this.targets = { fbm: target(1024), rock: target(1024), snow: target(512), turf: target(1024) };
-    this.fbm = this.targets.fbm.texture; this.rock = this.targets.rock.texture; this.snow = this.targets.snow.texture; this.turf = this.targets.turf.texture;
+    this.targets = { fbm: target(1024), rock: target(1024), snow: target(512), turf: target(1024), lush: target(1024), short: target(1024) };
+    this.fbm = this.targets.fbm.texture; this.rock = this.targets.rock.texture; this.snow = this.targets.snow.texture; this.turf = this.targets.turf.texture; this.lush = this.targets.lush.texture; this.short = this.targets.short.texture;
     this.bake();
   }
   /** Draw all textures. Also needed after the browser has dropped and restored the graphics context. */
@@ -104,6 +141,15 @@ export class DetailTextures {
       draw(frag, h); draw(PACK, this.targets[name], { tH: { value: h.texture }, uSlope: { value: slope }, uCav: { value: cav }, uTexel: { value: 1 / size } });
       h.dispose();
     }
-    quad.geometry.dispose(); r.setRenderTarget(prev);
+    const strip = new THREE.InstancedBufferGeometry(), S = 5, vs = [], ix = []; for (let i = 0; i <= S; i++) vs.push(-0.5, i / S, 0, 0.5, i / S, 0); for (let i = 0; i < S; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    strip.setAttribute('position', new THREE.Float32BufferAttribute(vs, 3)); strip.setIndex(ix);
+    const blades = new THREE.Mesh(strip, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: BLADE_VERT, fragmentShader: BLADE_FRAG })); blades.frustumCulled = false; const lay = new THREE.Scene(); lay.add(blades);
+    for (const name of ['lush', 'short']) {
+      const b = swardBlades(name === 'lush'), h = new THREE.WebGLRenderTarget(2048, 2048, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+      for (const [k, a] of [['aAt', b.at], ['aHow', b.how], ['aLook', b.look]]) strip.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); strip.instanceCount = b.at.length / 4;
+      draw(EARTH, h); const clear = r.autoClear; r.setRenderTarget(h); r.autoClear = false; r.clearDepth(); r.render(lay, cam); r.autoClear = clear;
+      draw(SWARD_PACK, this.targets[name], { tH: { value: h.texture }, uTexel: { value: 1 / 1024 }, uTile: { value: SWARD_TILE } }); h.dispose(); strip.dispose();
+    }
+    blades.material.dispose(); quad.geometry.dispose(); r.setRenderTarget(prev);
   }
 }

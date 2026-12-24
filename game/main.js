@@ -33,9 +33,9 @@ import { Weather } from './weather.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
 const QUALITY = {
-  low: { ratio: { min: 0.6, start: 0.8, max: 1 }, shadow: 1024, shadowExtent: 60, treeFar: 1500, treeHi: 150, ao: null, smaa: false },
-  medium: { ratio: { min: 0.8, start: 1.25, max: 1.5 }, shadow: 2048, shadowExtent: 90, treeFar: 2600, treeHi: 260, ao: null, smaa: true },
-  high: { ratio: { min: 1.1, start: 1.75, max: 2 }, shadow: 4096, shadowExtent: 120, treeFar: 3800, treeHi: 380, ao: 'Medium', smaa: true },
+  low: { ratio: { min: 0.6, start: 0.8, max: 1 }, shadow: 1024, shadowExtent: 60, treeFar: 1500, treeHi: 150, meadow: 0.65, ao: null, smaa: false },
+  medium: { ratio: { min: 0.8, start: 1.25, max: 1.5 }, shadow: 2048, shadowExtent: 90, treeFar: 2600, treeHi: 260, meadow: 1, ao: null, smaa: true },
+  high: { ratio: { min: 1.1, start: 1.75, max: 2 }, shadow: 4096, shadowExtent: 120, treeFar: 3800, treeHi: 380, meadow: 1.3, ao: 'Medium', smaa: true },
 };
 const DAWN = 5, DUSK = 22, NOON = 10.75, HOLD_TO_RESPAWN = 0.6;
 const clamp = THREE.MathUtils.clamp;

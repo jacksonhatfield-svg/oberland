@@ -48,3 +48,31 @@ export function makeFoliageTexture() {
   const tex = new THREE.DataTexture(out, W, H, THREE.RGBAFormat);
   tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4; tex.needsUpdate = true; return tex;
 }
+
+/** Eight kinds of tuft, each in a square of its own. First row from the bottom: grasses in ear, a mixed stand, a short tuft, flowers on stalks; second: broad wet growth, straw, alpine rose, cow parsley. Red holds light and dark, green how much of it is straw, blue the petals, alpha the outline. */
+export const TUFT_ATLAS = [1024, 512];
+export function makeTuftTexture() {
+  const [W, H] = TUFT_ATLAS, C = W / 4; let seed = 21; const R = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, r = (a, b) => a + (b - a) * R();
+  const layer = (fill) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = fill; x.fillRect(0, 0, W, H); x.lineCap = x.lineJoin = 'round'; return x; };
+  const look = layer('rgb(110,20,0)'), mask = layer('#000'), rgb = (t, dry, bloom) => `rgb(${[t, dry, bloom].map((v) => Math.max(0, Math.min(255, Math.round(v * 255))))})`; let X = 0, Y = 0;
+  const clip = (x) => Math.max(5, Math.min(C - 5, x)), stroke = (x0, y0, x1, y1, w, t, dry, bloom = 0) => { for (const [c, col, g] of [[look, rgb(t, dry, bloom), 1.6], [mask, '#fff', 0]]) { c.strokeStyle = col; c.lineWidth = w + g; c.beginPath(); c.moveTo(X + clip(x0), Y + C - y0); c.lineTo(X + clip(x1), Y + C - y1); c.stroke(); } };
+  const dot = (x, y, a, b, turn, t, dry, bloom) => { for (const [c, col, g] of [[look, rgb(t, dry, bloom), 0.8], [mask, '#fff', 0]]) { c.fillStyle = col; c.beginPath(); c.ellipse(X + clip(x), Y + C - Math.max(3, Math.min(C - 5, y)), a + g, b + g, turn, 0, 6.2832); c.fill(); } };
+  /** A blade from the ground: it leans, then droops; darkest at the root. Returns where it ends. */
+  const blade = (x, high, lean, w, own, dry) => { let px = x, py = 0; for (let i = 1; i <= 7; i++) { const t = i / 7, nx = x + lean * t * t, ny = high * (t - 0.16 * Math.abs(lean) / high * t * t); stroke(px, py, nx, ny, Math.max(1.3, w * (1 - 0.8 * t * t)), own * (0.42 + 0.62 * t), dry); px = nx; py = ny; } return [px, py]; };
+  const stand = (n, lo, hi, w, spread, dry) => { for (let i = 0; i < n; i++) { const x = C / 2 + (R() + R() - 1) * C * spread; blade(x, r(lo, hi) * C, (x - C / 2) * r(0.1, 0.7) + r(-26, 26), r(w * 0.7, w * 1.3), r(0.34, 0.68) + 0.12 * i / n, R() < dry ? r(0.6, 1) : r(0, 0.12)); } };
+  const ear = (x, y, kind, t) => { // panicle, spike or foxtail
+    if (kind === 0) for (let i = 0; i < 16; i++) { const h = i / 16, s = i % 2 ? 1 : -1, l = 15 * (1 - h) * r(0.5, 1); stroke(x, y - 34 + 40 * h, x + s * l, y - 30 + 40 * h + l * 0.5, 1.2, t, 0.7); dot(x + s * l, y - 30 + 40 * h + l * 0.5, 2.6, 1.4, s * 0.6, t * 1.1, 0.75, 0); }
+    else for (let i = 0; i < 11; i++) dot(x + (i % 2 ? 1 : -1) * (kind === 1 ? 2.6 : 1.3), y - 30 + i * 3.6, 3.6, 2, (i % 2 ? -1 : 1) * 0.9, t * (0.8 + 0.4 * (i % 2)), 0.62, 0); };
+  const cell = (k, fn) => { X = (k & 3) * C; Y = H - C - (k >> 2) * C; look.save(); mask.save(); for (const c of [look, mask]) { c.beginPath(); c.rect(X, Y, C, C); c.clip(); } fn(); look.restore(); mask.restore(); };
+  cell(0, () => { stand(46, 0.35, 0.72, 4.4, 0.40, 0.14); for (let i = 0; i < 15; i++) { const [x, y] = blade(r(0.16, 0.84) * C, r(0.70, 0.95) * C, r(-24, 24), 2.4, r(0.55, 0.8), 0.5); ear(x, y, i % 3, r(0.6, 0.95)); } });
+  cell(1, () => { stand(74, 0.30, 0.86, 5.2, 0.42, 0.10); for (let i = 0; i < 6; i++) { const [x, y] = blade(r(0.2, 0.8) * C, r(0.75, 0.95) * C, r(-20, 20), 2.4, 0.66, 0.45); ear(x, y, 1 + i % 2, r(0.6, 0.9)); } for (let i = 0; i < 16; i++) { const x = r(0.12, 0.88) * C, y = r(0.10, 0.42) * C, a = R() * 6.28; for (let k = 0; k < 3; k++) dot(x + Math.cos(a + k * 2.1) * 6, y + Math.sin(a + k * 2.1) * 5, 5.5, 4, a + k * 2.1, r(0.4, 0.66), 0, 0); } });
+  cell(2, () => stand(86, 0.40, 0.92, 7.5, 0.34, 0.14));
+  cell(3, () => { stand(48, 0.30, 0.70, 4.6, 0.42, 0.10); for (let i = 0; i < 15; i++) { const [x, y] = blade(r(0.10, 0.90) * C, r(0.55, 0.95) * C, r(-24, 24), 2.4, 0.6, 0.05), s = r(5.5, 8); dot(x, y, s, s * r(0.45, 0.9), r(-0.5, 0.5), r(0.55, 0.95), 0, 1); dot(x, y + 1, s * 0.3, s * 0.22, 0, 0.35, 0.3, 0.8); } });
+  cell(4, () => { stand(34, 0.55, 0.95, 5.5, 0.36, 0.06); for (let i = 0; i < 26; i++) { const [x, y] = blade(r(0.16, 0.84) * C, r(0.18, 0.62) * C, r(-40, 40), 3, r(0.35, 0.55), 0); dot(x, y, r(16, 25), r(7, 10), r(-0.9, 0.9), r(0.34, 0.66), 0, 0); } });
+  cell(5, () => stand(92, 0.35, 0.92, 5.5, 0.36, 0.86));
+  cell(6, () => { for (let i = 0; i < 420; i++) { const a = r(0.05, 3.09), d = Math.sqrt(R()) * 0.96, x = C / 2 + Math.cos(a) * d * C * 0.46, y = 8 + Math.sin(a) * d * C * 0.74; dot(x, y, r(7, 11), r(3, 4.6), r(0, 3.14), 0.20 + 0.42 * (i / 420) + r(-0.07, 0.07), 0, 0); } for (let i = 0; i < 34; i++) { const a = r(0.15, 2.99), d = r(0.35, 0.95), x = C / 2 + Math.cos(a) * d * C * 0.44, y = 10 + Math.sin(a) * d * C * 0.72; for (let k = 0; k < 7; k++) dot(x + r(-9, 9), y + r(-6, 8), r(3.4, 5), r(3, 4.4), R() * 3, r(0.45, 1), 0, 1); } });
+  cell(7, () => { stand(22, 0.18, 0.44, 4.4, 0.36, 0.08); for (let i = 0; i < 5; i++) { const [x, y] = blade(r(0.24, 0.76) * C, r(0.62, 0.90) * C, r(-26, 26), 3.6, 0.55, 0.05); for (let k = -5; k <= 5; k++) { stroke(x, y - 16, x + k * 5.2, y + 5 - k * k * 0.35, 1.3, 0.5, 0.05); for (let m = 0; m < 5; m++) dot(x + k * 5.2 + r(-4, 4), y + 6 - k * k * 0.35 + r(-2.5, 3), 2.3, 1.8, 0, r(0.7, 1), 0, 1); } } for (let i = 0; i < 90; i++) dot(r(0.18, 0.82) * C, r(0.05, 0.40) * C, r(5, 9), r(2, 3.4), R() * 3, r(0.34, 0.62), 0, 0); });
+  const l = look.getImageData(0, 0, W, H).data, m = mask.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, o = ((H - 1 - y) * W + x) * 4; out[o] = l[i]; out[o + 1] = l[i + 1]; out[o + 2] = l[i + 2]; out[o + 3] = m[i]; }
+  const tex = new THREE.DataTexture(out, W, H, THREE.RGBAFormat); tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 2; tex.needsUpdate = true; return tex;
+}

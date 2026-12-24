@@ -142,7 +142,7 @@ export class Trees {
   /** Apply a quality preset ({ treeFar, treeHi, shadowExtent }) without a reload. */
   setQuality(q) {
     this.shadowR = q.shadowExtent * 1.1; this.reach = [8 + q.treeHi * 0.14, q.treeHi, q.treeHi * 1.7, q.treeFar];
-    this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar;
+    this.uniforms.uReach.value.fromArray(this.reach); this.terrain.uniforms.uTreeFar.value = q.treeFar; this.terrain.grass.setQuality(q);
   }
 
   /** One draw: a model and the trees that currently wear it. Every vertex knows its level, because materials are shared and uniforms are not refreshed between their meshes. */
