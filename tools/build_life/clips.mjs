@@ -1,6 +1,6 @@
 // What the people do: motion capture for village life, and the game's own riding poses for skiers and flyers.
 import { V, Q, THREE, root, clamp, step, mix } from './source.mjs';
-import { Rig, motion } from './rig.mjs';
+import { Rig, Table, BELLOWS, motion } from './rig.mjs';
 import { RIDER, SOURCE, restTurn } from './people.mjs';
 const { Character } = await import(root + 'game/character.js');
 
@@ -24,6 +24,7 @@ export const grip = toRest(palmAt.clone().addScaledVector(inward, 0.028).add(new
 // ---- riding poses straight from the rider's own solver
 function solver() {
   const bones = {}, scene = new THREE.Group(); for (const n of RIDER.names) { const b = (bones[n] = new THREE.Bone()), par = RIDER.parent[n]; b.name = n; b.position.copy(RIDER.rest[n]); if (par) { b.position.sub(RIDER.rest[par]); bones[par].add(b); } else scene.add(b); }
+  const t = new THREE.Texture(), skin = new THREE.SkinnedMesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial({ map: t, normalMap: t })), lens = skin.clone(); lens.material = new THREE.MeshStandardMaterial({ name: 'lens' }); scene.add(skin, lens); // stand-ins: only the bones matter here
   return new Character({ scene, animations: [] });
 }
 const rideParams = { crouch: 0.42, lean: 0, spread: 1 };
@@ -54,6 +55,44 @@ export function clips(table) {
   add('lean', lean(false)); add('leanbeer', lean(true));
   add('skis', cut(idle, 0.9, 11).map((p) => { const o = rig.copy(p); reachR(o, new V(-0.36, 1.18, 0.13), new V(-0.4, -1, -0.6)); return o; })); // one hand on the skis planted beside them
   for (const [n, f] of [['walk', 'm_walk_neutral'], ['walkf', 'f_walk_neutral']]) { const m = mocap(f), k = 26; add(n, Array.from({ length: k }, (_, i) => m.at(i / k * m.dur)), k / m.dur); table.stride = { ...table.stride, [n]: m.stride }; }
+  evening(table, add, { seat, sit, idle, hq: hold.r.RightHand });
   add('ski', sweep('ski'), LEANS, false); add('board', sweep('board'), LEANS, false);
 }
-const SEAT = 0.475;
+const SEAT = 0.475, TOP = SEAT + 0.3; // the seat, and the top of a table in front of it
+
+// ---- an evening at the bar: what people do on a bench, the waiter, and the trio
+const FINGERS = ['Thumb', 'ThumbTip', 'Fingers', 'FingerTips'], wave = (x) => Math.sin(x * Math.PI * 2), flip = (q) => new Q(q.x, -q.y, -q.z, q.w);
+/** The frame of a hand: along the fingers, and where the thumb points. */
+const handFrame = (along, thumb) => { const y = along.clone().normalize(), z = thumb.clone().addScaledVector(y, -thumb.dot(y)).normalize(); return new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V().crossVectors(y, z), y, z)); };
+const restHand = Object.fromEntries(['Left', 'Right'].map((S) => [S, handFrame(RIDER.rest[S + 'Fingers'].clone().sub(RIDER.rest[S + 'Hand']), RIDER.rest[S + 'Thumb'].clone().sub(RIDER.rest[S + 'Hand'])).invert()]));
+/** Put a wrist on a point with the fingers and the thumb pointing where they should; `curl` 0 flat to 1 closed round a glass. */
+function place(o, S, goal, along, thumb, curl = 0.3, pole = null) {
+  const s = S === 'Left' ? 1 : -1; rig.reach(o, [S + 'Arm', S + 'ForeArm', S + 'Hand'], goal, pole || new V(s * 0.7, -1, -0.3)); const h = handFrame(along, thumb).multiply(restHand[S]); o.r[S + 'Hand'].copy(h);
+  const inv = hold.r.RightHand.clone().invert(); for (const b of FINGERS) { const closed = inv.clone().multiply(hold.r['Right' + b]), q = new Q().slerp(s > 0 ? flip(closed) : closed, curl); o.r[S + b].copy(h).multiply(q); } return o;
+}
+/** Hands that would go through the table rest on it instead. */
+const overTable = (o) => { const at = rig.joints(o); for (const S of ['Left', 'Right']) { const p = at[S + 'Hand']; if (p.z > 0.2 && p.y < TOP + 0.07) { const tips = FINGERS.map((b) => [S + b, o.r[S + 'Hand'].clone().invert().multiply(o.r[S + b])]), h = o.r[S + 'Hand'].clone(); rig.reach(o, [S + 'Arm', S + 'ForeArm', S + 'Hand'], new V(p.x, TOP + 0.07, p.z), new V(S === 'Left' ? 0.8 : -0.8, -0.8, -0.4)); o.r[S + 'Hand'].copy(h); for (const [b, q] of tips) o.r[b].copy(h).multiply(q); } } return o; };
+const rowOf = (p) => new Table().add('p', rig, [p], 1, false).rows[0];
+function evening(table, add, { seat, sit, idle }) {
+  const UPPER = ['Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((S) => ['Shoulder', 'Arm', 'ForeArm', 'Hand', ...FINGERS].map((b) => S + b))], n = 98, base = (i) => sit[i % sit.length], calm = cut(idle, 0.9, 11);
+  const gesture = (file, a, b) => { const m = cut(mocap(file), a, b), from = m[0].r.Spine2.clone().invert(); return m.map((q, i) => { const p = sit[Math.round(i / m.length * sit.length) % sit.length], o = rig.copy(p), d = p.r.Spine2.clone().multiply(from); for (const k of UPPER) o.r[k].copy(d).multiply(q.r[k]); return seat(overTable(o)); }); };
+  add('sittalk', gesture('m_gestic_talk_relaxed_01', 5, 19)); add('sittell', gesture('m_gestic_talk_neutral_01', 4, 18));
+  // laughing: back, a shake, forward over the table, and a breath
+  add('sitlaugh', Array.from({ length: 70 }, (_, i) => { const t = i / 14, o = rig.copy(base(i >> 1)), k = step(0, 0.5, t) * (1 - step(3.6, 4.8, t)), back = k * (1 - step(1.6, 2.4, t)), fore = k * step(1.6, 2.4, t), shake = k * Math.sin(t * 27) * 0.018; rig.turn(o, 'Spine', X, 0.2 * fore - 0.13 * back + shake); rig.turn(o, 'Neck', X, 0.12 * fore - 0.2 * back); rig.turn(o, 'Head', X, 0.1 * fore - 0.16 * back - shake); for (const S of ['Left', 'Right']) rig.turn(o, S + 'Shoulder', Z, (S === 'Left' ? 1 : -1) * (0.06 * k + shake * 1.6)); return seat(overTable(o)); }), 14);
+  // both hands round a mug on the table, looking out over it
+  add('sitwarm', Array.from({ length: n }, (_, i) => { const t = i / n, o = rig.copy(base(i)); rig.turn(o, 'Spine', X, 0.24 + 0.015 * wave(t * 3)); rig.turn(o, 'Neck', X, -0.16); rig.turn(o, 'Head', Y, 0.3 * wave(t) + 0.1 * wave(t * 2)); for (const [S, s] of [['Left', 1], ['Right', -1]]) place(o, S, new V(s * 0.075, TOP + 0.045, 0.42), new V(-s * 0.35, 0.05, 1), new V(-s * 0.3, 1, 0.1), 0.75, new V(s * 0.9, -0.7, -0.2)); return seat(o); }));
+  // hands held out to the fire, rubbed now and then
+  add('sitfire', Array.from({ length: n }, (_, i) => { const t = i / n, o = rig.copy(base(i)), rub = step(0.55, 0.6, t) * (1 - step(0.78, 0.83, t)), z = 0.025 * rub * Math.sin(i * 2.4); rig.turn(o, 'Spine', X, 0.3 + 0.015 * wave(t * 3)); rig.turn(o, 'Neck', X, -0.12); rig.turn(o, 'Head', Y, 0.2 * wave(t)); for (const [S, s] of [['Left', 1], ['Right', -1]]) place(o, S, new V(s * mix(0.13, 0.035, rub), SEAT + mix(0.34, 0.26, rub), 0.5 + s * z), new V(-s * 0.1, mix(0.45, 0.1, rub), 1), new V(-s, 0.35, 0).lerp(new V(0, 1, 0), rub), 0.12); return seat(o); }));
+  // the waiter: a tray on one hand, walking, standing, and bending to put a glass down
+  const tray = (p, low = 0) => { const o = rig.copy(p); if (low) { o.hip.z -= 0.08 * low; o.hip.y -= 0.02 * low; for (const S of ['Left', 'Right']) { rig.turn(o, S + 'UpLeg', X, 0.09 * low); } rig.turn(o, 'Spine', X, 0.62 * low); rig.turn(o, 'Neck', X, -0.2 * low); } const c = rig.joints(o).Spine2; place(o, 'Right', new V(-0.27, 1.2 + 0.08 * low, 0.24 + c.z), new V(0.35, 0.05, 1), new V(-1, 0.1, 0.2), 0.0, new V(-0.8, -1, -0.2)); if (low) { const L = rig.copy(o); place(L, 'Left', new V(0.12, 0.86, 0.62), new V(-0.2, -0.3, 1), new V(-0.5, 1, 0), 0.7); return rig.mix(o, L, low); } return o; };
+  const step1 = mocap('m_walk_neutral'), K = 26; add('traywalk', Array.from({ length: K }, (_, i) => tray(step1.at(i / K * step1.dur))), K / step1.dur); add('traystand', calm.filter((_, i) => i % 2 === 0).map((p) => tray(p)), SLOW / 2); add('serve', [tray(calm[0], 1)], 1);
+  { const p = tray(calm[0]), j = rig.joints(p), palm = j.RightFingers.clone().lerp(j.RightHand, 0.4); frames.tray = { row: rowOf(p), at: palm.setY(Math.max(j.RightFingers.y, j.RightHand.y) + 0.022) }; }
+  // the trio. Accordion: k runs once through opening and closing the bellows; bass and Hackbrett: through two beats
+  const P = 32; add('accordion', Array.from({ length: P }, (_, i) => { const t = i / P, open = 0.5 - 0.5 * Math.cos(t * Math.PI * 2), o = rig.copy(sit[0]); rig.turn(o, 'Spine', Z, -0.05 * wave(t)); rig.turn(o, 'Head', Z, 0.09 * wave(t + 0.1)); rig.turn(o, 'Head', X, 0.14); rig.turn(o, 'Head', Y, 0.12 * wave(t)); const c = rig.joints(o).Spine2;
+    place(o, 'Right', new V(c.x - 0.215, SEAT + 0.32 + 0.02 * wave(t * 8), c.z + 0.27), new V(0.4, -0.35, 1), new V(0, 1, 0.3), 0.35, new V(-1, -0.7, -0.2)); place(o, 'Left', new V(c.x + 0.2 + 0.2 * open, SEAT + 0.33 - 0.03 * open, c.z + 0.24 - 0.03 * open), new V(-0.15, -0.1, 1), new V(0, 1, 0), 0.3, new V(1, -0.6, -0.3)); return seat(o); }), P, true);
+  { const first = table.clips.accordion[0], p = seat(rig.copy(sit[0])), c = rig.joints(p).Spine2; frames.accordion = { row: table.rows[first], at: new V(c.x + 0.0, 0.33, c.z + 0.25) }; for (let i = 0; i <= P; i++) { const open = 0.5 - 0.5 * Math.cos(i / P * Math.PI * 2), r = table.rows[first + i], b = r[rig.names.indexOf('Spine2')]; r[BELLOWS] = { q: b.q.clone(), t: b.t.clone().add(new V(0.03 + 0.2 * open, -0.03 * open, -0.03 * open)) }; } }
+  add('bass', Array.from({ length: P }, (_, i) => { const t = i / P, o = rig.copy(calm[0]), pull = Math.max(0, wave(t * 2)); rig.turn(o, 'Spine', X, 0.1); rig.turn(o, 'Spine', Z, 0.03 * wave(t)); rig.turn(o, 'Head', X, 0.12 + 0.05 * wave(t * 2)); rig.turn(o, 'Head', Y, -0.2);
+    place(o, 'Left', new V(0.3, 1.5 + 0.015 * wave(t), 0.3), new V(-1, 0.3, 0.25), new V(0.1, 1, -0.4), 0.55, new V(1, -0.6, -0.3)); place(o, 'Right', new V(-0.06 - 0.05 * pull, 0.98 - 0.02 * pull, 0.44), new V(0.75, -0.55, 0.3), new V(0.3, 0.6, 0.5), 0.45, new V(-1, -0.2, -0.5)); return o; }), P, true);
+  add('hackbrett', Array.from({ length: P }, (_, i) => { const t = i / P, o = rig.copy(calm[0]); rig.turn(o, 'Spine', X, 0.24); rig.turn(o, 'Head', X, 0.22); rig.turn(o, 'Head', Y, 0.14 * wave(t)); for (const [S, s, f] of [['Left', 1, 0], ['Right', -1, 0.25]]) { const up = Math.max(0, wave(t * 2 + f * 2)) ** 1.5; place(o, S, new V(s * (0.17 + 0.05 * wave(t + f)), 1.02 + 0.07 * up, 0.34), new V(-s * 0.25, -0.25 + 0.5 * up, 1), new V(-s * 0.9, 0.5, 0), 0.8, new V(s, -0.8, -0.4)); } return o; }), P, true);
+  { const row = table.rows[table.clips.hackbrett[0]]; frames.sticks = {}; for (const [S, s] of [['Left', 1], ['Right', -1]]) { const { q, t } = row[rig.names.indexOf(S + 'Hand')], f = rig.rest[S + 'Fingers'].clone().applyQuaternion(q).add(t); frames.sticks[S] = { row, at: f, dir: new V(-s * 0.3, -0.16, 1).normalize() }; } }
+}

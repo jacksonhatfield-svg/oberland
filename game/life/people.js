@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { blocked, clearSpot, clearWay, ink, dress, dice, clamp, ease, wrap } from './stage.js';
 
-const _v = new THREE.Vector3(), HAT = 2, BOBBLE = 4, SCARF = 8, LONG = 16, BEER = 32, UPRIGHT = 64, PACK = 128;
+const _v = new THREE.Vector3(), HAT = 2, BOBBLE = 4, SCARF = 8, LONG = 16, BEER = 32, UPRIGHT = 64, PACK = 128, PROPS = { tray: ['man', 1 << 13], accordion: ['elder', 1 << 14], bass: ['man', 1 << 15], hackbrett: ['woman', 1 << 16] };
 const JACKETS = [0x22314a, 0x8c3b22, 0x3d5140, 0xa87a2a, 0x5a2030, 0x4c5358, 0x2f5f66, 0x1f2124, 0x9a9384, 0x6b7f8c, 0x7a2f1c, 0x35456b, 0xb8ab90, 0x465a34].map(ink), TROUSERS = [0x2b3648, 0x1c1d20, 0x3a3a3c, 0x6d5f4a, 0x3c4433, 0x27303f, 0x4a4038].map(ink);
 const HAIR = [0x2a1c12, 0x17120e, 0x4a3220, 0x7a5a34, 0x5a2f18, 0x9a7a4c].map(ink), GREY = [0x8a8884, 0x6a6764, 0xb4b1ab].map(ink), SKIN = [0xd9a387, 0xcf9678, 0xe0b096, 0xb67d5c, 0x8a5a3e, 0x6e4834].map(ink), WOOL = [0xb03a2a, 0xd8d0be, 0x2f4a6a, 0xc79a3c, 0x3a5a44, 0x7a7f86, 0x8a2f3f].map(ink);
 const pick = (r, l) => l[Math.floor(r() * l.length)];
@@ -27,11 +27,24 @@ export class People {
   }
   /** Where the village and the stations asked for people. */
   settle(crowd) {
-    this.places = crowd.map((c, i) => {
-      const p = person(i + 101), beer = c.prop === 'beer', skis = c.prop === 'skis', stand = p.body === 'woman' ? 'standf' : 'stand'; if (beer) p.flags |= BEER; if (skis) p.flags |= c.pose === 'walk' ? PACK : UPRIGHT; // skis are planted in the snow, so only by someone standing still
-      p.clip = c.pose === 'sit' ? (beer ? 'sitbeer' : 'sit') : c.pose === 'lean' ? (beer ? 'leanbeer' : 'lean') : c.pose === 'cheers' || beer ? 'cheers' : skis ? 'skis' : c.group && i % 2 ? 'talk' : stand;
-      if (c.pose === 'cheers') p.flags |= BEER; return Object.assign(p, { x: c.x, y: c.y, z: c.z, yaw: c.yaw || 0, strolls: c.pose === 'walk', toast: -1});
+    this.sleeper = null; this.places = crowd.flatMap((c, i) => {
+      if (c.pose === 'dog') { this.sleeper = Object.assign(dress(), { x: c.x, y: c.y, z: c.z, yaw: c.yaw }); return []; }
+      const p = person(i + 101), beer = c.prop === 'beer', skis = c.prop === 'skis', own = PROPS[c.prop]; if (c.clips && p.body === 'woman') p.flags &= ~(HAT | BOBBLE); if (beer) p.flags |= BEER; if (skis) p.flags |= c.pose === 'walk' ? PACK : UPRIGHT; // skis are planted in the snow, so only by someone standing still
+      if (own) { p.body = own[0]; p.flags = own[1] | (p.body === 'woman' ? LONG : c.prop === 'tray' ? 0 : HAT); p.tint = [ink(c.prop === 'tray' ? 0xcfc6b4 : 0x7a2a1e), ink(c.prop === 'tray' ? 0x2a2c30 : 0x33302e), p.body === 'elder' ? GREY[0] : HAIR[i % 3], SKIN[i % 3]]; p.accent = ink(0x2b2f33); p.size = p.body === 'woman' ? 0.95 : 0.99; }
+      const stand = p.body === 'woman' ? 'standf' : 'stand', clip = c.prop === 'tray' ? 'traystand' : own ? c.prop : c.pose === 'sit' ? (beer ? 'sitbeer' : 'sit') : c.pose === 'lean' ? (beer ? 'leanbeer' : 'lean') : c.pose === 'cheers' || beer ? 'cheers' : skis ? 'skis' : c.group && i % 2 ? 'talk' : stand; if (c.pose === 'cheers') p.flags |= BEER;
+      return [Object.assign(p, { x: c.x, y: c.y, z: c.z, yaw: c.yaw || 0, strolls: c.pose === 'walk', toast: -1, clip: c.clips ? c.clips[0] : clip, clips: c.clips || null, last: clip, fade: 1, turn: 4 + p.r() * 14, blinks: p.r() * 5, eyes: 0, gaze: 0, group: c.group, plays: own && c.prop !== 'tray' ? c.prop : null, waits: c.prop === 'tray', level: 0.25 + 0.7 * p.r(), dark: p.r() < 0.3, held: null })];
     });
+    for (const p of this.places) { let best = 2.9; for (const q of this.places) { const d = q !== p && q.group && q.group === p.group ? Math.hypot(p.x - q.x, p.z - q.z) : 9; if (d < best) { best = d; p.mate = q; } } }
+    this.waiter = this.places.find((p) => p.waits) || null; const spare = () => Object.assign({ at: new THREE.Matrix4() }, { level: 1, kind: 0, seed: 0 }); this.glasses = { n: 0, list: Array.from({ length: 13 }, spare) };
+  }
+  /** What someone with a place does next: another of their habits, and somebody or something else to look at. */
+  liven(p, you, dt, time) {
+    if ((p.blinks -= dt) < 0) p.blinks = p.r() < 0.2 ? 0.28 : 1.6 + p.r() * 4.5; p.blink = p.blinks < 0.13 ? 1 : 0;
+    if (p.clips) { p.fade = Math.min(1, p.fade + dt * 1.1); if ((p.turn -= dt) < 0) { const next = p.merry ? 'sitlaugh' : p.clips[Math.floor(p.r() * p.clips.length)]; p.merry = false; p.turn = next === 'sitlaugh' ? 4.4 : 7 + p.r() * 15; if (next !== p.clip && p.toast < 0) { p.last = p.clip; p.was = p.phase; p.clip = next; p.fade = 0; p.phase = next === 'sitlaugh' ? -time * p.pace : p.phase; } } }
+    const dx = you.pos.x - p.x, dz = you.pos.z - p.z, d2 = dx * dx + dz * dz, show = this.world.spectacle, m = p.mate; let to = null, look = 0;
+    if ((p.eyes -= dt) < 0) { const r = p.r(); p.eyes = 1.6 + p.r() * 4.5; p.gaze = r < (m?.clip === 'sittell' || m?.clip === 'sittalk' ? 0.8 : 0.42) ? 1 : r < 0.92 || d2 > 60 ? 0 : 2; if (p.gaze === 2) p.eyes = 1.4 + p.r(); }
+    if (show && show.t > 0 && d2 < 900) look = show.yaw - p.yaw; else if (p.toast >= 0 || p.gaze === 2) to = you.pos; else if (p.gaze === 1) to = m;
+    if (to) look = Math.atan2(to.x - p.x, to.z - p.z) - p.yaw; look = wrap(look); look = Math.abs(look) < 2.2 ? clamp(look, -1.15, 1.15) : 0; p.look += (look - p.look) * ease(p.gaze === 2 ? 5 : 2.6, dt);
   }
   open(head) {
     this.towns = head.streets.map((s, t) => {
@@ -42,7 +55,11 @@ export class People {
     }); this.pet = Object.assign(dress(), { x: 0, y: 0, z: 0, yaw: 0, owner: null, walked: 0, move: 0 });
   }
   /** You raised your glass: those standing near with one raise theirs, not quite together. */
-  cheer(you) { for (const p of this.places) if ((p.clip === 'cheers' || p.clip === 'sitbeer') && Math.hypot(p.x - you.pos.x, p.z - you.pos.z) < 14) p.toast = p.r() * 0.5; }
+  /** Someone near a seat lifts a glass to whoever sits there. */
+  raise(seat) { const p = this.places.find((q) => q.flags & BEER && q.clips && q.toast < 0 && Math.hypot(q.x - seat.x, q.z - seat.z) < 2.6); if (p) { p.toast = 0; p.gaze = 2; p.eyes = 4; } return !!p; }
+  /** A good story, by the sound of it. */
+  laugh(seat) { for (const p of this.places) if (p.clips?.includes('sitlaugh') && Math.hypot(p.x - seat.x, p.z - seat.z) < 6) p.turn = Math.min(p.turn, p.r() * 0.7), p.merry = true; }
+  cheer(you) { for (const p of this.places) if ((p.clip === 'cheers' || (p.flags & BEER && p.clip.startsWith('sit'))) && Math.hypot(p.x - you.pos.x, p.z - you.pos.z) < 14) p.toast = p.r() * 0.5; }
   /** Head and shoulders follow a passer-by who is near and roughly in front. */
   notice(p, you, dt) {
     const dx = you.pos.x - p.x, dz = you.pos.z - p.z, d2 = dx * dx + dz * dz, fast = you.vel.lengthSq() > 3600; let look = 0;
@@ -72,16 +89,21 @@ export class People {
     if (S.sees(d.x, d.y, d.z, 3) && S.far2(d.x, d.y, d.z) < 150 * 150) this.dog.add(d.x, d.y, d.z, d.yaw, 0, 0, 0.92, d);
   }
   update(dt, time, you, night) {
-    const S = this.stage, L = this.limit, eye = S.eye, list = this.list, order = this.order; let n = 0, near = 0, sum = 0;
+    const S = this.stage, L = this.limit, eye = S.eye, list = this.list, order = this.order, { band } = this.world, { glasses } = this; let n = 0, near = 0, sum = 0; glasses.n = 0;
     for (const p of this.places) {
+      if (p.waits && this.world.waiter) { const w = this.world.waiter; p.x = w.x; p.y = w.y; p.z = w.z; p.yaw = w.yaw; }
       const d = S.far2(p.x, p.y, p.z); if (d > 420 * 420) continue; if (d < 900) sum += 1 - d / 900; if (!S.sees(p.x, p.y + 0.6, p.z, 2.5)) continue;
-      this.notice(p, you, dt); p.mix = 0; p.row = S.row(p.clip, time * p.pace + p.phase); if (p.toast >= 0) { p.toast += dt; p.row2 = p.clip === 'sitbeer' ? S.row('sittoast', 0) : S.row('cheers', 7.6 + p.toast); p.mix = clamp(p.toast * 2.5, 0, 1) * clamp((4.4 - p.toast) * 1.5, 0, 1); if (p.toast > 4.4) p.toast = -1; }
-      if (you.vis.clink > 0.01 && p.clip === 'sitbeer' && (p.x - you.pos.x) ** 2 + (p.z - you.pos.z) ** 2 < 2.2) { p.row2 = S.row('sittoast', 0); p.mix = Math.max(p.mix, you.vis.clink); } // the neighbour's glass comes to meet yours
+      if (p.plays && !band?.on) continue; if (p.strolls) this.notice(p, you, dt); else this.liven(p, you, dt, time); p.mix = 0; p.row = p.plays ? S.at(p.plays, (band.beat * (p.plays === 'hackbrett' || band.meter === 4 && p.plays === 'bass' ? 0.5 : 0.5 / band.meter)) % 1) : S.row(p.clip, time * p.pace + p.phase);
+      if (p.fade < 1) { p.row2 = S.row(p.last, time * p.pace + p.was); p.mix = 1 - p.fade * p.fade * (3 - 2 * p.fade); }
+      const glass = p.clip === 'sitbeer' || p.last === 'sitbeer'; if (p.toast >= 0) { p.toast += dt; p.row2 = glass ? S.row('sittoast', 0) : S.row('cheers', 7.6 + p.toast); p.mix = clamp(p.toast * 2.5, 0, 1) * clamp((4.4 - p.toast) * 1.5, 0, 1); if (p.toast > 4.4) p.toast = -1; }
+      if (you.vis.clink > 0.01 && glass && p.flags & BEER && (p.x - you.pos.x) ** 2 + (p.z - you.pos.z) ** 2 < 2.2) { p.row2 = S.row('sittoast', 0); p.mix = Math.max(p.mix, you.vis.clink); } // the neighbour's glass comes to meet yours
+      if (p.waits) { const w = this.world.waiter; if (w) { p.row = S.row('traystand', time * 0.9); p.row2 = w.serve > 0 ? S.row('serve', 0) : S.row('traywalk', w.gone / S.stride.walk * S.clips.traywalk[1] / S.clips.traywalk[2]); p.mix = Math.max(w.serve, w.move); } }
       p.d = d; p.px = p.x; p.pz = p.z; p.py = p.yaw;
       if (p.strolls) { // up and down on the spot they were given, turning round at each end
         const walk = p.body === 'woman' ? 'walkf' : 'walk', u = (time * 0.16 * p.pace + p.phase) % 2, k = u < 1 ? u : 2 - u, c = S.clips[walk], turn = clamp(((u % 1) - 0.93) / 0.07, 0, 1);
         p.px += Math.sin(p.yaw) * (k - 0.5) * STROLL; p.pz += Math.cos(p.yaw) * (k - 0.5) * STROLL; p.py += ((u < 1 ? 0 : 1) + turn) * Math.PI; p.row = S.row(walk, u * STROLL / S.stride[walk] * c[1] / c[2]);
       }
+      if (p.plays || p.waits) p.d *= 0.15; // what they hold is only on the full body
       list[n++] = p;
     }
     const aboard = this.world.riding?.company; if (aboard) { const { car, shift, seats } = aboard; for (let i = 0; i < seats.length; i++) {
@@ -98,7 +120,11 @@ export class People {
     const close = L.close * L.close; while (near < n && near < L.near && order[near].d < close) near++;
     for (let i = near; i < Math.min(n, near + L.far); i++) { const p = order[i]; this.far.add(p.px, p.y, p.pz, p.py, 0, 0, p.size, p); }
     this.far.shadowsOnly();
-    for (let i = 0; i < near; i++) { const p = order[i]; this.near[p.body].add(p.px, p.y, p.pz, p.py, 0, 0, p.size, p); this.far.add(p.px, p.y, p.pz, p.py, 0, 0, p.size, p); }
+    for (let i = 0; i < near; i++) {
+      const p = order[i], swap = p.flags & BEER && p.d < 400 && glasses.n < glasses.list.length; if (swap) { const g = glasses.list[glasses.n++]; S.glassAt(p.px, p.y, p.pz, p.py, p.size, p, g.at); g.level = p.level ?? 0.7; g.kind = p.dark ? 1 : 0; g.seed = (p.phase * 0.37) % 1; p.flags &= ~BEER; } // close by, a glass that light goes through
+      this.near[p.body].add(p.px, p.y, p.pz, p.py, 0, 0, p.size, p); if (swap) p.flags |= BEER; this.far.add(p.px, p.y, p.pz, p.py, 0, 0, p.size, p);
+    }
+    const z = this.sleeper; if (z && S.far2(z.x, z.y, z.z) < 6400 && S.sees(z.x, z.y, z.z, 1)) { z.row = S.row('doglie', time * 0.8); this.dog.add(z.x, z.y, z.z, z.yaw, 0, 0, 0.92, z); }
     this.walkDog(dt, time); this.talk.level = Math.min(1, sum / 4); if (sum) this.talk.pos.copy(eye);
   }
 }

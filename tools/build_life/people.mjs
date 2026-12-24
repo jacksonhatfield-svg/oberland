@@ -4,8 +4,8 @@ import { Mesh, weld, linear } from './mesh.mjs';
 import { place, shade, uvIn, PLAIN, CLOTH, JACKET, TROUSERS, HAIR, SKIN } from './atlas.mjs';
 
 export const RIDER = await rider();
-/** Parts a figure can wear. Part 0 is always drawn; the others need their bit. HEAD_HAIR shrinks under a hat instead. */
-export const PART = { hat: 1, bobble: 2, scarf: 3, long: 4, beer: 5, upright: 6, pack: 7, skis: 8, board: 9, hair: 10, perched: 11, spread: 12 };
+/** Parts a figure can wear. Part 0 is always drawn; the others need their bit. Hair shrinks under a hat instead, and a bun is let down for long hair. */
+export const PART = { hat: 1, bobble: 2, scarf: 3, long: 4, beer: 5, upright: 6, pack: 7, skis: 8, board: 9, hair: 10, perched: 11, spread: 12, tray: 13, accordion: 14, bass: 15, sticks: 16, bun: 17 };
 /** Where the colour of an untextured part comes from: its own paint, or one of the figure's tints. */
 export const SLOT = { mask: 0, accent: 1, hair: 2, jacket: 3, trousers: 4 };
 
@@ -25,7 +25,9 @@ function conform(body) {
 
 const lum = (r, g, b) => r * 0.3 + g * 0.55 + b * 0.15, inBox = (u, v, a, b, c, d) => u > a && u < b && v > c && v < d;
 /** Face and neck are skin; what is dark, or outside the face, above the ears is hair. */
-const headRegion = (face) => (u, v, r, g, b) => {
+const inBun = (u, v) => v > 0.6 && u > 0.64;
+const headRegion = (face, bun) => (u, v, r, g, b) => {
+  if (bun && inBun(u, v)) return [HAIR, 1];
   if (v > 0.58 && u < 0.36) return [0, 0]; // eyes and mouth
   const e = Math.hypot((u - 0.5) / face[0], (v - face[1]) / face[2]), out = v > 0.52 ? 0 : step(0.94, 1.06, e), ear = inBox(Math.abs(u - 0.5), v, 0.2, 0.3, 0.26, 0.44) ? step(0.12, 0.2, r) : 0;
   const h = out * (1 - ear); return h > 0.5 ? [HAIR, h * 2 - 1] : [SKIN, 1 - h * 2];
@@ -58,8 +60,9 @@ function hat(head, NU = 18, NV = 7, plain = false) {
 }
 /** Shoulder-length hair for some of the women, falling from under a hat or from the parting. */
 function longHair() {
-  return new Mesh().grid(14, 6, (u, v) => { const d = 1 - v, th = mix(-1, 1, u) * (2.0 - 0.55 * d * d) + Math.PI, back = 0.5 - 0.5 * Math.cos(th), r = 0.09 + 0.018 * Math.sin(Math.min(1, d * 1.6) * 1.9) + 0.005 * Math.sin(u * 40), y = 1.79 - d * (0.25 + 0.07 * back) - 0.012 * d * Math.cos(u * 31); return [Math.sin(th) * r * 0.9 * (v === 1 ? 0.75 : 1), y, HC.z - 0.014 + Math.cos(th) * r * (v === 1 ? 0.8 : 1.12) - 0.03 * d * d]; },
-    { uv: () => CLOTH, w: (u, v) => { const k = clamp((1 - v) * 1.5 - 0.7); return { Head: 1 - k * 0.6, Spine2: k * 0.6 }; }, part: PART.long, slot: SLOT.hair, paint: (u, v) => { const k = 0.75 + 0.45 * Math.abs(Math.sin(u * 47)); return [k, k, k]; } }, true);
+  const lock = (u) => Math.sin(u * 41) * 0.6 + Math.sin(u * 23 + 1) * 0.4, { face } = BODIES[2];
+  return new Mesh().grid(22, 7, (u, v) => { const d = 1 - v, th = mix(-1, 1, u) * (2.0 - 0.55 * d * d) + Math.PI, back = 0.5 - 0.5 * Math.cos(th), r = 0.088 + 0.016 * Math.sin(Math.min(1, d * 1.6) * 1.9) + (0.003 + 0.006 * d) * lock(u) + 0.004 * d * Math.sin(d * 9 + u * 6), y = 1.79 - d * (0.23 + 0.08 * back) - 0.022 * d * d * lock(u + 0.4); return [Math.sin(th) * r * 0.9 * (v === 1 ? 0.75 : 1), y, HC.z - 0.014 + Math.cos(th) * r * (v === 1 ? 0.8 : 1.12) - 0.03 * d * d]; },
+    { uv: (u, v) => uvIn(face, [0.03 + 0.2 * u, 0.1 + 0.16 * (1 - v)]), w: (u, v) => { const k = clamp((1 - v) * 1.5 - 0.7); return { Head: 1 - k * 0.6, Spine2: k * 0.6 }; }, part: PART.long, slot: SLOT.mask, paint: (u, v) => { const k = (0.86 + 0.16 * lock(u)) * mix(1, 0.8, v * v); return [k, k, k]; } }, true);
 }
 function scarf(body, head) {
   const pts = head.v.filter((q) => q.p.y > 1.48 && q.p.y < 1.6 && q.p.z < 0.07).map((q) => q.p), m = new Mesh(), c = new V(0, 0, -0.005), radius = (th, y) => { let r = 0.06; for (const p of pts) { const a = Math.atan2(p.x, p.z - c.z) - th; if (Math.abs(p.y - y) < 0.03 && Math.cos(a) > 0.92) r = Math.max(r, Math.hypot(p.x, p.z - c.z)); } return Math.min(r, 0.082); };
@@ -101,6 +104,38 @@ export function rideGear(sole, palm, boardAt) {
   return m;
 }
 
+// ---- what the waiter carries and the trio plays
+/** Move a mesh built in the pose of `row` back to rest, so that `bone` carries it. */
+const carried = (m, row, bone) => { const { q, t } = row[RIDER.names.indexOf(bone)], back = q.clone().invert(); for (const x of m.v) { x.p.sub(t).applyQuaternion(back); x.n.applyQuaternion(back); } return m; };
+const prop = (part, colour, w) => ({ ...SKIN_PROPS, part, w: () => w, paint: () => linear(colour) });
+/** A round tray with three full glasses, flat on the right hand. */
+function tray({ tray: { row, at } }) {
+  const m = new Mesh(), P = prop(PART.tray, 0x3a2416, { RightHand: 1 }), [x, y, z] = at.toArray();
+  m.grid(20, 4, (u, v) => { const j = Math.round(v * 4), [r, h] = [[0, 0], [0.19, 0], [0.2, 0.022], [0.19, 0.022], [0.185, 0.006]][j], a = u * TAU; return [x + Math.sin(a) * r, y + h, z + Math.cos(a) * r]; }, P).grid(20, 1, (u, v) => { const a = -u * TAU, r = v * 0.187; return [x + Math.sin(a) * r, y + 0.007, z + Math.cos(a) * r]; }, prop(PART.tray, 0x8a6a40, { RightHand: 1 }));
+  for (const [a, b, c] of [[-0.07, 0.06, 1], [0.07, 0.05, 0.9], [0.0, -0.08, 1]]) m.grid(10, 5, (u, v) => { const j = Math.round(v * 5), [r, h] = [[0, 0], [0.033, 0], [0.036, 0.012], [0.04, 0.125], [0.041, 0.145], [0, 0.152]][j]; return [x + a + Math.sin(u * TAU) * r, y + 0.008 + h * c, z + b + Math.cos(u * TAU) * r]; }, { ...P, paint: (u, v) => (v > 0.7 ? FOAM : v < 0.3 ? GLASS.map((q) => q * 0.5) : GLASS.map((q) => q * (0.7 + 0.4 * (Math.round(u * 10) % 2)))) });
+  return carried(m, row, 'RightHand');
+}
+/** The chest side stays with the player, the far side follows the bone called Bellows, which only moves sideways. */
+function accordion({ accordion: { row, at } }) {
+  const m = new Mesh(), [x, y, z] = at.toArray(), H = 0.17, D = 0.095, red = linear(0x7a1512), cream = linear(0xe9dfc6), dark = linear(0x17120f), brass = linear(0xc79a3c), P = (paint, k) => ({ ...SKIN_PROPS, part: PART.accordion, w: () => (k ? { Bellows: 1 } : { Spine2: 1 }), paint });
+  const end = (a, b, k) => m.box([x + (a + b) / 2, y, z], [Math.abs(b - a), H * 2, D * 2], P(() => red, k)).box([x + (a + b) / 2, y, z + D + 0.002], [Math.abs(b - a) * 0.6, H * 1.5, 0.004], P(() => brass, k));
+  end(-0.2, -0.115, 0); end(0.03, 0.1, 1); const n = 14; m.grid(16, n * 2, (u, v) => { const j = Math.round(v * n * 2), out = j & 1 ? 1 : 0.88, a = -u * TAU, c = Math.cos(a), s = Math.sin(a), q = Math.max(Math.abs(c), Math.abs(s)); return [x - 0.115 + 0.145 * v, y + c / q * H * 0.97 * out, z + s / q * D * 0.95 * out]; }, { ...P(null, 0), w: (u, v) => ({ Spine2: 1 - v, Bellows: v }), paint: (u, v) => (Math.round(v * n * 2) & 1 ? cream : dark) }, true);
+  m.box([x - 0.212, y, z + 0.055], [0.024, H * 1.9, 0.05], P(() => dark, 0)); for (let i = 0; i < 16; i++) m.box([x - 0.226, y - H * 0.88 + i * H * 0.1173, z + 0.06], [0.006, 0.0165, 0.042], P(() => cream, 0)); for (let i = 0; i < 12; i++) m.box([x + 0.103, y - 0.1 + (i % 6) * 0.04, z - 0.02 + (i > 5 ? 0.035 : 0)], [0.008, 0.012, 0.012], P(() => cream, 1));
+  for (const q of m.v) { const { q: r, t } = row[RIDER.names.indexOf('Spine2')], b = r.clone().invert(); q.p.sub(t).applyQuaternion(b); q.n.applyQuaternion(b); } return m;
+}
+/** A double bass on its spike, leaning back on the player's shoulder. */
+function bass() {
+  const m = new Mesh(), foot = new V(-0.1, 0.13, 0.5), up = new V(0.44, 1.7, -0.24).normalize(), side = new V(1, 0, 0.12).addScaledVector(up, -new V(1, 0, 0.12).dot(up)).normalize(), face = new V().crossVectors(side, up), to = (a, b, c) => foot.clone().addScaledVector(side, a).addScaledVector(up, b).addScaledVector(face, c).toArray(), P = (c, k = 1) => ({ ...SKIN_PROPS, part: PART.bass, w: () => ({ Root: 1 }), paint: typeof c === 'function' ? c : () => linear(c).map((x) => x * k) });
+  const wide = (h) => { const t = h / 1.08; return t <= 0 || t >= 1 ? 0.03 : (0.325 - 0.115 * step(0.1, 0.95, t)) * Math.sqrt(Math.sin(Math.PI * Math.min(1, t * 1.0)) ** 0.5) * (1 - 0.4 * Math.exp(-(((t - 0.57) / 0.09) ** 2))); };
+  for (const f of [1, -1]) m.grid(8, 16, (u, v) => { const a = (u * 2 - 1) * f, h = v * 1.08, w = wide(h); return to(a * w, h, f * (0.085 + 0.022 * (1 - a * a) * Math.sin(Math.PI * v))); }, P((u, v) => { const e = Math.abs(u * 2 - 1), k = 1.15 - 0.6 * e ** 4; return linear(0x7a3a14).map((x) => x * k); }));
+  for (const s of [1, -1]) m.grid(1, 16, (u, v) => to(s * wide(v * 1.08), v * 1.08, (0.5 - u) * s * 0.17), P(0x4a200c)); for (const s of [1, -1]) m.grid(1, 4, (u, v) => to(s * (0.075 + 0.02 * Math.sin(v * 6)) + (u - 0.5) * 0.012, 0.43 + v * 0.17, 0.108), P(0x0c0705));
+  m.box([0, 0, 0], [0.05, 0.72, 0.035], P(0x17100c)); const last = m.v.length - 24; for (let i = last; i < m.v.length; i++) { const q = m.v[i].p, n = m.v[i].n; m.v[i].p = new V(...to(q.x * (1 - q.y * 0.3), q.y + 1.16, q.z + 0.118)); m.v[i].n = side.clone().multiplyScalar(n.x).addScaledVector(up, n.y).addScaledVector(face, n.z); }
+  m.tube([to(0, 1.05, 0.06), to(0, 1.55, 0.075), to(0, 1.7, 0.05), to(0, 1.78, 0.085)], [0.034, 0.026, 0.03, 0.022], 6, P(0x4a200c), true).tube([to(0, 0.02, 0), to(0, -0.13, 0)], [0.008, 0.006], 5, P(0x9a9a9a)); for (const s of [-1.5, -0.5, 0.5, 1.5]) m.tube([to(s * 0.02, 0.2, 0.12), to(s * 0.018, 0.5, 0.165), to(s * 0.009, 1.55, 0.142)], 0.0022, 3, P(0xc9b27a)); m.tube([to(-0.06, 0.5, 0.11), to(0, 0.5, 0.16), to(0.06, 0.5, 0.11)], 0.012, 4, P(0xb98a52));
+  return m;
+}
+/** The two light hammers of the Hackbrett. */
+function sticks({ sticks: rows }) { const m = new Mesh(); for (const S of ['Left', 'Right']) { const { row, at, dir } = rows[S], a = at.toArray(), b = at.clone().addScaledVector(dir, 0.2), c = b.clone().add(new V(0, 0.018, 0.012)); m.add(carried(new Mesh().tube([a, b.toArray(), c.toArray()], [0.005, 0.0035, 0.007], 4, prop(PART.sticks, 0xd9b782, { [S + 'Hand']: 1 }), true), row, S + 'Hand')); } return m; }
+
 const cloth = (b) => /Arm|Shoulder|Spine|Hips/.test(b);
 /** Quilting on the jackets: a stitched line every few centimetres with the fabric billowing between. Drawn through the body's own surface so it meets across seams. */
 function quilt(mesh, cell, dense) {
@@ -120,13 +155,13 @@ function quilt(mesh, cell, dense) {
 export async function people(frames) {
   const out = {};
   for (const B of BODIES) {
-    await place(tga(B.body + '_color.tga'), B.cell, B.region); await place(tga(B.head + '_color.tga'), B.face, headRegion(B.round));
+    await place(tga(B.body + '_color.tga'), B.cell, B.region); await place(tga(B.head + '_color.tga'), B.face, headRegion(B.round, B.name === 'woman'));
     const use = [], pick = (mat, skip) => { const L = [], v = B.file.verts; for (let i = 0; i < v.length; i += 3) { if (v[i].mat !== mat) continue; const u = (v[i].uv[0] + v[i + 1].uv[0] + v[i + 2].uv[0]) / 3, w = (v[i].uv[1] + v[i + 1].uv[1] + v[i + 2].uv[1]) / 3; if (!skip?.(u, w)) L.push(v[i], v[i + 1], v[i + 2]); } return L; };
     const body = weld(pick(B.body)), head = weld(pick(B.head, (u, v) => u < 0.2 && v > 0.58));
     for (const q of body.v) q.raw = q.uv; if (B.name !== 'elder') quilt(body, B.cell, B.name === 'man' ? 0.072 : 0.056);
     body.each((q) => { const torso = Object.entries(q.w).reduce((s, [b, x]) => s + (cloth(b) && b !== 'Hips' ? x : 0), 0); q.p.addScaledVector(q.n, 0.012 * torso * step(0.98, 1.05, q.p.y)); q.uv = uvIn(B.cell, q.uv); }); // winter jackets are thicker than the source's
-    head.each((q) => { const [u, v] = q.uv, e = Math.hypot((u - 0.5) / B.round[0], (v - B.round[1]) / B.round[2]); if (e > 1 && v < 0.45 && q.p.y > 1.7) q.part = PART.hair; q.uv = uvIn(B.face, q.uv); });
-    const near = body.clone().simplify(1500), face = head.clone().simplify(900, { nw: 0.6, uw: 2 }), extras = [hat(head), scarf(body, head), backpack(body), beerInHand(frames), uprightSkis()]; if (B.name === 'woman') extras.push(longHair());
+    head.each((q) => { const [u, v] = q.uv, e = Math.hypot((u - 0.5) / B.round[0], (v - B.round[1]) / B.round[2]); if (B.name === 'woman' && inBun(u, v)) q.part = PART.bun; else if (e > 1 && v < 0.45 && q.p.y > 1.7) q.part = PART.hair; q.uv = uvIn(B.face, q.uv); });
+    const near = body.clone().simplify(1500), face = head.clone().simplify(900, { nw: 0.6, uw: 2 }), extras = [hat(head), scarf(body, head), backpack(body), beerInHand(frames), uprightSkis()]; if (B.name === 'woman') extras.push(longHair(), sticks(frames)); if (B.name === 'man') extras.push(tray(frames), bass()); if (B.name === 'elder') extras.push(accordion(frames));
     out[B.name] = new Mesh().add(near).add(face); for (const e of extras) out[B.name].add(e); console.log(B.name, near.t.length, face.t.length, 'triangles, with extras', out[B.name].t.length);
     if (B.name === 'man') { const f = new Mesh().add(body.clone().simplify(230, { error: 0.3, uw: 0.5 })).add(head.clone().simplify(70, { error: 0.4, uw: 0.5 })), small = hat(head, 7, 2, true), hair = longHair().simplify(16, { error: 0.6 }); out.far = f.add(small).add(hair).add(uprightSkis().simplify(24, { error: 0.5 })).add(rideGear(frames.sole, frames.palm, frames.board).simplify(90, { error: 0.6 })); console.log('far', out.far.t.length); }
   }

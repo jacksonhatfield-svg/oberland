@@ -17,7 +17,7 @@ export class Life {
     world.events.on('spawn', () => { this.skiers.fresh = this.birds.fresh = true; }); world.events.on('cheers', () => this.people.cheer(game.player));
   }
   update(dt, time, view, camera) {
-    const S = this.stage; if (!S.ready) return; const night = shared.uNight.value; S.begin(camera);
+    const S = this.stage; if (!S.ready) return; const night = shared.uNight.value; S.begin(camera); if (this.world.lamps) S.uniforms.uLamp.value = this.world.lamps;
     this.skiers.update(dt, time, view); this.people.update(dt, time, view, night); this.skiers.shadows();
     this.herds.update(dt, time, view); this.birds.update(dt, time, view, night); this.flyers.update(dt, time, view, night, this.game.weather?.kind); S.end();
   }

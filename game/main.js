@@ -177,11 +177,10 @@ async function run(host, params, game, data, need) {
     if (name === 'padLost') return game.pause();
     if (name === 'reset') { if (down && game.state === 'playing') rHeld = 0; else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
     if (name === 'timeFwd' || name === 'timeBack') { timeDir = down ? (name === 'timeFwd' ? 1 : -1) : 0; timeWait = 0; return; }
-    if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing') pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
+    if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing' && !village.viewKey(name === 'viewFirst', down)) pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
     if (!down || game.state === 'loading' || (game.state === 'photo' && photoScreen.takes(name))) return;
     if ((name === 'menuBack' || name === 'pause') && hud.back()) return; // the interface closed a screen of its own
-    if (game.state === 'photo' && name === 'menuOk') { snapPicture = true; return; }
-    if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); else if (game.state === 'photo') command('photo', true); return; }
+    if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); return; }
     if (name.startsWith('menu')) return hud.nav(name);
     const state = game.state;
     if (name === 'pause') { if (state === 'map') closeMap(true); else if ((state === 'paused' && performance.now() - stoppedAt > 300) || (input.usingPad && state === 'title')) game.play(); else game.pause(); }
@@ -330,6 +329,7 @@ async function run(host, params, game, data, need) {
     Object.assign(hints, cam, world.riding?.camera);
     hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
     pov.hint(hints, player); chase.update(dt, view, look, hints, world); hero.camera(dt, view); pov.update(dt, view, world); views.glide(dt, view.pos);
+    village.seats.frame(dt, camera); // before the terrain chooses what to draw
   };
   const loop = () => {
     raf = requestAnimationFrame(loop); if (lost) return;
