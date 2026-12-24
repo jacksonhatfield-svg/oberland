@@ -2,6 +2,7 @@
 export { photoTips } from './photo.js';
 import { SPORTS } from '../sports/index.js';
 import { PLACES } from '../places.js';
+import { pairById } from '../pairs.js';
 import { REGION } from './contours.js';
 import { titleView } from './layout.js';
 import { Sheet, drawScale } from './sheet/view.js';
@@ -26,7 +27,11 @@ export class Title {
     this.root = el('section', 'screen title paper', canvas, this.name, post(this.plate, this.start, this.again, arm('Map', () => ui.game.openMap()), arm('Stamps', () => ui.open('stamps')), arm('Settings', () => ui.open('settings'))), el('p', 'credit', CREDIT, ' ', link('All credits', () => ui.open('credits')))); this.root.setAttribute('aria-label', 'Title');
   }
   layout(m) { this.m = m; this.sheet.small = m.small; this.sheet.resize(m.w, m.h, m.sheet, m.u); const v = titleView(m.sheet, REGION); this.sheet.figures = !m.small; this.sheet.look(v.cx, v.cz, v.s); this.sheet.avoid = [[v.x0, v.z0, v.x0 + m.sheet.w / v.s, v.z0 + (m.sheet.h * 0.32) / v.s]]; }
-  setContinue(place, sport) { this.again.hidden = !place; if (place) this.again.note.textContent = `${place}, ${HOW[sport] || ''}`.replace(/, $/, ''); }
+  /** Coming back, the way on is the large arm, as on the loading sheet that has just made way for this one. */
+  setContinue(place, sport) {
+    this.again.hidden = !place; const [first, second] = place ? [this.again, this.start] : [this.start, this.again]; first.after(second); first.classList.replace('arm-m', 'arm-l'); second.classList.replace('arm-l', 'arm-m'); first.classList.add('primary'); second.classList.remove('primary');
+    if (place) this.again.note.textContent = `${place}, ${HOW[sport] || ''}`.replace(/, $/, '');
+  }
   show() { const p = PLACES[0], t = this.ui.game.terrain; if (t) this.plate.set(p.name, t.height(p.x, p.z)); this.sheet.show(true); return this.again.hidden ? this.start : this.again; }
   hide() { this.sheet.show(false); }
 }
@@ -133,7 +138,7 @@ export class Result {
   _timed(r) {
     const gain = r.previous == null ? null : r.previous - r.time, more = r.missed ? `, with ${r.missed === 1 ? 'a gate' : `${r.missed} gates`} missed` : '', at = r.medals ? r.medals.filter((m) => r.time > m).pop() : null;
     this.word.textContent = (gain == null ? 'Your first time on this line' : gain > 0 ? `Your best time by ${gain.toFixed(1)} seconds` : `${(-gain).toFixed(1)} seconds off your best`) + more;
-    return [[['Drop', metres(r.drop)], ['Distance', length(r.distance)], ['Previous best', r.previous == null ? 'None yet' : minutes(r.previous)]], [['Time in the air', `${r.air.toFixed(1)} s`], ['Best trick', r.best || 'None'], at ? [`For ${['gold', 'silver', 'bronze'][r.medals.indexOf(at)]}`, minutes(at)] : ['Longest link', `×${r.link}`]]];
+    return [[['Drop', metres(r.drop)], ['Distance', length(r.distance)], ['Previous best', r.previous == null ? 'None yet' : minutes(r.previous)]], [['Time in the air', `${r.air.toFixed(1)} s`], r.on && !r.best ? ['Ridden on', pairById(r.on)?.name || 'Hired pair'] : ['Best trick', r.best || 'None'], at ? [`For ${['gold', 'silver', 'bronze'][r.medals.indexOf(at)]}`, minutes(at)] : ['Longest link', `×${r.link}`]]];
   }
   _descent(r) {
     const gain = r.previous == null ? null : r.score - r.previous; this.word.textContent = `${points(r.score)} points${gain == null ? '' : gain > 0 ? `, your best by ${points(gain)}` : `, ${points(-gain)} off your best`}`;

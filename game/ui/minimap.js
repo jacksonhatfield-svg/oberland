@@ -22,7 +22,7 @@ export class Minimap {
     this.root = el('div', 'minimap', this.coin, this.plate); host.append(this.root); this.at = { x: 0, z: 0, span: 0, S: 1, px: 0, snow: 0 }; this.span = SCALES[0].span; this.scale = 0; this.waitT = this.textT = 0; this.asked = false; this.turned = 0; this._take = this._take.bind(this);
     game.events.on('setting', () => this.settings()); game.events.on('checkpoint', (e) => { this.textT = 0; if (e.type !== 'clear' && e.type !== 'arrived') this._flip(); }); game.events.on('spawn', () => { this.waitT = PATIENCE; }); this.settings(); new ResizeObserver(() => { this.unit = 0; }).observe(this.root);
   }
-  settings() { const s = this.game.settings, m = s.get('minimap'); this.mode = m === false || m === 'off' ? 'off' : m === 'north' ? 'north' : 'turn'; this.plates = s.get('plates') !== false; this.unit = 0; }
+  settings() { const s = this.game.settings; this.mode = s.get('minimap'); this.plates = s.get('plates'); this.unit = 0; }
   _flip() { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.plate.animate([{ transform: 'perspective(700px) rotateX(-62deg)' }, { transform: 'perspective(700px) rotateX(9deg)', offset: 0.7 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
   _take(bitmap, m) { this.asked = false; this.ctx.transferFromImageBitmap(bitmap); const a = this.at; a.x = m.x0 + SQUARE / m.S / 2; a.z = m.z0 + SQUARE / m.S / 2; a.S = m.S; a.span = m.span; a.px = m.px; a.snow = m.snow; this.drawn = true; }
   /** Have the ground drawn again if you have come far enough across it, or the scale, the snow line or the size of the window has changed. */

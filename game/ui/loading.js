@@ -38,7 +38,7 @@ export class Loading {
     this.resize = () => this._size(); addEventListener('resize', this.resize); this._size(); document.fonts.load('13px "Oberland Plate"').then(() => !this.gone && this._size()); this._fetch(); this.raf = requestAnimationFrame((t) => this._tick(t));
   }
   /** `f` is the share of the work that is done, 0 to 1. `info` may add { done, total, phase }: bytes, and 'download' while they are still coming. */
-  progress(f, text, info) { this.goal = Math.max(this.goal, Math.min(1, f)); if (info) { if (info.done !== this.info?.done) this.quiet = 0; this.info = { ...info }; } this.text = text; if (this.failed) this._again(); }
+  progress(f, text, info) { this.goal = Math.max(this.goal, Math.min(1, f)); if (info) { if (info.done !== this.info?.done) this.quiet = 0; this.info = { ...info }; } this.text = text; if (this.failed) this.resume(); }
   async _fetch() {
     // a visitor who has been here before and still has the files finds the sheet complete, with the way back to where he was
     let p = null; try { p = JSON.parse(load('position')); } catch { /* nothing usable kept */ } const urls = PLATES.map((f) => f && assetUrl(`/art/plate-${f}`)), get = (i) => new Promise((done) => { const im = new Image(); im.decoding = 'async'; im.fetchPriority = 'high'; im.onerror = done; im.onload = () => im.decode().catch(() => {}).then(() => { this.plates[i].image = im; done(); }); im.src = urls[i]; });
@@ -89,12 +89,12 @@ export class Loading {
   ask(title, detail, button) {
     const { info, arm } = this, coming = info?.phase === 'download' && info.total > 0; this.failed = true; this.root.classList.remove('slow'); this.root.classList.add('failed'); this.root.classList.toggle('stuck', !button); put(this.title, 'Not loaded'); put(this.amount, coming ? `${mb(info.done)} of ${Math.ceil(info.total / 1e6)} MB` : ''); put(this.noteTitle, title); put(this.noteText, detail); this.note.setAttribute('role', 'alert');
     if (this.run >= 0) put(this.ink, `Stopped at ${INKS[this.run][0].toLowerCase()}, ${this.run + 1} of ${INKS.length}`); if (button) { put(this.label, button); put(this.aside, coming ? `${Math.ceil((info.total - info.done) / 1e6)} MB left` : ''); arm.disabled = false; arm.focus({ preventScroll: true }); }
-    return new Promise((done) => { arm.onclick = () => { this._again(); done(); }; });
+    return new Promise((done) => { arm.onclick = () => { this.resume(); done(); }; });
   }
-  _again() { this.failed = this.slow = false; this.marks.length = 0; this.shown = 0; this.run = -2; this.arm.disabled = true; this.arm.onclick = null; put(this.aside, ''); this.root.classList.remove('failed', 'stuck'); }
+  resume() { this.failed = this.slow = false; this.marks.length = 0; this.shown = 0; this.run = -2; this.arm.disabled = true; this.arm.onclick = null; put(this.aside, ''); this.root.classList.remove('failed', 'stuck'); }
   /** Hand over to the title, which lies underneath with everything in the same place: the arm fills and says Start, and the three plates turn over into Map, Stamps and Settings. */
   finish(fast) {
-    if (this.gone) return void (fast && this.root.remove()); live.delete(this.host); removeEventListener('resize', this.resize); const { root } = this, post = this.host.querySelector('.title:not([hidden]) .post'); if (this.failed) this._again(); this.now = this.goal = 1; this.gone = true; if (fast || !post || this.calm) { cancelAnimationFrame(this.raf); return root.remove(); }
+    if (this.gone) return void (fast && this.root.remove()); live.delete(this.host); removeEventListener('resize', this.resize); const { root } = this, post = this.host.querySelector('.title:not([hidden]) .post'); if (this.failed) this.resume(); this.now = this.goal = 1; this.gone = true; if (fast || !post || this.calm) { cancelAnimationFrame(this.raf); return root.remove(); }
     this.raf && cancelAnimationFrame(this.raf); this._tick(this.last || 0); cancelAnimationFrame(this.raf); flag(this.edge, 'on', false); this.fill.style.transform = 'none'; put(this.label, this.back ? 'Continue' : '100 %'); root.setAttribute('aria-valuenow', 100); this._slow(0);
     const keys = [...root.querySelectorAll('.load-key')], arms = [...post.querySelectorAll('.arm')].filter((a) => a.offsetWidth).slice(-keys.length), turn = (node, from, to, delay) => node.animate([{ transform: `scaleY(${from})` }, { transform: `scaleY(${to})` }], { duration: 80, delay, fill: 'both', easing: from ? 'ease-in' : 'ease-out' });
     setTimeout(() => { root.classList.add('done'); keys.forEach((k, i) => { turn(k, 1, 0, i * 60); if (arms[i]) turn(arms[i], 0, 1, i * 60 + 80).onfinish = (e) => e.currentTarget.cancel(); }); }, 90); setTimeout(() => root.remove(), 420);

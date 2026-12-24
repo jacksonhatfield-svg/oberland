@@ -33,15 +33,15 @@ export class Ui {
   layout() { const m = measure(innerWidth, innerHeight); this.root.style.setProperty('--u', m.u); this.root.classList.toggle('small', m.small); for (const s of Object.values(this.screens)) s.layout(m); }
 
   // --- loading and failure
-  setProgress(f, text) { this.loading.progress(f, text); }
   /** Lift the loading sheet. Behind it lies the title's, at the same scale; it waits a moment for that one to be drawn. */
   reveal() { let done = false; const lift = () => { if (!done) { done = true; this.loading.finish(this.game.scripted); setTimeout(() => this.screens.map.warm(), 600); } }; if (this.game.scripted) return lift(); this.screens.title.drawn = lift; setTimeout(lift, 2500); }
   /** A full page with one button. Resolves when it is pressed. */
   ask(title, detail, button) {
+    if (this.game.state === 'loading' && !this.loading.gone) return this.loading.ask(title, detail, button);
     this.loading.root.classList.add('behind'); const press = button ? arm(button, () => { this.message.hidden = true; this.loading.root.classList.remove('behind'); this.answer?.(); }) : null; this.message.replaceChildren(el('div', 'framed', el('h2', '', title), el('p', '', detail), press)); this.message.setAttribute('aria-label', title); this.message.hidden = false; press?.focus({ preventScroll: true });
     return new Promise((r) => { this.answer = r; });
   }
-  closeMessage() { this.message.hidden = true; this.loading.root.classList.remove('behind'); }
+  closeMessage() { if (this.loading.failed) this.loading.resume(); this.message.hidden = true; this.loading.root.classList.remove('behind'); }
 
   // --- states
   setState(state) {
@@ -80,7 +80,6 @@ export class Ui {
   redrawMap() { this.store.setSnow(this.game.terrain.snowLine); }
   unit(kmh) { const mph = this.settings.get('units') === 'mph'; return `${Math.round(kmh * (mph ? 0.621371 : 1))} ${mph ? 'mph' : 'km/h'}`; }
   update(dt) { this.run.update(dt); this.hud.update(dt); }
-  showStats(text) { if (!this.stats) this.root.append((this.stats = el('pre', 'stats'))); this.stats.textContent = text; }
 
   // --- moving around without a mouse
   /** Name every key, everywhere, the way it is called on what is in the player's hands: false for keys, or the kind of gamepad. */

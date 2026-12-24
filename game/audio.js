@@ -10,8 +10,8 @@ const ROLL = 0.6; // seconds a barrel roll is heard
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]; // major pentatonic: any run of combo notes sounds deliberate
 
 /** Looping stereo noise, with the seam cross-faded so it never clicks. */
-function noise(ctx, kind, seconds) {
-  const n = Math.floor(ctx.sampleRate * seconds), fade = Math.floor(ctx.sampleRate * 0.25), buf = ctx.createBuffer(2, n, ctx.sampleRate);
+function noise(kind, seconds) {
+  const sampleRate = 48000, n = sampleRate * seconds, fade = sampleRate / 4, buf = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate });
   for (let ch = 0; ch < 2; ch++) {
     const raw = new Float32Array(n + fade); let a = 0, b = 0, c = 0, peak = 1e-6;
     for (let i = 0; i < raw.length; i++) {
@@ -26,6 +26,10 @@ function noise(ctx, kind, seconds) {
   }
   return buf;
 }
+
+const NOISE = { white: 3, pink: 5, brown: 6 }, noises = {}; // seconds of each
+/** Make the noise while the valley loads, one kind at a time, so the first press of Start does not wait for it. */
+export function* makeNoise() { for (const kind in NOISE) { noises[kind] ||= noise(kind, NOISE[kind]); yield; } }
 
 /** Two seconds of valley: a sparse early slap off the opposite wall, then a dull tail. */
 function valleyEcho(ctx) {
@@ -59,7 +63,7 @@ export class GameAudio {
     const soft = ctx.createBiquadFilter(); soft.type = 'highshelf'; soft.frequency.value = 5200; soft.gain.value = -7; soft.connect(limiter);
     this.master = gain(0, soft); this.world = gain(1, this.master);
     const echo = ctx.createConvolver(); echo.normalize = true; echo.buffer = valleyEcho(ctx); this.send = gain(1, echo); const back = gain(0.7, this.master); echo.connect(back); this.echo = back.gain;
-    this.buf = { white: noise(ctx, 'white', 3), pink: noise(ctx, 'pink', 5), brown: noise(ctx, 'brown', 6) };
+    for (const _ of makeNoise()); this.buf = noises;
 
     const voice = (kind, type, freq, q = 0.7) => {
       const src = ctx.createBufferSource(); src.buffer = this.buf[kind]; src.loop = true;

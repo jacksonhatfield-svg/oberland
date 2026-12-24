@@ -26,7 +26,7 @@ import { Views } from './views.js';
 import { PhotoMode } from './photo.js';
 import { Photo } from './ui/photo.js';
 import { Particles } from './particles.js';
-import { GameAudio } from './audio.js';
+import { GameAudio, makeNoise } from './audio.js';
 import { Ui } from './ui/index.js';
 import { Minimap } from './ui/minimap.js';
 import { SPORTS, sportById, initWorld, afterStep, rewind } from './sports/index.js';
@@ -139,6 +139,7 @@ async function run(host, params, game, data, need) {
   const life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
   const minimap = new Minimap(hud.hud.nook, game);
+  for (const _ of makeNoise()) await nextTask();
   await built(0.03);
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();

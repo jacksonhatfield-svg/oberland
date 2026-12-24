@@ -66,6 +66,8 @@ export class People {
     if (d2 < (fast ? 6400 : 100) && Math.abs(you.pos.y - p.y) < (fast ? 60 : 4)) { const a = wrap(Math.atan2(dx, dz) - p.yaw); if (Math.abs(a) < 1.9) look = clamp(a, -1.15, 1.15); }
     p.look += (look - p.look) * ease(4, dt); return d2;
   }
+  /** The ground, or the deck of a bridge that lies about where the feet were. */
+  floor(x, z, was) { const y = this.world.terrain.height(x, z), top = was > y - 1 ? was + 0.5 : y + 0.5, deck = this.world.collision.roof(x, z, top); return deck > y && deck > was - 0.6 ? deck : y; }
   walk(p, town, you, dt, time) {
     const T = this.world.terrain, w = p.way, i = Math.min(w.n - 2, p.s | 0), f = p.s - i, dx = (w.x[i + 1] - w.x[i]) * p.dir, dz = (w.z[i + 1] - w.z[i]) * p.dir, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, cx = w.x[i] + (w.x[i + 1] - w.x[i]) * f, cz = w.z[i] + (w.z[i + 1] - w.z[i]) * f;
     const d2 = this.notice(p, you, dt), rx = you.pos.x - p.x, rz = you.pos.z - p.z, level = Math.abs(you.pos.y - p.y) < 3.5, speed = Math.hypot(you.vel.x, you.vel.z);
@@ -78,14 +80,14 @@ export class People {
     if (p.s <= 0 || p.s >= w.n - 1) { // at a corner: take another street, or stop for a while and turn back
       const end = p.s <= 0 ? w.a : w.b, all = town.from[end], next = all[Math.floor(p.r() * all.length)]; if (next === w || p.r() < 0.25) p.rest = 3 + p.r() * 9; p.way = next; p.dir = next === w ? -p.dir : next.a === end ? 1 : -1; p.s = p.dir > 0 ? 0.001 : next.n - 1.001;
     }
-    const o = 0.5 + p.dodge, tx = cx - uz * o, tz = cz + ux * o, k = p.set ? ease(6, dt) : 1; p.set = true; p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; p.y = T.height(p.x, p.z);
+    const o = 0.5 + p.dodge, tx = cx - uz * o, tz = cz + ux * o, k = p.set ? ease(6, dt) : 1; p.set = true; p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; p.y = this.floor(p.x, p.z, p.y);
     p.yaw += wrap(Math.atan2(ux, uz) - p.yaw) * (k === 1 ? 1 : ease(4, dt));
     const S = this.stage, stand = p.body === 'woman' ? 'standf' : 'stand', walk = p.body === 'woman' ? 'walkf' : 'walk', c = S.clips[walk], stride = S.stride[walk]; p.row = S.row(stand, time + p.phase); p.row2 = S.row(walk, p.walked / stride * c[1] / c[2]); p.mix = p.move;
   }
   walkDog(dt, time) {
     const d = this.pet, o = d.owner; if (!o) return; const S = this.stage, tx = o.x + Math.cos(o.yaw) * 0.8 + Math.sin(o.yaw) * 0.5, tz = o.z - Math.sin(o.yaw) * 0.8 + Math.cos(o.yaw) * 0.5, dx = tx - d.x, dz = tz - d.z, l = Math.hypot(dx, dz);
     if (l > 8) { d.x = tx; d.z = tz; d.yaw = o.yaw; } else { const v = clamp((l - 0.12) * 2.4, 0, 3); if (l > 0.12) { d.x += dx / l * v * dt; d.z += dz / l * v * dt; } d.move += ((v > 0.25 ? 1 : 0) - d.move) * ease(7, dt); d.walked += v * dt; if (v > 0.25) d.yaw += wrap((v > 1.6 ? Math.atan2(dx, dz) : o.yaw) - d.yaw) * ease(5, dt); }
-    d.y = this.world.terrain.height(d.x, d.z); const c = S.clips.dogwalk; d.row = S.row('dogstand', time); d.row2 = S.row('dogwalk', d.walked / 0.95 * c[1] / c[2]); d.mix = d.move;
+    d.y = this.floor(d.x, d.z, d.y); const c = S.clips.dogwalk; d.row = S.row('dogstand', time); d.row2 = S.row('dogwalk', d.walked / 0.95 * c[1] / c[2]); d.mix = d.move;
     if (S.sees(d.x, d.y, d.z, 3) && S.far2(d.x, d.y, d.z) < 150 * 150) this.dog.add(d.x, d.y, d.z, d.yaw, 0, 0, 0.92, d);
   }
   update(dt, time, you, night) {
