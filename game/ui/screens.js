@@ -1,4 +1,5 @@
-// The signpost screens: title, pause, sports, keys, the end of a line, photo and messages. The map and the settings have files of their own.
+// The signpost screens: title, pause, sports, keys, the end of a line and messages. The map, the settings and photo mode have files of their own.
+export { photoTips } from './photo.js';
 import { SPORTS } from '../sports/index.js';
 import { PLACES } from '../places.js';
 import { REGION } from './contours.js';
@@ -114,4 +115,3 @@ export class Result {
   hide() { this.sheet.show(false); }
 }
 
-export const photoTips = () => el('div', 'photo-tips', ...[[['Mouse'], 'Look round'], [['Enter'], 'Save the picture'], [['O'], 'Back']].map(([caps, does]) => el('div', 'plate', ...caps.map(cap), el('span', '', does))));

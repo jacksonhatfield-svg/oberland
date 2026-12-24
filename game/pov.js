@@ -9,7 +9,7 @@ import { INK } from './gear.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = (rate, dt) => 1 - Math.exp(-rate * dt), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const calm = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null, GLANCE_MS = 350, UP = new V(0, 1, 0);
 const _f = new V(), _u = new V(), _p = new V(), _a = new V(), _b = new V(), _d = new V(), _n = new V(), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new THREE.Quaternion();
-const LEVEL = { ski: 0.31, board: 0.36, pogo: 0.42 }, TURN = 1.15; // how far down the eyes rest on level ground: skis, the nose of the board and the handlebar stay in the picture
+const LEVEL = { ski: 0.31, board: 0.42, pogo: 0.5 }, WIDE = { board: 7, pogo: 7 }, TURN = 1.15; // how far down the eyes rest on level ground: skis, the nose of the board and the handlebar stay in the picture, with a little help from the lens
 const COLLAR = { at: [0, 1.505, -0.015], r: [0.108, 0.07, 0.108] }, HEAD = { at: [0, 1.71, 0.01], r: [0.115, 0.15, 0.14] };
 // what the eyes keep clear of, as bones with a thickness
 const SOLID = [['LeftArm', 'RightArm', 0.135], ['Neck', 'Spine2', 0.13], ['Spine2', 'Hips', 0.16], ['LeftArm', 'LeftForeArm', 0.08], ['RightArm', 'RightForeArm', 0.08], ['LeftForeArm', 'LeftHand', 0.06], ['RightForeArm', 'RightHand', 0.06]], CLEAR = 0.2;
@@ -44,6 +44,9 @@ export class PointOfView {
     else if (this.mode === mode && performance.now() - this.pressed > GLANCE_MS) { this.mode = this.before; this.fresh = true; }
   }
 
+  /** Another camera looks at the rider for a while, who needs his head for it. */
+  lend(on) { if (this.active === 'first') { headless(link.rider, !on); link.rider.root.visible = true; } }
+
   /** What the chase camera should aim for while another view is up. */
   hint(hints, player) {
     if (this.mode === 'chase') return; const first = this.mode === 'first', level = LEVEL[player.sportId] ?? 0.05;
@@ -77,7 +80,7 @@ export class PointOfView {
     // in the chest's own frame the eyes go out over it, or back over the shoulder blades when looking behind, but hardly to the side and never down into the collar
     _d.copy(_f).multiplyScalar(0.1).addScaledVector(_u, 0.085 + 0.16 * down * down * (3 - 2 * down)).applyQuaternion(_s.copy(_q).invert()); const back = clamp(-_d.z * 8, 0, 1); _d.set(_d.x * 0.35, Math.max(_d.y, 0.05 + 0.06 * back), _d.z - 0.07 * back); eye.add(_d.applyQuaternion(_q)); const near = this._clear(rider, eye);
     const p = c.position.copy(eye); p.y = Math.max(p.y, this.terrain.height(p.x, p.z) + 0.3);
-    c.near = c.userData.near = near; c.fov = clamp(80 + (chase.fov.x - 62) * 0.6, 76, 92); c.updateProjectionMatrix();
+    c.near = c.userData.near = near; c.fov = clamp(80 + (chase.fov.x - 62) * 0.6, 76, 92) + (WIDE[player.sportId] ?? 0); c.updateProjectionMatrix();
   }
 
   /** Slide the eye off the rider's own shoulders, back and arms, as far as they are in the picture. Returns how near the picture has to begin to show what is left without cutting it. */

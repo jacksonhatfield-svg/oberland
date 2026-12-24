@@ -17,6 +17,8 @@ import { load, save, number, choice, loadPosition, clock as clockText } from './
 import { ChaseCamera } from './camera.js';
 import { PointOfView } from './pov.js';
 import { Views } from './views.js';
+import { PhotoMode } from './photo.js';
+import { Photo } from './ui/photo.js';
 import { Particles } from './particles.js';
 import { GameAudio } from './audio.js';
 import { Ui } from './ui/index.js';
@@ -119,15 +121,16 @@ function run(host, params, game, data, character) {
   audio.setVolume(game.settings.get('volume') / 100); events.on('setting', (s) => { if (s.name === 'volume') audio.setVolume(s.value / 100); });
 
   // --- game state: loading → title → playing ⇄ paused / map / photo
-  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', stoppedAt = 0, clockT = 0, rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, snapPicture = false, wanted = null, pace = 1;
+  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', stoppedAt = 0, clockT = 0, rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, photoFrom = 'title', wanted = null, pace = 1;
   Object.defineProperty(game, 'paused', { get: () => frozen || game.state !== 'playing', set: (v) => { frozen = !!v; } }); // scripts freeze the physics with game.paused = true
   const go = (state) => {
     const from = game.state; if (from === state || lost) return;
+    if (from === 'photo') photo.leave();
+    if (state === 'photo') { photoFrom = from === 'loading' ? 'title' : from; photo.enter(); }
     game.state = state; input.enabled = state === 'playing'; input.releaseAll(); if (input.enabled) menuFrom = 'playing';
-    if (state !== 'playing' && state !== 'photo') input.unlock();
+    if (state !== 'playing') input.unlock();
     audio.setActive(state === 'playing'); resolution.hold(1.5); hud.setState(state);
     if (from === 'playing') { persist(); stoppedAt = performance.now(); }
-    if (state === 'photo') views.enterPhoto(view.pos);
     if (state === 'title') views.enterTitle(view.pos, sky.sunDir);
   };
   game.play = () => {
@@ -150,14 +153,14 @@ function run(host, params, game, data, character) {
     if (name === 'reset') { if (down && game.state === 'playing') rHeld = 0; else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
     if (name === 'timeFwd' || name === 'timeBack') { timeDir = down ? (name === 'timeFwd' ? 1 : -1) : 0; timeWait = 0; return; }
     if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing') pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
-    if (!down || game.state === 'loading') return;
+    if (!down || game.state === 'loading' || (game.state === 'photo' && photoScreen.takes(name))) return;
     if ((name === 'menuBack' || name === 'pause') && hud.back()) return; // the interface closed a screen of its own
     if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); return; }
     if (name.startsWith('menu')) return hud.nav(name);
     const state = game.state;
     if (name === 'pause') { if (state === 'map') closeMap(true); else if ((state === 'paused' && performance.now() - stoppedAt > 300) || (input.usingPad && state === 'title')) game.play(); else game.pause(); }
     else if (name === 'map') { if (state === 'map') closeMap(false); else game.openMap(); }
-    else if (name === 'photo') { if (state === 'photo') { if (menuFrom === 'title') go('title'); else game.play(); } else if (state !== 'map') { if (state === 'title') menuFrom = 'title'; go('photo'); } }
+    else if (name === 'photo') { if (state === 'photo') { if (photoFrom === 'playing') game.play(); else go(photoFrom); } else if (state !== 'map') { if (state === 'title') menuFrom = 'title'; go('photo'); } }
     else if (name === 'mute') game.toggleMute();
     else if (name === 'shop') game.toShop();
     else if (name === 'time') { const h = (wantHour ?? sky.hour) + 1.5; game.setHour(h > DUSK ? 6 : h); hud.toast(clockText(wantHour)); }
@@ -179,6 +182,9 @@ function run(host, params, game, data, character) {
     for (const s of [sky, trees, post, transit, village, life, weather]) s.setQuality(quality);
     resolution.setLimits(quality.ratio, window.devicePixelRatio || 1); applySize();
   };
+
+  // --- photo mode
+  const photo = (game.photo = new PhotoMode(game, { renderer, camera, post, pov, character, view, applySize })), photoScreen = new Photo(hud, canvas);
 
   // --- moving the player around
   const blank = blankStep();
@@ -214,7 +220,7 @@ function run(host, params, game, data, character) {
     if (game.scripted || !game.sport) return;
     const flying = !player.onGround && world.agl > 20 && (game.sport.id === 'wingsuit' || game.sport.id === 'superman');
     save('position', JSON.stringify({ x: +player.pos.x.toFixed(1), z: +player.pos.z.toFixed(1), yaw: +player.yaw.toFixed(3), sport: game.sport.id, alt: flying ? Math.round(player.pos.y) : undefined, speed: flying ? Math.round(Math.hypot(player.vel.x, player.vel.z)) : 0 }));
-    save('hour', sky.hour.toFixed(2)); save('snow', terrain.snowLine);
+    save('hour', photo.hour.toFixed(2)); save('snow', terrain.snowLine);
   };
 
   // --- events → feedback. This bus is also the hook for achievements, scoring or networking later.
@@ -244,14 +250,13 @@ function run(host, params, game, data, character) {
   const offs = [], listen = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };
   let resized = false, hadLock = false, rescue;
   listen(window, 'resize', () => { resized = true; });
-  listen(document, 'pointerlockchange', () => { const has = document.pointerLockElement === canvas; if (hadLock && !has) game.pause(); hadLock = has; });
-  const leave = () => { input.releaseAll(); if (!game.scripted) game.pause(); };
+  listen(document, 'pointerlockchange', () => { const has = document.pointerLockElement === canvas; if (hadLock && !has && game.state === 'playing') game.pause(); hadLock = has; });
+  const leave = () => { input.releaseAll(); if (!game.scripted && game.state !== 'photo') game.pause(); };
   listen(window, 'blur', leave);
   listen(document, 'visibilitychange', () => { if (document.hidden) { leave(); persist(); } else resolution.hold(2); });
   listen(window, 'pagehide', persist);
   // a gamepad press cannot start sound in every browser, so any click or key tries again
   const wakeSound = () => { if (game.state === 'playing') audio.start(); }; listen(window, 'pointerdown', wakeSound); listen(window, 'keydown', wakeSound);
-  listen(window, 'keydown', (e) => { if (game.state === 'photo' && e.key === 'Enter' && !e.repeat) snapPicture = true; });
   listen(canvas, 'webglcontextlost', () => {
     if (game.state === 'playing' || game.state === 'photo') game.pause();
     lost = true; hud.ask('Reconnecting to the graphics card', 'The system took it away for a moment. Your place is kept.');
@@ -320,7 +325,7 @@ function run(host, params, game, data, character) {
       if ((saveT -= dt) < 0) { saveT = 10; persist(); }
     } else clock.reset();
     drawRider(still ? 0 : dt);
-    if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') views.title(dt); else if (state === 'photo') views.photo(dt, look);
+    if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') views.title(dt); else if (state === 'photo') { photoScreen.update(dt); photo.update(dt, look); }
 
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -329,16 +334,12 @@ function run(host, params, game, data, character) {
     if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
-    if (!hud.covers && (state !== 'paused' || hud.sub === 'shop' || frame % 4 === 0)) { renderer.info.reset(); post.render(dt); }
-    if (snapPicture) { snapPicture = false; canvas.toBlob(savePicture, 'image/png'); }
+    if (!hud.covers && (state !== 'paused' || hud.sub === 'shop' || frame % 4 === 0) && (state !== 'photo' || photo.draws(frame))) { renderer.info.reset(); post.render(dt); }
+    if (state === 'photo') photo.shoot(photoScreen.stamp);
 
     if (stats) showStats(now, raw);
     if (state === 'loading' && frame >= (game.scripted ? 2 : 24)) { hud.reveal(); if (game.scripted) go('playing'); else if (params.has('photo')) { menuFrom = 'title'; go('photo'); } else go('title'); }
-    if (frame === 30) window.__ready = true;
-  };
-  const savePicture = (blob) => {
-    if (!blob) return; const a = document.createElement('a'), url = URL.createObjectURL(blob);
-    a.href = url; a.download = `oberland-${clockText(sky.hour).replace(':', '')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    if (frame === 30) window.__ready = true; if (frame === 120) photo.warm();
   };
   const showStats = (now, raw) => {
     const s = stats, i = renderer.info; s.times.push(raw * 1000); s.cpu += (performance.now() - now - s.cpu) * 0.1; if (now < s.next) return;

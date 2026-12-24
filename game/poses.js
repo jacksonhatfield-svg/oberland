@@ -62,7 +62,7 @@ export const POSES = {
     set(t, K.hipR, mix(0.18, 0.4, c) - toe * 0.3 + heel * 0.35, 0.3 + s.sw * -0.6 + s.grab * 0.1, 0);
     set(t, K.chest, mix(0.36, 0.72, c) + E * 0.6 - toe * 0.25 + heel * 0.42 + s.grab * 0.35, 0.62 + L * -0.2 + s.sw * -1.24, 0.06 - s.grab * 0.35);
     set(t, K.head, 0.16 - E * 0.3, 1.18 + s.sw * -2.3 - L * 0.15, 0);
-    if (s.eyes) { t[K.hip] -= 0.14 * s.eyes * (1 - 2 * s.sw); t[K.chest] -= 0.12 * s.eyes; } // weight over the tail, so the nose shows
+    if (s.eyes) { t[K.hip] -= 0.22 * s.eyes * (1 - 2 * s.sw); t[K.chest] -= 0.12 * s.eyes; } // weight over the tail, so the nose shows
     set(t, K.hL, 0.5 + a * 0.05, -0.02 + a * 0.12 + l * 0.05 + 0.02 * Math.sin(s.time * 2.1), 0.2 + heel * 0.16); set(t, K.hR, -0.42 - a * 0.08, -0.04 + a * 0.16 + l * 0.12, 0.02 + heel * 0.3 + 0.02 * Math.sin(s.time * 1.9));
     set(t, K.eL, 0.3, -0.8, -0.5); set(t, K.eR, -0.4, -0.8, -0.4); t[K.curl] = t[K.curl + 1] = 0.45; t[K.load] = s.load;
   },
