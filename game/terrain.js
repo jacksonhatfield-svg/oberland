@@ -14,6 +14,7 @@ const FAR_CHUNK = 1024, FAR_CELLS = [32, 16, 8], FAR_DIST = [4200, 9000], FAR_RE
 /** Solid things are drawn roughly front to back, so that ground behind a house or a tree is never shaded. */
 export const ORDER = { houses: -9, trees: -8, ground: -7, farTrees: -5 };
 const STRIPS = 8; // a light bake can be spread over this many frames
+const _foot = new Float32Array(6);
 const QUAD_VERT = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 export class Terrain {
@@ -191,7 +192,7 @@ export class Terrain {
 
   /** Which chunks the horizon leaves in sight; asked again only after the camera has moved. */
   _look({ seen }, chunk, nc, origin, hi, pad) {
-    for (let j = 0, ci = 0; j < nc; j++) for (let i = 0; i < nc; i++, ci++) { const x = origin + i * chunk, z = origin + j * chunk; seen[ci] = hi[ci] > -1e8 && this.horizon.visible(x, z, x + chunk, z + chunk, hi[ci] + pad) ? 1 : 0; }
+    for (let j = 0, ci = 0; j < nc; j++) for (let i = 0; i < nc; i++, ci++) { const b = _foot; b[0] = origin + i * chunk; b[2] = origin + j * chunk; b[3] = b[0] + chunk; b[4] = hi[ci] + pad; b[5] = b[2] + chunk; seen[ci] = hi[ci] > -1e8 && this.horizon.visible(b, 0) ? 1 : 0; }
   }
 
   /** `dists` holds `per` distances for each chunk, or one shared list when `per` is 0. */

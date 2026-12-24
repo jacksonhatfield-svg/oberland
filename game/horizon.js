@@ -32,13 +32,13 @@ export class Horizon {
     return true;
   }
 
-  /** False if a box standing on this footprint and reaching up to `top` is certainly behind the terrain. */
-  visible(x0, z0, x1, z1, top) {
-    const X = this.x, Z = this.z, nx = Math.max(x0 - X, 0, X - x1), nz = Math.max(z0 - Z, 0, Z - z1), near = Math.hypot(nx, nz); if (near < 160) return true;
-    const cx = (x0 + x1) / 2 - X, cz = (z0 + z1) / 2 - Z, half = Math.hypot(x1 - x0, z1 - z0) / 2, far = Math.hypot(cx, cz), h = top - this.y + MOVE, e = h / (h > 0 ? near : far + half);
+  /** False if the box b[o] … b[o + 5] (least x, y, z, then greatest) is certainly behind the terrain. It reads an array because numbers handed from function to function are garbage. */
+  visible(b, o) {
+    const X = this.x, Z = this.z, x0 = b[o] - X, z0 = b[o + 2] - Z, x1 = b[o + 3] - X, z1 = b[o + 5] - Z, nx = x0 > 0 ? x0 : x1 < 0 ? x1 : 0, nz = z0 > 0 ? z0 : z1 < 0 ? z1 : 0, n2 = nx * nx + nz * nz; if (n2 < 25600) return true;
+    const near = Math.sqrt(n2), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = Math.sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / 2, far = Math.sqrt(cx * cx + cz * cz), h = b[o + 4] - this.y + MOVE, e = h / (h > 0 ? near : far + half), { rise, steps } = this;
     const s = this.stepAt[Math.min(this.stepAt.length - 1, (near / CELL) | 0)] - 1; if (s < 0) return true;
     const a = Math.atan2(cx, cz) / 6.283185307 * RAYS - 0.5, w = Math.asin(Math.min(1, half / far)) / 6.283185307 * RAYS;
-    for (let r = Math.floor(a - w), end = Math.ceil(a + w); r <= end; r++) if (this.rise[((r + RAYS * 2) % RAYS) * this.steps + s] < e) return true;
+    for (let r = Math.floor(a - w), end = Math.ceil(a + w); r <= end; r++) if (rise[((r + RAYS * 2) % RAYS) * steps + s] < e) return true;
     return false;
   }
 }
@@ -50,18 +50,19 @@ const ALWAYS = 130; // metres within which nothing that casts a shadow is left o
  */
 export function batch(terrain, parts, material, { order = 0, cast = false, pad = 1 } = {}) {
   let verts = 0, index = 0; for (const { geo } of parts) { verts += geo.attributes.position.count; index += geo.index.count; }
-  const mesh = new THREE.BatchedMesh(parts.length, verts, index, material), still = new THREE.Matrix4(), list = parts.map(({ geo, range }) => {
-    const id = mesh.addInstance(mesh.addGeometry(geo)); mesh.setMatrixAt(id, still); return { id, range, on: true, seen: true, box: new THREE.Box3().setFromBufferAttribute(geo.attributes.position).expandByScalar(pad) };
-  });
-  mesh.frustumCulled = false; mesh.perObjectFrustumCulled = mesh.sortObjects = cast; /* sheets of water look the same in any order, and unsorted they cost nothing while nothing changes */ mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = order; let first = true;
+  const n = parts.length, mesh = new THREE.BatchedMesh(n, verts, index, material), still = new THREE.Matrix4(), box = new Float32Array(n * 6), reach = new Float64Array(n), ids = new Int32Array(n), on = new Uint8Array(n).fill(1), seen = new Uint8Array(n).fill(1), plane = new Float64Array(24), size = new THREE.Box3();
+  parts.forEach(({ geo, range }, i) => { ids[i] = mesh.addInstance(mesh.addGeometry(geo)); mesh.setMatrixAt(ids[i], still); reach[i] = range * range; const { min, max } = size.setFromBufferAttribute(geo.attributes.position).expandByScalar(pad); box.set([min.x, min.y, min.z, max.x, max.y, max.z], i * 6); });
+  mesh.frustumCulled = false; mesh.perObjectFrustumCulled = mesh.sortObjects = cast; /* sheets of water look the same in any order, and unsorted they cost nothing while nothing changes */ mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = order;
+  let first = true, atX = 1e9, atY = 1e9, atZ = 1e9; const close = ALWAYS * ALWAYS, slack = cast ? 1 : 0; // what casts a shadow is not chosen by the direction of the view, so it can wait until the lens has moved a metre
   terrain.followers.push((camera, frustum, horizon, looked) => {
-    const { x, y, z } = camera.position;
-    for (const p of list) {
-      const { min, max } = p.box; if (looked || first) p.seen = horizon.visible(min.x, min.z, max.x, max.z, max.y);
-      const d = Math.hypot(Math.max(min.x - x, 0, x - max.x), Math.max(min.y - y, 0, y - max.y), Math.max(min.z - z, 0, z - max.z)), on = d < p.range && (p.seen || cast && d < ALWAYS) && (cast || frustum.intersectsBox(p.box));
-      if (on !== p.on) mesh.setVisibleAt(p.id, (p.on = on));
+    const { x, y, z } = camera.position; if (looked || first) { first = false; for (let i = 0; i < n; i++) seen[i] = horizon.visible(box, i * 6) ? 1 : 0; } else if (slack && Math.abs(x - atX) + Math.abs(y - atY) + Math.abs(z - atZ) < slack) return;
+    atX = x; atY = y; atZ = z; if (!cast) for (let k = 0; k < 6; k++) { const { normal: q, constant } = frustum.planes[k]; plane[k * 4] = q.x; plane[k * 4 + 1] = q.y; plane[k * 4 + 2] = q.z; plane[k * 4 + 3] = constant; }
+    for (let i = 0, o = 0; i < n; i++, o += 6) {
+      const x0 = box[o] - x, y0 = box[o + 1] - y, z0 = box[o + 2] - z, x1 = x - box[o + 3], y1 = y - box[o + 4], z1 = z - box[o + 5], dx = x0 > 0 ? x0 : x1 > 0 ? x1 : 0, dy = y0 > 0 ? y0 : y1 > 0 ? y1 : 0, dz = z0 > 0 ? z0 : z1 > 0 ? z1 : 0, d = dx * dx + dy * dy + dz * dz;
+      let want = d < reach[i] && (seen[i] || (cast && d < close)) ? 1 : 0;
+      if (want && !cast) for (let k = 0; k < 24; k += 4) { const a = plane[k], b = plane[k + 1], c = plane[k + 2]; if (a * box[o + (a > 0 ? 3 : 0)] + b * box[o + (b > 0 ? 4 : 1)] + c * box[o + (c > 0 ? 5 : 2)] + plane[k + 3] < 0) { want = 0; break; } }
+      if (want !== on[i]) mesh.setVisibleAt(ids[i], (on[i] = want) === 1);
     }
-    first = false;
   });
   return mesh;
 }

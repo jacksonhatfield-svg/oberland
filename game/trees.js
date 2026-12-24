@@ -6,6 +6,7 @@ import { patchLit } from './lighting.js';
 import { ORDER } from './terrain.js';
 import { makeFoliageTexture, boughUv, leafUv, BARK_UV, HEART_UV, SOLID } from './foliage.js';
 
+const _foot = new Float32Array(6);
 const rand = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
 /** Triangle soup with hand-set normals: foliage is shaded as a soft volume, not as flat cards. */
@@ -319,9 +320,9 @@ export class Trees {
   update(cam, frustum, rider, dt) {
     if (!this.table) this._tabulate();
     const { n, cs, seen, _box: box, _picks: picks, reach: [near, mid, far, last], shadowR } = this, hz = this.terrain.horizon, S = SUB * SUB; this._used = 0; for (const p of picks) p.length = 0;
-    if (this._version !== hz.version) { this._version = hz.version; for (let ci = 0; ci < seen.length; ci++) { const i = ci % n, j = (ci / n) | 0; seen[ci] = this.chunkHi[ci] > -1e8 && hz.visible(i * cs, j * cs, (i + 1) * cs, (j + 1) * cs, this.chunkHi[ci]) ? 1 : 0; } }
+    if (this._version !== hz.version) { this._version = hz.version; for (let ci = 0; ci < seen.length; ci++) { const b = _foot; b[0] = (ci % n) * cs; b[2] = ((ci / n) | 0) * cs; b[3] = b[0] + cs; b[4] = this.chunkHi[ci]; b[5] = b[2] + cs; seen[ci] = this.chunkHi[ci] > -1e8 && hz.visible(b, 0) ? 1 : 0; } }
     // distances to the nearest and furthest corner of a box
-    const span = (x0, z0, w, y0, y1) => { const ax = x0 - cam.x, az = z0 - cam.z, dx = Math.max(ax, 0, -ax - w), dz = Math.max(az, 0, -az - w), dy = Math.max(y0 - cam.y, 0, cam.y - y1), fx = Math.max(Math.abs(ax), Math.abs(ax + w)), fz = Math.max(Math.abs(az), Math.abs(az + w)), fy = Math.max(Math.abs(y0 - cam.y), Math.abs(y1 - cam.y)); lo = Math.hypot(dx, dy, dz); hi = Math.hypot(fx, fy, fz); };
+    const span = (x0, z0, w, y0, y1) => { const ax = x0 - cam.x, az = z0 - cam.z, dx = Math.max(ax, 0, -ax - w), dz = Math.max(az, 0, -az - w), dy = Math.max(y0 - cam.y, 0, cam.y - y1), fx = Math.max(Math.abs(ax), Math.abs(ax + w)), fz = Math.max(Math.abs(az), Math.abs(az + w)), fy = Math.max(Math.abs(y0 - cam.y), Math.abs(y1 - cam.y)); lo = Math.sqrt(dx * dx + dy * dy + dz * dz); hi = Math.sqrt(fx * fx + fy * fy + fz * fz); };
     const put = (from, to) => { // the table rows of cells `from` up to `to` go to every model whose range they touch
       for (let t = 0; t < 2; t++) { const s = this.table[t].start, a = s[from], b = s[to]; if (a === b) continue; if (lo < near) this._pick(picks[t], a, b, lo); if (lo < mid && hi > near * 0.9 - 9) this._pick(picks[2 + t], a, b, lo); if (lo < far && hi > mid * 0.9 - 9) this._pick(picks[4 + t], a, b, lo); if (lo < last && hi > far * 0.9 - 9) this._pick(picks[6 + t], a, b, lo); }
     };
