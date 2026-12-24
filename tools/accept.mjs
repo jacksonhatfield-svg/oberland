@@ -132,7 +132,7 @@ const TESTS = {
     const hz = [60, 240].map((h) => chain(-0.08, h).peak); ok('pogo agrees at 60 and 240 Hz', Math.abs(hz[0] - hz[1]) < 0.12 * hz[1], hz.map((x) => x.toFixed(1)).join(' / ') + ' m');
   },
 
-  walk({ G, ok, terrain, PLACES }) {
+  walk({ G, ok, terrain }) {
     const rows = []; let most = 0, fast = 0;
     for (const [x, z] of [[4420, 2400], [4250, 5182], [4300, 5784]]) for (const boost of [false, true]) { const s = G(); s.at(x, z, -Math.PI / 2); s.set('walk'); const y0 = s.p.pos.y; let y = y0; s.run(150, { moveY: 1, boost, camYaw: -Math.PI / 2 }, 120, () => { if (s.p.onGround) fast = Math.max(fast, (s.p.pos.y - y) * 120); y = s.p.pos.y; most = Math.max(most, y - y0); }); rows.push((s.p.pos.y - y0) | 0); }
     ok('walkers cannot climb the valley walls', most <= 110 && fast < 16, `climbed ${rows.join(', ')} m, highest ${most | 0}, fastest rise ${fast.toFixed(1)} m/s`);

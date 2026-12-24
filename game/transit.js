@@ -149,12 +149,19 @@ export class Transit {
     else if (r.line.track.cable) { const t = tier(2, 0.44, 0.42); r.seat.set(r.side * 0.78, t[1], t[2]); }
     else r.seat.set(r.side * 0.86, SEAT, 1.75 - r.line.table.dir(r.i) * 0.52);
   }
+  /** Who else is in the carriage: seats as [x, y, z, facing] in its own frame, none of them on or in front of the player's window. Life puts people in them. */
+  _company(r) {
+    const seats = [], { cable } = r.line.track, m = r.side, own = r.seat.z; if (cable) { for (const [i, x] of [[0, -m * 0.62], [1, m * 0.74], [3, -m * 0.8], [3, m * 0.7]]) { const t = tier(i, 0.44, 0.42); seats.push([x, t[1], t[2], 0]); } }
+    else for (const [b, e, x] of [[1, 0, m * 0.98], [0, 1, m * 0.62], [0, -1, m * 0.96], [-1, 1, -m * 0.9], [-1, -1, m * 0.7], [2, 1, -m * 0.64], [2, 0, m * 0.94], [-2, -1, -m * 0.8]]) { const f = e || (own > b * 1.75 ? 1 : -1), z = b * 1.75 - f * 0.52; if (Math.abs(z - own) > 0.4 || x * m < 0) seats.push([x, SEAT, z, f > 0 ? 0 : Math.PI]); }
+    return { seats, car: this.car, shift: this.shift };
+  }
   _camera(r) {
     const s = r.seat, c = { id: r, quat: this.car.quat, yaw: 0, local: s, focus: [0, 0, 0], box: null, look: [0, 0.1], dist: 5, fov: 66, near: 0.14, head: 1.6, outside: false, open: false, height: 2.2, away: 13 }; // away: how far off the view from outside is
     this._seat(r);
     if (r.kind === 'cable car') { c.box = [-1.0, 1.0, CABIN + 0.75, CABIN + 2.05, -1.72, 1.72]; c.focus = [0, CABIN + 1.62, 0]; c.look = [r.line.table.dir(r.i) * (r.i ? -1 : 1) > 0 ? 0.12 : Math.PI + 0.12, 0.1]; }
     else if (r.kind === 'chair') { c.box = [-3.1, 1.55, PERCH + 0.35, PERCH + 2.25, -4.5, 4.5]; c.focus = [-0.2, PERCH + 0.95, 0]; c.look = [-0.42, 0.07]; c.near = 0.3; c.head = 0.7; c.open = true; c.dist = 4.3; c.away = 7; }
-    else { const flip = r.line.table.dir(r.i) > 0 ? 0 : Math.PI, cable = r.line.track.cable, y = cable ? s.y : SEAT; c.box = [-0.98, 0.98, y + 0.55, y + (cable ? 1.15 : 1.5), s.z - 2.1, s.z + 2.1]; c.focus = [s.x * 0.4, y + 1.08, s.z + (flip ? -0.5 : 0.5)]; c.look = [flip + r.side * (flip ? -1 : 1) * 1.05, 0.13]; c.head = 0.72; c.dist = 2.2; c.away = 17; c.fov = 70; }
+    else if (r.line.track.cable) { const y = s.y; c.box = [-0.98, 0.98, y + 0.4, y + 1.3, s.z - 1, s.z + 1]; c.focus = [s.x * 0.5, y + 0.75, s.z + 0.5]; c.look = [r.side * 1.5, 0.03]; c.head = 0.72; c.dist = 2; c.away = 17; c.fov = 56; } // the benches all face uphill, and the windows slope with the car
+    else { const flip = r.line.table.dir(r.i) > 0 ? 0 : Math.PI, y = SEAT; c.box = [-0.98, 0.98, y + 0.4, y + 1.5, s.z - 2.1, s.z + 2.1]; c.focus = [s.x * 0.5, y + 0.8, s.z + (flip ? -0.5 : 0.5)]; c.look = [flip + r.side * (flip ? -1 : 1) * 1.2, 0.12]; c.head = 0.72; c.dist = 2; c.away = 17; c.fov = 52; }
     return c;
   }
 
@@ -169,7 +176,7 @@ export class Transit {
     const r = this.ride, { line } = r, R = this.world.riding, T = line.table, cam = R.camera, hurry = inp.boost ? HURRY : 1; r.time += dt; let gone = 0, stop = null;
     if (T) { // the timetable has already moved on by this step
       const f = this._quick; f.v = pace(T.leg(r.i), LIMIT, 5, 12) * hurry; f.a = inp.boost ? 9 : 5; f.dwell = 7; T.fast = f; T.ref = r.i;
-      const way = T.dir(r.i); if (r.way !== way) { r.way = way; if (r.kind === 'train') { const l = this._camera(r); cam.focus = l.focus; cam.box = l.box; this.last = null; } } // the seat opposite looks ahead again
+      const way = T.dir(r.i); if (r.way !== way) { r.way = way; if (r.kind === 'train') { const l = this._camera(r); cam.focus = l.focus; cam.box = l.box; this.last = null; R.company = this._company(r); } } // the seat opposite looks ahead again
       if (T.docked) { stop = line.stations[T.from(r.i)]; if (stop !== r.st) { r.st = stop; R.from = stop.name; } } R.to = line.stations[T.to(r.i)].name; R.progress = T.u; R.eta = T.eta(r.i);
     } else {
       const top = line.lanes[0].length - CHAIR.load; this.lifts.place(line, r.i, this.car); gone = this.car.s; line.fast = Math.min(pace(top, LIMIT, 4, 6) * hurry, Math.sqrt(8 * Math.max(0, top - gone)) + CHAIR.speed);
@@ -178,8 +185,8 @@ export class Transit {
     if (r.kind === 'cable car') this._stroll(player, inp, dt, r);
     this._settle(player, dt); if (inp.pressed.has('sink')) r.outside = !r.outside; cam.outside = !!r.outside && !(line.track && line.track.inTunnel(this.car.s, 40)); r.near ??= cam.dist; cam.dist = cam.outside ? cam.away : r.near; this._carryPose(player, dt);
     const off = r.time > 0.4 && (inp.pressed.has('action') || inp.pressed.has('jump')), view = r.outside ? 'C: view from inside' : 'C: view from outside';
-    if (stop) { this.prompt = this._say('E', 'Get off', stop.name); if (off) this._alight(player, stop); }
-    else if (r.kind === 'train') this.prompt = this._say('Shift', 'Go faster', view);
+    if (stop) { this.prompt = this._say('E', 'Get off', stop.name); if (off || r.wish) this._alight(player, stop); }
+    else if (r.kind === 'train') { if (off) r.wish = !r.wish; this.prompt = r.wish ? this._say('Shift', 'Go faster', 'getting off at the next stop') : this._say('E', 'Get off at the next stop', r.time % 10 < 5 ? 'Shift: go faster' : view); }
     else { this.prompt = this._say('E', 'Jump off', view); if (off) { this._jump(player); this._let(); } }
     return true;
   }
@@ -193,7 +200,7 @@ export class Transit {
   /** Skis stay on for a chair; for anything else they are put away. */
   _carryPose(player, dt) {
     const r = this.ride; if (r.kind !== 'chair') player.vis.gear = null; const cabin = r.kind === 'cable car'; resetVis(player, dt); player.onGround = true;
-    if (cabin) player.quat.setFromEuler(eu.set(0, player.yaw, 0)); else { const back = r.kind === 'train' && r.line.table.dir(r.i) < 0; player.yaw = this.car.yaw + (back ? Math.PI : 0); player.quat.copy(this.car.quat); if (r.line.track?.cable) player.quat.setFromEuler(eu.set(0, player.yaw, 0)); else if (back) player.quat.multiply(TURN); }
+    if (cabin) player.quat.setFromEuler(eu.set(0, player.yaw, 0)); else { const back = r.kind === 'train' && !r.line.track.cable && r.line.table.dir(r.i) < 0; player.yaw = this.car.yaw + (back ? Math.PI : 0); player.quat.copy(this.car.quat); if (r.line.track?.cable) player.quat.setFromEuler(eu.set(0, player.yaw, 0)); else if (back) player.quat.multiply(TURN); }
     this._pose(player, cabin ? (r.walk ? null : 'stand') : 'sit'); if (cabin && r.walk) { const g = (player.gait ||= { idle: 1, walk: 0, run: 0 }); g.idle = 0.1; g.walk = 0.9; g.run = 0; player.vis.anim = g; player.vis.animSpeed = 0.8; }
   }
   _pose(player, pose) { const o = player.vis; o.pose = pose; o.anchor = 'feet'; o.anim = null; o.load = 0.5; player.params.crouch = 0.1; player.params.lean = 0; player.normal.set(0, 1, 0); }

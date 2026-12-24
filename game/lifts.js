@@ -360,18 +360,20 @@ function guest() {
   return k.build();
 }
 
-/** Fell the trees whose crowns would brush a vehicle. The forest keeps trunks clear of ropes by itself, but branches reach further. */
+/** Fell the trees whose crowns would brush a vehicle. The forest keeps trunks clear of ropes by itself, but branches reach further.
+ * Below a railway most of the wood is cut back to the height of the windows, in stretches, so that there is a valley to look at. */
 export const CROWN = [0.2, 0.46]; // reach of the branches per metre of height: spruce, broadleaf
+const VIEW = 34; // metres
 function fell({ counts, records }, terrain, lines) {
   const near = new Map(), key = (x, z) => (z >> 4) * 1024 + (x >> 4), p = new THREE.Vector3(), k = terrain.size / 65535; let total = 0, felled = 0; for (const c of counts) total += c;
   for (const l of lines) for (const lane of l.lanes) for (let s = 0; s <= lane.length; s += 3) {
-    lane.at(s, p); const low = l.track ? p.y - 1 : p.y - l.spec.hang - 0.6, half = l.track ? 1.7 : l.table ? 1.9 : 1.5;
-    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const c = key(p.x + i * 16, p.z + j * 16); if (!near.has(c)) near.set(c, []); near.get(c).push(p.x, low, p.z, half); }
+    lane.at(s, p); const low = l.track ? p.y - 1 : p.y - l.spec.hang - 0.6, half = l.track ? 1.7 : l.table ? 1.9 : 1.5, open = l.track && !l.track.cable && !l.track.inTunnel(s, 8), n = open ? 2 : 1;
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const c = key(p.x + i * 16, p.z + j * 16); if (!near.has(c)) near.set(c, []); near.get(c).push(p.x, low, p.z, half, open ? VIEW : 0); }
   }
   for (let i = 0, o = 0; i < total; i++, o += 6) {
     const h = records.getUint8(o + 4) / 4, x = records.getUint16(o, true) * k, z = records.getUint16(o + 2, true) * k, way = h ? near.get(key(x, z)) : null; if (!way) continue;
-    const top = terrain.height(x, z) + h * 1.08, r = h * CROWN[records.getUint8(o + 5) ? 1 : 0]; let hit = false;
-    for (let c = 0; c < way.length && !hit; c += 4) hit = top > way[c + 1] && (way[c] - x) ** 2 + (way[c + 2] - z) ** 2 < (way[c + 3] + r) ** 2;
+    const g = terrain.height(x, z), top = g + h * 1.08, wood = Math.sin(x * 0.021 + 1) + Math.sin(z * 0.017 + x * 0.006) > 1.1, r = h * CROWN[records.getUint8(o + 5) ? 1 : 0]; let hit = false;
+    for (let c = 0; c < way.length && !hit; c += 5) { const d2 = (way[c] - x) ** 2 + (way[c + 2] - z) ** 2, low = way[c + 1]; hit = top > low && d2 < (way[c + 3] + r) ** 2 || !wood && top > low + 2.4 && g < low - 1 && d2 < way[c + 4] ** 2; }
     if (hit) { records.setUint8(o + 4, 0); felled++; }
   }
   return felled;

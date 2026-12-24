@@ -1,7 +1,8 @@
 // The people of the villages: those with a place (at the bar, on a bench, waiting at a station) and those out for a walk, one of them with a dog.
+import * as THREE from 'three';
 import { blocked, clearSpot, clearWay, ink, dress, dice, clamp, ease, wrap } from './stage.js';
 
-const HAT = 2, BOBBLE = 4, SCARF = 8, LONG = 16, BEER = 32, UPRIGHT = 64, PACK = 128;
+const _v = new THREE.Vector3(), HAT = 2, BOBBLE = 4, SCARF = 8, LONG = 16, BEER = 32, UPRIGHT = 64, PACK = 128;
 const JACKETS = [0x22314a, 0x8c3b22, 0x3d5140, 0xa87a2a, 0x5a2030, 0x4c5358, 0x2f5f66, 0x1f2124, 0x9a9384, 0x6b7f8c, 0x7a2f1c, 0x35456b, 0xb8ab90, 0x465a34].map(ink), TROUSERS = [0x2b3648, 0x1c1d20, 0x3a3a3c, 0x6d5f4a, 0x3c4433, 0x27303f, 0x4a4038].map(ink);
 const HAIR = [0x2a1c12, 0x17120e, 0x4a3220, 0x7a5a34, 0x5a2f18, 0x9a7a4c].map(ink), GREY = [0x8a8884, 0x6a6764, 0xb4b1ab].map(ink), SKIN = [0xd9a387, 0xcf9678, 0xe0b096, 0xb67d5c, 0x8a5a3e, 0x6e4834].map(ink), WOOL = [0xb03a2a, 0xd8d0be, 0x2f4a6a, 0xc79a3c, 0x3a5a44, 0x7a7f86, 0x8a2f3f].map(ink);
 const pick = (r, l) => l[Math.floor(r() * l.length)];
@@ -20,6 +21,8 @@ export class People {
   constructor(stage, world) {
     this.stage = stage; this.world = world; this.near = { man: stage.cast('man', 24), woman: stage.cast('woman', 24), elder: stage.cast('elder', 24) }; this.far = stage.cast('far', 240, true); this.dog = stage.cast('dog', 2, true); this.towns = []; this.limit = PEOPLE_LIMIT.medium;
     const mesh = this.far.mesh; mesh.onBeforeShadow = () => { mesh.count = this.far.n; }; mesh.onAfterShadow = () => { mesh.count = this.far.shown; }; // those close by have a detailed body, but share the simple one's shadow
+    /** Those who share a carriage with the player, on the seats that world.riding.company lists. */
+    this.company = Array.from({ length: 8 }, (_, i) => Object.assign(person(i + 301), { clip: 'sit', x: 0, y: 0, z: 0, yaw: 0, px: 0, pz: 0, py: 0, d: 0 }));
     this.places = []; this.list = []; this.order = []; this.talk = { kind: 'voices', pos: stage.eye.clone(), level: 0 };
   }
   /** Where the village and the stations asked for people. */
@@ -81,6 +84,10 @@ export class People {
       }
       list[n++] = p;
     }
+    const aboard = this.world.riding?.company; if (aboard) { const { car, shift, seats } = aboard; for (let i = 0; i < seats.length; i++) {
+      const p = this.company[i], s = seats[i]; _v.set(s[0], s[1], s[2]).applyQuaternion(car.quat).add(car.pos).add(shift); p.x = p.px = _v.x; p.y = _v.y; p.z = p.pz = _v.z; p.yaw = p.py = car.yaw + s[3]; p.d = S.far2(p.x, p.y, p.z); if (!S.sees(p.x, p.y + 0.4, p.z, 1)) continue;
+      this.notice(p, you, dt); p.row = S.row(p.clip, time * p.pace + p.phase); list[n++] = p;
+    } }
     this.pet.owner = null;
     for (const t of this.towns) {
       if ((t.x - eye.x) ** 2 + (t.z - eye.z) ** 2 > 760 * 760) continue; const out = Math.round(L.walkers * (night > 0.5 ? 0.5 : 1));
