@@ -29,6 +29,7 @@ import { Transit } from './transit.js';
 import { groundworks } from './transit/track.js';
 import { Village } from './village.js';
 import { Life, loadLife } from './life.js';
+import { loadArt } from './art.js';
 import { Weather } from './weather.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
@@ -61,7 +62,7 @@ export async function start(host) {
   }
   let data, character;
   while (!data || !character) {
-    try { [data, character] = await Promise.all([data || loadWorldData((f) => hud.setProgress(f * 0.92)), character || loadCharacter(), loadLife()]); }
+    try { [data, character] = await Promise.all([data || loadWorldData((f) => hud.setProgress(f * 0.92)), character || loadCharacter(), loadLife(), loadArt()]); }
     catch (err) { console.error(err); await hud.ask('The valley did not finish loading', 'Check your connection. Whatever has already arrived is kept.', 'Try again'); }
   }
   hud.setProgress(0.95, 'Building the terrain'); await nextTask();
