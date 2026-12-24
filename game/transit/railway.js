@@ -1,10 +1,12 @@
 // The railways as you see them: ballast, rails and sleepers, bridges and tunnels, platforms, masts and wire, and the trains on them.
 import * as THREE from 'three';
 import { patchLit } from '../lighting.js';
-import { Kit, PAINT, STEEL, TIMBER, STONE, GLASS, LAMP, ROCK } from '../kit.js';
+import { Kit, PAINT, STEEL, TIMBER, STONE, GLASS, LAMP, ROCK, PAVING } from '../kit.js';
 import { STEP, RAIL, GAP, WIRE, layTracks } from './track.js';
 import { Timetable } from './timetable.js';
-import { coach, funicularCar, COACH, FUNICULAR, RISE, roomMaterial } from './stock.js';
+import { dressStation, wheelStop } from '../town/station.js';
+import { coach, funicularCar, COACH, FUNICULAR, RISE, roomMaterial, coachPrints, carPrints, leaning } from './stock.js';
+import { artGeometry, artMaterial } from '../art.js';
 
 const { clamp } = THREE.MathUtils, stone = [STONE, 0x8b8478, { rough: 0.9 }], coping = [STONE, 0xa39c8f, { rough: 0.9 }], steel = [STEEL, 0x5c6367, { rough: 0.6 }], timber = [TIMBER, 0x5d4029, { rough: 0.85 }];
 const TIE = 0.65, PIECE = 4 * TIE, NEAR = 120, FAR = 2600, MAST = 36, REACH = 2.45; // sleeper spacing; length of one modelled piece of track and how far off it is shown; trains; masts
@@ -51,7 +53,7 @@ export class Railway {
     const w = t.spread(stop.s), half = t.train / 2 + 1.5, T = this.terrain, sides = [], room = {};
     for (const side of [1, -1]) { let clear = 0; for (let s = stop.s - half; s <= stop.s + half; s += 3) { const f = frameAt(t, s), p = f.place(side * (w + 3.4), 0); if (lifts._roof(p[0], p[2], 1) > 0) clear -= 6; clear -= Math.abs(T.height(p[0], p[2]) - f.y + RAIL); } room[side] = clear; }
     if (w > 0) sides.push(1, -1); else sides.push(room[1] >= room[-1] ? 1 : -1);
-    for (const side of sides) platform(k, t, stop.s, half, side, w, lifts, side === sides[0]);
+    for (const side of sides) platform(k, t, stop, index, half, side, w, lifts, T, side === sides[0]);
     const side = sides[0], f = frameAt(t, stop.s), p = f.place(side * (w + 3.6), -RAIL);
     const last = t.stops.length - 1, go = (j) => t.stops[j].name;
     return { name: stop.name, index, side: sides, half, pos: new THREE.Vector3(...p), yaw: f.yaw + (side > 0 ? -1 : 1) * Math.PI / 2, up: index < last ? go(last) : null, down: index > 0 ? go(0) : null };
@@ -121,9 +123,11 @@ export class Railway {
 
   _stock(lifts) {
     const inst = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = m.receiveShadow = !mat.transparent; if (tint) geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)); else m.renderOrder = 4; this.group.add(m); return m; };
+    const prints = artMaterial({ blend: true });
     this.stock = [false, true].map((cable) => {
       const lines = this.lines.filter((l) => !!l.track.cable === cable), n = lines.reduce((s, l) => s + l.cars, 0), { body, glass } = cable ? funicularCar() : coach();
-      const set = { bodies: inst(body, cable ? roomMaterial([1.24, 0.9, 3.16, 3.8], RISE) : roomMaterial([1.24, 0.95, 3.16, 6.6]), n, true), panes: inst(glass, lifts.glass, n), cars: [], shown: [] };
+      const set = { bodies: inst(body, cable ? roomMaterial([1.24, 0.9, 3.16, 3.8], RISE) : roomMaterial([1.24, 0.95, 3.16, 6.6]), n, true), panes: inst(glass, lifts.glass, n), prints: [], cars: [], shown: [] };
+      for (const line of lines) { const geo = cable ? leaning(artGeometry(carPrints())) : artGeometry(coachPrints(line.track.rack ? 'cog' : 'ledge', line.track.rack ? ['wengernalp', 'lauterbrunnen'] : ['murren', 'grutschalp'])), mesh = inst(geo, prints, line.cars); mesh.renderOrder = 3; mesh.receiveShadow = true; line.prints = mesh; set.prints.push(mesh); }
       for (const line of lines) for (let i = 0; i < line.track.trains.length; i++) for (let j = 0; j < line.track.cars; j++) set.cars.push({ line, i, j, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, speed: 0 });
       return set;
     });
@@ -134,12 +138,12 @@ export class Railway {
   update(camera, ride) {
     const eye = camera.position;
     for (const set of this.stock) {
-      let n = 0, fresh = false; const tint = set.bodies.geometry.attributes.aTint;
+      let n = 0, fresh = false; for (const m of set.prints) m.count = 0; const tint = set.bodies.geometry.attributes.aTint;
       for (let i = 0; i < set.cars.length; i++) {
         const c = set.cars[i]; this.place(c.line, c.i, c.j, c); a.copy(c.pos); if (a.distanceToSquared(eye) > FAR * FAR) continue; if (ride && ride.line === c.line && ride.i === c.i) a.add(ride.shift);
-        if (set.shown[n] !== i) { set.shown[n] = i; c.line.tint.toArray(tint.array, n * 3); fresh = true; } m4.compose(a, c.quat, one); set.bodies.setMatrixAt(n, m4); set.panes.setMatrixAt(n++, m4);
+        if (set.shown[n] !== i) { set.shown[n] = i; c.line.tint.toArray(tint.array, n * 3); fresh = true; } m4.compose(a, c.quat, one); set.bodies.setMatrixAt(n, m4); set.panes.setMatrixAt(n++, m4); c.line.prints.setMatrixAt(c.line.prints.count++, m4);
       }
-      set.bodies.count = set.panes.count = n; set.bodies.visible = set.panes.visible = n > 0; if (n) set.bodies.instanceMatrix.needsUpdate = set.panes.instanceMatrix.needsUpdate = true; if (fresh) tint.needsUpdate = true;
+      set.bodies.count = set.panes.count = n; set.bodies.visible = set.panes.visible = n > 0; if (n) set.bodies.instanceMatrix.needsUpdate = set.panes.instanceMatrix.needsUpdate = true; for (const m of set.prints) if ((m.visible = m.count > 0)) m.instanceMatrix.needsUpdate = true; if (fresh) tint.needsUpdate = true;
     }
     if (eye.distanceToSquared(this.seen) > 64) this._layNear(eye);
     if (eye.distanceToSquared(this.mastSeen) > 1600) {
@@ -210,24 +214,21 @@ function tunnel(k, t, [from, to]) {
   }
 }
 
-function buffer(k, t, s) {
-  const f = frameAt(t, clamp(s, 0.4, t.length - 0.4)); k.at(f.x, f.y, f.z, f.yaw); k.mat(PAINT, 0x9e2a22, { rough: 0.6 }); k.box(0, 0.75, 0, 1.9, 0.3, 0.22); k.mat(...steel); for (const x of [-0.53, 0.53]) { k.box(x, 0.2, 0, 0.16, 1.1, 0.16); for (const z of [-1, 1]) k.beam([x, 0.7, 0], [x, -0.1, z * 0.75], 0.09); } k.at(0, 0, 0, 0);
-}
+function buffer(k, t, s) { const f = frameAt(t, clamp(s, 1.2, t.length - 1.2)); k.at(f.x, f.y, f.z, f.yaw); wheelStop(k); k.at(0, 0, 0, 0); }
 
-/** A low platform on one side: paving flush with the ground, a white edge, lamps, and a shelter unless a real station stands there. */
-function platform(k, t, s, half, side, w, lifts, main) {
-  const near = w + 1.62, far = near + 3.3, cut = ends(Math.max(0, s - half), Math.min(t.length, s + half), 4).map((q) => frameAt(t, q)), top = 0.05 - RAIL;
+/** A low platform on one side: slabs flush with the ground, a safety line and a stone edge, and what dressStation puts on it. */
+function platform(k, t, stop, index, half, side, w, lifts, terrain, main) {
+  const near = w + 1.62, far = near + 3.3, s = stop.s, cut = ends(Math.max(0, s - half), Math.min(t.length, s + half), 4).map((q) => frameAt(t, q)), top = 0.05 - RAIL;
   for (let i = 1; i < cut.length; i++) {
     const p = cut[i - 1], q = cut[i], strip = (r0, r1, u) => facing(k, [p.place(side * r0, u), q.place(side * r0, u), q.place(side * r1, u), p.place(side * r1, u)], 0, 1, 0);
-    k.mat(STONE, 0x8f8b83, { rough: 0.95 }); strip(near, far, top); k.mat(PAINT, 0xe8e4da, { rough: 0.8 }); strip(near + 0.35, near + 0.47, top + 0.012);
-    k.mat(...coping); k.beam(p.place(side * near, top - 0.06), q.place(side * near, top - 0.06), 0.2, 0.18);
+    k.mat(PAVING, 0x9a958b, { rough: 0.9 }); strip(near, far, top); k.mat(PAINT, 0xe8e4da, { rough: 0.8 }); strip(near + 0.35, near + 0.47, top + 0.012);
+    k.mat(...coping); k.beam(p.place(side * near, top - 0.06), q.place(side * near, top - 0.06), 0.34, 0.2);
   }
-  const lamp = (d) => { const f = frameAt(t, clamp(s + d, 0, t.length)), p = f.place(side * (far - 0.3), 0), arm = f.place(side * (far - 1.4), 0); k.mat(...steel); k.tube([p[0], p[1] - 0.8, p[2]], [p[0], p[1] + 3.9, p[2]], 0.06, 0.045, 8); k.beam([p[0], p[1] + 3.85, p[2]], [arm[0], p[1] + 3.95, arm[2]], 0.05); k.mat(LAMP, 0xfff2dc, { snow: false }); k.beam([arm[0], p[1] + 3.88, arm[2]], [arm[0] + f.tx * 0.5, p[1] + 3.88, arm[2] + f.tz * 0.5], 0.16, 0.07); };
-  lamp(-half * 0.72); lamp(half * 0.72); if (!main) return;
-  const f = frameAt(t, s + half * 0.35), c = f.place(side * (far + 0.9), 0); for (let r = 0; r < 10; r += 3) for (let v = -6; v <= 6; v += 3) { const p = f.place(side * (far + r), 0); if (lifts._roof(p[0] + f.tx * v, p[2] + f.tz * v, 0.5) > 0) return; }
-  k.at(c[0], c[1] - RAIL, c[2], f.yaw + (side > 0 ? -1 : 1) * -Math.PI / 2); // +z out over the platform, towards the track
-  k.mat(STONE, 0x8d8a84, { rough: 0.9 }); k.box(0, -0.35, 0, 5.2, 0.8, 2.5); k.mat(...timber); k.box(0, 1.3, -1.1, 5, 2.5, 0.12); for (const x of [-1, 1]) { k.box(x * 2.44, 1.3, -0.55, 0.12, 2.5, 1.1); k.box(x * 2.4, 1.3, 1.05, 0.16, 2.5, 0.16); k.beam([x * 2.4, 1.9, 1.05], [x * 1.8, 2.5, 1.05], 0.12); } k.box(0, 2.55, 1.05, 5.2, 0.18, 0.18);
-  k.mat(TIMBER, 0x8a5f39, { rough: 0.85, snow: false }); k.box(0, 0.5, -0.8, 4.4, 0.07, 0.42); for (const x of [-1.8, 0, 1.8]) k.box(x, 0.28, -0.8, 0.1, 0.4, 0.36); k.mat(GLASS, 0x0d1519); for (const x of [-1, 1]) k.box(x * 2.44, 1.7, 0.45, 0.04, 1.3, 0.9);
-  k.mat(TIMBER, 0x6b4a30, { rough: 0.85 }); for (const e of [1, -1]) { const q = [[-3, 3.25, 0], [3, 3.25, 0], [3, 2.55, e * 1.75], [-3, 2.55, e * 1.75]]; k.mat(STEEL, 0x3f4448, { rough: 0.75 }); facing(k, q, 0, 1, 0); k.mat(TIMBER, 0x8a5f39, { rough: 0.85 }); facing(k, q.map(([x, y, z]) => [x, y - 0.1, z]), 0, -1, 0); k.mat(PAINT, 0xd8d3c8); k.beam([-3, 2.52, e * 1.75], [3, 2.52, e * 1.75], 0.06, 0.16); } k.mat(...timber); for (const x of [-2.44, 2.44]) facing(k, [[x, 2.55, -1.1], [x, 2.55, 1.1], [x, 3.1, 0], [x, 3.1, 0]], x, 0, 0);
-  k.mat(LAMP, 0xfff2dc, { snow: false }); k.box(0, 2.46, -0.2, 1.2, 0.05, 0.12); k.at(0, 0, 0, 0);
+  const spot = (d, r) => { const f = frameAt(t, clamp(s + d, 0, t.length)); return { f, p: f.place(side * (far + r), top) }; }, yaw = (f) => f.yaw + (side > 0 ? -1 : 1) * -Math.PI / 2; // +z out over the platform, towards the track
+  dressStation(k, lifts.fit, {
+    name: stop.name, index, half, deep: far - near, main, cable: t.cable, snowy: terrain.height(t.x[0], t.z[0]) > terrain.snowLine, seed: Math.round(t.length + index * 5),
+    at: (d, r) => { const { f, p } = spot(d, r); k.at(p[0], p[1], p[2], yaw(f)); },
+    free: (d, r, pad) => { if (s + d < 0 || s + d > t.length) return false; const { p } = spot(d, r); return !(lifts._roof(p[0], p[2], pad) > 0) && Math.abs(terrain.height(p[0], p[2]) - p[1]) < 0.55 + r * 0.12; },
+  });
+  k.at(0, 0, 0, 0);
 }
