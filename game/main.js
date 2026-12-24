@@ -20,6 +20,7 @@ import { Views } from './views.js';
 import { Particles } from './particles.js';
 import { GameAudio } from './audio.js';
 import { Ui } from './ui/index.js';
+import { Minimap } from './ui/minimap.js';
 import { SPORTS, sportById, initWorld, afterStep, rewind } from './sports/index.js';
 import { Fx } from './fx.js';
 import { groundAt, keepInside } from './sports/common.js';
@@ -112,6 +113,7 @@ function run(host, params, game, data, character) {
   world.crowd = []; // places for people, filled by the village and the stations before life is made: { x, y, z, yaw, pose, prop }
   const transit = (game.transit = new Transit(scene, world, data, game)), village = (game.village = new Village(scene, world, data, game)), life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
+  const minimap = new Minimap(hud.hud.nook || hud.hud.root, game);
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();
   const clock = new FixedClock(player, view);
@@ -327,7 +329,7 @@ function run(host, params, game, data, character) {
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
     particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); sky.update(worldDt, view.pos, time, world.collision);
-    if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
+    if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); minimap.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
     if (!hud.covers && (state !== 'paused' || hud.sub === 'shop' || frame % 4 === 0)) { renderer.info.reset(); post.render(dt); }

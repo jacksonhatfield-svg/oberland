@@ -1,5 +1,5 @@
 // The map sheet's drawing office: prepares the survey data once, then draws squares on request, all away from the game's own thread.
-import { drawSquare, SQUARE } from './ink.js';
+import { drawPart, drawSquare, SQUARE } from './ink.js';
 import { centreLines } from './trace.js';
 
 let world = null;
@@ -45,6 +45,6 @@ function prepare({ heights, n, cell, size, cover, lines, features }) {
 self.onmessage = ({ data: m }) => {
   const t = performance.now();
   if (m.type === 'world') { world = prepare(m); self.postMessage({ type: 'ready', ms: performance.now() - t }); return; }
-  const canvas = new OffscreenCanvas(SQUARE, SQUARE); drawSquare(canvas.getContext('2d', { alpha: false }), world, m);
-  const bitmap = canvas.transferToImageBitmap(); self.postMessage({ type: 'square', key: m.key, snow: m.snow, bitmap, ms: performance.now() - t }, [bitmap]);
+  const canvas = new OffscreenCanvas(SQUARE, SQUARE); (m.type === 'part' ? drawPart : drawSquare)(canvas.getContext('2d', { alpha: false }), world, m);
+  const bitmap = canvas.transferToImageBitmap(); self.postMessage({ ...m, bitmap, ms: performance.now() - t }, [bitmap]);
 };

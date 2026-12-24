@@ -34,7 +34,7 @@ export class Sheet {
   /** `minor(s)` gives the contour interval; `only` filters the names; `onMove` runs after every redraw, to place things on top. */
   constructor(canvas, store, { minor = () => 40, only = null, onMove = null, frame = true, figures = true } = {}) {
     Object.assign(this, { canvas, store, minor, only, onMove, frame, figures }); this.ctx = canvas.getContext('2d', { alpha: false });
-    this.cx = this.cz = 4096; this.s = 0.14; this.goal = null; this.visible = false; this.names = []; this.marks = []; this.avoid = []; this.route = null; this.k = 1; this.box = { x: 0, y: 0, w: 1, h: 1 }; this.lettering = null; this.past = null; this.speed = [0, 0];
+    this.cx = this.cz = 4096; this.s = 0.14; this.goal = null; this.visible = false; this.names = []; this.marks = []; this.avoid = []; this.route = this.aim = null; this.k = 1; this.box = { x: 0, y: 0, w: 1, h: 1 }; this.lettering = null; this.past = null; this.speed = [0, 0];
     store.views.add(this);
   }
   /** Size in CSS pixels, with the map area inside it. */
@@ -102,7 +102,7 @@ export class Sheet {
     ctx.setTransform(px, 0, 0, px, 0, 0); const [x0, z0] = this.toWorld(box.x, box.y), [ox, oz] = this.toScreen(0, 0);
     if (this.frame) drawGrid(ctx, box, { x0, z0, s });
     if (this.route) this._route(this.route, ox, oz);
-    this._letter(ox, oz); if (this.me) this._me(this.me, ox, oz); ctx.restore(); ctx.setTransform(px, 0, 0, px, 0, 0);
+    this._letter(ox, oz); if (this.aim) this._aim(this.aim, ox, oz); if (this.me) this._me(this.me, ox, oz); ctx.restore(); ctx.setTransform(px, 0, 0, px, 0, 0);
     if (this.frame) drawFrame(ctx, box, { x0, z0, s, figures: this.figures, k: this.k });
     this.onMove?.(this, whole, size);
   }
@@ -122,6 +122,12 @@ export class Sheet {
     let u = points[0] * s, v = points[1] * s; for (let i = 2; i < points.length; i += 2) { const x = points[i] * s, y = points[i + 1] * s; if (i < points.length - 2 && Math.abs(x - u) + Math.abs(y - v) < 1.5) continue; ctx.lineTo(ox + x, oz + y); u = x; v = y; }
     ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = PAPER; ctx.lineWidth = width + 3; ctx.stroke(); ctx.strokeStyle = ROUTE; ctx.lineWidth = width; ctx.stroke();
     if (ends) for (const [i, fill] of [[0, '#fff'], [points.length - 2, ROUTE]]) { ctx.beginPath(); ctx.arc(ox + points[i] * s, oz + points[i + 1] * s, 7, 0, 7); ctx.fillStyle = fill; ctx.strokeStyle = fill === ROUTE ? '#fff' : ROUTE; ctx.lineWidth = 3; ctx.fill(); ctx.stroke(); }
+  }
+  /** The straight line from you to your checkpoint, and a ring round it; dashed while it is only being looked at. */
+  _aim({ x, z, r = 11, set = true }, ox, oz) {
+    const { ctx, s, me } = this, u = ox + x * s, v = oz + z * s; ctx.save(); ctx.lineCap = 'butt';
+    if (me) { const a = ox + me.x * s, b = oz + me.z * s, d = Math.hypot(u - a, v - b); if (d > r) { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(u - ((u - a) / d) * r, v - ((v - b) / d) * r); if (!set) ctx.setLineDash([6, 5]); ctx.strokeStyle = PAPER; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = ROUTE; ctx.lineWidth = 2.4; ctx.stroke(); ctx.setLineDash([]); } }
+    ctx.beginPath(); ctx.arc(u, v, r, 0, 7); ctx.fillStyle = 'rgba(255, 255, 255, 0.45)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.stroke(); ctx.strokeStyle = ROUTE; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
   }
   _me({ x, z, yaw }, ox, oz) {
     const { ctx, s } = this; ctx.save(); ctx.translate(ox + x * s, oz + z * s); ctx.rotate(Math.atan2(Math.sin(yaw), -Math.cos(yaw)));

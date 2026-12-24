@@ -51,13 +51,13 @@ function base(g, size, N, x0, z0, S, snow) {
 }
 
 /** Hachures down the fall line, heavier on faces turned away from the light. */
-function rock(ctx, g, world, x0, z0, span, s, S, px) {
+function rock(ctx, g, world, x0, z0, span, s, S, px, plain) {
   const near = clamp((s - 0.14) / 0.16, 0, 1), rows = mix(2.6, 3.4, near) / s, len = mix(4.6, 6.5, near) / s, down = len * 0.8, styles = [new Path2D(), new Path2D(), new Path2D()], m = len * 1.6;
   const i1 = Math.ceil((x0 + span + m) / rows), j1 = Math.ceil((z0 + span + m) / down), cellAt = (x, z) => clamp(Math.round((z - g.z) / g.cell), 0, g.h - 1) * g.w + clamp(Math.round((x - g.x) / g.cell), 0, g.w - 1);
   for (let j = Math.floor((z0 - m) / down); j < j1; j++) for (let i = Math.floor((x0 - m) / rows); i < i1; i++) {
     let x = (i + rand(i, j, 1)) * rows, z = (j + rand(i, j, 2)) * down; if (x < 0 || z < 0 || x > world.size || z > world.size) continue;
     let o = cellAt(x, z); const steep = g.slope[o] + (rand(i >> 2, j >> 1, 3) - 0.5) * 0.4; if (steep < 1.18) continue;
-    const sh = g.shade[o]; if (sh > 0.8 && rand(i, j, 4) < 0.6) continue;
+    const sh = g.shade[o]; if (sh > 0.8 && (plain || rand(i, j, 4) < 0.6)) continue;
     const step = (len * (0.45 + Math.min(1.1, (steep - 1.18) * 0.9 + 0.25)) * mix(0.7, 1.3, rand(i, j, 5))) / 3, path = styles[sh > 0.8 ? 0 : sh > 0.35 ? 1 : 2];
     path.moveTo((x - x0) * S, (z - z0) * S);
     for (let k = 0; k < 3; k++) { const q = g.slope[o] + 1e-6; x -= (g.sx[o] / q) * step; z -= (g.sz[o] / q) * step; path.lineTo((x + ((rand(i, j, 6 + k) - 0.5) * 0.5) / s - x0) * S, (z - z0) * S); o = cellAt(x, z); }
@@ -67,7 +67,7 @@ function rock(ctx, g, world, x0, z0, span, s, S, px) {
   ctx.globalAlpha = 1;
 }
 
-function lines(ctx, g, x0, z0, s, S, px, minor, snow) {
+function lines(ctx, g, x0, z0, s, S, px, minor, snow, plain) {
   const index = minor * 5, sets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()], k = g.cell * S, ox = (g.x - x0) * S, oz = (g.z - z0) * S, curve = k > 2.2 * px, thin = clamp(s / 0.24, 0.8, 1);
   const run = (path, p, a, b) => { // points a..b, rounded through the middles once the cells are big enough to see
     path.moveTo(p[a * 2] * k + ox, p[a * 2 + 1] * k + oz);
@@ -77,7 +77,7 @@ function lines(ctx, g, x0, z0, s, S, px, minor, snow) {
   contours(g, minor, (level, p, closed) => {
     const n = p.length / 2, major = level % index === 0, path = sets[(level >= snow ? 1 : 0) + (major ? 2 : 0)];
     if (closed) { let len = 0; for (let i = 1; i < n; i++) len += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]); if (len * k < 14 * px) return; }
-    if (major) return run(path, p, 0, n - 1);
+    if (major) return run(path, p, 0, n - 1); if (plain) return;
     let from = -1; // in-between lines stop where a face is so steep that they would run together
     for (let i = 0; i < n; i++) {
       const steep = i < n - 1 && g.slope[Math.min(g.h - 1, Math.round(p[i * 2 + 1])) * g.w + Math.min(g.w - 1, Math.round(p[i * 2]))] > 1.5;
@@ -101,13 +101,15 @@ function along(p, gap, visit) {
 }
 
 /** Draw square (tx, ty) at S device pixels per metre. `px` is device pixels per CSS pixel. */
-export function drawSquare(ctx, world, { S, px, minor, snow, tx, ty }) {
+export function drawSquare(ctx, world, q) { const span = SQUARE / q.S; drawPart(ctx, world, { ...q, x0: q.tx * span, z0: q.ty * span }); }
+/** The same for any square of ground with its corner at (x0, z0). `plain` leaves things out, for a sheet the size of a coin: 1 paths, light rock and thin contours, 2 houses as well. */
+export function drawPart(ctx, world, { S, px, minor, snow, x0, z0, plain = 0 }) {
   const N = SQUARE;
-  const s = S / px, span = N / S, x0 = tx * span, z0 = ty * span, x1 = x0 + span, z1 = z0 + span, g = sample(world, x0, z0, span, Math.max(20 / s, 24), S);
+  const s = S / px, span = N / S, x1 = x0 + span, z1 = z0 + span, g = sample(world, x0, z0, span, Math.max(20 / s, 24), S);
   ctx.putImageData(base(g, world.size, N, x0, z0, S, snow), 0, 0);
   ctx.save(); ctx.beginPath(); ctx.rect(-x0 * S, -z0 * S, world.size * S, world.size * S); ctx.clip();
-  rock(ctx, g, world, x0, z0, span, s, S, px);
-  lines(ctx, g, x0, z0, s, S, px, minor, snow);
+  rock(ctx, g, world, x0, z0, span, s, S, px, plain);
+  lines(ctx, g, x0, z0, s, S, px, minor, snow, plain);
 
   const pad = 12 / s, seen = (v) => v.x1 > x0 - pad && v.x0 < x1 + pad && v.z1 > z0 - pad && v.z0 < z1 + pad, near = clamp((s - 0.14) / 0.16, 0, 1);
   const trail = (path, p) => { path.moveTo((p[0] - x0) * S, (p[1] - z0) * S); for (let i = 2; i < p.length; i += 2) path.lineTo((p[i] - x0) * S, (p[i + 1] - z0) * S); };
@@ -115,10 +117,10 @@ export function drawSquare(ctx, world, { S, px, minor, snow, tx, ty }) {
   const river = mix(2.6, 4, near);
   stroke(world.streams, WATER, mix(0.7, 1, near)); stroke(world.rivers, `rgb(${PAPER})`, river + 1.6); stroke(world.rivers, WATER, river);
   const lakes = new Path2D(); for (const v of world.lakes) if (seen(v)) { trail(lakes, v.p); lakes.closePath(); } ctx.fillStyle = WATER; ctx.fill(lakes);
-  stroke(world.tracks, INK, mix(0.45, 0.7, near), 0.8); stroke(world.roads, INK, mix(1.2, 1.7, near));
+  if (!plain) stroke(world.tracks, INK, mix(0.45, 0.7, near), 0.8); stroke(world.roads, INK, mix(1.2, 1.7, near));
 
   const houses = new Path2D();
-  for (const [x, z, cx, cz, a, b] of world.buildings) {
+  if (plain < 2) for (const [x, z, cx, cz, a, b] of world.buildings) {
     if (x < x0 - 60 || x > x1 + 60 || z < z0 - 60 || z > z1 + 60) continue;
     const q = Math.hypot(cx, cz) || 1, ux = cx / q, uz = cz / q, A = Math.max(a * S, 1.4 * px), B = Math.max(b * S, 1.1 * px), X = (x - x0) * S, Z = (z - z0) * S;
     houses.moveTo(X - ux * A + uz * B, Z - uz * A - ux * B); houses.lineTo(X + ux * A + uz * B, Z + uz * A - ux * B); houses.lineTo(X + ux * A - uz * B, Z + uz * A + ux * B); houses.lineTo(X - ux * A - uz * B, Z - uz * A + ux * B); houses.closePath();
