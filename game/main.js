@@ -358,7 +358,7 @@ async function run(host, params, game, data, need) {
       if ((saveT -= dt) < 0) { saveT = 10; persist(); }
     } else clock.reset();
     drawRider(still ? 0 : dt);
-    if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') views.title(dt); else if (state === 'photo') { photoScreen.update(dt); photo.update(dt, look); }
+    if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') { shared.uRush.value.z = 0; views.title(dt); } else if (state === 'photo') { photoScreen.update(dt); photo.update(dt, look); }
 
     shared.uTime.value = time; camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
