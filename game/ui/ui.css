@@ -172,3 +172,5 @@
 @media (orientation: landscape) { .computer { flex-direction: row; } .computer img { align-self: center; width: 46%; margin-left: max(24px, env(safe-area-inset-left)); border: 1px solid var(--ink); } .computer main { gap: 12px; align-content: safe center; } .computer h2 { font-size: clamp(32px, 4.6vw, 60px); } }
 @media (min-width: 700px) and (min-height: 700px) { .computer { --u: 1; --t: 20px; } .computer main { gap: 26px; padding: 56px; } .computer .arm { font-size: 26px; } }
 @media (max-width: 359px) { .computer { --t: 16px; } .computer .arm { font-size: 18px; } }
+@media (max-width: 960px) { .say { max-width: calc(100vw - 2 * var(--side) - 196px * var(--r)); } .keys-plate { flex-wrap: wrap; white-space: normal; } }
+@media (max-height: 640px) { .nook ~ .switch, .switch:has(~ .nook .minimap.on) { top: calc(28px * var(--r)); translate: none; } }
