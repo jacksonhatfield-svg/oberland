@@ -11,14 +11,12 @@ const _a = new V(), _b = new V(), _c = new V(), _dir = new V(), _to = new V(), _
 const REACH = 90, BODY = 0.4, NEAR = 1.1, FAR = 80; // metres: how far the camera may leave the rider, its own size, and the length of the boom
 const DIAGONAL = 21.63; // half that of 35 mm film, in mm: a lens then feels the same in every shape
 const MOST = 0.034, LONG = { save: 3840, share: 3840, copy: 2560 }; // widest blur as a share of the picture's height; long side of what is kept, in pixels
-export const SHAPES = { wide: 16 / 9, square: 1, portrait: 4 / 5, story: 9 / 16 };
-export const LENS = [16, 135];
 // weights for grey, saturation, contrast, lifted blacks, grain, and the colour of the shadows and the lights
 const LUMA = [0.2126, 0.7152, 0.0722], FILMS = {
   plain: [LUMA, 1, 0, 0, 0, [1, 1, 1], [1, 1, 1]],
   warm: [LUMA, 1, 0.1, 0.012, 0.25, [1.0, 0.985, 0.99], [1.035, 1.0, 0.925]],
-  faded: [LUMA, 0.72, -0.25, 0.075, 0.5, [0.97, 1.0, 1.02], [1.03, 1.0, 0.93]],
-  slide: [LUMA, 1.14, 0.42, 0, 0.3, [0.95, 0.98, 1.04], [1.02, 1.0, 0.975]],
+  print: [LUMA, 0.72, -0.25, 0.075, 0.5, [0.97, 1.0, 1.02], [1.03, 1.0, 0.93]],
+  cold: [LUMA, 0.92, 0.15, 0.008, 0.2, [0.94, 0.985, 1.05], [0.965, 1.0, 1.03]],
   mono: [[0.62, 0.34, 0.04], 0, 0.4, 0.015, 0.8, [1, 1, 1], [1, 1, 1]], // as through a red filter: a dark sky over white peaks
 };
 
@@ -85,7 +83,7 @@ export class PhotoMode {
   /** `kit`: renderer, camera, post, pov, character, view (the rider as drawn), and applySize, which gives the picture the window's size again. */
   constructor(game, kit) {
     Object.assign(this, kit); this.game = game; this.on = false; this.focus = new V(); this.body = new V(); this.vel = new V(); this.fromPos = new V(); this.fromQuat = new THREE.Quaternion(); this.last = new THREE.Matrix4(); this.lastLens = new THREE.Matrix4();
-    this.move = { x: 0, y: 0, z: 0, fast: false }; this.frame = { x: 0, y: 0, w: 1, h: 1 }; this.shape = 'wide'; this.film = 'plain'; this.caption = true; this.fresh = 0; this.due = null;
+    this.move = { x: 0, y: 0, z: 0, fast: false }; this.frame = { x: 0, y: 0, w: 1, h: 1 }; this.aspect = this.whole = 1.5; this.film = 'plain'; this.fresh = 0; this.due = null;
     game.events.on('restored', () => { this.fresh = 60; });
   }
   /** Build the shaders in the background while the title is up, so that opening costs no more than any other frame. */
@@ -98,9 +96,9 @@ export class PhotoMode {
   enter() {
     const { camera: c, game, pov } = this, { sky, weather, chase } = game, eyes = pov.active === 'first'; this.on = true;
     this.was = { hour: sky.hour, adapt: sky.adapt, near: c.near, held: c.userData.near, fov: c.fov, shown: this.character.root.visible, weather: { kind: weather.kind, now: { ...weather.now }, from: { ...weather.from }, t: weather.t, fresh: weather.fresh } }; pov.lend(true); c.userData.near = 0;
-    this.character.bones.Hips.getWorldPosition(this.body).y += 0.12; this.focus.copy(this.body); _a.copy(c.position).sub(this.focus); const d = _a.length();
+    this.character.bones.Hips.getWorldPosition(this.body).sub(this.character.root.position).add(this.view.pos).y += 0.12; this.focus.copy(this.body); _a.copy(c.position).sub(this.focus); const d = _a.length();
     if (eyes || d < NEAR) { this.yaw = chase.yaw; this.pitch = 0.12; this.dist = 4.6; this.t = 1; } else { this.yaw = Math.atan2(-_a.x, -_a.z); this.pitch = Math.asin(clamp(_a.y / d, -1, 1)); this.dist = clamp(d, NEAR, FAR); this.t = 0; }
-    this.boom = this.dist; this.fromPos.copy(c.position); this.fromQuat.copy(c.quaternion); this.lens = this.mm = 28; this.tilt = 0; this.soft = 0; this.exposure = 0; this.rider = true; this.point = null; this.relit = 0; this.vel.set(0, 0, 0); this.move.x = this.move.y = this.move.z = 0;
+    this.boom = this.dist; this.fromPos.copy(c.position); this.fromQuat.copy(c.quaternion); this.lens = this.mm = 28; this.tilt = 0; this.aperture = 0; this.exposure = 0; this.rider = true; this.sharp = 'rider'; this.relit = 0; this.vel.set(0, 0, 0); this.move.x = this.move.y = this.move.z = 0;
     this.post.photo(true); this.set('film', this.film); this.fresh = 60;
   }
   leave() {
@@ -112,7 +110,7 @@ export class PhotoMode {
   /** The hour the player left the valley at, whatever is being tried out for a picture. */
   get hour() { return this.on ? this.was.hour : this.game.sky.hour; }
 
-  /** Change one thing: shape, film, caption, lens, tilt (degrees), soft (0 to 100), exposure (stops), rider, point ({ x, y } in the picture, or null for the rider), hour or weather. */
+  /** Change one thing: film, lens (mm), tilt (degrees), aperture (metres across, 0 for all sharp), exposure (stops), rider (in or out), sharp ('rider', 'far' or { x, y } in the picture), hour or weather. */
   set(name, value) {
     const { game } = this; this.fresh = Math.max(this.fresh, 45);
     if (name === 'hour') { game.setHour(value); this.relit = 1; } else if (name === 'weather') { game.weather.set(value, true); this.relit = 1; } else this[name] = value;
@@ -145,35 +143,34 @@ export class PhotoMode {
   }
   /** Lens and focus. The middle of the picture's frame is the middle of the lens, wherever the frame lies in the window. */
   _aim(whole = false) {
-    const c = this.camera, f = this.frame, { width: w, height: h } = whole || this.window, tall = whole ? h : f.h, half = DIAGONAL / this.mm / Math.hypot(SHAPES[this.shape], 1), t = half * h / tall;
+    const c = this.camera, f = this.frame, { width: w, height: h } = whole || this.window, tall = whole ? h : f.h, half = DIAGONAL / this.mm / Math.hypot(this.aspect, 1), t = half * h / tall;
     c.fov = 2 * Math.atan(t) * 180 / Math.PI; if (whole) { c.clearViewOffset(); c.aspect = w / h; } else c.setViewOffset(w, h, w / 2 - f.x - f.w / 2, h / 2 - f.y - f.h / 2, w, h);
-    const p = c.position, corner = Math.hypot(half * Math.hypot(SHAPES[this.shape], 1), 1), near = clamp(Math.min(p.distanceTo(this.body) * 0.3, (p.y - ground.height(p.x, p.z)) * 0.6, BODY) / corner, 0.1, 0.4); if (Math.abs(c.near - near) > 0.02) c.near = near; c.userData.near = c.near; c.updateProjectionMatrix();
+    const p = c.position, corner = Math.hypot(half * Math.hypot(this.aspect, 1), 1), near = clamp(Math.min(p.distanceTo(this.body) * 0.3, (p.y - ground.height(p.x, p.z)) * 0.6, BODY) / corner, 0.1, 0.4); if (Math.abs(c.near - near) > 0.02) c.near = near; c.userData.near = c.near; c.updateProjectionMatrix();
     const u = this.post.film.effects[0].u, e = c.projectionMatrix.elements; u.uInv.value.set(2 / e[14], (e[10] - 1) / e[14]); // 1 / distance, from what the depth buffer holds
-    u.uMost.value = MOST * tall / h; u.uBlur.value = (this.soft / 100) ** 2 * 0.55 / (4 * t); this.post.film.effects[0].uniforms.get('uTall').value = 900 * h / tall;
-    const chest = _a.copy(this.body).sub(p).dot(_b.set(0, 0, -1).applyQuaternion(c.quaternion)); u.uFocus.value = 1 / clamp(chest, 0.6, 5000); u.uKeep.value = this.point ? 0.12 : 0.75;
-    if (!this.point) u.uAt.value.set(-1, 0); else if (whole) u.uAt.value.set(this.point.x, 1 - this.point.y); else u.uAt.value.set((f.x + this.point.x * f.w) / w, 1 - (f.y + this.point.y * f.h) / h);
+    u.uMost.value = MOST * tall / h; u.uBlur.value = this.aperture / (4 * t); this.post.film.effects[0].uniforms.get('uTall').value = 900 * h / tall;
+    const chest = _a.copy(this.body).sub(p).dot(_b.set(0, 0, -1).applyQuaternion(c.quaternion)); const at = this.sharp, point = at.x != null; u.uFocus.value = at === 'far' ? 1e-4 : 1 / clamp(chest, 0.6, 5000); u.uKeep.value = at === 'rider' ? 0.75 : 0.12;
+    if (!point) u.uAt.value.set(-1, 0); else if (whole) u.uAt.value.set(at.x, 1 - at.y); else u.uAt.value.set((f.x + at.x * f.w) / w, 1 - (f.y + at.y * f.h) / h);
     this.post.frame(whole ? 0.5 : (f.x + f.w / 2) / w, whole ? 0.5 : 1 - (f.y + f.h / 2) / h, whole ? 1 : w / f.w, whole ? 1 : h / f.h);
   }
   get window() { const c = this.renderer.domElement; return { width: c.clientWidth || 1, height: c.clientHeight || 1 }; }
   /** Nothing moves in a held world, so the picture is only drawn again when something about it has changed; the last time, with a finer blur. */
   draws(frame) { this.post.film.effects[0].taps = this.fresh > 0 ? 48 : 128; return this.fresh >= 0 || frame % 45 === 0; }
 
-  /** Ask for the picture. It is taken at the end of the next frame. Resolves to a canvas. */
+  /** Ask for the picture. It is taken at the end of the next frame. `aspect` is that of the picture, `whole` that of the sheet it is printed on. Resolves to whatever `print` makes of it. */
   take(use) { this.due?.reject(new Error('again')); return new Promise((resolve, reject) => { this.due = { use, resolve, reject }; }); }
   /** At the end of a frame: if a picture is due, draw it once at its own size, larger than the window, and put everything back before the browser shows anything. */
-  shoot(caption) {
-    const due = this.due; if (!due) return; this.due = null; const { renderer, post } = this, gl = renderer.getContext(), most = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), LONG[due.use] * ((navigator.deviceMemory ?? 8) < 8 || this.game.qualityName === 'low' ? 2 / 3 : 1)), a = SHAPES[this.shape];
-    const out = document.createElement('canvas'); let error = null;
+  shoot(print) {
+    const due = this.due; if (!due) return; this.due = null; const { renderer, post } = this, gl = renderer.getContext(), most = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), LONG[due.use] * ((navigator.deviceMemory ?? 8) < 8 || this.game.qualityName === 'low' ? 2 / 3 : 1)); let error = null, out = null;
     for (const long of [most, 1920]) {
-      const w = Math.round(a >= 1 ? long : long * a), h = Math.round(a >= 1 ? long / a : long); renderer.setPixelRatio(1); post.setSize(w, h); if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) { error = new Error('too large'); continue; }
-      this._aim({ width: w, height: h }); this.camera.updateMatrixWorld(); post.film.effects[0].taps = 160; post.render(0); out.width = w; out.height = h; out.getContext('2d').drawImage(renderer.domElement, 0, 0); error = null; break;
+      const w = Math.round(this.whole >= 1 ? long : long * this.whole), h = Math.round(w / this.aspect); renderer.setPixelRatio(1); post.setSize(w, h); if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) { error = new Error('too large'); continue; }
+      this._aim({ width: w, height: h }); this.camera.updateMatrixWorld(); post.film.effects[0].taps = 160; post.render(0); out = print(renderer.domElement, w, Math.round(w / this.whole)); error = null; break;
     }
     this.applySize(); this._aim(); this.fresh = 2; post.render(0);
-    if (error) return due.reject(error); if (this.caption) caption(out); due.resolve(out);
+    if (error) due.reject(error); else due.resolve(out);
   }
-  /** What the caption says: where the rider is, and how high. */
+  /** What the margin says: where the rider is, how high and when. */
   get place() {
     const p = this.view.pos, high = p.y - ground.height(p.x, p.z) > 150, at = nearestPlace(p.x, p.z); let near = at, least = 0; if (!at) { least = Infinity; for (const q of PLACES) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (!q.alt && !q.edge && !/^(Above|Below)/.test(q.name) && d < least) { least = d; near = q; } } }
-    return { name: least > 1800 ? 'Lauterbrunnen valley' : high && !/^(Above|Below)/.test(near.name) ? `Above ${near.name}` : at ? at.name : `Near ${near.name}`, height: Math.round(this.view.pos.y), time: clock(this.game.sky.hour) };
+    return { name: least > 1800 ? 'Lauterbrunnen valley' : high && !/^(Above|Below)/.test(near.name) ? `Above ${near.name}` : at ? at.name : `Near ${near.name}`, height: Math.round(this.view.pos.y), time: clock(this.game.sky.hour), at: `${((2631504 + p.x) / 1000).toFixed(2)} ${((1162296 - p.z) / 1000).toFixed(2)}` }; // kilometres of the Swiss grid
   }
 }

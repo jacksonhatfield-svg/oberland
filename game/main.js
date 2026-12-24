@@ -335,7 +335,7 @@ function run(host, params, game, data, character) {
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
     if (!hud.covers && (state !== 'paused' || hud.sub === 'shop' || frame % 4 === 0) && (state !== 'photo' || photo.draws(frame))) { renderer.info.reset(); post.render(dt); }
-    if (state === 'photo') photo.shoot(photoScreen.stamp);
+    if (state === 'photo') photo.shoot(photoScreen.print);
 
     if (stats) showStats(now, raw);
     if (state === 'loading' && frame >= (game.scripted ? 2 : 24)) { hud.reveal(); if (game.scripted) go('playing'); else if (params.has('photo')) { menuFrom = 'title'; go('photo'); } else go('title'); }
