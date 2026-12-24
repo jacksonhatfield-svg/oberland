@@ -32,7 +32,7 @@ vec4 parcel(vec2 w){
 
 // spring grass: fresh in the hay meadows, straw where the snow has just gone, olive on the high pasture
 vec3 turfColor(vec4 nA, vec4 nB, float y){ vec3 g = mix(vec3(0.060, 0.122, 0.018), vec3(0.104, 0.146, 0.026), smoothstep(0.42, 0.66, nB.b));
-  return mix(g, vec3(0.128, 0.132, 0.050), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }
+  return mix(g, vec3(0.102, 0.126, 0.038), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }
 
 struct Sward { vec3 color; float grass, tall, dry, wet; }; // how much of the ground is grass, how high it stands (0..1), last year's straw in it, how wet it is
 /**
@@ -47,7 +47,7 @@ Sward sward(vec2 w, float y, float up, vec3 alb, vec3 broad, vec3 li, float damp
   green = max(max(green, dry), 0.85 * (1.0 - smoothstep(1750.0, 2150.0, y))); // trodden village ground still has grass in it
   green = mix(green, smoothstep(0.26, 0.44, green + (worn - 0.5) * 0.9 + (nB.r - 0.5) * 0.4), open);
   Sward s; s.grass = green; s.wet = clamp(smoothstep(0.02, 0.22, damp) * 0.9 + smoothstep(0.60, 0.74, nB.g) * open * 0.6, 0.0, 1.0);
-  float tone = clamp(lum / 0.085, 0.45, 1.7); tone = mix(tone, clamp(sqrt(tone), 0.82, 1.22), open); vec3 g = turfColor(nA, nB, y);
+  float tone = clamp(lum / 0.085, 0.45, 1.7); tone = mix(min(tone, 1.3), clamp(sqrt(tone), 0.82, 1.22), open); vec3 g = turfColor(nA, nB, y);
   float rough = (0.26 + 0.62 * nB.g) * mix(1.0, 0.34, smoothstep(1150.0, 1850.0, y)); s.tall = rough; s.dry = dry;
   float field = open * smoothstep(0.90, 0.955, up) * (1.0 - smoothstep(0.35, 0.8, cov.g));
   if (field > 0.0) {
@@ -60,8 +60,8 @@ Sward sward(vec2 w, float y, float up, vec3 alb, vec3 broad, vec3 li, float damp
     c = mix(c, g * vec3(0.84, 0.92, 0.84), step(stand, rim) * 0.8) * (0.90 + 0.20 * f.w);
     s.tall = mix(s.tall, max(stand, rim), field); s.dry = mix(s.dry, clamp(dry * 0.6 + mown * 0.40 + 0.2 * graze, 0.0, 1.0), field); g = mix(g, c, field);
   }
-  s.tall *= 1.0 - 0.78 * smoothstep(0.25, 0.75, cov.g); s.tall = clamp(mix(s.tall, max(s.tall, 0.8), s.wet * 0.7 * (1.0 - smoothstep(0.3, 0.7, cov.g))), 0.0, 1.0);
-  g *= mix(vec3(1.0), vec3(0.70, 0.80, 0.78), s.wet); g = mix(g, vec3(0.150, 0.132, 0.062), dry * 0.45);
+  s.tall *= 1.0 - 0.6 * smoothstep(0.25, 0.75, cov.g); s.tall = clamp(mix(s.tall, max(s.tall, 0.8), s.wet * 0.7 * (1.0 - smoothstep(0.3, 0.7, cov.g))), 0.0, 1.0);
+  g *= mix(vec3(1.0), vec3(0.70, 0.74, 0.80), s.wet); g = mix(g, vec3(0.150, 0.132, 0.062), dry * 0.45);
   s.color = mix(vec3(lum), g * tone, 0.94) * (0.84 + 0.32 * nB.g); return s; }
 
 /** Snow on open ground, 0..1 in x; in y the rim around it that has just melted out. Physics uses the plain height of the line, see Terrain.snowAt. */

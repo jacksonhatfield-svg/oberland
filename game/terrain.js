@@ -153,7 +153,7 @@ export class Terrain {
   }
 
   _surface(key, uniforms, vertexPars, chunk, lightmap) {
-    return patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
+    const mat = patchLit(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
       key, uniforms: { ...uniforms, tRock: { value: this.detail.rock }, tSnowD: { value: this.detail.snow }, tTurf: { value: this.detail.turf }, tLush: { value: this.detail.lush }, tShort: { value: this.detail.short } }, vertexPars, lightmap,
       vertex: lightmap ? `{ vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; transformed = vec3(w.x, hAt(w) + position.y * (6.0 + aOff.z * 5.0), w.y); }` : /* glsl */ `
         { vec2 w = position.xz * ${chunk.toFixed(1)} + aOff.xy; w += step(0.5, w); // onto the survey points, so the drawn ground is the ground underfoot
@@ -162,7 +162,10 @@ export class Terrain {
           transformed = vec3(w.x, y, w.y); }`,
       fragmentPars: (lightmap ? '#define FAR_TERRAIN\n' : '') + TERRAIN_PARS, fragmentColor: TERRAIN_FRAG, fragmentRough: 'roughnessFactor = tRough;',
       fragmentNormal: 'normal = unit( mat3( viewMatrix ) * tN );', fragmentEmissive: TERRAIN_GLOW,
-    });
+    }), compile = mat.onBeforeCompile;
+    // turf is a volume of blades, not a skin: without this a flat meadow mirrors the sky at a low angle and looks like dust
+    mat.onBeforeCompile = (shader) => { compile(shader); shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nfloat gloss_ = 1.0 - 0.92 * tLeaf; material.specularF90 *= gloss_; material.specularColor *= gloss_; material.specularColorBlended *= gloss_;'); };
+    return mat;
   }
 
   _lods(levels, chunk, max, mat) {
@@ -405,15 +408,15 @@ const TERRAIN_FRAG = /* glsl */ `
   }
   vec3 soil = mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), col = mix(soil, S.color, green);
   float bare = (1.0 - green) * (1.0 - forest0); col *= 1.0 + bare * (worn - 0.5) * 1.5; turfH = mix(turfH, 0.2 + 0.75 * peb, bare);
-  col = mix(col, STRAW * mix(0.35, 1.1, smoothstep(0.25, 0.6, turfH)), lay * 0.8);
+  col = mix(col, STRAW * mix(0.35, 1.1, smoothstep(0.25, 0.6, turfH)), lay * (0.32 + 0.45 * S.dry));
   col *= mix(0.84 + 0.32 * nB.g, 1.0, green) * (0.28 + 1.44 * turfH);
   if (green > 0.3 && dist < 700.0) { // waves of wind through standing hay, and drifts of flowers too far off to be drawn singly
     float gust = textureLod(uFbm, (vWPos.xz - uDrift) / 160.0, 0.0).g; col *= 1.0 + (gust - 0.5) * 0.55 * smoothstep(0.35, 0.8, S.tall) * (1.0 - smoothstep(300.0, 700.0, dist));
-    float f = bloomDensity(nB, worn, S.tall, 0.0) * green * (1.0 - forest0), heads = f * smoothstep(8.0, 25.0, dist) * smoothstep(0.10, 0.04, pix);
-    if (heads > 0.0) col = mix(col, bloomColor(bloomKind(clamp(0.5 + (worn - 0.5) * 2.5, 0.0, 1.0), vWPos.y, S.tall, S.wet, 0.0, nB)), heads * 0.6 * smoothstep(0.62, 0.80, vnoise(vWPos.xz * 3.7) * 0.6 + vnoise(vWPos.zx * 1.3) * 0.4)); // single heads, then only their colour
+    float f = bloomDensity(nB, worn, S.tall, 0.0) * green * (1.0 - forest0), heads = f * smoothstep(8.0, 25.0, dist) * smoothstep(0.045, 0.015, pix);
+    if (heads > 0.0) col = mix(col, bloomColor(bloomKind(clamp(0.5 + (worn - 0.5) * 2.5, 0.0, 1.0), vWPos.y, S.tall, S.wet, 0.0, nB)), heads * 0.7 * smoothstep(0.80, 0.90, vnoise(vWPos.xz * 13.0))); // single heads, then only their colour
     col = mix(col, mix(vec3(0.30, 0.24, 0.05), vec3(0.24, 0.20, 0.17), smoothstep(0.35, 0.65, nB.b)), f * 0.16 * smoothstep(20.0, 60.0, dist));
   }
-  col *= 1.0 + green * ((vnoise(vWPos.xz * 0.42) - 0.5) * smoothstep(1.2, 0.4, pix) * 0.32 + (vnoise(vWPos.zx * 1.7) - 0.5) * smoothstep(0.30, 0.10, pix) * smoothstep(6.0, 25.0, dist) * 0.40); // tussocks, for as long as one is wider than a pixel
+  col *= 1.0 + green * ((vnoise(vWPos.xz * 0.42) - 0.5) * smoothstep(1.2, 0.4, pix) * 0.42 + (vnoise(vWPos.zx * 1.7) - 0.5) * smoothstep(0.30, 0.10, pix) * smoothstep(6.0, 25.0, dist) * 0.50); // tussocks, for as long as one is wider than a pixel
   col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * smoothstep(0.75, 0.6, nW.y) * 0.6);
   float forest = forest0, farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
   col = mix(col, mix(vec3(0.062, 0.046, 0.028), vec3(0.035, 0.050, 0.020), smoothstep(0.4, 0.6, nB.b)) * (0.35 + 1.3 * turfH), forest * 0.88);
