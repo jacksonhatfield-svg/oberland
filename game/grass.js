@@ -70,11 +70,11 @@ const TUFT = /* glsl */ `
     transformed = vec3(w.x + bend.x, y + t * size.y * (1.0 - 0.45 * down) * (1.0 - 0.7 * part.z), w.y + bend.y) + vec3(side.x, 0.0, side.y) * position.x * size.x * 0.5;
     vUv2 = vec4((float(kind & 3) + 0.5 + position.x * (r.w > 0.5 ? 0.49 : -0.49)) * 0.25, (float(kind >> 2) + 0.01 + 0.98 * t) * 0.5, smoothstep(12.0, uReach, d), kind == 7 ? 1.0 : 0.0);
     vTint = vec4(L.s.color * (0.86 + 0.28 * aSeed.x), 0.8 - 0.6 * smoothstep(10.0, uReach, d)); if (kind == 6) vTint = vec4(vec3(0.050, 0.084, 0.026), 0.3);
-    vBloom = kind == 6 ? mix(mix(vec3(0.46, 0.05, 0.12), vec3(0.56, 0.12, 0.20), r.z), vec3(0.16, 0.06, 0.05), smoothstep(8.0, 40.0, d)) : kind == 7 ? vec3(0.72, 0.73, 0.66) : bloomColor(bloomKind(aSeed.x, L.g.x, tall, L.s.wet, 0.0, L.nB)); LIGHT(L.n + vec3(eye.x, 0.0, eye.y) * 0.15) } }`;
+    vBloom = kind == 6 ? mix(mix(vec3(0.25, 0.028, 0.055), vec3(0.34, 0.060, 0.100), r.z), vec3(0.11, 0.055, 0.035), smoothstep(6.0, 26.0, d)) : kind == 7 ? vec3(0.72, 0.73, 0.66) : bloomColor(bloomKind(aSeed.x, L.g.x, tall, L.s.wet, 0.0, L.nB)); LIGHT(L.n + vec3(eye.x, 0.0, eye.y) * 0.15) } }`;
 const TUFT_COLOR = /* glsl */ `
 { vec4 s = texture2D(tTuft, vUv2.xy); vec2 a = dFdx(vUv2.xy) * vec2(${TUFT_ATLAS.map((v) => v.toFixed(1)).join(', ')}), b = dFdy(vUv2.xy) * vec2(${TUFT_ATLAS.map((v) => v.toFixed(1)).join(', ')}); float lod = clamp(0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-6)), 0.0, 6.0);
   if (s.a * (1.0 + 0.24 * lod) < 0.42) discard; float tone = mix(0.25 + 1.75 * s.r, 1.0, max(vUv2.z * 0.75, min(lod * 0.10, 0.5)));
-  diffuseColor.rgb = mix(mix(vTint.rgb, STRAW, clamp(s.g * 1.2 - 0.1, 0.0, 0.8)) * tone, vBloom * (0.55 + 0.55 * s.r), smoothstep(0.35, 0.65, s.b)); }`;
+  diffuseColor.rgb = mix(mix(vTint.rgb, STRAW, clamp(s.g * 1.2 - 0.1, 0.0, 0.8)) * tone, vBloom * (0.40 + 0.85 * s.r), smoothstep(0.45, 0.80, s.b)); }`;
 
 const FLOWER = /* glsl */ `
 { vec4 r = dice(aTile, aSeed.xy); vec2 w = (aTile + fract(aSeed.xy + r.xy)) * ${FLOWER_TILE.toFixed(1)}; float d = distance(w, cameraPosition.xz), keep = 0.0; Lay L; int k = 0;
