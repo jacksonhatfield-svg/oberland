@@ -157,6 +157,7 @@ function run(host, params, game, data, character) {
     else if (name === 'map') { if (state === 'map') closeMap(false); else game.openMap(); }
     else if (name === 'photo') { if (state === 'photo') { if (menuFrom === 'title') go('title'); else game.play(); } else if (state !== 'map') { if (state === 'title') menuFrom = 'title'; go('photo'); } }
     else if (name === 'mute') game.toggleMute();
+    else if (name === 'shop') game.toShop();
     else if (name === 'time') { const h = (wantHour ?? sky.hour) + 1.5; game.setHour(h > DUSK ? 6 : h); hud.toast(clockText(wantHour)); }
     else if (name === 'sportNext' || name === 'sportPrev') game.setSport(SPORTS[(SPORTS.indexOf(game.sport) + (name === 'sportNext' ? 1 : SPORTS.length - 1)) % SPORTS.length].id);
     else if (name.startsWith('sport')) { const s = SPORTS.find((q) => q.key === name.slice(5)); if (s) game.setSport(s.id); }
@@ -198,6 +199,8 @@ function run(host, params, game, data, character) {
     place({ x: p.edge ? cliffLip(p) : p.x, z: p.z, yaw: p.yaw, sport: p.sport, alt: p.alt, speed: p.speed ?? (p.alt ? 30 : 0) });
   };
   game.travelTo = (x, z, alt, yaw = player.yaw) => place({ x: clamp(x, 60, terrain.size - 60), z: clamp(z, 60, terrain.size - 60), yaw, sport: game.sport.id, alt });
+  /** On foot, at the door of the ski shop in Mürren, with the bar just down the lane. */
+  game.toShop = () => { const s = game.village.spots.find((q) => q.id === 'shop'); place({ x: s.x, z: s.z, yaw: s.yaw + Math.PI, sport: 'walk' }); };
   game.respawn = () => place(spawn);
   const goBack = () => {
     const ago = sinceSpawn > 0.6 && rewind(player, world, Math.min(3, sinceSpawn - 0.1)); // never further back than the start of this run

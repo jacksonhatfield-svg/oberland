@@ -29,10 +29,12 @@ data; every file is addressed by its content hash, so later visits come from the
 | Mouse | look (click the view to capture the pointer, or hold a button and drag) · scroll to zoom |
 | Space | jump · hold and release to pop on skis/board · wind up the pogo · wingsuit: jump, then parachute |
 | Shift | run · tuck · boost |
-| E · Q | grab or parachute · brake |
+| E · Q | get on a lift or train, sit down, start a line · grab or parachute · brake |
 | Esc | pause |
 | C | descend (flying) |
 | 1–6 | on foot, ski, snowboard, wingsuit, fly, pogo |
+| 7 | the ski shop in Mürren, beside the bar |
+| J | stamp book |
 | M | map, travel, time of day, snow line, graphics |
 | T, [ ] | step / scrub the time of day |
 | R | rewind 3 seconds · hold to go back to the start of the run |

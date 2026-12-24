@@ -50,7 +50,7 @@ export class Pause {
 export class Sports {
   constructor(ui) {
     this.ui = ui; this.plate = namePlate(); this.arms = SPORTS.map((s) => { const a = arm(s.name, () => { ui.game.setSport(s.id); ui.game.play(); }, { key: s.key, icon: s.id, left: true }); a.dataset.sport = s.id; return a; });
-    this.root = el('section', 'screen sports', post(this.plate, ...this.arms), el('div', 'corner', arm('Back', () => ui.back(), { key: 'Esc', left: true }))); this.root.setAttribute('aria-label', 'Change sport');
+    this.root = el('section', 'screen sports', post(this.plate, ...this.arms, arm('Ski shop', () => { ui.game.toShop(); ui.game.play(); }, { key: '7', left: true })), el('div', 'corner', arm('Back', () => ui.back(), { key: 'Esc', left: true }))); this.root.setAttribute('aria-label', 'Change sport');
   }
   layout() {}
   show() { const g = this.ui.game; this.plate.set(g.nearest?.name || 'Lauterbrunnen valley', g.player.pos.y); for (const a of this.arms) a.note.textContent = a.dataset.sport === g.sport.id ? 'Riding now' : ''; return this.arms.find((a) => a.dataset.sport === g.sport.id); }
@@ -60,7 +60,7 @@ export class Sports {
 const KEYS = [
   ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats and start posts'], ['R', 'Rewind, hold to start again']]],
   ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['Space', 'Open the wingsuit or parachute'], ['Q', 'Brake or drift']]],
-  ['Any time', [['1 6', 'Change sport'], ['M', 'Map'], ['J', 'Stamps'], ['P', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off']]],
+  ['Any time', [['1 6', 'Change sport'], ['7', 'Ski shop'], ['M', 'Map'], ['J', 'Stamps'], ['P', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off']]],
 ];
 export class Keys {
   constructor(ui) {

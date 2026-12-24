@@ -82,7 +82,7 @@ export function lane(T) {
   s.at(0, 0, 0, 0); const A = [3574.6, 1655.9 + 4.7, 5478.1], B = [3557.4, 1655.8 + 5.2, 5476.0], C = [hx + 1.1, hy + 3.1, hz + 1.3], D = [3578.6, 1655.9 + 4.3, 5464.4], E = [3566.4, 1655.9 + 5.0, 5480.4];
   for (const [a, b, l] of [[E, C, 1], [B, E, 1], [A, D, 1]]) string(s, a, b, { sag: 0.8, gap: 0.7, light: l }); for (const [a, b] of [[B, C], [E, [3574.0, 1655.9 + 4.5, 5462.0]]]) string(s, a, b, { sag: 0.7, gap: 0.42, flags: true, bulbs: false });
   for (const [x, z, yaw, p] of [[3576.9, 5470.0, -2.4, 0.45], [3565.2, 5461.4, 0.6, 0]]) lampPost(s, x, z, G(x, z), 2.7, p, yaw);
-  for (const [x, z, yaw] of [[3563.8, 5474.6, 0.4], [3570.5, 5468.0, 2.6]]) s.crowd.push({ x, y: G(x, z), z, yaw, pose: 'walk', prop: 'skis', group: 'lane' });
+  for (const [x, z, yaw] of [[3564.9, 5474.1, 0.4], [3570.5, 5468.0, 2.6]]) s.crowd.push({ x, y: G(x, z), z, yaw, pose: 'walk', prop: 'skis', group: 'lane' });
   return { site: s, seats: [], spots: [{ id: 'shop', name: NAMES.shop, x: door[0], z: door[2], y: G(door[0], door[2]), yaw: WALL.shop[3] }], sources: [{ kind: 'stall', x: stall[0], y: stall[1], z: stall[2] }], wall: [[...WALL.shop, 7, 6]] };
 }
 
