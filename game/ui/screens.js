@@ -18,7 +18,7 @@ export const minutes = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padSt
 /** The sheet the loading screen has just drawn, finished, with the name of the game set across it like a range. */
 export class Title {
   constructor(ui) {
-    this.ui = ui; const canvas = el('canvas'); this.canvas = canvas;
+    this.ui = ui; const canvas = el('canvas'); canvas.ariaHidden = 'true'; this.canvas = canvas;
     this.sheet = new Sheet(canvas, ui.store, { minor: () => 40, only: (n) => n.kind === 'water' || SETTLEMENTS.has(n.id), onMove: (v, whole) => { if (!v.small) drawScale(v.ctx, v.box.x, v.box.y + v.box.h + 24 * v.k, v.s, v.k); if (whole && ui.store.ready) this.drawn?.(); } });
     this.name = el('h2', 'range', ...'Oberland'.split('').map((c) => el('span', '', c))); this.name.setAttribute('aria-label', 'Oberland'); this.name.setAttribute('role', 'heading');
     this.plate = namePlate(); this.start = arm('Start', () => ui.start(), { size: 'l', cls: 'primary', note: 'Ski to Mürren' }); this.again = arm('Continue', () => ui.game.play()); this.again.hidden = true;
@@ -33,7 +33,7 @@ export class Title {
 /** The post stands in the picture; the sheet beside it shows the ride so far. */
 export class Pause {
   constructor(ui) {
-    this.ui = ui; const canvas = el('canvas'), g = ui.game; this.plate = namePlate(); this.sheet = new Sheet(canvas, ui.store, { minor: () => 20, frame: false }); this.stats = el('div'); this.holder = el('div', 'inset', canvas);
+    this.ui = ui; const canvas = Object.assign(el('canvas'), { ariaHidden: 'true' }), g = ui.game; this.plate = namePlate(); this.sheet = new Sheet(canvas, ui.store, { minor: () => 20, frame: false }); this.stats = el('div'); this.holder = el('div', 'inset', canvas);
     this.primary = arm('Resume', () => g.play(), { size: 'l', key: 'Esc', cls: 'primary' });
     this.root = el('section', 'screen pause', post(this.plate, this.primary, arm('Map', () => g.openMap(), { key: 'M' }), arm('Stamps', () => ui.open('stamps'), { key: 'J' }), arm('Change sport', () => ui.open('sports')), arm('Start this run again', () => { g.respawn(); g.play(); }), arm('Settings', () => ui.open('settings')), arm('Take a photo', () => ui.photo(), { key: 'O' }), arm('Leave the valley', () => ui.leave(), { left: true, cls: 'leave' })),
       el('aside', 'side paper', this.holder, el('div', 'facts', el('h2', '', 'This run'), this.stats))); this.root.setAttribute('aria-label', 'Paused');
@@ -64,13 +64,13 @@ const sonic = SPORTS.some((s) => s.key === '8'), sportsTo = SPORTS.filter((s) =>
 const KEYS = [
   ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats, shops, start posts'], ['R', 'Rewind, hold to start again'], ['M', 'Map'], ['J', 'Stamps']]],
   ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['F', 'Open the wingsuit'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q E', 'Barrel roll when you fly'], ['C', 'Down when you fly']]],
-  ['Any time', [[`1 – ${sportsTo}`, 'Change sport'], ...(sonic ? [['8', 'Supersonic']] : []), ['7', 'Ski shop'], ['P', 'Through your own eyes'], ['K', 'Look back at yourself'], ['O', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off'], ['Esc', 'Pause']]],
+  ['Any time', [[`1 – ${sportsTo}`, 'Change sport'], ['7', 'Ski shop'], ...(sonic ? [['8', 'Supersonic']] : []), ['P', 'Through your own eyes'], ['K', 'Look back at yourself'], ['O', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off'], ['Esc', 'Pause']]],
 ];
 /** The same page while a gamepad is in use, by the names of its keys; `labelKeys` turns them into buttons. */
 const PAD = [
   ['Everywhere', [['W', 'Steer and lean'], ['Mouse', 'Look around'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats, shops, start posts'], ['R', 'Rewind, hold to start again']]],
   ['In the air', [['W', 'Flip and spin'], ['E', 'Grab'], ['F', 'Open the wingsuit, or down when you fly'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q|LB E|RB', 'Barrel roll when you fly']]],
-  ['Any time', [['1|LB RB', 'Change sport'], ['P', 'Through your own eyes'], ['K', 'Look back at yourself'], ['O', 'Photo'], ['M', 'Map'], ['Esc', 'Pause, stamps and ski shop']]],
+  ['Any time', [['1|LB RB', 'Change sport'], ['P', 'Your own eyes'], ['K', 'Look back'], ['O', 'Photo'], ['M', 'Map'], ['Esc', 'Pause, stamps and ski shop']]],
 ];
 const caps = (text) => (/^1 –/.test(text) ? [cap('1'), ' to ', cap(text.slice(4))] : text === '1|LB RB' ? [cap('1|LB'), cap('2|RB')] : text.split(' ').map(cap));
 const sheetOf = (cls, list) => el('div', `columns ${cls}`, ...list.map(([head, rows]) => el('div', '', el('h3', '', head), el('dl', 'table', ...rows.map(([k, does]) => el('div', '', el('dt', '', does), el('dd', '', ...caps(k))))))));
@@ -121,7 +121,7 @@ export class Credits {
  */
 export class Result {
   constructor(ui) {
-    this.ui = ui; const canvas = el('canvas'); this.holder = el('div', 'inset', canvas); this.sheet = new Sheet(canvas, ui.store, { minor: () => 40, frame: false }); this.head = el('h2'); this.time = el('b', 'time'); this.medal = el('i', 'medal'); this.medalName = el('span', 'medal-name'); this.word = el('p'); this.left = el('div'); this.right = el('div'); this.graph = el('div', 'graph');
+    this.ui = ui; const canvas = el('canvas'); canvas.ariaHidden = 'true'; this.holder = el('div', 'inset', canvas); this.sheet = new Sheet(canvas, ui.store, { minor: () => 40, frame: false }); this.head = el('h2'); this.time = el('b', 'time'); this.medal = el('i', 'medal'); this.medalName = el('span', 'medal-name'); this.word = el('p'); this.left = el('div'); this.right = el('div'); this.graph = el('div', 'graph');
     this.again = arm('Again', () => ui.game.startLine(this.result.id), { key: 'R' }); this.next = arm('Next line', () => ui.game.startLine(this.result.next)); this.map = arm('Map', () => ui.game.openMap());
     this.root = el('section', 'screen result', el('div', 'panel paper', this.holder, el('div', 'facts', el('header', '', el('div', '', this.head, this.word), el('div', 'timed', el('div', '', this.medal, this.medalName), this.time)), this.graph, el('div', 'pair', this.left, this.right), el('div', 'arms', this.again, this.next, this.map)))); this.root.setAttribute('aria-label', 'Line finished');
   }
