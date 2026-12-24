@@ -83,7 +83,7 @@ const unpack = (kind, bytes, meta) => new Promise((done, fail) => { jobs.push({ 
 
 // --- the world
 const json = (bytes) => JSON.parse(new TextDecoder().decode(bytes)), STRIPS = Object.keys(ASSETS).filter((p) => p.startsWith('/data/height-')).sort();
-const PEOPLE = ['/life/life.bin.gz', '/life/coats.webp', '/life/tints.webp', '/models/rider.glb'];
+const ART = Object.keys(ASSETS).filter((p) => p.startsWith('/art/signs-')).sort(), PEOPLE = ['/life/life.bin.gz', '/life/coats.webp', '/life/tints.webp', '/models/rider.glb'];
 
 /** Decoded away from the page and ready to be handed to the graphics card as it is. */
 async function picture(bytes, type) {
@@ -103,7 +103,7 @@ const land = () => [make('/data/meta.json', json), packed('buildings'), packed('
 
 /** Start on everything the first view needs, in the order it is needed. What fails is asked for again by the functions below. */
 export function preload() {
-  for (const path of ['/data/meta.json', ...STRIPS, '/data/buildings.bin', '/data/features.json', '/data/far.bin', '/data/albedo.avif', '/data/lines.webp', '/data/cover.webp', '/data/trees.bin', ...PEOPLE]) grab(path);
+  for (const path of ['/data/meta.json', ...STRIPS, '/data/buildings.bin', '/data/features.json', '/data/far.bin', '/data/albedo.avif', '/data/lines.webp', '/data/cover.webp', '/data/trees.bin', ...PEOPLE, ...ART]) grab(path);
   for (const p of [...land(), packed('trees')]) p.catch(() => {});
 }
 export async function loadLand() {

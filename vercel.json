@@ -3,7 +3,7 @@
   "framework": "nextjs",
   "headers": [
     {
-      "source": "/(data|models|life)/(.*)",
+      "source": "/(data|models|life|art)/(.*)",
       "has": [{ "type": "query", "key": "v" }],
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },

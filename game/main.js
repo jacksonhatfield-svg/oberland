@@ -33,6 +33,7 @@ import { Transit } from './transit.js';
 import { groundworks } from './transit/track.js';
 import { Village } from './village.js';
 import { Life, loadLife } from './life.js';
+import { loadArt } from './art.js';
 import { Weather } from './weather.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
@@ -110,7 +111,7 @@ async function run(host, params, game, data, need) {
   const particles = new Particles(); scene.add(particles.points);
   const sky = (game.sky = new SkySystem(scene, renderer, terrain)); sky.setQuality(quality);
   await built(0.03);
-  const post = new Post(renderer, scene, camera, quality), [character] = await need(() => peopleArrived().then(() => Promise.all([loadCharacter(), loadLife()]))); letGo();
+  const post = new Post(renderer, scene, camera, quality), [character] = await need(() => peopleArrived().then(() => Promise.all([loadCharacter(), loadLife(), loadArt()]))); letGo();
   await built(0.02);
   const early = [buildShaders(renderer, scene, camera, post.composer.inputBuffer)]; await built(0.05); early.push(post.compile()); for (const p of early) p.catch(() => {}); // the card gets on with these while the rest is built
   await built(0.02);
