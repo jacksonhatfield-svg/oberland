@@ -44,7 +44,7 @@ export function artGeometry(panels) {
         const i = k === 1 || k === 2 ? 1 : -1, j = k > 1 ? 1 : -1, v = f * 4 + k, across = i * flip * w / 2, up = j * h / 2, out = gap - up * sp;
         pos[v * 3] = x + across * c + out * s; pos[v * 3 + 1] = y + up * cp; pos[v * 3 + 2] = z - across * s + out * c;
         nor[v * 4] = flip * s * cp * 127; nor[v * 4 + 1] = flip * sp * 127; nor[v * 4 + 2] = flip * c * cp * 127;
-        uv[v * 4] = i > 0 ? r.u1 : r.u0; uv[v * 4 + 1] = j > 0 ? r.v1 : r.v0; uv[v * 4 + 2] = mode; uv[v * 4 + 3] = glow; more[v * 2] = edge ? (1 - j) / 2 * h : NO_EDGE; more[v * 2 + 1] = (1 - j) / 2 * h;
+        uv[v * 4] = i > 0 ? r.u1 : r.u0; uv[v * 4 + 1] = j > 0 ? r.v1 : r.v0; uv[v * 4 + 2] = mode; uv[v * 4 + 3] = glow; more[v * 2] = edge ? (1 - j) / 2 * Math.max(h, 0.8) : NO_EDGE; more[v * 2 + 1] = (1 - j) / 2 * h;
       }
       index.set([0, 1, 2, 0, 2, 3].map((k) => k + f * 4), f * 6);
     }
