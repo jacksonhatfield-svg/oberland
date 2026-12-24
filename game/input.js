@@ -9,12 +9,14 @@ const CONTROL_KEYS = {
 };
 const COMMAND_KEYS = {
   Escape: 'pause', KeyM: 'map', KeyR: 'reset', KeyT: 'time', KeyN: 'mute', KeyO: 'photo', KeyP: 'viewFirst', KeyK: 'viewSecond', BracketLeft: 'timeBack', BracketRight: 'timeFwd',
-  Digit1: 'sport1', Digit2: 'sport2', Digit3: 'sport3', Digit4: 'sport4', Digit5: 'sport5', Digit6: 'sport6', Digit7: 'shop',
+  Digit1: 'sport1', Digit2: 'sport2', Digit3: 'sport3', Digit4: 'sport4', Digit5: 'sport5', Digit6: 'sport6', Digit7: 'shop', Digit8: 'sport8',
 };
 const MENU_KEYS = new Set(['Escape', 'KeyM', 'KeyN', 'KeyO']); // the only keys the game listens to while a menu is open
 const PAD_CONTROLS = { 0: 'jump', 1: 'sink', 2: 'action' };
-const PAD_COMMANDS = { 3: 'map', 4: 'sportPrev', 5: 'sportNext', 8: 'reset', 9: 'pause', 14: 'sportPrev', 15: 'sportNext' };
-const PAD_MENU = { 0: 'menuOk', 1: 'menuBack', 3: 'map', 9: 'pause', 12: 'menuUp', 13: 'menuDown', 14: 'menuLeft', 15: 'menuRight' };
+const PAD_COMMANDS = { 3: 'map', 4: 'sportPrev', 5: 'sportNext', 8: 'reset', 9: 'pause', 11: 'photo', 12: 'viewFirst', 13: 'viewSecond', 14: 'sportPrev', 15: 'sportNext' };
+const PAD_ROLLS = { 4: 'brake', 5: 'action' }; // the shoulder buttons turn a flyer over instead of changing sport
+const PAD_MENU = { 0: 'menuOk', 1: 'menuBack', 3: 'map', 9: 'pause', 11: 'photo', 12: 'menuUp', 13: 'menuDown', 14: 'menuLeft', 15: 'menuRight' };
+const NAV = ['menuUp', 'menuDown', 'menuLeft', 'menuRight'], NAV_FIRST = 0.42, NAV_NEXT = 0.12; // seconds before a held direction repeats, and between repeats
 const LOOK = 0.0023, RETRY_LOCK_MS = 1400; // Chrome refuses to recapture the pointer for a little over a second after Esc
 
 const deadzone = (v, d = 0.14) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
@@ -27,7 +29,7 @@ export class Input {
     this.dom = dom; this.onCommand = onCommand; this.enabled = false;
     this.sources = new Map(); // physical key or button → the control it holds down
     this.held = new Set(); this.queue = [];
-    this.padDown = new Set(); this.axes = { x: 0, y: 0, boost: 0, brake: 0 }; this.padId = null; this.usingPad = false; this.stickNav = 0;
+    this.padDown = new Set(); this.axes = { x: 0, y: 0, boost: 0, brake: 0 }; this.padId = null; this.usingPad = false; this.rolls = false; this.going = null; this.goT = 0;
     this.lookX = this.lookY = this.wheel = 0; this.locked = false; this.dragging = false; this.wantLock = false;
     this.step = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false, action: false, suit: false, boostAmount: 0, brakeAmount: 0, lookX: 0, lookY: 0, wheel: 0, pressed: new Set(), released: new Set() };
     this.view = { lookX: 0, lookY: 0, wheel: 0 };
@@ -98,6 +100,9 @@ export class Input {
   }
   _padLost() { this.padDown.clear(); this.padId = null; this.releaseAll(); if (this.usingPad) this.onCommand('padLost', true); this.usingPad = false; }
 
+  /** False while keys or mouse are in use, otherwise the family the buttons are named after. */
+  get pad() { return this.usingPad && (/054c|sony|dualsense|dualshock|playstation/i.test(this.padId) ? 'sony' : 'pad'); }
+
   /** Once per rendered frame: read the gamepad and hand over the camera movement gathered since the last frame. */
   frame(dt) {
     const pad = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard');
@@ -111,21 +116,23 @@ export class Input {
     if (Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.6) this.usingPad = true;
     const x = deadzone(rx), y = deadzone(ry); this.lookX += x * Math.abs(x) * 3.4 * dt; this.lookY += y * Math.abs(y) * 2.4 * dt;
     if (this.enabled) {
-      a.x = deadzone(lx); a.y = -deadzone(ly);
+      this.going = null; a.x = deadzone(lx); a.y = -deadzone(ly);
       a.boost = deadzone(pad.buttons[7]?.value ?? 0, 0.06); a.brake = deadzone(pad.buttons[6]?.value ?? 0, 0.06);
       this._trigger('padRT', 'boost', a.boost); this._trigger('padLT', 'brake', a.brake);
     } else {
-      const nav = Math.abs(ly) > 0.6 ? Math.sign(ly) : 0;
-      if (nav && nav !== this.stickNav) this.onCommand(nav > 0 ? 'menuDown' : 'menuUp', true);
-      this.stickNav = nav;
+      const tilt = Math.max(Math.abs(lx), Math.abs(ly)) > 0.6, b = pad.buttons, way = b[12]?.pressed || (tilt && ly < -Math.abs(lx)) ? 0 : b[13]?.pressed || (tilt && ly >= Math.abs(lx)) ? 1 : b[14]?.pressed || (tilt && lx < 0) ? 2 : b[15]?.pressed || tilt ? 3 : -1;
+      if (this.going == null) { this.going = way; this.goT = NAV_FIRST; } // the stick was still over when the menu opened
+      if (way !== this.going) { this.going = way; this.goT = NAV_FIRST; if (way >= 0) this.onCommand(NAV[way], true); } else if (way >= 0 && (this.goT -= dt) <= 0) { this.goT = NAV_NEXT; this.onCommand(NAV[way], true); }
+      this.wheel += ((b[6]?.value ?? 0) - (b[7]?.value ?? 0)) * 6 * dt; // the triggers zoom a photo
     }
     for (let i = 0; i < pad.buttons.length; i++) {
       const down = pad.buttons[i].pressed; if (down === this.padDown.has(i)) continue;
       // edges come from the button itself, so one held while a menu closes does nothing until it is pressed again
       if (down) { this.padDown.add(i); this.usingPad = true; } else this.padDown.delete(i);
-      const playing = this.enabled, command = (playing ? PAD_COMMANDS : PAD_MENU)[i];
+      const playing = this.enabled, turn = PAD_ROLLS[i]; if (!down) this._up('pad' + i); if (turn && playing && this.rolls) { if (down) this._down('pad' + i, turn); continue; }
+      const command = (playing ? PAD_COMMANDS : PAD_MENU)[i]; if (!playing && NAV.includes(command)) continue; // read above, with the stick
       if (command) this.onCommand(command, down);
-      else if (PAD_CONTROLS[i]) { if (!down) this._up('pad' + i); else if (playing) this._down('pad' + i, PAD_CONTROLS[i]); }
+      else if (PAD_CONTROLS[i] && down && playing) this._down('pad' + i, PAD_CONTROLS[i]);
     }
   }
   _trigger(source, control, v) { if (v > 0.45) this._down(source, control); else if (v < 0.3) this._up(source); }

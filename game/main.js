@@ -174,7 +174,8 @@ async function run(host, params, game, data, need) {
     if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing') pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
     if (!down || game.state === 'loading' || (game.state === 'photo' && photoScreen.takes(name))) return;
     if ((name === 'menuBack' || name === 'pause') && hud.back()) return; // the interface closed a screen of its own
-    if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); return; }
+    if (game.state === 'photo' && name === 'menuOk') { snapPicture = true; return; }
+    if (name === 'menuBack') { if (game.state === 'map') closeMap(true); else if (game.state === 'paused') game.play(); else if (game.state === 'photo') command('photo', true); return; }
     if (name.startsWith('menu')) return hud.nav(name);
     const state = game.state;
     if (name === 'pause') { if (state === 'map') closeMap(true); else if ((state === 'paused' && performance.now() - stoppedAt > 300) || (input.usingPad && state === 'title')) game.play(); else game.pause(); }
@@ -259,6 +260,7 @@ async function run(host, params, game, data, need) {
   events.on('jump', () => audio.leap());
   events.on('near', (n) => audio.near(n.distance));
   events.on('boost', (b) => audio.boost(b.on));
+  events.on('roll', (r) => audio.roll(r.side));
   events.on('carve', (c) => audio.carve(c.quality));
   events.on('link', () => audio.chime(2));
   events.on('bank', (b) => { if (b.points > 0) audio.bank(); });
@@ -326,6 +328,7 @@ async function run(host, params, game, data, need) {
   const loop = () => {
     raf = requestAnimationFrame(loop); if (lost) return;
     const now = performance.now(), raw = (now - last) / 1000, dt = Math.min(raw, 0.1), state = game.state; last = now; frame++;
+    input.rolls = !player.onGround && !world.riding && (game.sport.id === 'superman' || game.sport.id === 'supersonic');
     const running = state === 'playing' && !frozen, still = state === 'paused' || state === 'map' || state === 'photo', worldDt = still ? 0 : dt;
     const look = input.frame(dt), ease = game.settings.get('lookSpeed') / 50; look.lookX *= ease; look.lookY *= game.settings.get('invertLook') ? -ease : ease;
 
