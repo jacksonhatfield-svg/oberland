@@ -206,6 +206,11 @@ export class GameAudio {
   touchdown() { if (!this._ready()) return; this.land(4); this._burst('pink', 'bandpass', 700, 260, 0.16, 0.12, 0.9, { q: 0.5 }); }
   leap() { if (this._ready()) this._burst('pink', 'bandpass', 380, 900, 0.13, 0.05, 0.22, { q: 0.6 }); }
   exit() { if (this._ready()) this._burst('pink', 'bandpass', 240, 1000, 0.26, 0.5, 0.5, { q: 0.6 }); }
+  /** Going over: the air folds round the rider, dark on one side, bright overhead, and dark again on the other. */
+  roll(side = 1) {
+    if (!this._ready() || this.t - (this.lastRoll ?? -9) < 0.25) return; this.lastRoll = this.t;
+    this._burst('pink', 'bandpass', 260, 980, 0.3, 0.2, 0.2, { q: 0.8, pan: -0.45 * side }); this._burst('pink', 'bandpass', 1050, 240, 0.32, 0.16, 0.34, { q: 0.8, pan: 0.45 * side, delay: 0.2 }); this._burst('brown', 'lowpass', 170, 90, 0.26, 0.22, 0.4, { delay: 0.04 });
+  }
   near(distance = 10) {
     if (!this._ready() || this.t - this.lastNear < 0.35) return; this.lastNear = this.t;
     const k = clamp(1 - distance / 25, 0.25, 1), pan = Math.random() < 0.5 ? -0.6 : 0.6;
