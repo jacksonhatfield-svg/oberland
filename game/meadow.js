@@ -3,19 +3,16 @@
 const WIDE = 74, DEEP = 38; // metres: a field is a strip that runs from the road to the river
 const AXIS = [38881.6, -66782.2, 37201.2, -12509.5, 4241.7, 4006.3]; // the course of the valley, x as a polynomial of z / 8192
 
-const roll = (a, b) => { // two numbers for a pair of integers; the same arithmetic as in the shader
+export const roll = (a, b) => { // two numbers for a pair of integers; the same arithmetic as in the shader
   let x = (Math.imul(a + 40000, 1664525) + 1013904223) >>> 0, y = (Math.imul(b + 40000, 1664525) + 1013904223) >>> 0;
   x = (x + Math.imul(y, 1664525)) >>> 0; y = (y + Math.imul(x, 1664525)) >>> 0; x ^= x >>> 16; y ^= y >>> 16;
   x = (x + Math.imul(y, 1664525)) >>> 0; y = (y + Math.imul(x, 1664525)) >>> 0; return [((x ^ (x >>> 16)) >>> 8) / 16777216, ((y ^ (y >>> 16)) >>> 8) / 16777216];
 };
-/** The field at (x, z): growth, metres to its nearest edge, its column and row, and whether that edge runs along the strip. */
-export function parcelAt(x, z) {
-  const u = x - AXIS.reduce((s, c) => s * z / 8192 + c, 0) + 9 * Math.sin(z * 0.021), v = z + 7 * Math.sin(x * 0.027 + 1), a = u / WIDE;
-  const col = (k) => k + 0.5 * (roll(k, 977)[0] - 0.5); let i = Math.floor(a), lo = col(i), hi = col(i + 1); if (a < lo) { hi = lo; lo = col(--i); } else if (a >= hi) { lo = hi; hi = col(++i + 1); }
-  const b = v / DEEP + roll(i, 311)[0], row = (k) => k + 0.6 * (roll(i * 131 + k, 313)[0] - 0.5); let j = Math.floor(b), l = row(j), h = row(j + 1); if (b < l) { h = l; l = row(--j); } else if (b >= h) { l = h; h = row(++j + 1); }
-  const ends = Math.min(a - lo, hi - a) * WIDE, sides = Math.min(b - l, h - b) * DEEP; return { growth: roll(i, j)[0], edge: Math.min(ends, sides), i, j, long: sides < ends };
+const course = (z) => AXIS.reduce((s, c) => s * z / 8192 + c, 0), col = (k) => k + 0.5 * (roll(k, 977)[0] - 0.5), row = (i, k) => k + 0.6 * (roll(i * 131 + k, 313)[0] - 0.5);
+/** A point on the edge between fields (i, j - 1) and (i, j), a share `s` of the way along it and `off` metres to the side. */
+export function place(i, j, s, off) {
+  const u = (col(i) + (col(i + 1) - col(i)) * s) * WIDE, v = (row(i, j) - roll(i, 311)[0]) * DEEP + off; let x = 0, z = v; for (let k = 0; k < 6; k++) { x = u + course(z) - 9 * Math.sin(z * 0.021); z = v - 7 * Math.sin(x * 0.027 + 1); } return [x, z];
 }
-
 export const PALETTE_GLSL = /* glsl */ `
 const vec3 STRAW = vec3(0.235, 0.190, 0.092);
 // 0 buttercup, 1 daisy, 2 dandelion, 3 red clover, 4 bellflower, 5 gentian, 6 crocus
@@ -48,7 +45,7 @@ Sward sward(vec2 w, float y, float up, vec3 alb, vec3 broad, vec3 li, float damp
   vec3 p = mix(alb, broad, open * 0.85); float lum = max(dot(p, vec3(0.3, 0.55, 0.15)), 0.01), green = smoothstep(0.0, 0.18, (p.g - max(p.r, p.b)) / lum);
   float dry = smoothstep(0.17, 0.32, (p.r - p.b) / lum) * low * (1.0 - green);
   green = max(max(green, dry), 0.6 * (1.0 - smoothstep(1500.0, 1900.0, y))); // trodden village ground still has grass in it
-  green = mix(green, smoothstep(0.34, 0.52, green + (worn - 0.5) * 1.3 + (nB.r - 0.5) * 0.6), open);
+  green = mix(green, smoothstep(0.26, 0.44, green + (worn - 0.5) * 0.9 + (nB.r - 0.5) * 0.4), open);
   Sward s; s.grass = green; s.wet = clamp(smoothstep(0.02, 0.22, damp) * 0.9 + smoothstep(0.60, 0.74, nB.g) * open * 0.6, 0.0, 1.0);
   float tone = clamp(lum / 0.085, 0.45, 1.7); tone = mix(tone, clamp(sqrt(tone), 0.82, 1.22), open); vec3 g = turfColor(nA, nB, y);
   float rough = (0.26 + 0.62 * nB.g) * mix(1.0, 0.34, smoothstep(1150.0, 1850.0, y)); s.tall = rough; s.dry = dry;
@@ -64,7 +61,7 @@ Sward sward(vec2 w, float y, float up, vec3 alb, vec3 broad, vec3 li, float damp
     s.tall = mix(s.tall, max(stand, rim), field); s.dry = mix(s.dry, clamp(dry * 0.6 + mown * 0.40 + 0.2 * graze, 0.0, 1.0), field); g = mix(g, c, field);
   }
   s.tall *= 1.0 - 0.78 * smoothstep(0.25, 0.75, cov.g); s.tall = clamp(mix(s.tall, max(s.tall, 0.8), s.wet * 0.7 * (1.0 - smoothstep(0.3, 0.7, cov.g))), 0.0, 1.0);
-  g *= mix(vec3(1.0), vec3(0.62, 0.82, 0.66), s.wet); g = mix(g, vec3(0.150, 0.132, 0.062), dry * 0.45);
+  g *= mix(vec3(1.0), vec3(0.70, 0.80, 0.78), s.wet); g = mix(g, vec3(0.150, 0.132, 0.062), dry * 0.45);
   s.color = mix(vec3(lum), g * tone, 0.94) * (0.84 + 0.32 * nB.g); return s; }
 
 /** Snow on open ground, 0..1 in x; in y the rim around it that has just melted out. Physics uses the plain height of the line, see Terrain.snowAt. */

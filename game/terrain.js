@@ -350,7 +350,7 @@ ${MEADOW_GLSL}
   uniform sampler2D tNormal, tAlbedo, tLines, tCover, tLush, tShort; uniform float uTreeFar; uniform vec2 uDrift;
 #endif
   uniform sampler2D tRock, tSnowD, tTurf;
-  vec3 tN; float tRough, tSnow, tDist;
+  vec3 tN; float tRough, tSnow, tDist, tLeaf;
 #ifndef FAR_TERRAIN
   /** Cubic B-spline through the 2 m masks, so an edge is a clean curve up close: road, its slope per metre, and rail. */
   vec4 roadAt(vec2 uv){
@@ -421,12 +421,13 @@ const TERRAIN_FRAG = /* glsl */ `
   // --- roads, tracks, rails and stream beds
   float edgeN = (turfH - 0.5) * 0.5 + (nB.r - 0.5) * 0.35, road = smoothstep(0.34, 0.60, lines.r), rail = smoothstep(0.35, 0.7, lines.b), wet = smoothstep(0.15, 0.7, lines.g + edgeN * near), bank = 0.0; vec2 lean = vec2(0.0);
   float track = smoothstep(1000.0, 1250.0, vWPos.y), crisp = 1.0 - smoothstep(110.0, 190.0, dist), white = smoothstep(uSnowLine - 170.0, uSnowLine - 40.0, vWPos.y); // tarmac in the valley, gravel above
-  vec3 paved = mix(vec3(0.115, 0.112, 0.110) * (0.85 + 0.3 * nB.r), vec3(0.27, 0.245, 0.205) * (0.45 + 1.1 * peb), track) * (0.45 + 1.1 * worn);
+  if (lines.r > 0.02) track = max(track, 1.0 - smoothstep(0.20, 0.36, max(textureLod(tLines, uv, 2.0).r, lines.r - 0.62))); // and where it is no wider than a cart
+  vec3 paved = mix(vec3(0.150, 0.146, 0.136) * (0.85 + 0.3 * nB.r) * (0.80 + 0.40 * peb), vec3(0.25, 0.225, 0.185) * (0.45 + 1.1 * peb), track) * (0.62 + 0.76 * worn); road = mix(road, smoothstep(0.16, 0.42, lines.r) * 0.85, track);
   if (crisp > 0.0 && lines.r + lines.b > 0.02) { // up close: a clean edge, a gravelled shoulder, wheel tracks, and the snow the plough threw aside
-    vec4 f = roadAt(uv); rail = mix(rail, smoothstep(0.24, 0.32, f.w + (peb - 0.4) * 0.12 * near), crisp); f.xyz *= 1.0 - smoothstep(0.05, 0.3, f.w); float w = clamp(dot(abs(f.yz), abs(px.xz) + abs(py.xz)), 0.012, 0.2), e = f.x + (peb - 0.4) * 0.05 * (1.0 + track) * near, inside = smoothstep(0.36 - w, 0.36 + w, e);
-    float shoulder = smoothstep(0.17, 0.25, e + (nB.r - 0.5) * 0.12) * (1.0 - white), rut = smoothstep(0.10, 0.03, abs(f.x - 0.66)) * 0.7 + smoothstep(0.9, 1.0, f.x) * 0.25, kerb = smoothstep(0.045 + w, 0.02, abs(e - 0.395)) * (1.0 - track);
+    vec4 f = roadAt(uv); rail = mix(rail, smoothstep(0.24, 0.32, f.w + (peb - 0.4) * 0.12 * near), crisp); f.xyz *= 1.0 - smoothstep(0.05, 0.3, f.w); float w = clamp(dot(abs(f.yz), abs(px.xz) + abs(py.xz)), 0.012, 0.2), e = f.x + (peb - 0.4) * 0.05 * (1.0 + track) * near, rim = mix(0.36, 0.21, track), inside = smoothstep(rim - w, rim + w, e);
+    float shoulder = smoothstep(rim - 0.19, rim - 0.11, e + (nB.r - 0.5) * 0.12) * (1.0 - white), rut = smoothstep(0.10, 0.03, abs(f.x - 0.66)) * 0.7 + smoothstep(0.9, 1.0, f.x) * 0.25, kerb = smoothstep(0.045 + w, 0.02, abs(e - 0.395)) * (1.0 - track);
     col = mix(col, vec3(0.19, 0.175, 0.15) * (0.35 + 1.2 * peb), shoulder * 0.85 * crisp);
-    paved *= mix(1.0, 1.0 - 0.28 * rut + 0.10 * (nA.r - 0.5), crisp); paved = mix(paved, vec3(0.26, 0.255, 0.245) * (0.7 + 0.6 * peb), kerb * 0.75 * crisp);
+    paved *= mix(1.0, 1.0 - 0.28 * rut + 0.10 * (nA.r - 0.5), crisp); paved = mix(paved, vec3(0.21, 0.205, 0.19) * (0.6 + 0.8 * peb), kerb * 0.55 * crisp);
     road = mix(road, inside, crisp);
     float v = f.x + (nB.r - 0.5) * 0.12, h = smoothstep(0.02, 0.17, v) * smoothstep(0.42, 0.29, v), rise = (smoothstep(0.42, 0.29, v + 0.03) * smoothstep(0.02, 0.17, v + 0.03) - h) / 0.03; bank = h * white * crisp; lean = f.yz * rise * white * crisp * 0.9;
   }
@@ -498,7 +499,11 @@ const TERRAIN_FRAG = /* glsl */ `
     col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15), snow);
     tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }
-  tSnow = snow; lmSky = max(lmSky, 0.7 * (1.0 - smoothstep(0.35, 0.7, nW.y))) * max(ao, 0.6); // the baked value belongs to the foot of a wall; its face sees half the sky
+  tSnow = snow; tLeaf = 0.0;
+#ifndef FAR_TERRAIN
+  tLeaf = green * (1.0 - snow) * (1.0 - rock) * (1.0 - road) * (1.0 - wet) * (1.0 - forest0);
+#endif
+  lmSky = max(lmSky, 0.7 * (1.0 - smoothstep(0.35, 0.7, nW.y))) * max(ao, 0.6); // the baked value belongs to the foot of a wall; its face sees half the sky
   diffuseColor.rgb = col;
 }`;
 
@@ -506,6 +511,8 @@ const TERRAIN_FRAG = /* glsl */ `
 const TERRAIN_GLOW = /* glsl */ `
 // what the sunlit wall across the valley throws back onto steep rock in the shade
 totalEmissiveRadiance += diffuseColor.rgb * uLightCol * 0.045 * smoothstep(0.1, 0.5, uLightDir.y) * (1.0 - 0.7 * lmSun) * (1.0 - smoothstep(0.35, 0.75, tN.y));
+// and sun coming through the grass, as through the blades that stand on it
+totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 1.05, 0.55) * uLightCol * lmSun * tLeaf * (0.04 + 0.15 * smoothstep(0.15, 1.0, dot(unit(vWPos - cameraPosition), uLightDir)));
 if (tSnow > 0.01) {
   float nl = dot(tN, uLightDir);
   totalEmissiveRadiance += uLightCol * vec3(0.016, 0.030, 0.052) * tSnow * (0.25 + 0.75 * lmSun) * smoothstep(-0.55, 0.05, nl) * smoothstep(0.85, 0.05, nl);
