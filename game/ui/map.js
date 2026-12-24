@@ -1,10 +1,11 @@
 // The map: the whole sheet, moved and zoomed by mouse, touch, keys or stick, with every place on it a button.
-import { PLACES, nearestPlace } from '../places.js';
+import { PLACES } from '../places.js';
 import { SPORTS } from '../sports/index.js';
 import { Sheet } from './sheet/view.js';
 import { arm, el, metres, namePlate } from './dom.js';
 import { minutes } from './screens.js';
 import { YOU, bearing, far, mine } from './bearing.js';
+import { spotName } from '../explore/checkpoint.js';
 import { pairById } from '../pairs.js';
 import './map.css';
 
@@ -58,7 +59,7 @@ export class MapScreen {
     this.lines.replaceChildren(...(lines.length ? [el('h3', '', 'Lines'), ...lines.map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: l.best ? minutes(l.best) : metres(l.drop), cls: l.medal || '' }))] : []), ...(ride && this.ui.from !== 'title' ? [this.run] : [])); const x = g.explore; if (x) this.book.note.textContent = `${x.stamps.filter((s) => s.got).length} of ${x.stamps.length}`;
   }
   _choose(place, spot, kind = 'place') {
-    const t = this.ui.game.terrain, at = place || spot, near = nearestPlace(at.x, at.z); this.target = { place, spot }; this.name.set(place ? place.name : near ? `Near ${near.name}` : 'Open ground', place?.alt || t.height(at.x, at.z)); this.target.kind = kind;
+    const t = this.ui.game.terrain, at = place || spot; this.target = { place, spot }; this.name.set(place ? place.name : spotName(at.x, at.z), place?.alt || t.height(at.x, at.z)); this.target.kind = kind;
     const { line } = at, there = kind === 'stamp' && !at.got; this.go.hidden = there; this._marked(); this.go.label.textContent = line ? 'Ride it' : 'Go here'; this.go.note.textContent = nameOf(line ? line.sport : (kind === 'place' && place?.sport) || this.ui.game.sport.id); const hint = there || kind !== 'stamp' ? line ? (line.best ? `Your best is ${minutes(line.best)}${line.on ? ` on ${pairById(line.on).name}` : ''}` : `Drops ${metres(line.drop)}`) : '' : 'Stamped'; this.hint.textContent = hint; this.hint.hidden = !hint;
     for (const b of this.pins) b.classList.toggle('is', b.place === place); this.sign.hidden = false; this.sign.classList.toggle('spot', !place); this.sign.style.animation = 'none'; void this.sign.offsetWidth; this.sign.style.animation = ''; this._pins(); this._into(at);
   }

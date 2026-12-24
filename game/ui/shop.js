@@ -95,7 +95,7 @@ export class Shop {
     if (item.style) return sheet(g, item, null, item.style === 'contour' ? -W * 0.4 : 0, 0, W * (item.style === 'stripes' ? 1.4 : 2.2), H); if (!top) return; const w = (top.naturalHeight * W) / H; g.drawImage(top, top.naturalWidth * (slot === 'ski' ? 0.7 : 0.62), 0, w, top.naturalHeight, 0, 0, W, H);
   }
 
-  layout({ u }) { this.dot = Math.max(1, u) * Math.min(2, window.devicePixelRatio || 1); if (this.root && !this.root.hidden) { this._refresh(); this._free(); } }
+  layout({ u, w, small }) { const leaf = this.root?.lastChild; if (small) leaf?.style.setProperty('--u', (0.86 * w) / 970); else leaf?.style.removeProperty('--u'); this.dot = Math.max(1, u) * Math.min(2, window.devicePixelRatio || 1); if (this.root && !this.root.hidden) { this._refresh(); this._free(); } }
   /** Tell the camera how much of the picture the sheet leaves to the rider. */
   _free() { this.fitting.free = Math.max(0.05, this.root.lastChild.getBoundingClientRect().left / innerWidth); }
   key(e) { if (e.key === '[' || e.key === ']') { const n = TABS.length; this._tab((this.at + (e.key === ']' ? 1 : n - 1)) % n); this._first().focus({ preventScroll: true }); } }

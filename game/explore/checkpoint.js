@@ -5,9 +5,11 @@ import { patchLit } from '../lighting.js';
 import { nearestPlace } from '../places.js';
 import { load, save } from '../settings.js';
 
-const NEAR_GROUND = 60, LINGER = 6, ASK = 8, TALL = 170, REACH = { stamp: 0, line: 14, spot: 12, place: 45, station: 45, point: 25 }; // metres and seconds; REACH is how close counts, for what has no radius of its own
+const NEAR_GROUND = 60, LINGER = 6, ASK = 8, TALL = 300, REACH = { stamp: 0, line: 14, spot: 12, place: 45, station: 45, point: 25 }; // metres and seconds; REACH is how close counts, for what has no radius of its own
 const CHOOSE = { id: 'checkpoint', key: 'J', text: 'Choose the next one' };
 const _c = new THREE.Vector3();
+/** What to call a bare spot. Some places are already named by where they lie: 'Above Mürren'. */
+export const spotName = (x, z) => { const near = nearestPlace(x, z)?.name; return !near ? 'Open ground' : /^(Above|Below) /.test(near) ? near : `Near ${near}`; };
 
 function signpost() {
   const k = new Kit().mat(STEEL, 0x8b8f92, { snow: false }).tube([0, -1, 0], [0, 3.35, 0], 0.045, 0.045, 8), diamond = (half, t, hex) => { // the yellow diamond of a Swiss footpath
@@ -22,8 +24,8 @@ function beacon(show) {
   const idx = []; for (let i = 0; i < n * 2; i += 2) idx.push(i, i + 1, i + 3, i, i + 3, i + 2); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, TALL / 2, 0), TALL / 2 + 4);
   const m = patchLit(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, side: THREE.DoubleSide }), {
     key: 'beacon', uniforms: { uPx: pixelSize, uShow: show }, vertexPars: 'uniform float uPx; varying vec2 vAt;',
-    vertex: `vec2 to_ = cameraPosition.xz - modelMatrix[3].xz; float far_ = sqrt( max( dot( to_, to_ ), 1e-4 ) ); vAt = position.xy; float wide_ = max( 0.05, uPx * 2.6 * length( cameraPosition - modelMatrix[3].xyz ) ); transformed = vec3( to_.y / far_ * position.x * wide_, 3.3 + position.y * ${TALL.toFixed(1)}, - to_.x / far_ * position.x * wide_ );`,
-    fragmentPars: 'uniform float uShow; varying vec2 vAt; float core_;', fragmentColor: 'core_ = 1.0 - smoothstep( 0.42, 0.62, abs( vAt.x ) ); diffuseColor.rgb = mix( vec3( 1.0 ), vec3( 0.578, 0.0, 0.195 ), core_ ); diffuseColor.a = ( 0.3 + 0.6 * core_ ) * ( 1.0 - smoothstep( 0.25, 1.0, vAt.y ) ) * uShow; if ( diffuseColor.a < 0.01 ) discard;',
+    vertex: `vec2 to_ = cameraPosition.xz - modelMatrix[3].xz; float far_ = sqrt( max( dot( to_, to_ ), 1e-4 ) ); vAt = position.xy; float wide_ = max( 0.05, uPx * 2.0 * length( cameraPosition - modelMatrix[3].xyz ) ); transformed = vec3( to_.y / far_ * position.x * wide_, 3.3 + position.y * ${TALL.toFixed(1)}, - to_.x / far_ * position.x * wide_ );`,
+    fragmentPars: 'uniform float uShow; varying vec2 vAt; float core_;', fragmentColor: 'core_ = 1.0 - smoothstep( 0.42, 0.62, abs( vAt.x ) ); diffuseColor.rgb = mix( vec3( 1.0 ), vec3( 0.578, 0.0, 0.195 ), core_ ); diffuseColor.a = ( 0.3 + 0.6 * core_ ) * ( 1.0 - smoothstep( 0.12, 1.0, vAt.y ) ) * uShow; if ( diffuseColor.a < 0.01 ) discard;',
     fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * ( 0.12 + 0.1 * uNight );',
   });
   return new THREE.Mesh(g, m);
@@ -37,7 +39,7 @@ export class Checkpoint {
   }
   /** What a stamp, line, bar, station, place or bare spot on the sheet looks like as a checkpoint. */
   about(kind, o) {
-    const near = kind === 'point' && nearestPlace(o.x, o.z), name = kind === 'point' ? (near ? `Near ${near.name}` : 'Open ground') : o.name, found = kind === 'stamp' && this.stamps.find((s) => s.id === o.id), x = found ? found.x : o.x, z = found ? found.z : o.z;
+    const name = kind === 'point' ? spotName(o.x, o.z) : o.name, found = kind === 'stamp' && this.stamps.find((s) => s.id === o.id), x = found ? found.x : o.x, z = found ? found.z : o.z;
     return { kind, id: o.id ?? o.line?.id ?? null, name, x, z, y: found?.alt ?? this.height(x, z), r: found?.r ?? REACH[kind], stamp: found || null };
   }
   _take(o) { if (!(o.kind in REACH) || !Number.isFinite(o.x + o.z) || (o.kind === 'stamp' && !this.stamps.some((s) => s.id === o.id))) return; const at = this.about(o.kind, o); if (typeof at.name === 'string') this._stand(at); }

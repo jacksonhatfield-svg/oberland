@@ -34,4 +34,4 @@
 
 @media (prefers-reduced-motion: no-preference) { .turned :is(.lane, .rail) { animation: racked 0.16s cubic-bezier(0.2, 0.8, 0.4, 1) backwards; } .turned :is(.lane:nth-of-type(2), .rail:nth-of-type(2)) { animation-delay: 25ms; } .turned :is(.lane:nth-of-type(3), .rail:nth-of-type(3)) { animation-delay: 50ms; } .turned .lane:nth-of-type(4) { animation-delay: 75ms; } .turned .lane:nth-of-type(5) { animation-delay: 100ms; } }
 @keyframes racked { from { transform: translateX(12px); opacity: 0; } }
-.small .shop .leaf { --u: 0.7 !important; width: min(80vw, 679px); overflow: auto; } .small .shop .inner { top: 0; margin-top: 0; } .small .shop .wears { left: 10px; top: auto; bottom: 10px; max-width: 18vw; }
+.small .lane .says { font-size: 11px; } .small .shop .leaf { width: 86vw; overflow: hidden auto; } .small .shop .inner { top: 0; margin-top: 0; margin-bottom: 56px; } .small .shop .primary { position: fixed; left: auto; right: 12px; top: auto; bottom: 10px; --h: 44px; width: 210px; } .small .shop .wears { left: 10px; top: auto; bottom: 10px; max-width: 13vw; padding: 0 10px; } .small .wears span { display: none; }
