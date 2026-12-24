@@ -58,23 +58,23 @@ const TUFT = /* glsl */ `
   if (d < uReach && aRank < THIN(d)) { L = lay(w); d = distance(vec3(w.x, L.g.x, w.y), cameraPosition); keep = smoothstep(0.0, 0.08, THIN(d) - aRank) * smoothstep(uReach, uReach * 0.72, d + r.z * uReach * 0.14) * smoothstep(1.6, 4.2, d) * smoothstep(0.2, 0.6, L.grow); }
   float tall = L.s.tall, pick = r.z;
   if (keep > 0.0) {
-    rose = smoothstep(1330.0, 1430.0, L.g.x) * smoothstep(0.60, 0.68, L.nB.a) * smoothstep(0.97, 0.90, L.n.y) * step(r.w, 0.30) * (1.0 - L.melt);
+    rose = smoothstep(1330.0, 1430.0, L.g.x) * smoothstep(0.60, 0.68, L.nB.a) * smoothstep(0.98, 0.90, L.n.y + (L.nB.g - 0.5) * 0.10) * (1.0 - L.melt); rose *= step(r.w, 0.80 * rose * smoothstep(0.46, 0.60, textureLod(uFbm, w / 26.0, 0.0).g)); // low bushes in clumps, thinning out at the edge of the patch
     if (rose > 0.3) { kind = 6; keep *= 0.7 + 0.5 * aSeed.z; }
     else if (L.s.wet > 0.42 && pick < 0.55) { kind = 4; keep *= 0.55 + 0.45 * tall; }
     else if (tall > 0.40) { kind = pick < 0.40 ? 0 : pick < 0.72 ? 1 : pick < 0.72 + 0.20 * bloomDensity(L.nB, L.worn, tall, 0.0) ? 3 : pick > 0.965 && L.g.x < 1300.0 ? 7 : 0; keep *= 0.45 + 0.65 * tall; }
     else { kind = pick < 0.35 + 0.5 * L.s.dry ? 5 : 2; keep *= smoothstep(0.03, 0.30, tall) * step(pick, 0.25 + 2.0 * tall) * 1.15; } }
   if (keep <= 0.02) { ${GONE} vUv2 = vec4(0.0); vTint = vec4(0.0); } else {
-    vec2 size = SIZE[kind] * (0.80 + 0.45 * aSeed.w) * vec2(0.6 + 0.4 * keep, keep) * vec2(1.0 + d * 0.012, 1.0); float a = aSeed.z * 6.2832, t = position.y; vec2 side = vec2(cos(a), sin(a)), eye = cameraPosition.xz - w; eye /= max(length(eye), 0.1);
-    float down = smoothstep(0.35, 0.95, (cameraPosition.y - L.g.x) / max(d, 0.5)); side = normalize(mix(side, vec2(-eye.y, eye.x) * sign(dot(side, vec2(-eye.y, eye.x)) + 1e-4), 0.35 + 0.4 * down)); // seen from above a tuft lies back, so it never shrinks to a line
+    vec2 size = SIZE[kind] * (kind == 6 ? 0.42 + 0.34 * aSeed.w : 0.80 + 0.45 * aSeed.w) * vec2(0.6 + 0.4 * keep, keep) * vec2(1.0 + d * 0.012, 1.0); float a = aSeed.z * 6.2832, t = position.y; vec2 side = vec2(cos(a), sin(a)), eye = cameraPosition.xz - w; eye /= max(length(eye), 0.1);
+    float down = smoothstep(0.35, 0.95, (cameraPosition.y - L.g.x) / max(d, 0.5)) * (kind == 6 ? 0.2 : 1.0); side = normalize(mix(side, vec2(-eye.y, eye.x) * sign(dot(side, vec2(-eye.y, eye.x)) + 1e-4), 0.35 + 0.4 * down)); // seen from above a tuft lies back, so it never shrinks to a line
     float y = L.g.x + dot(L.g.yz, side) * position.x * size.x * 0.5 - 0.02; vec3 part = partAt(vec3(w.x, y, w.y)); vec2 bend = windAt(w, r.w) * t * t * size.y * (kind == 6 ? 0.15 : 1.0) - eye * down * 0.8 * t * size.y + part.xy * part.z * t * 0.4;
     transformed = vec3(w.x + bend.x, y + t * size.y * (1.0 - 0.45 * down) * (1.0 - 0.7 * part.z), w.y + bend.y) + vec3(side.x, 0.0, side.y) * position.x * size.x * 0.5;
     vUv2 = vec4((float(kind & 3) + 0.5 + position.x * (r.w > 0.5 ? 0.49 : -0.49)) * 0.25, (float(kind >> 2) + 0.01 + 0.98 * t) * 0.5, smoothstep(12.0, uReach, d), kind == 7 ? 1.0 : 0.0);
-    vTint = vec4(L.s.color * (0.86 + 0.28 * aSeed.x), 0.8 - 0.6 * smoothstep(10.0, uReach, d)); if (kind == 6) vTint = vec4(vec3(0.050, 0.084, 0.026), 0.3);
-    vBloom = kind == 6 ? mix(mix(vec3(0.25, 0.028, 0.055), vec3(0.34, 0.060, 0.100), r.z), vec3(0.11, 0.055, 0.035), smoothstep(6.0, 26.0, d)) : kind == 7 ? vec3(0.72, 0.73, 0.66) : bloomColor(bloomKind(aSeed.x, L.g.x, tall, L.s.wet, 0.0, L.nB)); LIGHT(L.n + vec3(eye.x, 0.0, eye.y) * 0.15) } }`;
+    vTint = vec4(L.s.color * (0.86 + 0.28 * aSeed.x), 0.8 - 0.6 * smoothstep(10.0, uReach, d)); if (kind == 6) vTint = vec4(mix(vec3(0.036, 0.062, 0.024), vec3(0.066, 0.088, 0.034), aSeed.x) * (0.35 + 0.85 * t), 0.3); // dark in the heart, light on top
+    vBloom = kind == 6 ? mix(mix(vec3(0.150, 0.016, 0.030), vec3(0.200, 0.036, 0.058), r.z), vec3(0.085, 0.050, 0.032), smoothstep(5.0, 24.0, d)) * (0.45 + 0.65 * t) : kind == 7 ? vec3(0.72, 0.73, 0.66) : bloomColor(bloomKind(aSeed.x, L.g.x, tall, L.s.wet, 0.0, L.nB)); LIGHT(L.n + vec3(eye.x, 0.0, eye.y) * 0.15) } }`;
 const TUFT_COLOR = /* glsl */ `
 { vec4 s = texture2D(tTuft, vUv2.xy); vec2 a = dFdx(vUv2.xy) * vec2(${TUFT_ATLAS.map((v) => v.toFixed(1)).join(', ')}), b = dFdy(vUv2.xy) * vec2(${TUFT_ATLAS.map((v) => v.toFixed(1)).join(', ')}); float lod = clamp(0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-6)), 0.0, 6.0);
   if (s.a * (1.0 + 0.24 * lod) < 0.42) discard; float tone = mix(0.25 + 1.75 * s.r, 1.0, max(vUv2.z * 0.75, min(lod * 0.10, 0.5)));
-  diffuseColor.rgb = mix(mix(vTint.rgb, STRAW, clamp(s.g * 1.2 - 0.1, 0.0, 0.8)) * tone, vBloom * (0.40 + 0.85 * s.r), smoothstep(0.45, 0.80, s.b)); }`;
+  diffuseColor.rgb = mix(mix(vTint.rgb, STRAW, clamp(s.g * 1.2 - 0.1, 0.0, 0.8)) * tone, vBloom * (0.40 + 0.85 * s.r), smoothstep(0.52, 0.88, s.b)); }`;
 
 const FLOWER = /* glsl */ `
 { vec4 r = dice(aTile, aSeed.xy); vec2 w = (aTile + fract(aSeed.xy + r.xy)) * ${FLOWER_TILE.toFixed(1)}; float d = distance(w, cameraPosition.xz), keep = 0.0; Lay L; int k = 0;
