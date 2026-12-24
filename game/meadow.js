@@ -32,7 +32,7 @@ vec4 parcel(vec2 w){
 
 // spring grass: fresh in the hay meadows, straw where the snow has just gone, olive on the high pasture
 vec3 turfColor(vec4 nA, vec4 nB, float y){ vec3 g = mix(vec3(0.060, 0.122, 0.018), vec3(0.104, 0.146, 0.026), smoothstep(0.42, 0.66, nB.b));
-  return mix(g, vec3(0.102, 0.126, 0.038), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }
+  return mix(g, vec3(0.090, 0.130, 0.033), smoothstep(1050.0, 1750.0, y + (nA.b - 0.5) * 500.0) * 0.75); }
 
 struct Sward { vec3 color; float grass, tall, dry, wet; }; // how much of the ground is grass, how high it stands (0..1), last year's straw in it, how wet it is
 /**
