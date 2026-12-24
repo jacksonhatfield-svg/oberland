@@ -17,7 +17,7 @@ const DRINKS = [LAGER, DARK_BEER, PUNCH], MORE = ['Order another lager', 'Order 
 export class Seats {
   /** `soft` holds how strong the steam over each seat's glass is. */
   constructor(game, world, seats, evening, soft) {
-    this.game = game; this.world = world; this.seats = seats; this.evening = evening; this.soft = soft; this.prompt = null; this.at = null; this.time = 0; this.merry = 0; this.level = 0; this.rounds = 0; this.drink = this.want = LAGER; this.served = false; this.shift = 0; this.eyes = false; this.look = 0; this.busy = null; this.busyT = 0; this.moveT = 0; this.wait = null; this.lens = 0;
+    this.game = game; this.world = world; this.seats = seats; this.evening = evening; this.soft = soft; this.prompt = null; this.at = null; this.time = 0; this.merry = 0; this.level = 0; this.rounds = 0; this.drink = this.want = LAGER; this.served = false; this.shift = 0; this.eyes = false; this.look = 0; this.busy = null; this.busyT = 0; this.moveT = 0; this.wait = null; this.close = false;
     this.from = new THREE.Vector3(); this.riding = { kind: 'seat', name: NAMES.bar, from: null, to: null, progress: 0, eta: 0, camera: { dist: 2.2, height: 1.14, fov: 50, fovKick: 0 } };
     const up = () => { if (this.at) this.leave(); }; for (const e of ['spawn', 'sport']) game.events.on(e, up); for (const e of ['spawn', 'rewind']) game.events.on(e, () => { up(); this.merry = 0; });
   }
@@ -53,7 +53,7 @@ export class Seats {
       if (inp.pressed.has('action')) { if (empty) this._order(); else if (!this.touched) this._do('clink', CLINK); else { this.sips++; this._do('sip', SIP); } }
       else if (empty && inp.pressed.has('brake')) this.want = DRINKS[(DRINKS.indexOf(this.want) + 1) % DRINKS.length];
     }
-    v.pose = 'drink'; v.anchor = 'feet'; v.gear = null; v.anim = null; v.sip = sip; v.clink = clink; v.hold = hold; v.level = Math.max(0, this.level);
+    v.pose = 'drink'; v.anchor = 'feet'; v.gear = null; v.anim = null; v.sip = sip * (this.eyes ? 0.42 : 1); /* through your own eyes a glass at the mouth is only a sleeve in the way */ v.clink = clink; v.hold = hold; v.level = Math.max(0, this.level);
     if (!empty || this.busy) this._wait(inp, dt); else if (this.wait) this._wait(NO_KEYS, dt);
     const p = this.t < SIT ? null : this.busy === 'order' ? WAITING : this.busy ? null : empty ? MORE[DRINKS.indexOf(this.want)] : this.touched ? SIPPING : CHEERS; if (p === SIPPING || p === CHEERS) p.note = this.wait ? 'Space to stand up' : NOTE[this._next()]; this.prompt = p;
     this.moveT = Math.abs(inp.moveX) + Math.abs(inp.moveY) > 0.5 ? this.moveT + dt : 0; if (this.t > SIT && (inp.pressed.has('jump') || this.moveT > 0.18)) { player.pos.set(s.out[0], s.out[1], s.out[2]); this.leave(); }
@@ -73,16 +73,19 @@ export class Seats {
   /** The key for first person works at the table as well. True while somebody sits there, since the view is then ours. */
   key(first, down) { if (!this.at) return false; if (down && (first || this.eyes)) { this.eyes = !this.eyes; this.game.chase.sinceLook = 1; this.settled = false; this.t = Math.min(this.t, 1); } return true; }
 
+  /** Give the head back, and let the picture push the near plane out again. */
+  release(camera) { if (!this.close) return; this.close = false; camera.userData.near = 0; link.rider?.bones.Head.scale.setScalar(1); }
+
   /** Settle the picture: over the shoulder with the mountains beside the rider, or through the rider's eyes with the glass in front, and a gentle roll after a few glasses. */
-  frame(dt, camera, view) {
+  frame(dt, camera) {
     const { chase } = this.game; if (this.game.state !== 'playing' || !chase) return; const on = !!this.at, rider = link.rider;
-    if (on && !this.settled) { if (chase.sinceLook < 0.1 && this.t > 0.4) this.settled = true; const k = 1 - Math.exp(-3.2 * dt), yaw = this.eyes ? this.at.yaw + 0.02 : VIEW; chase.yaw += wrap(yaw - chase.yaw) * k; chase.pitch += ((this.eyes ? 0.27 : 0.085) - chase.pitch) * k; if (this.t > 2.6) this.settled = true; }
+    if (on && !this.settled) { if (chase.sinceLook < 0.1 && this.t > 0.4) this.settled = true; const k = 1 - Math.exp(-3.2 * dt), yaw = this.eyes ? this.at.yaw + 0.02 : VIEW; chase.yaw += wrap(yaw - chase.yaw) * k; chase.pitch += ((this.eyes ? 0.39 : 0.085) - chase.pitch) * k; if (this.t > 2.6) this.settled = true; }
     this.look += ((this.eyes && on ? 1 : 0) - this.look) * (1 - Math.exp(-5 * dt)); if (!on) this.look = 0;
-    this.shift += ((on ? 0.74 : 0) - this.shift) * (1 - Math.exp(-2.6 * dt)); const roll = this.merry > 0 && !this.steady ? Math.min(1, this.merry * 1.4) * 0.016 : 0; const lens = this.look > 0.01 ? 0.05 : 0; if (lens !== this.lens) { this.lens = lens; if (!lens) { camera.near = chase.near; camera.updateProjectionMatrix(); } }
+    this.shift += ((on ? 0.74 : 0) - this.shift) * (1 - Math.exp(-2.6 * dt)); const roll = this.merry > 0 && !this.steady ? Math.min(1, this.merry * 1.4) * 0.016 : 0; if (this.look <= 0.01) this.release(camera);
     if (this.shift < 0.002 && !roll) return; camera.translateX(this.shift);
-    if (this.look > 0.01 && rider) { // a head's breadth in front of the face, so that neither cap nor goggles hang into the picture
-      const yaw = this.at.yaw + clamp(wrap(chase.yaw - this.at.yaw), -1.5, 1.5), pitch = clamp(chase.pitch, -0.7, 0.95), c = Math.cos(pitch); rider.bones.Head.getWorldPosition(_eye); _eye.x += Math.sin(this.at.yaw) * 0.16; _eye.z += Math.cos(this.at.yaw) * 0.16; _eye.y += 0.09;
-      _m.lookAt(_eye, _to.set(_eye.x + Math.sin(yaw) * c, _eye.y - Math.sin(pitch), _eye.z + Math.cos(yaw) * c), camera.up); camera.position.lerp(_eye, this.look); camera.quaternion.slerp(_q.setFromRotationMatrix(_m), this.look); camera.near = 0.05; camera.fov = camera.fov + (62 - camera.fov) * this.look; camera.updateProjectionMatrix();
+    if (this.look > 0.01 && rider) { // cap and goggles would hang into the picture, so the head shrinks to nothing
+      const yaw = this.at.yaw + clamp(wrap(chase.yaw - this.at.yaw), -1.5, 1.5), drinks = this.game.player.vis.sip || 0, pitch = clamp(chase.pitch + 0.55 * drinks, -0.7, 1.0), c = Math.cos(pitch); rider.bones.Head.getWorldPosition(_eye); _eye.x += Math.sin(this.at.yaw) * 0.11; _eye.z += Math.cos(this.at.yaw) * 0.11; _eye.y += 0.1;
+      _m.lookAt(_eye, _to.set(_eye.x + Math.sin(yaw) * c, _eye.y - Math.sin(pitch), _eye.z + Math.cos(yaw) * c), camera.up); camera.position.lerp(_eye, this.look); camera.quaternion.slerp(_q.setFromRotationMatrix(_m), this.look); camera.near = camera.userData.near = 0.16; this.close = true; rider.bones.Head.scale.setScalar(this.look > 0.4 ? 0.001 : 1); camera.fov = camera.fov + (66 - camera.fov) * this.look; camera.updateProjectionMatrix();
     }
     if (roll) { camera.rotateZ(roll * Math.sin(this.time * 0.9)); camera.rotateX(roll * 0.45 * Math.sin(this.time * 0.63 + 1)); } camera.updateMatrixWorld();
   }

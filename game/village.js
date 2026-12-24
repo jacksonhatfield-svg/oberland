@@ -51,7 +51,7 @@ export class Village {
     let near = null, closest = 1e9; for (const p of this.places) { const d = p.centre.distanceTo(camera.position), close = d < FAR; p.body.visible = p.signs.visible = close; p.marks.visible = d < 90; p.fur?.update(d); for (const [i, w] of p.flames) if (d < 60) p.lamps[i].w = w * (0.9 + 0.07 * Math.sin(time * 5.3 + i * 9) + 0.06 * Math.sin(time * 11.7 + i * 4) + 0.05 * Math.sin(time * 1.9 + i)); p.pools.visible = close && glow.uGlow.value > 0.08; p.soft.visible = close || (on > 0 && d < 9000); if (d < closest) { closest = d; this.world.lamps = p.lamps; } if (p.centre.distanceToSquared(view.pos) < 3600) near = p; }
     const w = link.warm; if (near) { lampAt(near.lamps, view.pos.x, view.pos.y + 1, view.pos.z, 0, 0, 0, _w, w.dir); w.dir.normalize(); w.col.copy(BULB_COLOUR).multiplyScalar(_w.x * glow.uGlow.value); w.col.r += FIRE_COLOUR.r * _w.y * glow.uFire.value * glow.uGlow.value; w.col.g += FIRE_COLOUR.g * _w.y * glow.uFire.value * glow.uGlow.value; w.col.b += FIRE_COLOUR.b * _w.y * glow.uFire.value * glow.uGlow.value; } else w.col.setRGB(0, 0, 0);
     this.evening.update(dt, this.seats.at); this._serve(time);
-    this.seats.frame(dt, camera, view); this.fitting.update(camera, view);
+    this.fitting.update(camera, view); if (this.game.state !== 'playing') this.seats.release(camera);
   }
   /** Every glass in somebody's hand, where that hand is now. */
   _serve(time) {

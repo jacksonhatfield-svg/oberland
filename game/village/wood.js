@@ -55,8 +55,8 @@ void timber( inout vec3 c, inout vec3 n, inout float rough ) {
   float wob = fbm( vec2( g.x * 1.6 + seed, g.y * 5.0 + g.z * 5.0 ) ) - 0.5, ring = ( length( q ) + wob * 0.026 ) / ( 0.0075 + 0.0065 * s.z ), f = fract( ring ), w = fwidth( length( q ) ) / 0.010;
   float late = mix( smoothstep( 0.25, 0.86, f ) * ( 1.0 - smoothstep( 0.9, 1.0, f ) ), 0.42, clamp( w * 1.1 - 0.25, 0.0, 1.0 ) ), fine = fbm( vec2( g.x * 9.0, ( g.y - g.z ) * 300.0 + seed ) ) - 0.5, broad = fbm( vec2( g.x * 2.3 + seed * 3.0, g.y * 26.0 + g.z * 19.0 ) );
   fine *= 1.0 - smoothstep( 0.0016, 0.007, px );
-  vec3 tone = mix( vec3( 1.24, 1.2, 1.12 ), vec3( 0.66, 0.5, 0.4 ), late ); c *= tone * ( 0.60 + 0.80 * broad ) * ( 1.0 + 0.8 * fine );
-  if ( size > 0.0 ) { float r = dk / size, eye = 1.0 - smoothstep( 0.75, 1.05, r + ( fbm( kp * 260.0 ) - 0.5 ) * 0.35 ); c = mix( c, c * vec3( 0.42, 0.28, 0.2 ) * ( 0.8 + 0.5 * fract( r * 3.0 ) ), eye * 0.9 ); c *= 1.0 - 0.45 * smoothstep( 0.35, 0.0, abs( r - 1.08 ) ); }
+  float seen = 1.0 - smoothstep( size * 0.6, size * 1.8 + 1e-4, px ); vec3 tone = mix( vec3( 1.24, 1.2, 1.12 ), vec3( 0.66, 0.5, 0.4 ), late ); c *= tone * ( 0.60 + 0.80 * broad ) * ( 1.0 + 0.8 * fine );
+  if ( size > 0.0 ) { float r = dk / size, eye = 1.0 - smoothstep( 0.75, 1.05, r + ( fbm( kp * 260.0 ) - 0.5 ) * 0.35 ); c = mix( c, c * vec3( 0.42, 0.28, 0.2 ) * ( 0.8 + 0.5 * fract( r * 3.0 ) ), eye * 0.9 * seen ); c *= 1.0 - 0.45 * seen * smoothstep( 0.35, 0.0, abs( r - 1.08 ) ); }
   float crack = smoothstep( 0.7, 0.82, fbm( vec2( g.x * 1.1 + seed * 5.0, g.y * 62.0 + g.z * 40.0 + seed ) ) ) * ( 1.0 - smoothstep( 0.002, 0.008, px ) ); c *= 1.0 - 0.62 * crack;
   // corners that sleeves and boots have rounded
   vec3 d = h - abs( g ), on = vec3( lessThan( d, vec3( 0.0004 ) ) ), e; float r = min( 0.009, 0.32 * min( h.y, h.z ) ); e = clamp( d / r, 0.0, 1.0 ); if ( round_ > 0.5 ) { on.yz = vec2( 1.0 ); } e = mix( e, vec3( 1.0 ), on ); e = 1.0 - e; e *= e;

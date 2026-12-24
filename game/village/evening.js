@@ -4,8 +4,8 @@ import { wrap } from '../sports/common.js';
 
 const { clamp } = THREE.MathUtils, PACE = 1.35, F = 0.35, damp = (r, dt) => 1 - Math.exp(-r * dt);
 const HOME = [-2.62, 2.3, 0.5], ALLEY = [-0.7, 3.1]; // by the door, and the way between the fire and the barrels
-// where he stands to serve each seat, at the guest's right shoulder, and how he gets there
-const ROUTES = { rail: [ALLEY, [-0.4, 6.6], [0.99, 8.5, 0.35]], corner: [ALLEY, [-0.9, 6.5], [-3.87, 6.78, -0.25]], fire: [[-3.2, 2.05], [-4.52, 2.16, 0.35]] };
+// where he stands to serve each seat, at the guest's left shoulder where he is out of the picture, and how he gets there
+const ROUTES = { rail: [ALLEY, [0.1, 5.3], [2.5, 7.2], [2.12, 8.47, -0.55]], corner: [ALLEY, [-0.9, 6.5], [-3.87, 6.78, -0.25]], fire: [[-3.1, 2.05], [-3.55, 2.14, -0.4]] };
 const EAST = 1.5, GLOW_FROM = 17.5, GLOW_TO = 17.98; // where the Eiger stands from here, and when the last sun is on it
 export const EVENING = 17.9;
 

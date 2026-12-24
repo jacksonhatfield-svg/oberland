@@ -14,7 +14,7 @@ export const BULB_COLOUR = new THREE.Color(1, 0.64, 0.34), FIRE_COLOUR = new THR
 const core = (w) => 0.03 + Math.min(0.32, Math.abs(w) * 0.55);
 
 /** `uLamp[i]` is position and power; a negative power flickers with the fire. */
-export const GLOW_GLSL = /* glsl */ `
+export const LAMP_GLSL = /* glsl */ `
 uniform vec4 uLamp[ ${LAMPS} ]; uniform float uGlow, uFire;
 vec3 lampLight( vec3 p, vec3 n ) {
   vec3 s = vec3( 0.0 ); if ( uGlow < 0.06 ) return s; // by day nobody would see it
@@ -23,7 +23,8 @@ vec3 lampLight( vec3 p, vec3 n ) {
     s += w < 0.0 ? ${FIRE} * k * uFire : ${BULB} * k;
   }
   return s * uGlow;
-}
+}`;
+export const GLOW_GLSL = /* glsl */ `${LAMP_GLSL}
 /** The same, with the lamps mirrored in the surface as well: \`shine\` receives that part. */
 vec3 lampLight( vec3 p, vec3 n, vec3 v, float rough, out vec3 shine ) {
   vec3 s = vec3( 0.0 ); shine = vec3( 0.0 ); if ( uGlow < 0.06 ) return s; float a = max( rough * rough, 0.02 ), e = 2.0 / ( a * a ), norm = ( e + 8.0 ) * 0.04 * ( 0.04 + 0.96 * pow( clamp( 1.0 - dot( n, v ), 0.0, 1.0 ), 5.0 ) );

@@ -4,8 +4,8 @@ import { Mesh, weld, linear } from './mesh.mjs';
 import { place, shade, uvIn, PLAIN, CLOTH, JACKET, TROUSERS, HAIR, SKIN } from './atlas.mjs';
 
 export const RIDER = await rider();
-/** Parts a figure can wear. Part 0 is always drawn; the others need their bit. HEAD_HAIR shrinks under a hat instead. */
-export const PART = { hat: 1, bobble: 2, scarf: 3, long: 4, beer: 5, upright: 6, pack: 7, skis: 8, board: 9, hair: 10, perched: 11, spread: 12, tray: 13, accordion: 14, bass: 15, sticks: 16 };
+/** Parts a figure can wear. Part 0 is always drawn; the others need their bit. Hair shrinks under a hat instead, and a bun is let down for long hair. */
+export const PART = { hat: 1, bobble: 2, scarf: 3, long: 4, beer: 5, upright: 6, pack: 7, skis: 8, board: 9, hair: 10, perched: 11, spread: 12, tray: 13, accordion: 14, bass: 15, sticks: 16, bun: 17 };
 /** Where the colour of an untextured part comes from: its own paint, or one of the figure's tints. */
 export const SLOT = { mask: 0, accent: 1, hair: 2, jacket: 3, trousers: 4 };
 
@@ -25,7 +25,9 @@ function conform(body) {
 
 const lum = (r, g, b) => r * 0.3 + g * 0.55 + b * 0.15, inBox = (u, v, a, b, c, d) => u > a && u < b && v > c && v < d;
 /** Face and neck are skin; what is dark, or outside the face, above the ears is hair. */
-const headRegion = (face) => (u, v, r, g, b) => {
+const inBun = (u, v) => v > 0.6 && u > 0.64;
+const headRegion = (face, bun) => (u, v, r, g, b) => {
+  if (bun && inBun(u, v)) return [HAIR, 1];
   if (v > 0.58 && u < 0.36) return [0, 0]; // eyes and mouth
   const e = Math.hypot((u - 0.5) / face[0], (v - face[1]) / face[2]), out = v > 0.52 ? 0 : step(0.94, 1.06, e), ear = inBox(Math.abs(u - 0.5), v, 0.2, 0.3, 0.26, 0.44) ? step(0.12, 0.2, r) : 0;
   const h = out * (1 - ear); return h > 0.5 ? [HAIR, h * 2 - 1] : [SKIN, 1 - h * 2];
@@ -58,8 +60,9 @@ function hat(head, NU = 18, NV = 7, plain = false) {
 }
 /** Shoulder-length hair for some of the women, falling from under a hat or from the parting. */
 function longHair() {
-  return new Mesh().grid(14, 6, (u, v) => { const d = 1 - v, th = mix(-1, 1, u) * (2.0 - 0.55 * d * d) + Math.PI, back = 0.5 - 0.5 * Math.cos(th), r = 0.09 + 0.018 * Math.sin(Math.min(1, d * 1.6) * 1.9) + 0.005 * Math.sin(u * 40), y = 1.79 - d * (0.25 + 0.07 * back) - 0.012 * d * Math.cos(u * 31); return [Math.sin(th) * r * 0.9 * (v === 1 ? 0.75 : 1), y, HC.z - 0.014 + Math.cos(th) * r * (v === 1 ? 0.8 : 1.12) - 0.03 * d * d]; },
-    { uv: () => CLOTH, w: (u, v) => { const k = clamp((1 - v) * 1.5 - 0.7); return { Head: 1 - k * 0.6, Spine2: k * 0.6 }; }, part: PART.long, slot: SLOT.hair, paint: (u, v) => { const k = 0.75 + 0.45 * Math.abs(Math.sin(u * 47)); return [k, k, k]; } }, true);
+  const lock = (u) => Math.sin(u * 41) * 0.6 + Math.sin(u * 23 + 1) * 0.4, { face } = BODIES[2];
+  return new Mesh().grid(22, 7, (u, v) => { const d = 1 - v, th = mix(-1, 1, u) * (2.0 - 0.55 * d * d) + Math.PI, back = 0.5 - 0.5 * Math.cos(th), r = 0.088 + 0.016 * Math.sin(Math.min(1, d * 1.6) * 1.9) + (0.003 + 0.006 * d) * lock(u) + 0.004 * d * Math.sin(d * 9 + u * 6), y = 1.79 - d * (0.23 + 0.08 * back) - 0.022 * d * d * lock(u + 0.4); return [Math.sin(th) * r * 0.9 * (v === 1 ? 0.75 : 1), y, HC.z - 0.014 + Math.cos(th) * r * (v === 1 ? 0.8 : 1.12) - 0.03 * d * d]; },
+    { uv: (u, v) => uvIn(face, [0.03 + 0.2 * u, 0.1 + 0.16 * (1 - v)]), w: (u, v) => { const k = clamp((1 - v) * 1.5 - 0.7); return { Head: 1 - k * 0.6, Spine2: k * 0.6 }; }, part: PART.long, slot: SLOT.mask, paint: (u, v) => { const k = (0.86 + 0.16 * lock(u)) * mix(1, 0.8, v * v); return [k, k, k]; } }, true);
 }
 function scarf(body, head) {
   const pts = head.v.filter((q) => q.p.y > 1.48 && q.p.y < 1.6 && q.p.z < 0.07).map((q) => q.p), m = new Mesh(), c = new V(0, 0, -0.005), radius = (th, y) => { let r = 0.06; for (const p of pts) { const a = Math.atan2(p.x, p.z - c.z) - th; if (Math.abs(p.y - y) < 0.03 && Math.cos(a) > 0.92) r = Math.max(r, Math.hypot(p.x, p.z - c.z)); } return Math.min(r, 0.082); };
@@ -152,12 +155,12 @@ function quilt(mesh, cell, dense) {
 export async function people(frames) {
   const out = {};
   for (const B of BODIES) {
-    await place(tga(B.body + '_color.tga'), B.cell, B.region); await place(tga(B.head + '_color.tga'), B.face, headRegion(B.round));
+    await place(tga(B.body + '_color.tga'), B.cell, B.region); await place(tga(B.head + '_color.tga'), B.face, headRegion(B.round, B.name === 'woman'));
     const use = [], pick = (mat, skip) => { const L = [], v = B.file.verts; for (let i = 0; i < v.length; i += 3) { if (v[i].mat !== mat) continue; const u = (v[i].uv[0] + v[i + 1].uv[0] + v[i + 2].uv[0]) / 3, w = (v[i].uv[1] + v[i + 1].uv[1] + v[i + 2].uv[1]) / 3; if (!skip?.(u, w)) L.push(v[i], v[i + 1], v[i + 2]); } return L; };
     const body = weld(pick(B.body)), head = weld(pick(B.head, (u, v) => u < 0.2 && v > 0.58));
     for (const q of body.v) q.raw = q.uv; if (B.name !== 'elder') quilt(body, B.cell, B.name === 'man' ? 0.072 : 0.056);
     body.each((q) => { const torso = Object.entries(q.w).reduce((s, [b, x]) => s + (cloth(b) && b !== 'Hips' ? x : 0), 0); q.p.addScaledVector(q.n, 0.012 * torso * step(0.98, 1.05, q.p.y)); q.uv = uvIn(B.cell, q.uv); }); // winter jackets are thicker than the source's
-    head.each((q) => { const [u, v] = q.uv, e = Math.hypot((u - 0.5) / B.round[0], (v - B.round[1]) / B.round[2]); if (e > 1 && v < 0.45 && q.p.y > 1.7) q.part = PART.hair; q.uv = uvIn(B.face, q.uv); });
+    head.each((q) => { const [u, v] = q.uv, e = Math.hypot((u - 0.5) / B.round[0], (v - B.round[1]) / B.round[2]); if (B.name === 'woman' && inBun(u, v)) q.part = PART.bun; else if (e > 1 && v < 0.45 && q.p.y > 1.7) q.part = PART.hair; q.uv = uvIn(B.face, q.uv); });
     const near = body.clone().simplify(1500), face = head.clone().simplify(900, { nw: 0.6, uw: 2 }), extras = [hat(head), scarf(body, head), backpack(body), beerInHand(frames), uprightSkis()]; if (B.name === 'woman') extras.push(longHair(), sticks(frames)); if (B.name === 'man') extras.push(tray(frames), bass()); if (B.name === 'elder') extras.push(accordion(frames));
     out[B.name] = new Mesh().add(near).add(face); for (const e of extras) out[B.name].add(e); console.log(B.name, near.t.length, face.t.length, 'triangles, with extras', out[B.name].t.length);
     if (B.name === 'man') { const f = new Mesh().add(body.clone().simplify(230, { error: 0.3, uw: 0.5 })).add(head.clone().simplify(70, { error: 0.4, uw: 0.5 })), small = hat(head, 7, 2, true), hair = longHair().simplify(16, { error: 0.6 }); out.far = f.add(small).add(hair).add(uprightSkis().simplify(24, { error: 0.5 })).add(rideGear(frames.sole, frames.palm, frames.board).simplify(90, { error: 0.6 })); console.log('far', out.far.t.length); }

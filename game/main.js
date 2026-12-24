@@ -299,6 +299,7 @@ function run(host, params, game, data, character) {
     Object.assign(hints, cam, world.riding?.camera);
     hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
     pov.hint(hints, player); chase.update(dt, view, look, hints, world); pov.update(dt, view, world); views.glide(dt, view.pos);
+    village.seats.frame(dt, camera); // before the terrain chooses what to draw
   };
   const loop = () => {
     raf = requestAnimationFrame(loop); if (lost) return;

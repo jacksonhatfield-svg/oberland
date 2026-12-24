@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { patchLit } from '../lighting.js';
 import { assetUrl } from '../data.js';
-import { glow, GLOW_GLSL, LAMPS } from '../village/light.js';
+import { glow, LAMP_GLSL, LAMPS } from '../village/light.js';
 
 const WIDTH = 32, UNIT = 2000, IDLE = [0, 1, 1];
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,6 +40,7 @@ void bone_(float b, float w, float row, inout vec3 p, inout vec3 n, vec3 p0, vec
 void body_(out vec3 P, out vec3 N){
   vec3 p = position / ${UNIT.toFixed(1)}, n = normal; int flags = int(aMore.x + 0.5), part = int(aBone.w + 0.5);
   if (part == 10) { if ((flags & 2) != 0) p = uHead + (p - uHead) * 0.88; } // hair lies flat under a hat
+  else if (part == 17) { if ((flags & 18) != 0) { P = vec3(0.0); N = vec3(0.0, 1.0, 0.0); return; } } // a bun is let down, or under the hat
   else if (part > 0 && (flags >> part & 1) == 0) { P = vec3(0.0); N = vec3(0.0, 1.0, 0.0); return; }
   float a = aAnim.w * aWeight.w; if (a != 0.0) { float s = sin(a), c = cos(a); vec2 o = vec2(0.0, aMore.z), d = p.xz - o; p.xz = o + vec2(d.x * c + d.y * s, d.y * c - d.x * s); n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s); } // looking round
   P = vec3(0.0); N = vec3(0.0); bone_(aBone.x, aWeight.x, aAnim.x, P, N, p, n); bone_(aBone.y, aWeight.y, aAnim.x, P, N, p, n); bone_(aBone.z, aWeight.z, aAnim.x, P, N, p, n);
@@ -98,7 +99,7 @@ export class Stage {
     this.coats = tex(true); this.tints = tex(false); this.poses = new THREE.DataTexture(new Uint16Array(WIDTH * 8), WIDTH * 2, 1, THREE.RGBAFormat, THREE.HalfFloatType);
     const uniforms = (this.uniforms = { uPoses: { value: this.poses }, uRows: { value: 1 }, uCoats: { value: this.coats }, uTints: { value: this.tints }, uHead: { value: new THREE.Vector3(0, 1.72, 0) }, ...glow, uLamp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 0)) } });
     const skin = (m, key) => { const base = m.onBeforeCompile; m.customProgramCacheKey = () => key; m.onBeforeCompile = (s, r) => { base?.call(m, s, r); Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 lifeP; body_(lifeP, objectNormal);'); }; return m; };
-    this.material = skin(patchLit(new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 }), { key: 'life', vertexPars: `${VERTEX}\nvarying vec2 vCoat; varying vec3 vLamps; ${GLOW_GLSL}`, vertexAfter: 'vLamps = uGlow > 0.06 ? lampLight( vWPos, vWNrm ) : vec3( 0.0 );', fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * vLamps;', vertex: `transformed = lifeP; vCoat = uv; ${COLOURS}`, fragmentPars: 'uniform sampler2D uCoats, uTints; varying vec2 vCoat; varying vec3 vPaint, vLamps; flat varying vec3 vJacket, vTrousers, vHair, vSkin; flat varying float vBlink;', fragmentColor: FRAGMENT }), 'life');
+    this.material = skin(patchLit(new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 }), { key: 'life', vertexPars: `${VERTEX}\nvarying vec2 vCoat; varying vec3 vLamps; ${LAMP_GLSL}`, vertexAfter: 'vLamps = uGlow > 0.06 ? lampLight( vWPos, vWNrm ) : vec3( 0.0 );', fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * vLamps;', vertex: `transformed = lifeP; vCoat = uv; ${COLOURS}`, fragmentPars: 'uniform sampler2D uCoats, uTints; varying vec2 vCoat; varying vec3 vPaint, vLamps; flat varying vec3 vJacket, vTrousers, vHair, vSkin; flat varying float vBlink;', fragmentColor: FRAGMENT }), 'life');
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking }); this.depth.customProgramCacheKey = () => 'life-depth';
     this.depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX.replace(/varying vec3 vPaint;.*\n/, '\n')}`).replace('#include <begin_vertex>', 'vec3 transformed, lifeN; body_(transformed, lifeN);'); };
   }
