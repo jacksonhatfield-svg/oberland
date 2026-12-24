@@ -7,7 +7,7 @@ import { stampArt } from './stamps.js';
 const MPH = 0.621371, PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
 const RIDE_KEYS = {
   walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Tuck']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
-  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['W'], 'Go'], [['Shift'], 'Through the sound barrier'], [['Space'], 'Climb'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
+  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['Space'], 'Hold, let go to take off'], [['W'], 'Fly'], [['Shift'], 'Faster than sound'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
 };
 const AIR_KEYS = [[['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
 const PLATES = 3, STAMP_FOR = 3.4; // plates at once, and seconds a new stamp stays
