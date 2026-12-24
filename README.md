@@ -18,8 +18,7 @@ npm run build      # static site in ./out — host it anywhere
 ```
 
 Needs a WebGL2 browser. Medium graphics are tuned for a MacBook Air: the render resolution eases up and down by itself
-to hold 60 fps. Low, Medium and High can be switched while playing, in Settings. First load downloads about 25 MB of world
-data; every file is addressed by its content hash, so later visits come from the browser cache.
+to hold 60 fps. Low, Medium and High can be switched while playing, in Settings. The first visit downloads about 16 MB; every file is addressed by its content hash, so later visits come from the browser cache.
 
 ## Controls
 
@@ -62,16 +61,21 @@ game/
   clock.js            fixed 1/120 s physics steps with interpolated drawing
   resolution.js       adaptive render resolution
   settings.js         stored and URL values, validated
-  views.js            title view, photo mode, the glide into play
-  data.js             loads and decodes the baked world in public/data
+  views.js            title view and the glide into play
+  pov.js              through the rider's eyes, and looking back at him
+  photo.js            photo mode: a free camera, light, lens and frame, and the picture it saves
+  data.js             fetches the baked world in public/data; data.worker.js unpacks it (codec.js), progress.js times the load
   terrain.js          heightfield queries + chunked-LOD terrain, snow/rock/grass/forest shading,
                       GPU-baked sun-shadow and sky-visibility map for the whole valley
   lighting.js         shared material hooks (every lit object reads the same terrain shadows)
   sky.js, post.js     sun position by time of day, sky and clouds, image-based light, haze, bloom, tone mapping
   trees.js            instanced forests streamed in chunks, four detail levels
   atmosphere.js       the scattering model behind sun, sky and haze colours
-  detail.js, grass.js rock, snow and turf textures made at load; grass blades near the rider
+  detail.js, grass.js rock, snow and turf textures made at load; grass and flowers near the rider
+  meadow.js           what grows where: hay, mown strips, pasture; hedges.js adds hedgerows and fruit trees
   buildings.js        houses (timber, plaster, windows, eaves, roof snow)
+  town/               fronts, stations, bus stops, roads and street furniture; crossings.js builds the bridges
+  art.js              printed faces for signs, posters, skis and shop fronts, drawn in Figma
   props.js, kit.js    balconies, signs, lamps, fences, benches; the mesh builder and material they share
   lifts.js            cable cars and chairlifts, with a path to follow for each cabin
   water.js            river, streams, waterfalls and spray
@@ -81,18 +85,21 @@ game/
   character.js        the rider: springs and IK (poses.js), gear (gear.js), wipeouts (ragdoll.js)
   fx.js, particles.js tracks, spray, contact shadow, wing-tip trails; the snow particle pool
   sports/             one module per sport + shared helpers; sports/index.js is the registry
+  hero.js             what Supersonic looks and sounds like: cape, blast, camera
   horizon.js          hides what lies behind a ridge; batches what is left into few draws
   transit.js          riding: cable cars, chairs and trains (transit/: track, coaches, stations)
-  village.js          the bar and its balcony, the punch stall, the ski shops and what you wear (village/)
+  village.js          the bar and its balcony, the band, the punch stall, the ski shops and what you wear (village/)
+  pairs.js            the five pairs of skis and three boards in the shops
   life.js             people, skiers, animals, birds and flyers (life/), all from one pose table
-  explore.js          stamps, timed lines with a ghost, The Descent (explore/)
+  explore.js          stamps, checkpoints, timed lines with a ghost, The Descent (explore/)
   weather.js          snow, fog and wind; daylight.js and lightmaps.js move the light with the clock
   audio.js            sounds, and soundscape.js for the villages, lifts and animals
-  ui/                 title, map, stamp book, shop, result and settings; hud.js is the plates in play
+  ui/                 loading sheet, title, map, minimap, stamp book, shop, result and settings; hud.js is the plates in play
   camera.js, input.js, places.js
 tools/                data pipeline (Python) and scripted play-tests (Playwright);
                       tools/accept.mjs checks the handling in plain Node, lines.mjs rides the timed
-                      lines (`people` sets the medals), transit.mjs rides every lift and train
+                      lines (`people` sets the medals), transit.mjs rides every lift and train,
+                      hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma
 ```
 
 ### Extending it
@@ -118,7 +125,8 @@ npm run bake
 ```
 
 `bake_swiss.py` mosaics swisstopo rasters, `bake_overture.py` pulls lines from Overture Maps, and
-`bake_world.py` writes `public/data` (heights, building meshes, tree list, masks, imagery).
+`bake_world.py` writes the heights, building meshes, tree list, masks and imagery to `.cache/world`. `bake_pack.mjs` and
+`bake_pictures.py` pack them into `public/data`.
 
 ## Credits and licences
 
@@ -143,6 +151,6 @@ companies that run the real lifts and trains.
 
 ## Known limits
 
-- Tested here only with scripted physics runs and software-rendered screenshots, not on a real GPU at speed.
+- Checked with scripted runs and software-rendered pictures. Sound and gamepads have had little testing on real hardware.
 - Buildings collide as oriented boxes, so steep roofs are walkable flat tops.
 - Keyboard, mouse and gamepad only: no touch controls.
