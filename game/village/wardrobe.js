@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { load, save } from '../settings.js';
 import { RED, INK, BONE } from '../gear.js';
+import { SKIS, BOARDS, pairById } from '../pairs.js';
+import { assetUrl } from '../data.js';
 
 /** Every piece: [id, name, colours…]; `need` is what a special piece is earned with. The first of each kind is what the rider was painted in. */
 const piece = (id, name, colours, more) => ({ id, name, colours, ...more }), stamps = (n) => ({ need: { what: 'stamps', n } }), medals = (n) => ({ need: { what: 'medals', n } });
@@ -10,8 +12,8 @@ export const PARTS = [
   { id: 'jacket', name: 'Jacket', items: [piece('signal', 'Signal red', [0xc62d20, 0x1f252f]), piece('ochre', 'Ochre', [0xd3901c, 0x2b2a2c]), piece('spruce', 'Spruce', [0x2f6248, 0x1d2a26]), piece('glacier', 'Glacier', [0x4f9ab8, 0x1e2f42]), piece('snow', 'Snow', [0xddd8cb, 0x3a4048]), piece('heather', 'Heather', [0x7d5384, 0x2a2233]), piece('ember', 'Ember', [0xe0632a, 0x40222b]), piece('guide', 'Guide', [0xe0b020, 0x8d1d18], stamps(3))] },
   { id: 'trousers', name: 'Trousers', items: [piece('ink', 'Ink', [0x1f252f]), piece('slate', 'Slate', [0x4c5a69]), piece('moss', 'Moss', [0x4d5a3a]), piece('sand', 'Sand', [0x9c8460]), piece('brick', 'Brick', [0x8a3226]), piece('night', 'Night blue', [0x24406a]), piece('chalk', 'Chalk', [0xb9b5aa])] },
   { id: 'helmet', name: 'Helmet', items: [piece('bone', 'Bone', [0xe7e0cf]), piece('coal', 'Coal', [0x34383d]), piece('red', 'Red', [0xc62d20]), piece('yellow', 'Trail yellow', [0xf0b90c]), piece('ice', 'Ice', [0x8fc3d6]), piece('green', 'Green', [0x3f7a58]), piece('gold', 'Gold', [0xd9a93a], medals(3))] },
-  { id: 'skis', name: 'Skis', items: [piece('ridge', 'Ridge', [0xe4dccb, 0x1c232d, 0xb8281c]), piece('contour', 'Contour', [0xf1ead9, 0xb0703a, 0x2f6f8f], { style: 'contour' }), piece('trail', 'Trail sign', [0xffcb05, 0x111111, 0xd8232a], { style: 'trail' }), piece('retro', 'Retro', [0x1f3a4a, 0xe8a030, 0xd8552a], { style: 'stripes' }), piece('forest', 'Forest', [0x244a38, 0xe4dccb, 0x8fb08a], { style: 'spruces' }), piece('lake', 'Lake', [0x2b7a9b, 0xe9f2f2, 0x123247], { style: 'stripes' }), piece('edelweiss', 'Edelweiss', [0x7c1f2b, 0xf4eee0, 0xd9b04a], { style: 'edelweiss', ...stamps(6) })] },
-  { id: 'board', name: 'Snowboard', items: [piece('ridge', 'Ridge', [0x1c232d, 0x39434f, 0xb8281c]), piece('contour', 'Contour', [0xefe6d2, 0xa8662f, 0x2f6f8f], { style: 'contour' }), piece('trail', 'Trail sign', [0xffcb05, 0x111111, 0xd8232a], { style: 'trail' }), piece('dawn', 'Dawn', [0xe58a5a, 0x5a3a63, 0xf4cf8a], { style: 'stripes' }), piece('forest', 'Forest', [0xe9e4d5, 0x2c5a45, 0x9ab89a], { style: 'spruces' }), piece('coal', 'Coal', [0x23272c, 0x4a5058, 0xe4dccb], { style: 'contour' }), piece('edelweiss', 'Edelweiss', [0x24406a, 0xf4eee0, 0xd9b04a], { style: 'edelweiss', ...medals(1) })] },
+  { id: 'skis', name: 'Skis', items: [piece('ridge', 'As made', [0xe4dccb, 0x1c232d, 0xb8281c]), piece('contour', 'Contour', [0xf1ead9, 0xb0703a, 0x2f6f8f], { style: 'contour' }), piece('trail', 'Trail sign', [0xffcb05, 0x111111, 0xd8232a], { style: 'trail' }), piece('retro', 'Retro', [0x1f3a4a, 0xe8a030, 0xd8552a], { style: 'stripes' }), piece('forest', 'Forest', [0x244a38, 0xe4dccb, 0x8fb08a], { style: 'spruces' }), piece('lake', 'Lake', [0x2b7a9b, 0xe9f2f2, 0x123247], { style: 'stripes' }), piece('edelweiss', 'Edelweiss', [0x7c1f2b, 0xf4eee0, 0xd9b04a], { style: 'edelweiss', ...stamps(6) })] },
+  { id: 'board', name: 'Snowboard', items: [piece('ridge', 'As made', [0x1c232d, 0x39434f, 0xb8281c]), piece('contour', 'Contour', [0xefe6d2, 0xa8662f, 0x2f6f8f], { style: 'contour' }), piece('trail', 'Trail sign', [0xffcb05, 0x111111, 0xd8232a], { style: 'trail' }), piece('dawn', 'Dawn', [0xe58a5a, 0x5a3a63, 0xf4cf8a], { style: 'stripes' }), piece('forest', 'Forest', [0xe9e4d5, 0x2c5a45, 0x9ab89a], { style: 'spruces' }), piece('coal', 'Coal', [0x23272c, 0x4a5058, 0xe4dccb], { style: 'contour' }), piece('edelweiss', 'Edelweiss', [0x24406a, 0xf4eee0, 0xd9b04a], { style: 'edelweiss', ...medals(1) })] },
   { id: 'suit', name: 'Wingsuit', items: [piece('signal', 'Signal', [RED, INK, BONE]), piece('jay', 'Jay', [0x2f7ea6, 0x1b2836, 0xe9e4d5]), piece('chough', 'Chough', [0x24272b, 0x121418, 0xf0b90c]), piece('ochre', 'Ochre', [0xd8901c, 0x352a24, 0xf0e6cf]), piece('spruce', 'Spruce', [0x3b7a58, 0x1c2b26, 0xe4dccb]), piece('snow', 'Snow finch', [0xe4e0d6, 0x4a525c, 0xb8281c])] },
   { id: 'canopy', name: 'Parachute', items: [piece('signal', 'Signal', [RED, BONE, INK], { cells: [0, 0, 1, 2, 2, 2, 1, 0, 0] }), piece('sail', 'Sail', [0xe9e4d5, 0x2f7ea6], { cells: [0, 1, 0, 1, 0, 1, 0, 1, 0] }), piece('sunset', 'Sunset', [0x4a2f5e, 0xa83a4a, 0xe0652f, 0xf0a030, 0xf6d264], { cells: [0, 1, 2, 3, 4, 3, 2, 1, 0] }), piece('trail', 'Trail sign', [0xffcb05, 0xf4f1e8, 0xc8241f], { cells: [0, 0, 0, 1, 2, 1, 0, 0, 0] }), piece('meadow', 'Meadow', [0x3b7a58, 0xa8bf5a, 0xf0e6cf], { cells: [0, 0, 1, 1, 2, 1, 1, 0, 0] }), piece('gentian', 'Gentian', [0x22389a, 0x4a62c8, 0xe9e4f5], { cells: [0, 0, 1, 0, 2, 0, 1, 0, 0], ...stamps(10) })] },
 ];
@@ -27,23 +29,39 @@ export const STYLES = {
   edelweiss(g, x, y, w, h, [a, b, c]) { g.fillStyle = hex(a); g.fillRect(x, y, w, h); for (let i = 0; i < 9; i++) { const X = x + (i + 0.5) / 9 * w, Y = y + h * (i % 2 ? 0.66 : 0.36), r = h * (i % 2 ? 0.26 : 0.34); g.fillStyle = hex(b); for (let q = 0; q < 14; q++) { const an = q / 14 * 6.283 + i, R = q % 2 ? r * 0.66 : r; g.save(); g.translate(X, Y); g.rotate(an); g.beginPath(); g.ellipse(R * 0.55, 0, R * 0.5, r * 0.13, 0, 0, 7); g.fill(); g.restore(); } g.fillStyle = hex(c); for (let q = 0; q < 6; q++) { g.beginPath(); g.arc(X + Math.cos(q * 1.05) * r * 0.16, Y + Math.sin(q * 1.05) * r * 0.16, r * 0.09, 0, 7); g.fill(); } } },
 };
 
+const PAIRS = { ski: SKIS, deck: BOARDS };
+
 export class Wardrobe {
   constructor(game, rider) {
     this.game = game; this.rider = rider; this.map = rider.skin.material.map; this.first = this.map.image; this.atlas = rider.gear.atlas; const c = this.atlas.image; this.sheets = document.createElement('canvas'); this.sheets.width = c.width; this.sheets.height = c.height; this.sheets.getContext('2d').drawImage(c, 0, 0);
-    let saved = {}; try { saved = JSON.parse(load('outfit')) || {}; } catch { /* first visit */ } this.worn = {}; this.drawn = {}; for (const p of PARTS) this.worn[p.id] = p.items.some((i) => i.id === saved[p.id]) ? saved[p.id] : p.items[0].id; this.apply();
+    let saved = {}; try { saved = JSON.parse(load('outfit')) || {}; } catch { /* first visit */ } this.worn = {}; this.drawn = {}; this.tops = new Map(); this.trying = null; for (const p of PARTS) this.worn[p.id] = p.items.some((i) => i.id === saved[p.id]) ? saved[p.id] : p.items[0].id; for (const k in PAIRS) this.worn[k] = PAIRS[k].some((p) => p.id === saved[k]) ? saved[k] : PAIRS[k][0].id; this.apply();
+  }
+  /** The pair of skis ('ski') or the board ('deck') the rider has. */
+  pair(kind) { return pairById(this.worn[kind]); }
+  /** Put a pair in the rider's hands without taking it, or his own back with no arguments. */
+  look(kind, id) { const same = kind ? this.trying?.kind === kind && this.trying.id === id : !this.trying; if (same) return; this.trying = kind ? { kind, id } : null; this.apply(); }
+  /** The artwork a pair was made with, or null while it is on its way. */
+  top(id) {
+    const have = this.tops.get(id); if (have !== undefined) return have; this.tops.set(id, null); const img = new Image(); img.decoding = 'async';
+    img.onload = () => { this.tops.set(id, img); this.drawn.skis = null; this.apply(); this.game.events.emit('top', { id }); }; img.onerror = () => setTimeout(() => this.tops.delete(id), 4000); // asked for again the next time it is wanted
+    img.src = assetUrl(`/art/top-${id}.webp`); return null;
   }
   item(part) { const p = PARTS.find((q) => q.id === part); return p.items.find((i) => i.id === this.worn[part]); }
   /** How far along a special piece is: null when it is free, else { have, n, what, open }. */
   progress(item) { if (!item.need) return null; const { stamps, lines } = this.game.explore || {}, { what, n } = item.need, have = what === 'stamps' ? (stamps || []).filter((s) => s.got).length : (lines || []).filter((l) => l.medal).length; return { have, n, what, open: have >= n }; }
-  wear(part, id) { if (this.worn[part] === id) return; this.worn[part] = id; save('outfit', JSON.stringify(this.worn)); this.apply(); this.game.events.emit('outfit', { id: `${part}/${id}` }); }
+  wear(part, id) { if (this.worn[part] === id) return; this.worn[part] = id; this.trying = null; save('outfit', JSON.stringify(this.worn)); this.apply(); this.game.events.emit('outfit', { id: `${part}/${id}` }); }
 
   /** Repaint whatever has changed. */
   apply() {
-    const now = Object.fromEntries(PARTS.map((p) => [p.id, this.item(p.id)])), fresh = (...ids) => { const any = ids.some((i) => this.drawn[i] !== now[i]); for (const i of ids) this.drawn[i] = now[i]; return any; }, { gear } = this.rider, plain = !Object.keys(this.drawn).length;
-    const body = fresh('jacket', 'trousers', 'helmet'), sheets = fresh('skis', 'board'), suit = fresh('suit'), canopy = fresh('canopy'), stock = (p) => now[p] === PARTS.find((q) => q.id === p).items[0]; if (plain && PARTS.every((p) => stock(p.id))) return;
+    const now = Object.fromEntries(PARTS.map((p) => [p.id, this.item(p.id)])), t = this.trying; for (const k in PAIRS) now[k] = pairById(t?.kind === k ? t.id : this.worn[k]); const fresh = (...ids) => { const any = ids.some((i) => this.drawn[i] !== now[i]); for (const i of ids) this.drawn[i] = now[i]; return any; }, { gear } = this.rider;
+    let body = fresh('jacket', 'trousers', 'helmet'), sheets = fresh('skis', 'board', 'ski', 'deck'), suit = fresh('suit'), canopy = fresh('canopy'), stock = (p) => now[p] === PARTS.find((q) => q.id === p).items[0]; if (!this.worked) { this.worked = true; if (stock('jacket') && stock('trousers') && stock('helmet')) body = false; if (stock('suit')) suit = false; if (stock('canopy')) canopy = false; } // the rider was painted in these
     if (body) this._body(now.jacket, now.trousers, now.helmet, stock('jacket') && stock('trousers') && stock('helmet'));
     if (body) { recolour(gear.pack, [now.jacket.colours[0], now.jacket.colours[1], BONE]); recolour(gear.hat, [now.jacket.colours[0], now.jacket.colours[1], now.helmet.colours[0]]); }
-    if (sheets) { const g = this.atlas.image.getContext('2d'), c = this.sheets; g.drawImage(c, 0, 0); for (const [item, y, h] of [[now.skis, 0, 96], [now.board, 96, 160]]) if (item.style) { g.save(); g.beginPath(); g.rect(0, y, 1016, h); g.clip(); STYLES[item.style](g, 0, y, 1016, h, item.colours); g.restore(); } this.atlas.needsUpdate = true; for (const o of [gear.skiL, gear.skiR, gear.bootL, gear.bootR, gear.poleL, gear.poleR]) recolour(o, [now.skis.colours[2], INK, BONE]); recolour(gear.board, [now.board.colours[2], INK, BONE]); }
+    if (sheets) {
+      this.game.world.pair = { ski: this.worn.ski, board: this.worn.deck }; gear.use(now.ski.id, now.deck.id); const g = this.atlas.image.getContext('2d'); g.drawImage(this.sheets, 0, 0); g.imageSmoothingQuality = 'high';
+      for (const [item, pair, y, h] of [[now.skis, now.ski, 0, 96], [now.board, now.deck, 96, 160]]) { if (item.style) { g.save(); g.beginPath(); g.rect(0, y, 1016, h); g.clip(); STYLES[item.style](g, 0, y, 1016, h, item.colours); g.restore(); } else { const top = this.top(pair.id); if (top) g.drawImage(top, 0, y, 1016, h); } }
+      this.atlas.needsUpdate = true; const hue = (item, pair) => (item.style ? item.colours[2] : pair.paint); for (const o of [gear.skiL, gear.skiR, gear.bootL, gear.bootR, gear.poleL, gear.poleR]) recolour(o, [hue(now.skis, now.ski), INK, BONE]); recolour(gear.board, [hue(now.board, now.deck), INK, BONE]);
+    }
     if (suit) recolour(gear.wing.mesh, now.suit.colours);
     if (canopy) { const { cells, colours } = now.canopy, a = gear.canopy.geometry.attributes.color; if (stock('canopy')) recolour(gear.canopy, [RED, INK, BONE]); else { keep(gear.canopy); const strip = 7 * 11 * 2, end = strip * cells.length; for (let i = 0; i < a.count; i++) { const k = i < end ? Math.floor(i / strip) : i < end + 22 ? 0 : cells.length - 1; // cell by cell, then the two closed ends
       _c.set(colours[cells[k]]); a.setXYZ(i, _c.r, _c.g, _c.b); } a.needsUpdate = true; } }
