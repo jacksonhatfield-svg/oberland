@@ -371,7 +371,11 @@ const TERRAIN_FRAG = /* glsl */ `
 {
   float dist = tDist = distance(vWPos, cameraPosition);
   vec3 px = dFdx(vWPos), py = dFdy(vWPos);
-  vec2 skew = vWPos.xz + vWPos.y * vec2(0.73, -0.47); // slanted, so noise does not smear down vertical walls
+#ifdef FAR_TERRAIN
+  vec2 skew = vWPos.xz;
+#else
+  vec2 skew = vWPos.xz + vWPos.y * vec2(0.36, -0.23); // slanted, so noise does not smear down vertical walls; no more than this, or it smears down every slope of 45 degrees instead
+#endif
   vec4 nA = texture2D(uFbm, skew / 4400.0), nB = texture2D(uFbm, skew / 410.0);
 #ifdef FAR_TERRAIN
   vec4 fn = texture2D(tFarNormal, (vWPos.xz - uOrg) / uWorldSize);
@@ -406,7 +410,9 @@ const TERRAIN_FRAG = /* glsl */ `
       turfH = mix(turfH, mix(0.5, t.r, near), green); lay = clamp(t.g * (0.55 + 0.9 * S.dry) * near, 0.0, 1.0) * green; bump += vec3(t.b * 2.0 - 1.0, 0.0, t.a * 2.0 - 1.0) * 0.42 * green; }
     tN = unit(nW - bump * near * (1.0 - rock));
   }
-  vec3 soil = mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), col = mix(soil, S.color, green);
+  float scree = 0.0; // stones that came off the wall lie in fans at its foot
+  if (slope > 0.05 && rock < 0.99 && vWPos.y < 1500.0) { scree = smoothstep(0.86, 0.70, unpackN(textureLod(tNormal, uv, 5.0).rg).y) * smoothstep(0.06, 0.15, slope) * smoothstep(0.50, 0.62, nB.r * 0.5 + nB.g * 0.25 + worn * 0.25 + (peb - 0.4) * 0.22 * near); green *= 1.0 - scree * 0.92; }
+  vec3 soil = mix(vec3(lum), alb, 0.8) * vec3(1.38, 1.24, 1.02), col = mix(mix(soil, vec3(0.27, 0.255, 0.23) * (0.45 + 1.0 * peb) * (0.7 + 0.6 * nB.b), scree), S.color, green);
   float bare = (1.0 - green) * (1.0 - forest0); col *= 1.0 + bare * (worn - 0.5) * 1.5; turfH = mix(turfH, 0.2 + 0.75 * peb, bare);
   col = mix(col, STRAW * mix(0.35, 1.1, smoothstep(0.25, 0.6, turfH)), lay * (0.32 + 0.45 * S.dry));
   col *= mix(0.84 + 0.32 * nB.g, 1.0, green) * (0.28 + 1.44 * turfH);
@@ -416,7 +422,8 @@ const TERRAIN_FRAG = /* glsl */ `
     if (heads > 0.0) col = mix(col, bloomColor(bloomKind(clamp(0.5 + (worn - 0.5) * 2.5, 0.0, 1.0), vWPos.y, S.tall, S.wet, 0.0, nB)), heads * 0.7 * smoothstep(0.80, 0.90, vnoise(vWPos.xz * 13.0))); // single heads, then only their colour
     col = mix(col, mix(vec3(0.30, 0.24, 0.05), vec3(0.24, 0.20, 0.17), smoothstep(0.35, 0.65, nB.b)), f * 0.16 * smoothstep(20.0, 60.0, dist));
   }
-  col *= 1.0 + green * ((vnoise(vWPos.xz * 0.42) - 0.5) * smoothstep(1.2, 0.4, pix) * 0.42 + (vnoise(vWPos.zx * 1.7) - 0.5) * smoothstep(0.30, 0.10, pix) * smoothstep(6.0, 25.0, dist) * 0.50); // tussocks, for as long as one is wider than a pixel
+  if (green > 0.02 && dist < 900.0) { vec2 q = vec2(0.81 * vWPos.x - 0.59 * vWPos.z, 0.59 * vWPos.x + 0.81 * vWPos.z), qa = vec2(0.81 * px.x - 0.59 * px.z, 0.59 * px.x + 0.81 * px.z), qb = vec2(0.81 * py.x - 0.59 * py.z, 0.59 * py.x + 0.81 * py.z); // tussocks and trodden places, down to a hand's width
+    float m = textureGrad(uFbm, vWPos.xz / 37.0, px.xz / 37.0, py.xz / 37.0).r + textureGrad(uFbm, q / 29.0, qa / 29.0, qb / 29.0).r - 1.0; col *= max(1.0 + green * m * (0.45 + 0.65 * smoothstep(4.0, 30.0, dist)) * (0.7 + 0.6 * S.tall), 0.3); }
   col = mix(col, vec3(0.13, 0.095, 0.06) * (0.5 + peb), smoothstep(0.60, 0.70, nB.r * 0.5 + nA.g * 0.5 + (0.5 - turfH) * 0.25) * green * smoothstep(0.75, 0.6, nW.y) * 0.6);
   float forest = forest0, farForest = forest * smoothstep(uTreeFar * 0.72, uTreeFar, dist);
   col = mix(col, mix(vec3(0.062, 0.046, 0.028), vec3(0.035, 0.050, 0.020), smoothstep(0.4, 0.6, nB.b)) * (0.35 + 1.3 * turfH), forest * 0.88);

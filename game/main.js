@@ -10,7 +10,7 @@ import { Buildings } from './buildings.js';
 import { Lifts } from './lifts.js';
 import { Water } from './water.js';
 import { plant } from './hedges.js';
-import { addCrossings } from './crossings.js';
+import { addCrossings, clearBridge } from './crossings.js';
 import { loadCharacter } from './character.js';
 import { Input, blankStep } from './input.js';
 import { FixedClock, STEP } from './clock.js';
@@ -85,7 +85,7 @@ function run(host, params, game, data, character) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, host.clientWidth / Math.max(1, host.clientHeight), 0.4, 70000);
   shared.uNoise.value = makeNoiseTexture();
 
-  groundworks(data); // stations and railways stand on levelled ground
+  clearBridge(data); groundworks(data); // stations and railways stand on levelled ground
   const terrain = (game.terrain = new Terrain(data, renderer)); scene.add(terrain.group);
   terrain.snowLine = shared.uSnowLine.value = number(params.get('snow') ?? load('snow'), 700, 2600, terrain.snowLine);
   plant(data, terrain); const trees = new Trees(data, terrain, quality); scene.add(trees.group);

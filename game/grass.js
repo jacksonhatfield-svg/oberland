@@ -22,7 +22,7 @@ vec4 dice(vec2 tile, vec2 s){ return texelFetch(uNoise, (ivec2(tile) * ivec2(37,
 struct Lay { vec3 g, n; vec4 nB; Sward s; float grow, melt, worn; }; // ground, its normal, what grows, how well (0: nothing)
 Lay lay(vec2 w){
   Lay L; L.g = groundAt(w); vec2 uv = w / (uTexel * uN); L.n = normalize(vec3(-L.g.y, 1.0, -L.g.z));
-  vec3 alb = textureLod(tAlbedo, uv, 0.0).rgb, broad = textureLod(tAlbedo, uv, 4.0).rgb, li = textureLod(tLines, uv, 0.0).rgb, cov = textureLod(tCover, uv, 0.0).rgb; vec2 sk = w + L.g.x * vec2(0.73, -0.47);
+  vec3 alb = textureLod(tAlbedo, uv, 0.0).rgb, broad = textureLod(tAlbedo, uv, 4.0).rgb, li = textureLod(tLines, uv, 0.0).rgb, cov = textureLod(tCover, uv, 0.0).rgb; vec2 sk = w + L.g.x * vec2(0.36, -0.23);
   vec4 nA = textureLod(uFbm, sk / 4400.0, 0.0); L.nB = textureLod(uFbm, sk / 410.0, 0.0); L.worn = textureLod(uFbm, w / 105.0, 0.0).b;
   L.s = sward(w, L.g.x, L.n.y, alb, broad, li, textureLod(tLines, uv, 3.6).g, cov, nA, L.nB, L.worn, 0.0);
   vec2 lying = snowOn(L.g.x, L.n.z, nA, L.nB, L.worn, uSnowLine, 0.0); L.melt = lying.y; float house = textureLod(tPlot, uv, 0.0).r;
