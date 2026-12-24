@@ -88,8 +88,8 @@ export class Ui {
     if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.root.classList.contains('pad')) this.label(false); if (e.code === 'KeyJ' && !e.repeat) return this._book(); if (!this.screen) return; this.screen.key?.(e);
     if (ARROWS[e.key]) this._arrow(e); else if (this.sub === 'sports') this.screens.sports.arms.find((a) => a.key === e.key)?.click(); else if (this.sub === 'result' && e.code === 'KeyR') this.screens.result.again.click();
   }
-  /** J opens the stamp book from anywhere, and closes it again. */
-  _book() { const g = this.game; if (this.sub === 'stamps') return this.back(); if (this.sub || !['playing', 'paused', 'title', 'map'].includes(g.state) || !this.message.hidden) return; if (g.state === 'playing') g.pause(); this.open('stamps'); }
+  /** J opens the stamp book from anywhere, and closes it again: straight back to the ride if that is where it was opened. */
+  _book() { const g = this.game; if (this.sub === 'stamps') { this.back(); if (this.fromRide && g.state === 'paused') g.play(); return; } if (this.sub || !['playing', 'paused', 'title', 'map'].includes(g.state) || !this.message.hidden) return; this.fromRide = g.state === 'playing'; if (this.fromRide) g.pause(); this.open('stamps'); }
   _arrow(e) { const at = document.activeElement, sideways = e.key === 'ArrowLeft' || e.key === 'ArrowRight'; if (sideways && at instanceof HTMLInputElement) return; e.preventDefault(); this._move(ARROWS[e.key]); }
   /** Commands from the gamepad: menuUp, menuDown, menuLeft, menuRight and menuOk. */
   nav(cmd) {
