@@ -4,7 +4,7 @@ import { patchLit } from '../lighting.js';
 import { glow, GLOW_GLSL } from './light.js';
 import { NAMES } from './plan.js';
 
-const W = 1024, H = 512, RECT = { bar: [0, 0, 768, 128], shop: [0, 128, 768, 96], punsch: [0, 224, 384, 96], open: [384, 224, 126, 60], marmot: [768, 0, 256, 256], menu: [768, 256, 170, 254] };
+const W = 1024, H = 512, RECT = { bar: [0, 0, 768, 128], shop: [0, 128, 768, 96], punsch: [0, 224, 384, 96], way: [0, 324, 768, 144], open: [384, 224, 126, 60], marmot: [768, 0, 256, 256], menu: [768, 256, 170, 254] };
 const FONT = '"Oberland Plate", "Helvetica Neue", Arial, sans-serif', SERIF = '"Oberland Sheet", Georgia, serif';
 
 /** Asleep on its paws, with a glass beside it. Drawn in a box of 200 by 130. */
@@ -18,6 +18,7 @@ function paint(cv) {
   const text = (t, x, y, px, fill, font = FONT, weight = 700, align = 'center', max) => { g.fillStyle = fill; g.font = `${weight} ${px}px ${font}`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y, max); };
   { const [x, y, w, h] = box('bar', '#3a2415', '#c99a4a', 8); marmot(g, x + 26, y + 14, 0.78, '#a06a38', '#4a2a16', '#ecd3a8'); text(NAMES.bar, x + w / 2 + 82, y + h / 2 + 3, 66, '#f2ddb0', SERIF, 400, 'center', 530); }
   { const [x, y, w, h] = box('shop', '#1f3a2c', null); g.fillStyle = '#d8a024'; g.fillRect(x, y + h - 9, w, 4); g.fillRect(x, y + 5, w, 4); text(NAMES.shop, x + 250, y + h / 2 + 2, 58, '#f4ead0', FONT, 700, 'center', 440); text('Ski und Board', x + w - 32, y + h / 2 + 3, 33, '#d8a024', FONT, 400, 'right', 230); }
+  { const [x, y, w, h] = box('way', '#3a2415', '#c99a4a', 8); marmot(g, x + 22, y + 20, 0.78, '#a06a38', '#4a2a16', '#ecd3a8'); text(NAMES.bar, x + 390, y + h / 2 + 3, 62, '#f2ddb0', SERIF, 400, 'center', 440); g.strokeStyle = '#d8a024'; g.lineWidth = 11; g.lineJoin = 'miter'; g.beginPath(); g.moveTo(x + 636, y + h / 2); g.lineTo(x + 728, y + h / 2); g.moveTo(x + 700, y + h / 2 - 30); g.lineTo(x + 731, y + h / 2); g.lineTo(x + 700, y + h / 2 + 30); g.stroke(); }
   { const [x, y, w, h] = box('punsch', '#8f2219', '#efe2c4', 6); text('Heisser Punsch', x + w / 2, y + h / 2 + 2, 45, '#f6ead0', FONT, 700, 'center', 340); }
   { const [x, y, w, h] = box('open', '#f4ead0', '#8f2219', 4); text('Offen', x + w / 2, y + h / 2 + 1, 32, '#8f2219'); }
   { const [x, y, w, h] = box('marmot', '#e9d9b4', '#6b3a1a', 9); marmot(g, x + 22, y + 58, 0.98, '#9a6433', '#4a2a16', '#f6e6c4'); for (const [a, b, c] of [[178, 78, 22], [196, 56, 28], [218, 34, 34]]) text('z', x + a, y + b, c, '#6b3a1a', SERIF, 400); g.fillStyle = '#d9921f'; g.fillRect(x + 104, y + 190, 30, 38); g.fillStyle = '#fffaf0'; g.fillRect(x + 101, y + 181, 36, 12); g.strokeStyle = '#6b3a1a'; g.lineWidth = 4; g.strokeRect(x + 102, y + 181, 34, 48); g.beginPath(); g.arc(x + 137, y + 208, 11, -1.4, 1.4); g.stroke(); }

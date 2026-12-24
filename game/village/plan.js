@@ -79,6 +79,8 @@ export function lane(T) {
   for (const [x, z] of [[-1.7, 3.0], [1.9, 2.8]]) { const [px, , pz] = s.world(x, 0, z), y = G(px, pz) - hy - 0.02; barrel(s, x, z, y); mug(s, x - 0.1, y + 1, z, CREAM); mug(s, x + 0.14, y + 1, z + 0.08, RED); lantern(s, x, y + 1, z - 0.16, 0.2); } s.lamp(0, 1.75, 1.75, 1.3);
   for (const [x, z, yaw, pose, prop] of [[-2.35, 3.2, 1.7, 'cheers', 'beer'], [-1.3, 3.65, 3.6, 'stand', 'beer'], [2.5, 3.1, -2.0, 'cheers', 'beer'], [0.3, 2.0, PI, 'stand', null]]) { const [px, , pz] = s.world(x, 0, z); s.person(x, G(px, pz) - hy - 0.02, z, yaw, pose, prop, 'stall'); } s.person(0.2, 0, 0.1, 0, 'stand', null, 'staff');
   const stall = s.world(0, 1, 0);
+  // the way to the bar, on the gable that faces the lane
+  s.at(3578.9, G(3577, 5466.5), 5464.2, WALL.bar[3] - PI / 2); k.mat(TIMBER, DARK, { rough: 0.8 }).box(0, 2.75, 0.06, 4.2, 0.86, 0.06); s.sign('way', 0, 2.75, 0.1, 4.05, 0.76); for (const x of [-1.3, 1.3]) { k.mat(STEEL, IRON, { snow: false }).beam([x, 3.2, 0.06], [x, 3.34, 0.5], 0.025); lantern(s, x, 3.04, 0.56, 0, 1.1); } s.lamp(0, 3.1, 0.75, 0.7);
   s.at(0, 0, 0, 0); const A = [3574.6, 1655.9 + 4.7, 5478.1], B = [3557.4, 1655.8 + 5.2, 5476.0], C = [hx + 1.1, hy + 3.1, hz + 1.3], D = [3578.6, 1655.9 + 4.3, 5464.4], E = [3566.4, 1655.9 + 5.0, 5480.4];
   for (const [a, b, l] of [[E, C, 1], [B, E, 1], [A, D, 1]]) string(s, a, b, { sag: 0.8, gap: 0.7, light: l }); for (const [a, b] of [[B, C], [E, [3574.0, 1655.9 + 4.5, 5462.0]]]) string(s, a, b, { sag: 0.7, gap: 0.42, flags: true, bulbs: false });
   for (const [x, z, yaw, p] of [[3576.9, 5470.0, -2.4, 0.45], [3565.2, 5461.4, 0.6, 0]]) lampPost(s, x, z, G(x, z), 2.7, p, yaw);
