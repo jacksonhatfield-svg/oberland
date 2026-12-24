@@ -182,7 +182,7 @@ function run(host, params, game, data, character) {
   const settle = () => { world.camYaw = player.yaw; game.sport.update(player, blank, 1e-4, world); clock.reset(); };
   const switchSport = (next) => {
     const changed = game.sport !== next; game.sport = next; player.sport = next.id; player.stun = 0; player.vis = { gear: null }; world.agl = world.glide = world.carve = 0;
-    next.enter(player, world); if (changed) { hud.setSport(next.id); events.emit('sport', { id: next.id }); }
+    player.mode = 'ground'; next.enter(player, world); if (changed) { hud.setSport(next.id); events.emit('sport', { id: next.id }); }
   };
   game.setSport = (id) => { const next = sportById(id); if (game.sport !== next) { switchSport(next); settle(); } };
   /** Start somewhere: { x, z, yaw, sport, alt?, speed? }. Remembered, so holding R comes back to it exactly. */
