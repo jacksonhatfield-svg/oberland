@@ -2,7 +2,7 @@
 
 **Decisions:** realistic world with game-like movement. Menus based on Swiss maps and yellow hiking signs, with small plates while riding. Everything open from the start; stamps and times are the reward. Target: steady 60 fps on an M3 MacBook Air (16 GB, built-in display) at the default setting.
 
-**Status:** steps 1 to 9 are built and on the branch. `main` has steps 1 to 5. Left: step 10 (faster loading, smaller download, photo mode, anything the owner reports), then `docs/backlog.md`. Not yet confirmed on real hardware: frame rate, heat, sound, gamepad. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains); `?stats=1` shows frame time and draw calls.
+**Status:** steps 1 to 9 are live on `main`. Step 10 is in progress (faster loading, smaller download, photo mode, and the owner's notes below), then `docs/backlog.md`. Not yet confirmed on real hardware: frame rate, heat, sound, gamepad. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains); `?stats=1` shows frame time and draw calls.
 
 Working order. Detail for each step is in the phase notes below and in `audit-findings.md` and `physics-design.md`.
 
@@ -16,6 +16,21 @@ Working order. Detail for each step is in the phase notes below and in `audit-fi
 8. Forest, water and villages up close
 9. Living valley: rideable lifts and trains, people, animals, weather, clock, sound
 10. Polish: download size, photo mode, sharing
+
+### Owner's notes for step 10
+
+The owner plays at a steady 60 fps on an M3 MacBook Air (steps 1 to 9), so there is room for more detail.
+
+- Better bar and buildings in general, including train stops and bus stops
+- Design more of the graphics that go on 3D models (signs, posters, shop fronts, liveries) in Figma first
+- Review the bottom 50 m of the valley floor: odd buildings, ground, edges
+- Stamps: choose one as a checkpoint and see it on a minimap
+- The beer on the balcony: cosier, with music, warm light and better graphics than the rest of the game
+- Superman mode, separate from the jet wing: huge sonic-boom acceleration
+- Different types of ski in the shop, with a menu designed in Figma
+- More detailed grass, with flowers
+- First person: looking round must not cut into shoulders or clothes
+- Loading screen on first open: design audit and redesign
 
 ---
 
