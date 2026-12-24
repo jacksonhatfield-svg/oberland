@@ -1,5 +1,6 @@
 // What fills the space between houses: balconies, wood stacks, benches, lamps that come on at dusk, field fences and yellow hiking signs.
 import * as THREE from 'three';
+import { batch } from './horizon.js';
 import { patchLit } from './lighting.js';
 import { PAINT, STEEL, TIMBER, STONE, SLATS, LOGS, LAMP, ROCK, PAVING, FLOWERS } from './kit.js';
 import { Fittings } from './town/furniture.js';
@@ -174,15 +175,19 @@ function lamp(k, x, y, z, yaw) {
 
 /** Warm light on the ground below each lamp, drawn as one additive mesh that costs nothing by day. */
 export function lightPools(all, decks, T) {
-  const pos = [], uv = [], idx = [], N = 8, R = 8, lamps = []; for (const l of all) if (!lamps.some((q) => (q[0] - l[0]) ** 2 + (q[1] - l[1]) ** 2 < 25)) lamps.push(l); // two on one spot would blind
-  for (const q of decks) { const mx = (q[0][0] + q[2][0]) / 2, mz = (q[0][2] + q[2][2]) / 2, half = Math.hypot(q[0][0] - mx, q[0][2] - mz), up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) > (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]); for (const [x, z] of lamps) if (Math.hypot(x - mx, z - mz) < half + R * 0.7) { const b = pos.length / 3; for (const c of q) { pos.push(c[0], c[1] + 0.02, c[2]); uv.push((c[0] - x) / R, (c[2] - z) / R); } idx.push(...(up ? [b, b + 1, b + 2, b, b + 2, b + 3] : [b, b + 2, b + 1, b, b + 3, b + 2])); } }
-  for (const [x, z] of lamps) { const b = pos.length / 3; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1, v = j / N * 2 - 1, px = x + u * R, pz = z + v * R; pos.push(px, T.height(px, pz), pz); uv.push(u, v); if (i < N && j < N) { const a = b + j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  const cells = new Map(), R = 8, lamps = []; for (const l of all) if (!lamps.some((q) => (q[0] - l[0]) ** 2 + (q[1] - l[1]) ** 2 < 25)) lamps.push(l); // two on one spot would blind
+  const cell = (x, z) => { const k = `${x >> 8}|${z >> 8}`; if (!cells.has(k)) cells.set(k, { pos: [], pool: [], idx: [] }); return cells.get(k); }, dim = new Set(); // on a deck two sheets lie over each other, so each gives less
+  for (const q of decks) { const mx = (q[0][0] + q[2][0]) / 2, mz = (q[0][2] + q[2][2]) / 2, half = Math.hypot(q[0][0] - mx, q[0][2] - mz), up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) > (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]); for (const l of lamps) if (Math.hypot(l[0] - mx, l[1] - mz) < half + R * 0.7) { const [x, z] = l, { pos, pool, idx } = cell(x, z), b = pos.length / 3; for (const c of q) { pos.push(c[0], c[1] + 0.02, c[2]); pool.push((c[0] - x) / R, (c[2] - z) / R, 0.22); } dim.add(l); idx.push(...(up ? [b, b + 1, b + 2, b, b + 2, b + 3] : [b, b + 2, b + 1, b, b + 3, b + 2])); } }
+  for (const l of lamps) {
+    const [x, z] = l, { pos, pool, idx } = cell(x, z), b = pos.length / 3, give = dim.has(l) ? 0.35 : 0.9, y = T.height(x, z), rough = [[5, 0], [-5, 0], [0, 5], [0, -5]].reduce((a, [i, j]) => a + Math.abs(T.height(x + i, z + j) + T.height(x - i, z - j) - 2 * y), 0), N = rough > 1.2 ? 16 : 8;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1, v = j / N * 2 - 1, px = x + u * R, pz = z + v * R; pos.push(px, T.height(px, pz), pz); pool.push(u, v, give); if (i < N && j < N) { const a = b + j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } }
+  }
+  const parts = [...cells.values()].map(({ pos, pool, idx }) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aPool', new THREE.Float32BufferAttribute(pool, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geo.setIndex(idx); return { geo, range: 1200 }; });
   const m = patchLit(new THREE.MeshStandardMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, roughness: 1 }), {
-    key: 'pool', vertexPars: 'varying vec2 vPool;', vertex: '{ vPool = uv; vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); transformed += d / l * min( 0.09 + l * 0.007, l * 0.3 ); }', fragmentPars: 'varying vec2 vPool;',
-    fragmentEmissive: 'float pl = max( 0.0, 1.0 - length( vPool ) ); totalEmissiveRadiance = vec3( 1.0, 0.60, 0.28 ) * pl * pl * 0.9 * smoothstep( 0.3, 1.0, uNight );',
+    key: 'pool', vertexPars: 'attribute vec3 aPool; varying vec3 vPool;', vertex: '{ vPool = aPool; vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); transformed += d / l * min( 0.09 + l * 0.007, l * 0.3 ); }', fragmentPars: 'varying vec3 vPool;',
+    fragmentEmissive: 'float pl = max( 0.0, 1.0 - length( vPool.xy ) ); totalEmissiveRadiance = vec3( 1.0, 0.60, 0.28 ) * pl * pl * vPool.z * smoothstep( 0.3, 1.0, uNight );',
   });
-  const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 1; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; return mesh;
+  return batch(T, parts, m, { order: 1 });
 }
 
 /** Swiss hiking signs: a white plate with the place and its height, yellow arrows with real directions and walking times. */
