@@ -246,13 +246,14 @@ function carStation(k, e, terrain, fit, what) {
   k.box(0, CAR.hang - 0.95, CAR.start, 2 * G + 0.3, 0.4, 0.4); k.box(0, roof - 0.1, CAR.start, 2 * W, 0.4, 0.26); for (const s of [-1, 1]) k.box(s * 1.3, roof - 1.6, CAR.start, 0.24, 2.9, 0.24); // front saddle beam, hung from the roof so hangers pass outside it
   for (const s of [-1, 1]) { for (const o of [-0.26, 0.26]) k.box(s * G + o, CAR.hang - 0.42, CAR.start, 0.14, 0.24, 2.2); k.box(s * G, CAR.hang - 0.7, CAR.start, 0.7, 0.4, 0.4); }
   k.mat(...dark); for (const s of [-1, 1]) k.tube([s * G - 0.35, CAR.hang - 1.15, 0.9], [s * G + 0.35, CAR.hang - 1.15, 0.9], 0.95, 0.95, 16);
-  // cladding: timber below, a long band of glass above
-  k.mat(TIMBER, 0x5d4029, { rough: 0.85 }); for (const s of [-1, 1]) { k.box(s * W, 1.5, D / 2, 0.14, 3, D); k.box(s * W, roof - 1.2, D / 2, 0.14, 2.2, D); }
+  slab(0, 2 * G - 3.4, D - 0.6, D + 0.5, base, -0.22);
+  // cladding: upright boards below, a long band of glass above, which is bright from inside
+  k.mat(SLATS, 0x7a5434, { rough: 0.85, snow: false }); for (const s of [-1, 1]) { k.box(s * W, 1.5, D / 2, 0.14, 3, D); k.box(s * W, roof - 1.2, D / 2, 0.14, 2.2, D); }
   k.box(0, 1.5, 0, 2 * W, 3, 0.16); k.box(0, roof - 1.2, 0, 2 * W, 2.2, 0.16);
   k.mat(GLASS, 0x0d1519); for (const s of [-1, 1]) k.box(s * W, (roof + 0.7) / 2, D / 2, 0.06, roof - 5.2, D); k.box(0, (roof + 0.7) / 2, 0, 2 * W, roof - 5.2, 0.06);
+  k.mat(PAINT, 0xaebfc6, { rough: 0.25, snow: false }); for (const s of [-1, 1]) k.box(s * (W - 0.035), (roof + 0.7) / 2, D / 2, 0.02, roof - 5.3, D); k.box(0, (roof + 0.7) / 2, 0.035, 2 * W, roof - 5.3, 0.02);
   k.mat(...dark); for (const s of [-1, 1]) for (let z = 1.5; z < D; z += 1.55) k.box(s * W, (roof + 0.7) / 2, z, 0.12, roof - 5.2, 0.08);
   for (let x = -W + 1.55; x < W - 1; x += 1.55) k.box(x, (roof + 0.7) / 2, -0.02, 0.08, roof - 5.2, 0.12);
-  k.mat(TIMBER, 0x6b4a30, { rough: 0.85, snow: false }); for (let z = 0.8; z < D; z += 1.04) for (const s of [-1, 1]) { k.box(s * (W + 0.09), 1.5, z, 0.05, 3, 0.09); k.box(s * (W + 0.09), roof - 1.2, z, 0.05, 2.2, 0.09); }
   k.mat(PAINT, 0x8f1014, { rough: 0.5, snow: false }); k.box(0, 1.1, -0.11, 2.1, 2.2, 0.06); k.mat(GLASS, 0x0d1519); for (const s of [-1, 1]) k.box(s * 0.5, 1.45, -0.15, 0.7, 1.1, 0.03);
   dressHall(k, fit, { ...what, W, D, roof, below: low });
   // roof: shallow gable with deep eaves and a white fascia board
@@ -262,7 +263,7 @@ function carStation(k, e, terrain, fit, what) {
     k.mat(STEEL, 0x3f4448, { rough: 0.75 }); f(q(0, y0 + rise + 0.3, z0), q(0, y0 + rise + 0.3, z1), q(R, y0 + 0.3, z1), q(R, y0 + 0.3, z0));
     k.mat(TIMBER, 0x8a5f39, { rough: 0.85 }); f(q(0, y0 + rise, z1), q(0, y0 + rise, z0), q(R, y0, z0), q(R, y0, z1));
     k.mat(PAINT, 0xd8d3c8); f(q(R, y0, z0), q(R, y0 + 0.3, z0), q(R, y0 + 0.3, z1), q(R, y0, z1)); f(q(0, y0 + rise, z1), q(R, y0, z1), q(R, y0 + 0.3, z1), q(0, y0 + rise + 0.3, z1)); f(q(0, y0 + rise + 0.3, z0), q(R, y0 + 0.3, z0), q(R, y0, z0), q(0, y0 + rise, z0));
-    k.mat(TIMBER, 0x5d4029, { rough: 0.85 }); f(q(0, roof - 0.1, D - 0.2), q(W, roof - 0.1, D - 0.2), q(W, y0 + 0.1, D - 0.2), q(0, y0 + rise * 0.99, D - 0.2)); f(q(0, y0 + rise * 0.99, 0.05), q(W, y0 + 0.1, 0.05), q(W, roof - 0.1, 0.05), q(0, roof - 0.1, 0.05));
+    k.mat(SLATS, 0x7a5434, { rough: 0.85, snow: false }); f(q(0, roof - 0.1, D - 0.2), q(W, roof - 0.1, D - 0.2), q(W, y0 + 0.1, D - 0.2), q(0, y0 + rise * 0.99, D - 0.2)); f(q(0, y0 + rise * 0.99, 0.05), q(W, y0 + 0.1, 0.05), q(W, roof - 0.1, 0.05), q(0, roof - 0.1, 0.05));
     k.mat(LAMP, 0xfff2dc, { snow: false }); for (const z of [3, 6.5, 10]) k.box(s * 1, roof - 0.38, z, 0.25, 0.1, 1.3);
     k.mat(PAINT, 0xc9a227, { snow: false }); k.box(s * (G - 1.72), 0.02, D / 2 + 0.4, 0.14, 0.06, D - 2); k.box(s * (G + 1.72), 0.02, D / 2 + 0.7, 0.14, 0.06, D - 1.4);
   }

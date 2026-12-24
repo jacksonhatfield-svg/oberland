@@ -5,13 +5,13 @@ export const iron = [STEEL, 0x2b3033, { rough: 0.6, snow: false }], zinc = [STEE
 
 /** Collects what one layer puts into the world besides the kit's geometry: printed panels, clock hands, lamps that light the ground, walls and floors to bump into and stand on, people. */
 export class Fittings {
-  constructor() { this.art = []; this.paint = []; this.clocks = []; this.lamps = []; this.walls = []; this.floors = []; this.crowd = []; }
+  constructor() { this.art = []; this.paint = []; this.clocks = []; this.lamps = []; this.walls = []; this.floors = []; this.decks = []; this.crowd = []; }
   /** A picture in the frame the kit is in. */
   pin(k, name, x, y, z, turn = 0, more) { const [ox, oy, oz, c, s] = k.o; this.art.push({ name, x: ox + x * c + z * s, y: oy + y, z: oz - x * s + z * c, yaw: Math.atan2(s, c) + turn, ...more }); return this; }
   lamp(k, x, z) { const [ox, , oz, c, s] = k.o; this.lamps.push([ox + x * c + z * s, oz - x * s + z * c]); return this; }
   /** A wall from [x, z] to [x, z] and a floor given by its corners, for collisions. */
   wall(k, [x0, z0], [x1, z1], lo, hi) { const [ox, oy, oz, c, s] = k.o; this.walls.push([ox + x0 * c + z0 * s, oz - x0 * s + z0 * c, ox + x1 * c + z1 * s, oz - x1 * s + z1 * c, oy + lo, oy + hi]); return this; }
-  floor(k, corners) { const [ox, oy, oz, c, s] = k.o; this.floors.push(corners.map(([x, y, z]) => [ox + x * c + z * s, oy + y, oz - x * s + z * c])); return this; }
+  floor(k, corners) { const [ox, oy, oz, c, s] = k.o, q = corners.map(([x, y, z]) => [ox + x * c + z * s, oy + y, oz - x * s + z * c]); this.floors.push(q); this.decks.push(q); return this; }
   /** Clock with a face on both sides, or one if it hangs on a wall. */
   clock(k, x, y, z, size = 0.62, turn = 0, both = true) {
     const c = Math.cos(turn), s = Math.sin(turn), at = (d) => [x + d * s, y, z + d * c]; k.mat(...iron).tube(at(both ? -0.09 : 0), at(0.09), size * 0.56, size * 0.56, 20);

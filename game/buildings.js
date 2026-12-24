@@ -13,7 +13,7 @@ import { lookOf, canopyRoof } from './town/survey.js';
 export const ROOF = 0.24, SLAB = 0.42; // thickness of a roof, and of the snow on it
 /** Share of the full snow slab that a roof of upward normal `ny` holds; it lies from 190 m below the snow line, whole from 60 m above. */
 export const roofSnow = (ny, seed) => THREE.MathUtils.smoothstep(ny, 0.5, 0.8) * (0.7 + 0.3 * fract(seed * 7.7));
-const STOREY = 2.75, CELL = 128, DETAIL_RANGE = 560, SMALL_RANGE = 260; // metres: cells to cull by, then how far eaves and balconies, and benches and lamps, are drawn
+const STOREY = 2.75, CELL = 128, DETAIL_RANGE = 560, SMALL_RANGE = 260, FINE_RANGE = 150; // metres: cells to cull by, then how far eaves and balconies, benches and lamps, and doorsteps and flower pots are drawn
 const CENTRES = [[3305, 5790, 260], [4545, 1500, 260], [5545, 690, 280]]; // where the ground floor on the street is a shop window: x, z, radius
 const TILES = 0, FASCIA = 1, SOFFIT = 2, SNOW_EDGE = 3, GUTTER = 4;
 const fract = (x) => x - Math.floor(x);
@@ -71,7 +71,7 @@ const ROOF_VERTS = { position: [Float32Array, 3], normal: [Int8Array, 4, true], 
 
 export class Buildings {
   constructor(data, terrain) {
-    this.terrain = terrain; this.group = new THREE.Group(); this.obbs = data.features.obbs; this.reserved = data.reserved;
+    this.terrain = terrain; this.group = new THREE.Group(); this.obbs = data.features.obbs; this.brooks = data.features.water; this.reserved = data.reserved;
     this.cells = new Map(); this.walls = []; this.looks = new Int8Array(this.obbs.length); this.shelters = []; this.flues = []; this.covers = [];
     const maps = CENTRES.map(([x, z, radius]) => ({ x, z, radius, road: roadMap(terrain, x, z, radius * 2 + 40).road })); this.streetAt = (x, z) => maps.find((m) => Math.hypot(x - m.x, z - m.z) < m.radius)?.road; this.shops = []; this.roads = roadMap(terrain, terrain.size / 2, terrain.size / 2, terrain.size).road;
     this.roofTris = new Float32Array(data.buildings.count * 3); this.nRoof = 0; this.roofStart = new Uint32Array(this.obbs.length + 1);
@@ -90,10 +90,10 @@ export class Buildings {
 
   _moreRoof(n) { const t = new Float32Array((this.nRoof + n) * 9 + 9000); t.set(this.roofTris); this.roofTris = t; }
 
-  /** What stands in one square of the map: wall, roof, the trim of the roofs, `kit` for balconies and chimneys, `small` for what is not worth drawing from far away. */
+  /** What stands in one square of the map: wall, roof, the trim of the roofs, `kit` for balconies and chimneys, `small` for what is not worth drawing from far away, `fine` for what is only seen from the street. */
   detailAt(x, z) {
     const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = j * 1000 + i; let c = this.cells.get(k);
-    if (!c) this.cells.set(k, (c = { x: i * CELL, z: j * CELL, wall: new Mesher(WALL_VERTS), roof: new Mesher(ROOF_VERTS), trim: new Mesher(ROOF_VERTS), kit: new Kit(), small: new Kit() })); return c;
+    if (!c) this.cells.set(k, (c = { x: i * CELL, z: j * CELL, wall: new Mesher(WALL_VERTS), roof: new Mesher(ROOF_VERTS), trim: new Mesher(ROOF_VERTS), kit: new Kit(), small: new Kit(), fine: new Kit() })); return c;
   }
 
   _building(b, from, to, P, N, I) {
@@ -257,7 +257,9 @@ export class Buildings {
       const s = [...best.t.v].sort((p, q) => q[1] - p[1]), x = s[0][0] * 0.5 + s[1][0] * 0.2 + s[2][0] * 0.3, y = s[0][1] * 0.5 + s[1][1] * 0.2 + s[2][1] * 0.3, z = s[0][2] * 0.5 + s[1][2] * 0.2 + s[2][2] * 0.3, k = cell.kit, r = fract(seed * 31.7), w = hgt > 13 ? 1.5 : 1;
       k.at(x, y, z, Math.atan2(best.t.n[0], best.t.n[2])).mat(STONE, r < 0.35 ? 0xb9b2a4 : r < 0.7 ? 0x77716a : 0x8a5a45, { rough: 0.9 }); k.box(0, 0.45, 0, 0.62 * w, 1.9, 0.86).mat(STEEL, 0x3c3f41, { rough: 0.6, snow: false }).box(0, ROOF + 0.06, 0.02, 0.8 * w, 0.3, 1.06); // lead round its foot
       if (r > 0.82) k.mat(STEEL, 0x6d7276, { rough: 0.45 }).tube([0, 1.35, 0], [0, 1.95, 0], 0.14, 0.14, 8).tube([0, 2.02, 0], [0, 2.16, 0], 0.27, 0.03, 8); // a steel flue with a hat
-      else { k.mat(STONE, 0x2a2725, { rough: 1, snow: false }).box(0, 1.47, 0, 0.44 * w, 0.16, 0.68); for (const i of [-1, 1]) for (const j of [-1, 1]) k.mat(STONE, 0x6d675f, { rough: 0.9, snow: false }).box(i * (0.31 * w - 0.07), 1.53, j * 0.36, 0.13, 0.26, 0.13); k.mat(STONE, 0x6d675f, { rough: 0.9 }).box(0, 1.7, 0, 0.84 * w, 0.09, 1.08); }
+      else { // a slab on four stones; from afar it lies on a dark block
+        k.mat(STONE, 0x6d675f, { rough: 0.9 }).box(0, 1.7, 0, 0.84 * w, 0.09, 1.08).mat(STONE, 0x2a2725, { rough: 1, snow: false }).box(0, 1.52, 0, 0.44 * w, 0.28, 0.6); const q = cell.small; q.at(x, y, z, Math.atan2(best.t.n[0], best.t.n[2])).mat(STONE, 0x6d675f, { rough: 0.9, snow: false }); for (const i of [-1, 1]) for (const j of [-1, 1]) q.box(i * (0.31 * w - 0.07), 1.53, j * 0.36, 0.13, 0.26, 0.13);
+      }
       this.flues.push([x, y + 1.9, z, house]);
     }
   }
@@ -276,7 +278,7 @@ export class Buildings {
       fragmentNormal: 'normal = normalize( normal - mat3( viewMatrix ) * vec3( bDrift.x, 0.0, bDrift.y ) );',
     });
     const kit = kitMaterial({ more: true }), parts = { wall: [], roof: [], kit: [] };
-    for (const c of this.cells.values()) for (const [name, into, range] of [['wall', 'wall', Infinity], ['roof', 'roof', Infinity], ['trim', 'roof', DETAIL_RANGE], ['kit', 'kit', DETAIL_RANGE], ['small', 'kit', SMALL_RANGE]]) { const m = c[name]; if (name === 'kit' || name === 'small' ? !m.empty : m.n) parts[into].push({ geo: m.build(), range }); c[name] = null; }
+    for (const c of this.cells.values()) for (const [name, into, range] of [['wall', 'wall', Infinity], ['roof', 'roof', Infinity], ['trim', 'roof', DETAIL_RANGE], ['kit', 'kit', DETAIL_RANGE], ['small', 'kit', SMALL_RANGE], ['fine', 'kit', FINE_RANGE]]) { const m = c[name]; if (into === 'kit' ? !m.empty : m.n) parts[into].push({ geo: m.build(), range }); c[name] = null; }
     for (const [name, material] of [['wall', wall], ['roof', roof], ['kit', kit]]) this.group.add(batch(this.terrain, parts[name], material, { order: ORDER.houses, cast: true }));
   }
 

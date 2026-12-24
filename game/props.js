@@ -45,7 +45,7 @@ function dressWalls(B, storey) {
       w.balcony = true; const style = Math.floor(hash(w.b, 3) * 5), rail = deep - 0.03;
       if (style > 3) { k.mat(SLATS, tone, { rough: 0.9, snow: false }); k.box(0, 0.48, rail, hw * 2 - 0.1, 0.86, 0.035); for (const s of [-1, 1]) k.box(s * (hw - 0.03), 0.48, deep / 2, 0.035, 0.86, deep - 0.1); }
       else { k.cut(tone, style, [-hw, rail], [hw, rail], 0.06, 0.9); for (const s of [-1, 1]) k.cut(tone, style, [s * (hw - 0.03), 0], [s * (hw - 0.03), rail], 0.06, 0.9); }
-      if (hash(w.b, 4) < 0.6 && w.datum < T.snowLine - 60) { const small = B.detailAt(w.x, w.z).small, n = Math.max(1, Math.floor(hw * 2 / 1.5)), hue = BLOOMS[Math.floor(hash(w.b, 5) * BLOOMS.length)]; small.at(w.x + w.tx * w.W / 2, w.datum + y, w.z + w.tz * w.W / 2, yaw); // geraniums along the rail
+      if (hash(w.b, 4) < 0.6 && w.datum < T.snowLine - 60) { const small = B.detailAt(w.x, w.z).fine, n = Math.max(1, Math.floor(hw * 2 / 1.5)), hue = BLOOMS[Math.floor(hash(w.b, 5) * BLOOMS.length)]; small.at(w.x + w.tx * w.W / 2, w.datum + y, w.z + w.tz * w.W / 2, yaw); // geraniums along the rail
         for (let i = 0; i < n; i++) { const c = (i - (n - 1) / 2) * hw * 2 / n, half = hw / n - 0.12; small.mat(TIMBER, 0x5a3a22, { rough: 0.9, snow: false }).box(c, 0.86, deep + 0.13, half * 2, 0.17, 0.2).mat(FLOWERS, hue, { rough: 0.9, snow: false }).tube([c - half, 1.0, deep + 0.15], [c + half, 1.0, deep + 0.15], 0.17, 0.17, 6).tube([c - half * 0.9, 0.84, deep + 0.24], [c + half * 0.9, 0.84, deep + 0.24], 0.1, 0.1, 5); } }
     }
   }
@@ -63,7 +63,7 @@ function dressWalls(B, storey) {
 function doorways(B) {
   const T = B.terrain, snowy = (y) => y > T.snowLine - 60;
   for (const w of B.walls) {
-    if (w.sort !== 0) continue; const h = (n) => hash(w.b, 70 + n), yaw = Math.atan2(w.nx, w.nz), k = B.detailAt(w.x, w.z).small;
+    if (w.sort !== 0) continue; const h = (n) => hash(w.b, 70 + n), yaw = Math.atan2(w.nx, w.nz), k = B.detailAt(w.x, w.z).fine;
     if (w.W > 4 && Math.abs(w.l - w.r) < 0.3 && w.pk < Math.max(w.l, w.r) + 0.15 && w.l > 4 && hash(w.b, Math.round(w.nx * 9)) < 0.6) { const u = h(1) < 0.5 ? 0.16 : w.W - 0.16, g = w.gl + (w.gr - w.gl) * u / w.W; k.at(w.x + w.tx * u, w.datum, w.z + w.tz * u, yaw).mat(STEEL, h(2) < 0.45 ? 0x7a5a44 : 0x7f8586, { rough: 0.45, snow: false }).tube([0, g - 0.1, 0.09], [0, w.l - 0.75, 0.09], 0.045, 0.045, 6, false).tube([0, w.l - 0.77, 0.09], [0, w.l - 0.2, 0.72], 0.045, 0.045, 6, false); }
     if (!(w.door > 0)) continue; const g = w.gl + (w.gr - w.gl) * w.door / w.W, x = w.x + w.tx * w.door, y = w.datum + g, z = w.z + w.tz * w.door, foot = (a, d) => T.height(x + w.nz * a + w.nx * d, z - w.nx * a + w.nz * d) - y; if (B.occupied(x + w.nx, z + w.nz, 0.1, w.b)) continue;
     k.at(x, y, z, yaw).mat(STONE, 0x8f8a80, { rough: 0.9 }); const drop = foot(0, 1.1), steps = Math.min(4, Math.max(1, Math.round(-drop / 0.17))); for (let i = 0; i < steps; i++) k.box(0, 0.05 - i * 0.17 - 0.2, 0.45 + i * 0.15, 1.5 + i * 0.12, 0.4, 0.9 + i * 0.3);
@@ -147,17 +147,18 @@ function alongRoads(B, cx, cz, size, lamps) {
   const T = B.terrain, { px, n, x0, z0, road } = roadMap(T, cx, cz, size);
   const smoothRoad = (x, z) => (road(x, z) * 2 + road(x + 1.5, z) + road(x - 1.5, z) + road(x, z + 1.5) + road(x, z - 1.5)) / 6;
   const grad = (x, z) => { const gx = smoothRoad(x + 2, z) - smoothRoad(x - 2, z), gz = smoothRoad(x, z + 2) - smoothRoad(x, z - 2), l = Math.hypot(gx, gz); return l < 12 ? null : [gx / l, gz / l]; };
+  const byStop = (x, z) => B.stops.stops.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < 81);
   const taken = new Set(), free = (x, z, cell, kind) => { const i = Math.floor(x / cell), j = Math.floor(z / cell); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (taken.has(kind + (i + a) + '|' + (j + b))) return false; taken.add(kind + i + '|' + j); return true; };
   for (let j = 4; j < n - 4; j += 2) for (let i = 4; i < n - 4; i += 2) {
     const x = (i + x0 + 0.5) / px, z = (j + z0 + 0.5) / px, v = smoothRoad(x, z); if (v < 25 || v > 80) continue;
-    const g = grad(x, z); if (!g || B.occupied(x, z, 0.7) || !T.inside(x, z, 20)) continue;
+    const g = grad(x, z); if (!g || B.occupied(x, z, 0.7) || !T.inside(x, z, 20) || byStop(x, z)) continue;
     const house = B.occupied(x, z, 14);
     if (house && free(x, z, 17, 'l')) { lamp(B.detailAt(x, z).small, x, T.height(x, z), z, Math.atan2(g[0], g[1])); lamps.push([x + g[0] * 0.95, z + g[1] * 0.95]); continue; }
     if (hash(i, j) > 0.35 || !free(x, z, 22, 'f')) continue;
     // follow the edge of the road, staying a stride outside it
     let p = [x - g[0] * 0.8, z - g[1] * 0.8], prev = null; const turn = hash(j, i) > 0.5 ? 1 : -1, kit = B.detailAt(x, z).small, steps = 7 + Math.floor(hash(i + 3, j) * 10);
     for (let s = 0; s < steps; s++) {
-      const h = T.height(p[0], p[1]); if (B.occupied(p[0], p[1], 1.2) || smoothRoad(p[0], p[1]) > 90 || T.canopyAt(p[0], p[1]) > 0.35) break;
+      const h = T.height(p[0], p[1]); if (B.occupied(p[0], p[1], 1.2) || smoothRoad(p[0], p[1]) > 90 || byStop(p[0], p[1]) || T.canopyAt(p[0], p[1]) > 0.35) break;
       const q = [p[0], h, p[1]]; kit.at(0, 0, 0).mat(TIMBER, 0x6e5a48, { rough: 0.95 }); kit.beam([q[0], h - 0.4, q[2]], [q[0], h + 1.12, q[2]], 0.12);
       if (prev) for (const y of [0.5, 0.92]) kit.beam([prev[0], prev[1] + y, prev[2]], [q[0], h + y, q[2]], 0.05, 0.13);
       prev = q; const e = grad(p[0], p[1]); if (!e) break;
@@ -172,12 +173,13 @@ function lamp(k, x, y, z, yaw) {
 }
 
 /** Warm light on the ground below each lamp, drawn as one additive mesh that costs nothing by day. */
-export function lightPools(lamps, T) {
-  const pos = [], uv = [], idx = [], N = 6, R = 8;
+export function lightPools(all, decks, T) {
+  const pos = [], uv = [], idx = [], N = 8, R = 8, lamps = []; for (const l of all) if (!lamps.some((q) => (q[0] - l[0]) ** 2 + (q[1] - l[1]) ** 2 < 25)) lamps.push(l); // two on one spot would blind
+  for (const q of decks) { const mx = (q[0][0] + q[2][0]) / 2, mz = (q[0][2] + q[2][2]) / 2, half = Math.hypot(q[0][0] - mx, q[0][2] - mz), up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) > (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]); for (const [x, z] of lamps) if (Math.hypot(x - mx, z - mz) < half + R * 0.7) { const b = pos.length / 3; for (const c of q) { pos.push(c[0], c[1] + 0.02, c[2]); uv.push((c[0] - x) / R, (c[2] - z) / R); } idx.push(...(up ? [b, b + 1, b + 2, b, b + 2, b + 3] : [b, b + 2, b + 1, b, b + 3, b + 2])); } }
   for (const [x, z] of lamps) { const b = pos.length / 3; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1, v = j / N * 2 - 1, px = x + u * R, pz = z + v * R; pos.push(px, T.height(px, pz), pz); uv.push(u, v); if (i < N && j < N) { const a = b + j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   const m = patchLit(new THREE.MeshStandardMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, roughness: 1 }), {
-    key: 'pool', vertexPars: 'varying vec2 vPool;', vertex: '{ vPool = uv; vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); transformed += d / l * min( 0.06 + l * 0.006, l * 0.3 ); }', fragmentPars: 'varying vec2 vPool;',
+    key: 'pool', vertexPars: 'varying vec2 vPool;', vertex: '{ vPool = uv; vec3 d = cameraPosition - position; float l = max( length( d ), 0.01 ); transformed += d / l * min( 0.09 + l * 0.007, l * 0.3 ); }', fragmentPars: 'varying vec2 vPool;',
     fragmentEmissive: 'float pl = max( 0.0, 1.0 - length( vPool ) ); totalEmissiveRadiance = vec3( 1.0, 0.60, 0.28 ) * pl * pl * 0.9 * smoothstep( 0.3, 1.0, uNight );',
   });
   const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 1; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; return mesh;

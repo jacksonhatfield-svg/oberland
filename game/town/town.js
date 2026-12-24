@@ -12,7 +12,7 @@ import { Smoke } from './smoke.js';
 export class Town {
   constructor(scene, terrain, buildings, lifts) {
     const fits = [buildings.fit, lifts.fit], all = (key) => fits.flatMap((f) => f[key]); this.group = new THREE.Group(); scene.add(this.group);
-    const pools = lightPools(all('lamps'), terrain), signs = artMesh(all('art')); this.group.add(pools, signs, artMesh(all('paint'), { blend: true })); signs.frustumCulled = false; signs.onBeforeRender = () => { pools.visible = shared.uNight.value > 0.02; }; // nothing to draw by day
+    const pools = lightPools(all('lamps'), all('decks'), terrain), signs = artMesh(all('art')); this.group.add(pools, signs, artMesh(all('paint'), { blend: true })); signs.frustumCulled = false; signs.onBeforeRender = () => { pools.visible = shared.uNight.value > 0.02; }; // nothing to draw by day
     this.solids = [{ walls: all('walls'), floors: [...all('floors'), ...buildings.covers.map((v) => { const y = (v[0][1] + v[1][1] + v[2][1]) / 3 + ROOF; return v.map(([x, , z]) => [x, y, z]); })] }]; this.crowd = all('crowd');
     /** Where no tree should stand: { x, z }. */
     this.spots = buildings.stops.stops.map(({ x, z }) => ({ x, z }));

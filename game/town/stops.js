@@ -8,7 +8,9 @@ const POSTERS = ['poster_murren', 'poster_alpabzug', 'poster_flying_day', 'poste
 
 /** Find room for the stops and build them. Returns [{ name, s, way, x, z }]: way 1 is up the valley. */
 export function busStops(B, fit) {
-  const T = B.terrain, road = valleyRoad(), p = {}, out = [];
+  const T = B.terrain, road = valleyRoad(), p = {}, out = [], near = (a) => STOPS.some(([, x, z]) => Math.abs(a[0] - x) < 90 && Math.abs(a[1] - z) < 90);
+  const reaches = B.brooks.flatMap(({ p: line }) => line.slice(1).map((b, i) => [line[i], b]).filter(([a, b]) => near(a) || near(b)));
+  const wet = (x, z) => reaches.some(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], f = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return (a[0] + dx * f - x) ** 2 + (a[1] + dz * f - z) ** 2 < 49; });
   STOPS.forEach(([name, x, z], i) => { for (const way of [1, -1]) {
     const mid = road.nearest(x, z) + way * 7, kerb = (s, off) => { road.at(s, p); return [p.x - p.tz * way * off, p.z + p.tx * way * off]; };
     // the edge of the road at each place along it, then the most level clear ground beside that edge
@@ -16,11 +18,11 @@ export function busStops(B, fit) {
     for (let d = -48; d <= 48; d += 4) for (const big of [true, false]) {
       const s = mid + d; if (s < 8 || s > road.length - 8) continue; let edge = 2; while (edge < 9 && B.roads(...kerb(s, edge)) > 70) edge += 0.5; if (edge > 7) continue;
       const wide = big ? 3 : 1.2, deep = big ? 3 : 1.2, off = edge + 0.5, y0 = T.height(...kerb(s, off)); let c = Math.abs(d) * 0.02 + (big ? 0 : 2.2), bad = false;
-      for (let u = -wide; u <= wide && !bad; u += wide / 2) for (let v = 0; v <= deep; v += deep / 3) { const [a, b] = kerb(s + u, off + v); if (B.occupied(a, b, 0.7) || v > 0.4 && B.roads(a, b) > 90) { bad = true; break; } c += Math.max(0, Math.abs(T.height(a, b) - y0) - 0.12) * 1.4; }
+      for (let u = -wide; u <= wide && !bad; u += wide / 2) for (let v = 0; v <= deep; v += deep / 3) { const [a, b] = kerb(s + u, off + v); if (B.occupied(a, b, 0.7) || wet(a, b) || v > 0.4 && B.roads(a, b) > 90) { bad = true; break; } c += Math.max(0, Math.abs(T.height(a, b) - y0) - 0.12) * 1.4; }
       if (!bad && c < cost) { cost = c; best = { s, off, big: big && c < 2.6 }; }
     }
     if (!best) continue; const { s, off, big } = best, [cx, cz] = kerb(s, off), yaw = Math.atan2(p.tz * way, -p.tx * way), ground = (u, v) => { const c = Math.cos(yaw), q = Math.sin(yaw); return T.height(cx + u * c - v * q, cz - u * q - v * c); }; // +z out to the road, v metres back from the kerb
-    const levels = [-2.6, 0, 2.6].flatMap((u) => [0, big ? 2.4 : 0.8].map((v) => ground(u, v))), y = (Math.max(...levels) + Math.min(...levels)) / 2 + 0.06, k = B.detailAt(cx, cz).kit, L = big ? 7.4 : 3.4;
+    const levels = [-2.6, 0, 2.6].flatMap((u) => [0, big ? 2.4 : 0.8].map((v) => ground(u, v))), y = Math.min(Math.max(...levels) + 0.08, Math.min(...levels) + 0.45), k = B.detailAt(cx, cz).kit, L = big ? 7.4 : 3.4;
     k.at(cx, y, cz, yaw).mat(PAVING, 0x9a958b, { rough: 0.9 }).box(0, -0.5, -1.35, L, 1.0, 2.7).mat(STONE, 0xa39c8f, { rough: 0.9 }).box(0, -0.49, 0.06, L + 0.1, 1.02, 0.16);
     const e = L / 2 - 0.55; k.mat(...iron).tube([e, 0, -0.35], [e, 2.95, -0.35], 0.035, 0.035, 8).mat(PAINT, 0xd9a900, { rough: 0.5 }).box(e, 2.62, -0.35, 0.04, 0.68, 0.5); // the sign faces along the road
     fit.pin(k, 'bus_stop', e + 0.024, 2.62, -0.35, Math.PI / 2, { snow: false }).pin(k, 'bus_stop', e - 0.024, 2.62, -0.35, -Math.PI / 2, { snow: false }).pin(k, 'bus_timetable', e, 1.45, -0.31, 0, { w: 0.42, snow: false, back: true, glow: 0.4 });

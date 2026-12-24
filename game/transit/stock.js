@@ -50,7 +50,7 @@ function bogie(k, z) {
 function settee(k, x, y, z, e, wide, hue) {
   k.mat(FABRIC, hue, { rough: 0.95, snow: false }); for (const s of [-1, 1]) k.box(x + s * wide * 0.25, y - 0.07, z, wide * 0.485, 0.15, 0.48).box(x + s * wide * 0.25, y + 0.32, z + e * 0.25, wide * 0.47, 0.6, 0.1);
   k.mat(FABRIC, 0xd8cfb8, { rough: 0.95, snow: false }); for (const s of [-1, 1]) k.box(x + s * wide * 0.25, y + 0.62, z + e * 0.25, wide * 0.36, 0.17, 0.125); // linen over the headrests
-  k.mat(...shellGrey).box(x, y + 0.3, z + e * 0.31, wide, 0.86, 0.03); for (const s of [-1, 1]) k.box(x + s * wide * 0.5, y + 0.14, z + e * 0.04, 0.045, 0.05, 0.42).box(x + s * wide * 0.5, y + 0.02, z + e * 0.2, 0.04, 0.26, 0.07);
+  k.mat(...panel).box(x, y + 0.3, z + e * 0.31, wide, 0.86, 0.03).mat(...shellGrey); for (const s of [-1, 1]) k.box(x + s * wide * 0.5, y + 0.14, z + e * 0.04, 0.045, 0.05, 0.42).box(x + s * wide * 0.5, y + 0.02, z + e * 0.2, 0.04, 0.26, 0.07);
 }
 
 export function coach() {
@@ -63,7 +63,7 @@ export function coach() {
   for (const s of [-1, 1]) { const q = [[s * 0.42, 3.13, -6.5], [s * 1.12, 3.02, -6.5], [s * 1.12, 3.02, 6.5], [s * 0.42, 3.13, 6.5]]; k.mat(...cream).quad(...(s > 0 ? q : q.reverse())).mat(...lit).box(s * 0.44, 3.1, 0, 0.09, 0.035, 9.6); }
   k.mat(...ash).quad([-0.42, 3.13, -6.5], [0.42, 3.13, -6.5], [0.42, 3.13, 6.5], [-0.42, 3.13, 6.5]).mat(...panel); for (let i = -3; i <= 2; i++) for (const s of [-1, 1]) k.beam([s * 0.4, 3.12, (i + 0.5) * 1.75], [s * 1.14, 3.0, (i + 0.5) * 1.75], 0.05, 0.05);
   for (const s of [-1, 1]) {
-    const q = [[s * 1.25, FLOOR, -4.4], [s * 1.25, FLOOR, 4.4], [s * 1.25, 1.82, 4.4], [s * 1.25, 1.82, -4.4]]; k.mat(...panel).quad(...(s > 0 ? q.reverse() : q)).box(s * 1.21, 1.83, 0, 0.12, 0.035, 8.8).box(s * 1.18, 2.85, 0, 0.09, 0.07, 8.8).mat(...dark).box(s * 1.235, FLOOR + 0.06, 0, 0.04, 0.12, 8.8);
+    const q = [[s * 1.25, FLOOR, -4.4], [s * 1.25, FLOOR, 4.4], [s * 1.25, 1.82, 4.4], [s * 1.25, 1.82, -4.4]]; k.mat(...panel).quad(...(s > 0 ? q.reverse() : q)).box(s * 1.235, 1.83, 0, 0.17, 0.035, 8.8).box(s * 1.18, 2.85, 0, 0.09, 0.07, 8.8).mat(...dark).box(s * 1.235, FLOOR + 0.06, 0, 0.04, 0.12, 8.8);
     for (let i = -3; i <= 2; i++) k.mat(...panel).box(s * 1.215, 2.33, (i + 0.5) * 1.75, 0.06, 1.0, 0.2).mat(...brass).beam([s * 1.2, 2.72, (i + 0.5) * 1.75], [s * 0.86, 2.78, (i + 0.5) * 1.75], 0.025);
     k.mat(MESH, 0xc2a05a, { rough: 0.4, snow: false }).box(s * 1.02, 2.77, 0, 0.32, 0.015, 8.75).mat(...brass).box(s * 0.86, 2.8, 0, 0.025, 0.05, 8.75);
     for (const e of [-1, 1]) { k.mat(...panel).box(s * 0.85, 2.0, e * 4.49, 0.78, 1.96, 0.05).mat(...brass).tube([s * 0.44, FLOOR, e * 4.49], [s * 0.44, 3.1, e * 4.49], 0.02, 0.02, 6, false); }
@@ -102,12 +102,13 @@ export function funicularCar() {
   k.mat(...ash).quad([-0.7, 3.3, -3.8], [0.7, 3.3, -3.8], [0.7, 3.3, 3.8], [-0.7, 3.3, 3.8]).mat(...lit).box(0, 3.27, 0, 0.12, 0.035, 6.6); for (const e of [-1, 1]) for (const s of [-1, 1]) k.box(s * 0.7, 1.2, e * 3.95, 0.24, 0.16, 0.08);
   for (const s of [-1, 1]) {
     const q = [[s * 1.26, 0.6, -3.8], [s * 1.26, 0.6, 3.8], [s * 1.26, 1.79, 3.8], [s * 1.26, 1.79, -3.8]]; k.mat(...panel).quad(...(s > 0 ? q.reverse() : q)).box(s * 1.21, 1.81, 0, 0.12, 0.04, 7.5).box(s * 1.16, 2.88, 0, 0.1, 0.07, 7.5).box(s * 0.71, 3.31, 0, 0.05, 0.1, 7.5);
-    for (let i = -1; i <= 1; i++) k.mat(...panel).box(s * 1.21, 2.34, i * 1.88, 0.06, 1.05, 0.16).beam([s * 1.1, 3.1, i * 1.88], [s * 0.72, 3.34, i * 1.88], 0.09, 0.05); k.mat(...brass).tube([s * 0.42, 2.98, -3.5], [s * 0.42, 2.98, 3.5], 0.018, 0.018, 6, false);
+    for (let i = -1; i <= 1; i++) k.mat(...panel).box(s * 1.21, 2.34, i * 1.88, 0.06, 1.05, 0.16).beam([s * 1.1, 3.1, i * 1.88], [s * 0.72, 3.34, i * 1.88], 0.09, 0.05);
   }
   warp(k, from, shear);
   for (let i = 0; i < TIERS; i++) { // level floors like broad stairs, a bench either side of the gangway on each
     from = k.count; k.mat(...lino).box(0, -0.05, 0, 2.5, 0.1, 1.66).box(0, -0.45, -0.8, 2.5, 0.8, 0.06).mat(...brass).box(0, 0.005, 0.8, 2.44, 0.03, 0.05);
-    for (const s of [-1, 1]) { settee(k, s * 0.72, 0.46, -0.44, -1, 0.94, 0x8a3428); k.mat(...shellGrey).box(s * 0.72, 0.17, -0.5, 0.6, 0.34, 0.28).mat(...brass).tube([s * 0.24, 0, -0.62], [s * 0.24, 1.85, -0.62], 0.018, 0.018, 6, false).tube([s * 0.3, 1.18, -0.76], [s * 1.16, 1.18, -0.76], 0.016, 0.016, 6, false); }
+    if (i % 3 === 0) k.tube([0, 0, -0.62], [0, 1.85, -0.62], 0.018, 0.018, 6, false);
+    for (const s of [-1, 1]) { settee(k, s * 0.72, 0.46, -0.44, -1, 0.94, 0x8a3428); k.mat(...shellGrey).box(s * 0.72, 0.17, -0.5, 0.6, 0.34, 0.28).mat(...brass).tube([s * 0.3, 1.18, -0.76], [s * 1.16, 1.18, -0.76], 0.016, 0.016, 6, false); }
     const c = tier(i); warp(k, from, new THREE.Matrix4().makeRotationX(RISE).setPosition(c[0], c[1], c[2]));
   }
   for (const z of [-FUNICULAR.bogie, FUNICULAR.bogie]) bogie(k, z); k.mat(...dark); k.box(0, 0.72, 0, 1.9, 0.24, 7);
