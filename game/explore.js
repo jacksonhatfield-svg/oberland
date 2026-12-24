@@ -9,6 +9,7 @@ import { Ghost, Tape } from './explore/ghost.js';
 import { Descent } from './explore/descent.js';
 import { Skims } from './explore/skims.js';
 import { Lessons } from './explore/lessons.js';
+import { Checkpoint } from './explore/checkpoint.js';
 
 const LOOK = 0.2, NEAR_GROUND = 60, OWN_WAY = 120, SEE_GATES = 280, AT_START = 8, LOST = 900; // seconds between looks for a stamp; metres, of which OWN_WAY is how far you must have come since being put somewhere
 const MEDALS = ['gold', 'silver', 'bronze'];
@@ -20,10 +21,10 @@ export class Explore {
   constructor(game, data, scene) {
     this.game = game; const { terrain } = game, height = (x, z) => terrain.height(x, z), got = read('stamps'), times = read('times');
     this.stamps = STAMPS.map((s) => ({ ...s, y: height(s.x, s.z), got: typeof got[s.id] === 'string' ? got[s.id] : null }));
-    this.lines = LINES.map((l) => { const t = times[l.id], best = Number.isFinite(t?.best) && t.best > 0 ? t.best : null, end = l.gates[l.gates.length - 1]; return { ...l, y: height(l.start.x, l.start.z), drop: height(l.start.x, l.start.z) - (end[3] ?? height(end[0], end[1])), best, splits: best && Array.isArray(t.splits) ? t.splits : null, medal: best ? medalFor(l, best) : null }; });
+    this.lines = LINES.map((l) => { const t = times[l.id], best = Number.isFinite(t?.best) && t.best > 0 ? t.best : null, end = l.gates[l.gates.length - 1]; return { ...l, y: height(l.start.x, l.start.z), drop: height(l.start.x, l.start.z) - (end[3] ?? height(end[0], end[1])), best, on: best && typeof t.on === 'string' ? t.on : null, splits: best && Array.isArray(t.splits) ? t.splits : null, medal: best ? medalFor(l, best) : null }; });
     const d = read('descent'); this.record = Number.isFinite(d.score) && d.top && Number.isFinite(d.top.x + d.top.z + d.top.yaw) ? d : null;
     this.gates = new Gates(scene, terrain, this.lines); this.ghost = new Ghost(scene); this.tape = new Tape(); this.old = new Tape(); this.raced = false;
-    this.fall = new Descent(); this.skims = new Skims(); this.lessons = new Lessons(game); this.active = null; this.run = null; this.prompt = null; this.lesson = null; this.lookT = 0; this.moved = 0; this.placing = false; this.origin = { x: 0, y: 0, z: 0 }; this.height = height;
+    this.fall = new Descent(); this.skims = new Skims(); this.lessons = new Lessons(game); this.active = null; this.run = null; this.prompt = null; this.lesson = null; this.lookT = 0; this.moved = 0; this.placing = false; this.origin = { x: 0, y: 0, z: 0 }; this.height = height; this.checkpoint = new Checkpoint(game, scene, this.stamps, height);
     const on = (type, fn) => game.events.on(type, fn), stopped = (why) => { if (this.active) { game.hud.toast(why); this.stop(); } };
     on('spawn', () => { this.moved = 0; this.skims.drop(); this.fall.begin(game.player, this._total()); if (this.active && !this.placing) { const { start } = this.active, p = game.player.pos; if (Math.hypot(p.x - start.x, p.z - start.z) < 5) this._ready(this.active); else this.stop(); } });
     on('rewind', ({ seconds }) => { this.fall.back(game.player.pos.y); this.skims.back(seconds, game.player.sport === 'wingsuit' && !game.player.onGround); });
@@ -53,9 +54,9 @@ export class Explore {
     const { run, active } = this, i = run.next - 1, was = active.splits?.[i]; while (this.splits.length < run.next) this.splits.push(+run.time.toFixed(2)); this.gates.aim(run.next); this.game.events.emit('gate', { index: i, delta: was == null ? null : run.time - was, missed: what === 'miss' });
   }
   _finish() {
-    const { game, active: l, run } = this, i = this.lines.indexOf(l), time = +run.time.toFixed(2), previous = l.best, better = previous == null || time < previous, { best: trick, ...ride } = game.hud.run.summary();
-    if (better) { l.best = time; l.splits = this.splits; l.medal = medalFor(l, time); const all = read('times'); all[l.id] = { best: time, splits: this.splits }; save('times', JSON.stringify(all)); save(`ghost.${l.id}`, this.tape.toText()); }
-    this.active = this.run = null; this.ghost.hide(); this.last = l; game.events.emit('line', { ...ride, id: l.id, name: l.name, time, previous, best: trick, medal: medalFor(l, time), medals: l.medals, missed: run.missed, next: this.lines[(i + 1) % this.lines.length].id });
+    const { game, active: l, run } = this, i = this.lines.indexOf(l), time = +run.time.toFixed(2), previous = l.best, better = previous == null || time < previous, { best: trick, ...ride } = game.hud.run.summary(), on = game.world.pair?.[game.player.sport] || null;
+    if (better) { l.best = time; l.splits = this.splits; l.on = on; l.medal = medalFor(l, time); const all = read('times'); all[l.id] = { best: time, splits: this.splits, on }; save('times', JSON.stringify(all)); save(`ghost.${l.id}`, this.tape.toText()); }
+    this.active = this.run = null; this.ghost.hide(); this.last = l; game.events.emit('line', { ...ride, id: l.id, name: l.name, time, previous, best: trick, medal: medalFor(l, time), medals: l.medals, missed: run.missed, on, next: this.lines[(i + 1) % this.lines.length].id });
   }
   _landed() {
     const { game, fall } = this, { best: trick, ...ride } = game.hud.run.summary(), score = fall.score(this._total()), previous = this.record?.score ?? null, chain = fall.chain.filter((c) => c.drop >= 15).map((c) => ({ sport: c.sport, drop: Math.round(c.drop) }));
@@ -81,6 +82,7 @@ export class Explore {
   /** After every fixed physics step. */
   step(p, dt, inp) {
     this.moved += p.vel.length() * dt; if ((this.lookT -= dt) <= 0) { this.lookT = LOOK; if (this.moved > OWN_WAY && !(p.sport === 'supersonic' && p.vel.lengthSq() > 900)) this._stamps(p.pos); }
+    this.checkpoint.step(p, dt);
     const { riding } = this.game.world; if (riding) { this.prompt = this.lesson = null; if (riding.kind !== 'seat') this.fall.break(); return; } // a beer on the way down is allowed
     this.skims.step(p, dt); const { run } = this; this.lesson = null;
     if (run && this.wrong) { this.game.hud.toast('Line stopped, you changed sport'); return this.stop(); } // judged here, since travelling changes the sport too
@@ -90,11 +92,11 @@ export class Explore {
       const g = this.active.gates[run.next]; if (Math.hypot(p.pos.x - g[0], p.pos.z - g[1]) > LOST) { this.game.hud.toast('Line stopped, the next gate is far behind'); this.stop(); } return;
     }
     if (this.fall.step(p, dt, this._total())) return this._landed();
-    this._browse(p, inp); if (inp && !this.game.scripted) this.lesson = this.lessons.step(p, dt, inp);
+    this._browse(p, inp); this.prompt ||= this.checkpoint.prompt; if (inp && !this.game.scripted) this.lesson = this.lessons.step(p, dt, inp);
   }
   /** Once per drawn frame. */
-  update() {
-    this.gates.sway(shared.uTime.value); const { run } = this;
+  update(dt, view, camera) {
+    this.checkpoint.update(dt, camera); this.gates.sway(shared.uTime.value); const { run } = this;
     if (run && this.raced) this.ghost.show(this.old, run.going ? run.time : 0, this.origin, this.game.view.pos); else this.ghost.hide();
   }
 }

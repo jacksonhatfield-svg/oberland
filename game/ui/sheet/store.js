@@ -32,6 +32,8 @@ export class SheetStore {
   }
   /** Say what a view needs, most important first. This replaces what it asked for before; the view on screen goes first. */
   request(view, list) { this.queues.delete(view); if (list.length) this.queues.set(view, list); this._next(); }
+  /** One square of ground cut anywhere, for the minimap: `from` is what drawPart() takes. It goes straight to `done(bitmap, from)` and is not kept. */
+  part(from, done) { if (!this.ready) return false; this.taker = done; this.worker.postMessage({ type: 'part', snow: this.snow, ...from }); return true; }
   _next() {
     while (this.ready && this.busy < 2) {
       let from = null; for (const [view, list] of this.queues) if (list.length && (!from || view.visible)) from = list;
@@ -42,6 +44,7 @@ export class SheetStore {
   }
   _receive(m) {
     if (m.type === 'ready') { this.ready = true; this.stats.prepare = m.ms; this.changed(); return; }
+    if (m.type === 'part') return this.taker(m.bitmap, m);
     this.busy--; this.asked.delete(m.key); this.stats.squares++; this.stats.ms += m.ms;
     this.squares.get(m.key)?.bitmap.close(); this.squares.delete(m.key); this.squares.set(m.key, { bitmap: m.bitmap, snow: m.snow });
     for (const [key, old] of this.squares) { if (this.squares.size <= KEEP) break; old.bitmap.close(); this.squares.delete(key); }

@@ -28,6 +28,7 @@ import { Photo } from './ui/photo.js';
 import { Particles } from './particles.js';
 import { GameAudio } from './audio.js';
 import { Ui } from './ui/index.js';
+import { Minimap } from './ui/minimap.js';
 import { SPORTS, sportById, initWorld, afterStep, rewind } from './sports/index.js';
 import { Fx } from './fx.js';
 import { Hero } from './hero.js';
@@ -134,6 +135,7 @@ async function run(host, params, game, data, need) {
   const village = (game.village = new Village(scene, world, data, game)); await built(0.05);
   const life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
+  const minimap = new Minimap(hud.hud.nook, game);
   await built(0.03);
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();
@@ -357,7 +359,7 @@ async function run(host, params, game, data, need) {
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     terrain.update(camera); trees.update(camera.position, frustum, view.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, view, camera); weather.update(worldDt, time, view, camera);
     particles.update(worldDt, sky); fx.update(worldDt, view, world, sky, camera); hero.update(worldDt, view); sky.update(worldDt, view.pos, time, world.collision);
-    if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
+    if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); minimap.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, and nobody is watching a window that is not in front: draw less and let the machine cool
     const lazy = !game.scripted ? (state === 'paused' && hud.sub !== 'shop' ? 0.066 : state !== 'playing' && state !== 'loading' && !document.hasFocus() ? 0.12 : 0) : 0;

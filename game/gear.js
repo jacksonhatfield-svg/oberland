@@ -2,6 +2,7 @@
 // One material and one small painted atlas serve all of it. Vertex colour alpha carries roughness; above 1 means bare metal.
 import * as THREE from 'three';
 import { patchLit } from './lighting.js';
+import { SKIS, BOARDS, outer, inner, pairById } from './pairs.js';
 
 export const RED = 0xb8281c, INK = 0x1c232d, BONE = 0xe4dccb, SLATE = 0x39434f, STEEL = 0xaab0b6, BLACK = 0x101215, CARBON = 0x23272c;
 const V = THREE.Vector3, _c = new THREE.Color(), _a = new V(), _b = new V(), _d = new V();
@@ -69,17 +70,49 @@ const lit = (map, key, extra = {}) => patchLit(new THREE.MeshStandardMaterial({ 
   key, fragmentRough: 'roughnessFactor = clamp( vColor.a > 1.0 ? vColor.a - 1.0 : vColor.a, 0.08, 1.0 );', fragmentNormal: 'metalnessFactor = vColor.a > 1.0 ? 1.0 : 0.0;' });
 
 // ---- skis and board share a lofted deck: topsheet, coloured sidewall, steel edge and base
-function deck(b, { len, nose, tail, waist, tip, end, rocker, thick, top, base, side, mount = 0 }) {
-  const half = len / 2, N = 34, Z = (v) => -half + v * len + mount;
-  const w = (v) => { const s = v * 2 - 1, e = s > 0 ? (1 - v) * len / nose : v * len / tail, cut = s > 0 ? waist + (tip - waist) * s ** 1.8 : waist + (end - waist) * (-s) ** 1.8; return cut * (e < 1 ? Math.sqrt(Math.max(0, 1 - (1 - e) ** 2.4)) : 1); };
+function deck(b, pair, { thick, top, base, side, mount = 0 }) {
+  const len = pair.len / 100, { rocker, fork } = pair, N = 34, Z = (v) => (v - 0.5) * len + mount, w = (v) => outer(pair, v), n = (v) => inner(pair, v);
   const y = (v) => { const s = Math.abs(v * 2 - 1), k = Math.max(0, s - 0.68) / 0.32; return k ** 2.1 * (v > 0.5 ? rocker[0] : rocker[1]) + (1 - Math.min(1, s / 0.68) ** 2) * 0.004; };
   const ease = (v) => { const a = v * 2 - 1; return 0.5 + 0.5 * Math.sign(a) * (1 - (1 - Math.abs(a)) ** 1.5); }; // more sections near the rounded ends
-  b.grid(N, 2, (u, k) => { const v = ease(u); return [w(v) * (1 - 2 * k) * 0.97, y(v) + thick + (k === 0.5 ? 0.0015 : 0), Z(v)]; }, 0xffffff, 0.32, { uv: (u, k) => place(top, ease(u), k), flip: true });
-  b.grid(N, 1, (u, k) => { const v = ease(u); return [w(v) * (2 * k - 1), y(v), Z(v)]; }, 0xffffff, 0.35, { uv: base ? (u, k) => place(base, ease(u), k) : undefined, tint: base ? undefined : () => INK, flip: true });
+  const on = (rect, v, x) => place(rect, v, w(v) > 1e-4 ? 0.5 - x / w(v) / 2 : 0.5); // the picture follows the edges, so nothing on it is cut off at the waist
+  for (const [from, to] of fork ? [[0, 0.5], [0.5, 1]] : [[0, 1]]) { // a split tail is two halves with a gap between them
+    const cells = fork ? 1 : 2, half = (k) => from + (to - from) * k, edge = (v, k, wide) => { const a = 1 - 2 * k, o = w(v) * wide; return fork ? (from ? -1 : 1) * (Math.abs(a) < 1e-6 ? n(v) : o) : a * o; };
+    b.grid(N, cells, (u, k) => { const v = ease(u), q = half(k); return [edge(v, q, 0.97), y(v) + thick + (Math.abs(q - 0.5) < 1e-6 ? 0.0015 : 0), Z(v)]; }, 0xffffff, 0.32, { uv: (u, k) => { const v = ease(u); return on(top, v, edge(v, half(k), 0.97)); }, flip: true });
+    b.grid(N, 1, (u, k) => { const v = ease(u), q = half(1 - k); return [edge(v, q, 1), y(v), Z(v)]; }, 0xffffff, 0.35, { uv: base ? (u, k) => { const v = ease(u); return on(base, v, edge(v, half(k), 1)); } : undefined, tint: base ? undefined : () => INK, flip: true });
+  }
   for (const s of [1, -1]) {
     b.grid(N, 1, (u, k) => { const v = ease(u); return [s * w(v) * (k ? 1 : 0.97), y(v) + (k ? 0.004 : thick), Z(v)]; }, side, 0.45, { flip: s < 0 });
     b.grid(N, 1, (u, k) => { const v = ease(u); return [s * w(v), y(v) + (k ? 0 : 0.004), Z(v)]; }, STEEL, 1.28, { flip: s < 0 });
+    if (fork) b.grid(4, 1, (u, k) => { const v = (u * fork[0]) / len; return [s * n(v), y(v) + (k ? 0 : thick), Z(v)]; }, side, 0.45, { flip: s > 0 }).grid(1, 1, (u, k) => [s * (n(0) + (w(0) - n(0)) * u), y(0) + (k ? 0 : thick), Z(0)], side, 0.45, { flip: s > 0 });
   }
+}
+
+/** One ski with its binding. It hangs from the boot sole: the origin is under the ankle and the snow is SKI_STAND below it. */
+function skiGeometry(pair) {
+  const b = new Builder(), wide = pair.waist / 1000 * 0.69, race = pair.binding === 'race'; deck(b, pair, { thick: 0.016, top: RECT.ski, side: RED, mount: 0.09 });
+  if (pair.binding === 'touring') { // pins at the toe, a turning post at the heel, and the hook that holds the skin at the tail
+    b.box(0, 0.024, 0.2, 0.05, 0.016, 0.1, BLACK, 0.5); for (const x of [0.034, -0.034]) b.box(x, 0.046, 0.21, 0.012, 0.036, 0.03, RED, 0.35).box(x * 0.86, 0.058, 0.21, 0.012, 0.008, 0.012, STEEL, 1.3);
+    b.box(0, 0.034, 0.262, 0.018, 0.012, 0.05, STEEL, 1.3).box(0, 0.024, -0.16, 0.05, 0.016, 0.1, BLACK, 0.5).box(0, 0.056, -0.165, 0.036, 0.052, 0.046, RED, 0.35).box(0, 0.066, -0.13, 0.022, 0.008, 0.032, STEEL, 1.3).box(0, 0.024, -(pair.len / 200) + 0.09 + 0.03, 0.034, 0.014, 0.04, STEEL, 1.3);
+  } else {
+    b.box(0, 0.028, 0.055, wide, race ? 0.03 : 0.024, race ? 0.5 : 0.3, race ? BONE : BLACK, 0.5);
+    b.box(0, 0.058, 0.232, 0.06, 0.05, 0.07, RED, 0.35).box(0, 0.075, 0.2, 0.046, 0.022, 0.05, STEEL, 1.3); // toe piece
+    b.box(0, 0.06, -0.128, 0.062, 0.06, 0.09, RED, 0.35).box(0, 0.105, -0.115, 0.034, 0.05, 0.032, BLACK, 0.4).box(0, 0.082, -0.18, 0.03, 0.018, 0.06, STEEL, 1.3); // heel piece
+  }
+  return b.build().translate(0, -SKI_STAND, 0);
+}
+
+/** A snowboard with its bindings: long axis x, origin midway between the boot soles. */
+function boardGeometry(pair) {
+  const d = new Builder(); deck(d, pair, { thick: 0.013, top: RECT.board, base: RECT.base, side: BONE });
+  const b = new Builder(), turn = (B, a) => { const c = Math.cos(a), s = Math.sin(a); for (const arr of [B.p, B.n]) for (let i = 0; i < arr.length; i += 3) { const x = arr[i], z = arr[i + 2]; arr[i] = c * x + s * z; arr[i + 2] = -s * x + c * z; } return B; };
+  const join = (B, dx) => { const o = b.p.length / 3; for (let i = 0; i < B.p.length; i += 3) b.p.push(B.p[i] + dx, B.p[i + 1], B.p[i + 2]); b.n.push(...B.n); b.c.push(...B.c); b.uv.push(...B.uv); for (const i of B.i) b.i.push(i + o); };
+  join(turn(d, Math.PI / 2), 0);
+  for (const s of [1, -1]) { const k = new Builder();
+    k.box(0, 0.026, 0.05, 0.105, 0.022, 0.25, BLACK, 0.55); for (const x of [0.055, -0.055]) k.box(x, 0.05, 0.03, 0.012, 0.055, 0.2, BLACK, 0.5);
+    k.grid(10, 5, (u, v) => { const a = (u - 0.5) * 2.5, r = 0.063 - v * 0.004; return [Math.sin(a) * r * (1 - v * 0.25), 0.05 + v * 0.215 * (1 - 0.18 * Math.abs(u - 0.5) * 2), -0.036 - Math.cos(a) * r + v * 0.042]; }, INK, 0.4).grid(10, 5, (u, v) => { const a = (u - 0.5) * 2.5, r = 0.071 - v * 0.004; return [Math.sin(a) * r * (1 - v * 0.25), 0.05 + v * 0.218 * (1 - 0.18 * Math.abs(u - 0.5) * 2), -0.036 - Math.cos(a) * r + v * 0.042]; }, INK, 0.4, { flip: true });
+    for (const [z, y, r] of [[0.035, 0.115, 0.078], [0.15, 0.07, 0.064]]) for (const f of [false, true]) k.grid(10, 1, (u, v) => { const a = u * Math.PI; return [Math.cos(a) * 0.064, 0.055 + Math.sin(a) * (y - 0.02) * (r / 0.078), z + (v - 0.5) * 0.034 + Math.sin(a) * 0.012]; }, f ? BLACK : RED, 0.55, { flip: f });
+    join(turn(k, s > 0 ? BOARD_ANGLE[0] : BOARD_ANGLE[1]), s * BOARD_STANCE); }
+  return b.build().translate(0, -BOARD_STAND, 0);
 }
 
 export function buildGear() {
@@ -87,14 +120,10 @@ export function buildGear() {
   const mesh = (b, m = mat) => { const o = new THREE.Mesh(b.build ? b.build() : b, m); o.castShadow = o.receiveShadow = true; return o; };
   const gear = { materials: [mat, soft], atlas };
 
-  // skis hang from the boot sole: the origin is under the ankle and the snow is SKI_STAND below it
-  const ski = () => { const b = new Builder();
-    deck(b, { len: 1.78, nose: 0.17, tail: 0.075, waist: 0.0475, tip: 0.066, end: 0.059, rocker: [0.115, 0.032], thick: 0.016, top: RECT.ski, side: RED, mount: 0.09 });
-    b.box(0, 0.028, 0.055, 0.058, 0.024, 0.3, BLACK, 0.5); // plate
-    b.box(0, 0.058, 0.232, 0.06, 0.05, 0.07, RED, 0.35).box(0, 0.075, 0.2, 0.046, 0.022, 0.05, STEEL, 1.3); // toe piece
-    b.box(0, 0.06, -0.128, 0.062, 0.06, 0.09, RED, 0.35).box(0, 0.105, -0.115, 0.034, 0.05, 0.032, BLACK, 0.4).box(0, 0.082, -0.18, 0.03, 0.018, 0.06, STEEL, 1.3); // heel piece
-    const o = mesh(b); o.geometry.translate(0, -SKI_STAND, 0); return o; };
-  gear.skiL = ski(); gear.skiR = ski();
+  const built = new Map(), shape = (id) => { if (!built.has(id)) { const p = pairById(id); built.set(id, (SKIS.includes(p) ? skiGeometry : boardGeometry)(p)); } return built.get(id); };
+  gear.skiL = mesh(shape(SKIS[0].id)); gear.skiR = mesh(shape(SKIS[0].id)); gear.board = mesh(shape(BOARDS[0].id));
+  /** Put another pair of skis or another board on. The shapes are built once and kept. */
+  gear.use = (ski, board) => { gear.skiL.geometry = gear.skiR.geometry = shape(ski); gear.board.geometry = shape(board); };
   const boot = () => { const b = new Builder(), S = [[-0.098, 0.036, 0.1], [-0.088, 0.05, 0.108], [-0.04, 0.056, 0.118], [0.02, 0.058, 0.118], [0.07, 0.058, 0.09], [0.13, 0.057, 0.07], [0.185, 0.053, 0.058], [0.214, 0.043, 0.046], [0.226, 0.03, 0.036]];
     b.loft(S.length - 1, (v) => { const [z, w, h] = S[Math.round(v * (S.length - 1))]; return { at: [0, h * 0.66 + 0.004, z], r: [w, h * 0.66] }; }, BONE, 0.32, { seg: 18, sq: 2.8, tint: (u, v) => (Math.sin(u * Math.PI * 2) < -0.35 ? INK : undefined) });
     for (const [z, y, w] of [[0.035, 0.137, 0.062], [0.1, 0.098, 0.06], [0.152, 0.082, 0.056]]) b.box(0.004, y, z, w * 1.55, 0.008, 0.017, RED, 0.35).box(0.05, y - 0.022, z, 0.022, 0.034, 0.02, STEEL, 1.3);
@@ -107,18 +136,6 @@ export function buildGear() {
     return mesh(b); };
   gear.poleL = pole(); gear.poleR = pole();
 
-  { // snowboard: long axis x, origin midway between the boot soles
-    const d = new Builder(); deck(d, { len: 1.57, nose: 0.2, tail: 0.2, waist: 0.126, tip: 0.152, end: 0.15, rocker: [0.085, 0.08], thick: 0.013, top: RECT.board, base: RECT.base, side: BONE });
-    const b = new Builder(), turn = (B, a) => { const c = Math.cos(a), s = Math.sin(a); for (const arr of [B.p, B.n]) for (let i = 0; i < arr.length; i += 3) { const x = arr[i], z = arr[i + 2]; arr[i] = c * x + s * z; arr[i + 2] = -s * x + c * z; } return B; };
-    const join = (B, dx) => { const o = b.p.length / 3; for (let i = 0; i < B.p.length; i += 3) b.p.push(B.p[i] + dx, B.p[i + 1], B.p[i + 2]); b.n.push(...B.n); b.c.push(...B.c); b.uv.push(...B.uv); for (const i of B.i) b.i.push(i + o); };
-    join(turn(d, Math.PI / 2), 0);
-    for (const s of [1, -1]) { const k = new Builder();
-      k.box(0, 0.026, 0.05, 0.105, 0.022, 0.25, BLACK, 0.55); for (const x of [0.055, -0.055]) k.box(x, 0.05, 0.03, 0.012, 0.055, 0.2, BLACK, 0.5);
-      k.grid(10, 5, (u, v) => { const a = (u - 0.5) * 2.5, r = 0.063 - v * 0.004; return [Math.sin(a) * r * (1 - v * 0.25), 0.05 + v * 0.215 * (1 - 0.18 * Math.abs(u - 0.5) * 2), -0.036 - Math.cos(a) * r + v * 0.042]; }, INK, 0.4).grid(10, 5, (u, v) => { const a = (u - 0.5) * 2.5, r = 0.071 - v * 0.004; return [Math.sin(a) * r * (1 - v * 0.25), 0.05 + v * 0.218 * (1 - 0.18 * Math.abs(u - 0.5) * 2), -0.036 - Math.cos(a) * r + v * 0.042]; }, INK, 0.4, { flip: true });
-      for (const [z, y, r] of [[0.035, 0.115, 0.078], [0.15, 0.07, 0.064]]) for (const f of [false, true]) k.grid(10, 1, (u, v) => { const a = u * Math.PI; return [Math.cos(a) * 0.064, 0.055 + Math.sin(a) * (y - 0.02) * (r / 0.078), z + (v - 0.5) * 0.034 + Math.sin(a) * 0.012]; }, f ? BLACK : RED, 0.55, { flip: f });
-      join(turn(k, s > 0 ? BOARD_ANGLE[0] : BOARD_ANGLE[1]), s * BOARD_STANCE); }
-    gear.board = mesh(b); gear.board.geometry.translate(0, -BOARD_STAND, 0);
-  }
 
   { // freeride pack, in the frame of the upper spine bone
     const b = new Builder(); b.loft(7, (v) => { const k = Math.sin(Math.PI * (0.1 + 0.8 * v)) ** 0.35; return { at: [0, -0.3 + v * 0.45, -0.205 - 0.03 * Math.sin(v * Math.PI) + (v - 0.5) * 0.03], r: [0.138 * k, 0.062 * k + 0.012] }; }, INK, 0.72, { axis: 'y', seg: 20, sq: 3.2, tint: (u, v) => (v > 0.76 ? RED : undefined) });
