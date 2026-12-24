@@ -3,45 +3,57 @@ import { PLACES, nearestPlace } from '../places.js';
 import { SPORTS } from '../sports/index.js';
 import { Sheet } from './sheet/view.js';
 import { arm, el, metres, namePlate } from './dom.js';
+import { minutes } from './screens.js';
 
 const minor = (s) => (s < 0.2 ? 50 : s < 0.33 ? 40 : 20), nameOf = (id) => SPORTS.find((s) => s.id === id)?.name || '';
 const LEGEND = [
-  ['Place you can go to', '<path d="M20 3l8 8-8 8-8-8z" fill="#FFCB05" stroke="#111"/>'], ['Your last run', '<path d="M1 11h38" stroke="#C8007A" stroke-width="4"/>'], ['Railway', '<path d="M1 11h38M5 7v8M12 7v8M19 7v8M26 7v8M33 7v8" stroke="#D8232A" stroke-width="1.6"/>'],
-  ['Lift or cable car', '<path d="M1 11h38" stroke="#111"/><path d="M6 11h.01M15 11h.01M24 11h.01M33 11h.01" stroke="#111" stroke-width="5" stroke-linecap="round"/>'], ['Road', '<path d="M1 11h38" stroke="#111" stroke-width="2"/>'], ['Stream', '<path d="M1 12c7-6 12 4 19 0s12-5 19-1" fill="none" stroke="#267FC7" stroke-width="2"/>'],
-  ['Contours', '<path d="M1 7c12-3 24 2 38-1M1 12c12-3 24 2 38-1M1 17c12-3 24 2 38-1" fill="none" stroke="#B0743C" stroke-width="1.3"/>'], ['Contours on snow', '<path d="M1 7c12-3 24 2 38-1M1 12c12-3 24 2 38-1M1 17c12-3 24 2 38-1" fill="none" stroke="#468CBE" stroke-width="1.3"/>'],
-  ['Rock', '<path d="M3 4l3 13M9 5l2 12M15 3l3 13M21 5l2 12M27 4l3 13M33 5l3 12" stroke="#4E4A4D"/>'], ['Forest', '<path d="M1 4h38v14H1z" fill="#C4DBAA"/>'],
+  ['Place', '<path d="M20 3l8 8-8 8-8-8z" fill="#FFCB05" stroke="#111"/>'], ['Railway', '<path d="M1 11h38M5 7v8M12 7v8M19 7v8M26 7v8M33 7v8" stroke="#D8232A" stroke-width="1.6"/>'], ['Stamp', '<circle cx="20" cy="11" r="6" fill="#fff" stroke="#5A2F70" stroke-width="2"/>'], ['Lift', '<path d="M1 11h38" stroke="#111"/><path d="M6 11h.01M15 11h.01M24 11h.01M33 11h.01" stroke="#111" stroke-width="5" stroke-linecap="round"/>'],
+  ['Found', '<circle cx="20" cy="11" r="7" fill="#5A2F70" stroke="#fff"/>'], ['Your last run', '<path d="M1 11h38" stroke="#C8007A" stroke-width="4"/>'], ['Timed line', '<path d="M15 20V2h12l-3 4.5 3 4.5H16" fill="#D8232A" stroke="#111"/>'], ['Contours', '<path d="M1 7c12-3 24 2 38-1M1 12c12-3 24 2 38-1M1 17c12-3 24 2 38-1" fill="none" stroke="#B0743C" stroke-width="1.3"/>'],
+  ['Get on here', '<rect x="13" y="4" width="14" height="14" fill="#fff" stroke="#111"/><path d="M17 14V8h6v6M17 11h6" fill="none" stroke="#111" stroke-width="1.6"/>'], ['On snow', '<path d="M1 7c12-3 24 2 38-1M1 12c12-3 24 2 38-1M1 17c12-3 24 2 38-1" fill="none" stroke="#468CBE" stroke-width="1.3"/>'], ['Bar or shop', '<path d="M12 19V9l8-6 8 6v10z" fill="#111"/>'], ['Rock', '<path d="M3 4l3 13M9 5l2 12M15 3l3 13M21 5l2 12M27 4l3 13M33 5l3 12" stroke="#4E4A4D"/>'],
 ];
+const CLOSE = 0.2; // the scale from which stations are shown; further out they would only hide the sheet
 
 export class MapScreen {
   constructor(ui) {
     this.ui = ui; const canvas = el('canvas'), g = ui.game; this.canvas = canvas; canvas.setAttribute('aria-hidden', 'true');
     this.sheet = new Sheet(canvas, ui.store, { minor, onMove: () => this._pins() });
-    this.pins = PLACES.map((p) => { const b = el('button', 'pin', el('i')); b.type = 'button'; b.place = p; b.setAttribute('aria-label', `${p.name}, ${nameOf(p.sport)}`); b.addEventListener('focus', () => this._choose(p)); b.addEventListener('click', () => this.go.focus({ preventScroll: true })); return b; });
-    this.name = namePlate(); this.go = arm('Go here', () => this._go(), { cls: 'go' }); this.sign = el('div', 'sign', el('i', 'pole'), this.name, this.go); this.sign.hidden = true;
-    this.run = arm('Ride it again', () => { g.respawn(); g.play(); }, { size: 's' }); this.lines = el('div', 'lines'); this.steps = el('span', '', ''); this.scaleBar = el('div', 'scale-bar', el('i')); this.back = arm('Back', () => ui.closeMap(), { key: 'M', left: true });
+    this.pins = PLACES.map((p) => this._pin(p, 'place', `${p.name}, ${nameOf(p.sport)}`));
+    this.name = namePlate(); this.go = arm('Go here', () => this._go(), { cls: 'go' }); this.hint = el('div', 'plate hint'); this.sign = el('div', 'sign', el('i', 'pole'), this.name, this.hint, this.go); this.sign.hidden = true;
+    this.run = arm('Ride it again', () => { g.respawn(); g.play(); }, { size: 's' }); this.lines = el('div', 'lines'); this.book = arm('Stamps', () => ui.open('stamps'), { size: 's', key: 'J' }); this.scaleBar = el('div', 'scale-bar', el('i')); this.back = arm('Back', () => ui.closeMap(), { key: 'M', left: true, size: 's' });
     const zoom = (text, label, f) => { const b = el('button', 'square', text); b.type = 'button'; b.setAttribute('aria-label', label); b.addEventListener('click', () => this.sheet.zoom(f)); return b; };
     this.legend = el('ul', 'legend', ...LEGEND.map(([text, art]) => { const li = el('li'); li.innerHTML = `<svg viewBox="0 0 40 22" aria-hidden="true">${art}</svg><span>${text}</span>`; return li; }));
-    this.field = el('div', 'field', ...this.pins, this.sign); this.root = el('section', 'screen map paper', canvas, this.field, el('div', 'zoom', zoom('+', 'Closer', 1.6), zoom('–', 'Further out', 1 / 1.6)),
-      el('aside', '', el('h2', '', 'Oberland'), el('p', '', 'Lauterbrunnen valley, winter'), this.lines, el('h3', 'legend-head', 'Legend'), this.legend, this.scaleBar, this.back)); this.root.setAttribute('aria-label', 'Map'); this._mouse();
+    this.contours = this.legend.children[LEGEND.findIndex(([text]) => text === 'Contours')]; this.field = el('div', 'field', ...this.pins, this.sign); this.root = el('section', 'screen map paper', canvas, this.field, el('div', 'zoom', zoom('+', 'Closer', 1.6), zoom('–', 'Further out', 1 / 1.6)),
+      el('aside', '', el('h2', '', 'Oberland'), el('p', '', 'Lauterbrunnen valley, winter'), this.lines, this.book, el('h3', 'legend-head', 'Legend'), this.legend, el('div', 'foot', this.back, this.scaleBar))); this.root.setAttribute('aria-label', 'Map'); this._mouse();
   }
+  /** A button on the sheet. `kind` is place, stamp, line, station or spot, and gives its drawing. */
+  _pin(at, kind, label) { const b = el('button', `pin ${kind}`, el('i')); b.type = 'button'; b.place = at; b.kind = kind; b.setAttribute('aria-label', label); b.addEventListener('focus', () => this._choose(at, null, kind)); b.addEventListener('click', () => { if (!this.go.hidden) this.go.focus({ preventScroll: true }); }); return b; }
+  /** What the other parts of the game have put in the valley: made once, when the map is first opened. */
+  _more() {
+    const g = this.ui.game, x = g.explore, more = []; if (this.full || !x) return; this.full = true;
+    for (const s of g.transit?.stations || []) if (Number.isFinite(s.x + s.z)) more.push(this._pin(s, 'station', `${s.name}, ${s.kind}`)); for (const s of x.stamps) more.push(this._pin(s, 'stamp', `${s.name}, stamp`)); for (const l of x.lines) more.push(this._pin(Object.assign({ line: l, name: l.name, y: l.y }, l.start), 'line', `${l.name}, timed line`)); for (const s of g.village?.spots || []) if (Number.isFinite(s.x + s.z)) more.push(this._pin(s, 'spot', s.name));
+    this.field.prepend(...more); this.pins.push(...more);
+  }
+  /** Open on one of the stamps. */
+  point(s) { this._choose(s, null, 'stamp'); this.sheet.look(s.x, s.z, Math.max(this.sheet.s, 0.26)); this.back.focus({ preventScroll: true }); }
   layout(m) {
-    this.m = m; const side = m.small ? Math.max(168, m.w * 0.27) : 334 * m.u, box = m.small ? { x: 12, y: 12, w: m.w - side - 24, h: m.h - 24 } : { x: Math.max(43, 44 * m.u), y: Math.max(36, 44 * m.u), w: m.w - side - 6 * m.u - Math.max(43, 44 * m.u), h: m.h - 45 * m.u - Math.max(36, 44 * m.u) }; for (const k of Object.keys(box)) box[k] = Math.round(box[k]);
+    this.m = m; const side = m.small ? Math.max(168, m.w * 0.27) : Math.max(284, 334 * m.u), box = m.small ? { x: 12, y: 12, w: m.w - side - 24, h: m.h - 24 } : { x: Math.max(43, 44 * m.u), y: Math.max(36, 44 * m.u), w: m.w - side - 6 * m.u - Math.max(43, 44 * m.u), h: m.h - 45 * m.u - Math.max(36, 44 * m.u) }; for (const k of Object.keys(box)) box[k] = Math.round(box[k]);
     for (const k of ['x', 'y', 'w', 'h']) this.root.style.setProperty(`--${k}`, `${box[k]}px`); this.sheet.figures = !m.small; const s = this.sheet.s; this.sheet.resize(m.w, m.h, box, m.u); if (!this.opened) this.sheet.look(4170, 3900, box.w / 7540); else if (s !== this.sheet.s) this._pins();
   }
   /** Draw the usual opening view ahead of time, so the map opens finished. */
   warm() { if (!this.sheet.visible) this.sheet.warm(); }
   show() {
-    const g = this.ui.game, { run } = this.ui, now = run.summary(), ride = now.distance > 60 ? now : run.last, p = g.player.pos, inPlay = this.ui.from !== 'title'; this.opened = true; this.sheet.marks = PLACES;
+    const g = this.ui.game, { run } = this.ui, now = run.summary(), ride = now.distance > 60 ? now : run.last, p = g.player.pos, inPlay = this.ui.from !== 'title'; this.opened = true; this._more(); this.sheet.marks = this.pins.filter((b) => b.kind !== 'station').map((b) => b.place); for (const b of this.pins) if (b.kind === 'stamp') b.classList.toggle('got', !!b.place.got);
     this.sheet.route = ride ? { points: ride.line, width: 4 } : null; this.sheet.me = inPlay ? { x: p.x, z: p.z, yaw: g.player.yaw } : null; this.sheet.lettering = null; this._lines(ride); this._drop(); this.sheet.show(true); this._poll();
     return this.back;
   }
   hide() { this.sheet.show(false); cancelAnimationFrame(this.pad); }
   _lines(ride) {
     const g = this.ui.game, lines = g.lines || []; if (ride) this.run.note.textContent = metres(ride.drop);
-    this.lines.replaceChildren(...(lines.length ? [el('h3', '', 'Lines'), ...lines.map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: metres(l.drop) }))] : []), ...(ride && this.ui.from !== 'title' ? [el('h3', '', 'Last run'), this.run] : [])); if (this.lines.childNodes.length) this.lines.append(el('p', 'small', 'Figures show the drop, top to bottom.'));
+    this.lines.replaceChildren(...(lines.length ? [el('h3', '', 'Lines'), ...lines.map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: l.best ? minutes(l.best) : metres(l.drop), cls: l.medal || '' }))] : []), ...(ride && this.ui.from !== 'title' ? [el('h3', '', 'Last run'), this.run] : [])); const x = g.explore; if (x) this.book.note.textContent = `${x.stamps.filter((s) => s.got).length} of ${x.stamps.length}`;
   }
-  _choose(place, spot) {
-    const t = this.ui.game.terrain, at = place || spot, near = nearestPlace(at.x, at.z); this.target = { place, spot }; this.name.set(place ? place.name : near ? `Near ${near.name}` : 'Open ground', place?.alt || t.height(at.x, at.z)); this.go.note.textContent = nameOf(place ? place.sport : this.ui.game.sport.id);
+  _choose(place, spot, kind = 'place') {
+    const t = this.ui.game.terrain, at = place || spot, near = nearestPlace(at.x, at.z); this.target = { place, spot }; this.name.set(place ? place.name : near ? `Near ${near.name}` : 'Open ground', place?.alt || t.height(at.x, at.z)); this.target.kind = kind;
+    const { line } = at, there = kind === 'stamp' && !at.got; this.go.hidden = there; this.go.label.textContent = line ? 'Ride it' : 'Go here'; this.go.note.textContent = nameOf(line ? line.sport : (kind === 'place' && place?.sport) || this.ui.game.sport.id); const hint = there ? at.hint : kind === 'stamp' ? 'Stamped' : line ? (line.best ? `Your best is ${minutes(line.best)}` : `Drops ${metres(line.drop)}`) : ''; this.hint.textContent = hint; this.hint.hidden = !hint;
     for (const b of this.pins) b.classList.toggle('is', b.place === place); this.sign.hidden = false; this.sign.classList.toggle('spot', !place); this.sign.style.animation = 'none'; void this.sign.offsetWidth; this.sign.style.animation = ''; this._pins(); this._into(at);
   }
   /** Move the sheet only as far as it takes to have the chosen spot and its sign in full view. */
@@ -51,16 +63,16 @@ export class MapScreen {
     if (dx || dz) s.glide({ cx: s.cx + dx / s.s, cz: s.cz + dz / s.s });
   }
   _drop() { this.target = null; this.sign.hidden = true; for (const b of this.pins) b.classList.remove('is'); }
-  _go() { const { place, spot } = this.target, g = this.ui.game; if (place) g.travel(place.id); else g.travelTo(spot.x, spot.z); g.play(); }
+  _go() { const { place, spot } = this.target, g = this.ui.game; if (place?.line) return g.startLine(place.line.id); if (place && this.target.kind === 'place') g.travel(place.id); else g.travelTo((place || spot).x, (place || spot).z); g.play(); }
   /** Keep the buttons on their places. Runs after every redraw of the sheet. */
   _pins() {
     const s = this.sheet, b = s.box; if (!this.m) return;
-    for (const pin of this.pins) { const [u, v] = s.toScreen(pin.place.x, pin.place.z), out = u < b.x || v < b.y || u > b.x + b.w || v > b.y + b.h; pin.style.transform = `translate(${u - b.x}px, ${v - b.y}px)`; if (pin.out !== out) { pin.out = out; pin.classList.toggle('out', out); } }
+    for (const pin of this.pins) { const [u, v] = s.toScreen(pin.place.x, pin.place.z), out = u < b.x || v < b.y || u > b.x + b.w || v > b.y + b.h || (pin.kind === 'station' && s.s < CLOSE); pin.style.transform = `translate(${u - b.x}px, ${v - b.y}px)`; if (pin.out !== out) { pin.out = out; pin.classList.toggle('out', out); } }
     if (this.target) { // the sign stands up from its spot, or hangs below it near the top of the sheet; it leans away from the right edge
       const at = this.target.place || this.target.spot, [u, v] = s.toScreen(at.x, at.z), w = this.sign.offsetWidth, tall = this.sign.offsetHeight, below = v - b.y < tall + 6, shift = Math.max(6, Math.min(b.w - w - 6, u - b.x - 30 * this.m.u)); this.sign.classList.toggle('below', below);
       this.sign.style.left = `${shift}px`; this.sign.style.top = `${below ? v - b.y : v - b.y - tall}px`; this.sign.style.setProperty('--foot', `${u - b.x - shift}px`); this.sign.style.visibility = u < b.x || u > b.x + b.w || v < b.y || v > b.y + b.h ? 'hidden' : '';
     }
-    const km = 1000 * s.s, unit = [2000, 1000, 500, 200, 100].find((q) => q * s.s <= 150 * this.m.u) || 100; if (this._km !== `${km.toFixed(1)}`) { this._km = km.toFixed(1); this.scaleBar.firstChild.style.width = `${unit * s.s}px`; this.scaleBar.dataset.text = unit >= 1000 ? `${unit / 1000} km` : `${unit} m`; this.legend.children[6].lastChild.textContent = `Contours, ${minor(s.s)} m`; }
+    const km = 1000 * s.s, unit = [2000, 1000, 500, 200, 100].find((q) => q * s.s <= 120 * this.m.u) || 100; if (this._km !== `${km.toFixed(1)}`) { this._km = km.toFixed(1); this.scaleBar.firstChild.style.width = `${unit * s.s}px`; this.scaleBar.dataset.text = unit >= 1000 ? `${unit / 1000} km` : `${unit} m`; this.contours.lastChild.textContent = `Contours, ${minor(s.s)} m`; }
   }
   _mouse() {
     const f = this.field, touch = new Map(); let from = null, moved = 0, trail = [], gap = 0;

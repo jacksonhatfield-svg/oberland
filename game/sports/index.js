@@ -16,7 +16,7 @@ const near = { id: -1, kind: null, distance: 0 };
 
 /** Called once after the world exists: attach physics helpers (world.surface, world.collision, world.flow). */
 export function initWorld(world, data) {
-  world.surface = new Surface(world.terrain);
+  world.reserved = data.reserved; world.surface = new Surface(world.terrain);
   world.collision = new Collision(data, world.terrain, world.buildings);
   world.flow = new Flow(world.events);
   world.rewind = new Rewind();

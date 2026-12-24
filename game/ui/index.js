@@ -6,6 +6,8 @@ import { Loading } from './loading.js';
 import { Run } from './run.js';
 import { Hud } from './hud.js';
 import { Title, Pause, Sports, Keys, Result, photoTips } from './screens.js';
+import { Journal } from './journal.js';
+import { Shop } from './shop.js';
 import { Settings } from './settings.js';
 import { MapScreen } from './map.js';
 import { SheetStore } from './sheet/store.js';
@@ -20,7 +22,7 @@ export class Ui {
   constructor(host, game) {
     this.game = game; this.settings = game.settings = new Prefs(game); this.store = new SheetStore(); this.loading = Loading.on(host); this.muted = false; this.from = 'title'; this.sub = null; this.screen = null;
     this.root = el('div', 'ui'); this.root.dataset.state = 'loading'; host.insertBefore(this.root, this.loading.root); this.run = new Run(game); this.hud = new Hud(this.root, game);
-    this.screens = { title: new Title(this), paused: new Pause(this), map: new MapScreen(this), sports: new Sports(this), settings: new Settings(this), keys: new Keys(this), result: new Result(this) };
+    this.screens = { title: new Title(this), paused: new Pause(this), map: new MapScreen(this), sports: new Sports(this), settings: new Settings(this), keys: new Keys(this), stamps: new Journal(this), result: new Result(this), shop: new Shop(this) };
     for (const s of Object.values(this.screens)) { s.root.hidden = true; this.root.append(s.root); }
     this.root.append(photoTips()); this.message = el('div', 'screen message paper'); this.message.setAttribute('role', 'alertdialog'); this.message.hidden = true; this.root.append(this.message);
     game.events.on('line', (r) => setTimeout(() => { game.pause(); this.screens.result.set(r); this.open('result'); })); // after the physics step that finished it
@@ -43,8 +45,8 @@ export class Ui {
 
   // --- states
   setState(state) {
-    const was = this.root.dataset.state; if (state === 'map') this.from = was; this.root.dataset.state = state; this.hud.root.inert = true; this.sub = null; document.activeElement?.blur?.();
-    if (state === 'playing') this.loading.finish(true);
+    const was = this.root.dataset.state; if (state === 'map') { this.from = was; this.game.explore?.lessons.learn('map'); } this.root.dataset.state = state; this.hud.root.inert = true; this.sub = null; document.activeElement?.blur?.();
+    if (state === 'playing') { this.loading.finish(true); if (!this.greeted) { this.greeted = true; this.hud.switchT = 4; } } // the first time out, show what the number keys do
     this._put(this.screens[state] || null, state === 'playing' && (was === 'title' || was === 'map' || was === 'loading'));
   }
   /** Swap screens. Leaving a sheet for the valley pulls it up and away; everything else is a cut, with the arms swinging in. */
@@ -55,8 +57,8 @@ export class Ui {
   }
   /** Open a screen that belongs to the interface alone: sports, settings, keys or a result. */
   open(name) { this.under ||= []; if (!this.sub) this.under.length = 0; this.under.push([this.sub, document.activeElement]); this.sub = name; this._put(this.screens[name]); }
-  /** One step back within the interface. False when there was nothing of its own to close, so the game should act. */
-  back() { if (!this.sub || this.sub === 'result') return false; const [sub, from] = this.under.pop(); this.sub = sub; this._put(this.screens[sub || this.game.state] || null); if (this.screen?.root.contains(from)) from.focus({ preventScroll: true }); return true; }
+  /** One step back within the interface. False when there was nothing of its own to close, or the screen says `back = true`, so the game should act. */
+  back() { if (!this.sub || this.sub === 'result' || this.screens[this.sub].back === true) return false; const [sub, from] = this.under.pop(); this.sub = sub; this._put(this.screens[sub || this.game.state] || null); if (this.screen?.root.contains(from)) from.focus({ preventScroll: true }); return true; }
   closeMap() { this.game.closeMap(); }
   start() { if (!this.screens.title.again.hidden) this.game.travel(); this.game.play(); }
   leave() { const g = this.game; this.setContinue(g.nearest?.name || `${metres(g.player.pos.y)} up`); g.toTitle(); }
@@ -69,6 +71,7 @@ export class Ui {
   setContinue(place) { this.screens.title.setContinue(place, this.game.sport?.id); }
   setMuted(m) { this.muted = m; this.screens.settings.refresh(); }
   setSport(id) { this.hud.sport(id, this.game.state === 'playing'); }
+  atShop() { this.hud.atShop(); }
   toast(text, ms) { this.hud.toast(text, ms ? ms / 1000 : undefined); }
   offerRewind() { this.hud.crashT = 5; }
   setHold(f) { this.hud.setHold(f); }
@@ -82,9 +85,11 @@ export class Ui {
   // --- moving around without a mouse
   _pad(on) { if (this.pad === on) return; this.pad = on; if (this.screen) labelKeys(this.screen.root, on); }
   _key(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return; this._pad(false); if (!this.screen) return; this.screen.key?.(e);
+    if (e.metaKey || e.ctrlKey || e.altKey) return; this._pad(false); if (e.code === 'KeyJ' && !e.repeat) return this._book(); if (!this.screen) return; this.screen.key?.(e);
     if (ARROWS[e.key]) this._arrow(e); else if (this.sub === 'sports' && this.screens.sports.arms[e.key - 1]) this.screens.sports.arms[e.key - 1].click(); else if (this.sub === 'result' && e.code === 'KeyR') this.screens.result.again.click();
   }
+  /** J opens the stamp book from anywhere, and closes it again. */
+  _book() { const g = this.game; if (this.sub === 'stamps') return this.back(); if (this.sub || !['playing', 'paused', 'title', 'map'].includes(g.state) || !this.message.hidden) return; if (g.state === 'playing') g.pause(); this.open('stamps'); }
   _arrow(e) { const at = document.activeElement, sideways = e.key === 'ArrowLeft' || e.key === 'ArrowRight'; if (sideways && at instanceof HTMLInputElement) return; e.preventDefault(); this._move(ARROWS[e.key]); }
   /** Commands from the gamepad: menuUp, menuDown, menuLeft, menuRight and menuOk. */
   nav(cmd) {

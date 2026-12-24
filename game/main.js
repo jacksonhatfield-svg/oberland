@@ -26,8 +26,9 @@ import { groundAt, keepInside } from './sports/common.js';
 import { PLACES, nearestPlace } from './places.js';
 import { Explore } from './explore.js';
 import { Transit } from './transit.js';
+import { groundworks } from './transit/track.js';
 import { Village } from './village.js';
-import { Life } from './life.js';
+import { Life, loadLife } from './life.js';
 import { Weather } from './weather.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
@@ -60,7 +61,7 @@ export async function start(host) {
   }
   let data, character;
   while (!data || !character) {
-    try { [data, character] = await Promise.all([data || loadWorldData((f) => hud.setProgress(f * 0.92)), character || loadCharacter()]); }
+    try { [data, character] = await Promise.all([data || loadWorldData((f) => hud.setProgress(f * 0.92)), character || loadCharacter(), loadLife()]); }
     catch (err) { console.error(err); await hud.ask('The valley did not finish loading', 'Check your connection. Whatever has already arrived is kept.', 'Try again'); }
   }
   hud.setProgress(0.95, 'Building the terrain'); await nextTask();
@@ -82,6 +83,7 @@ function run(host, params, game, data, character) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, host.clientWidth / Math.max(1, host.clientHeight), 0.4, 70000);
   shared.uNoise.value = makeNoiseTexture();
 
+  groundworks(data); // stations and railways stand on levelled ground
   const terrain = (game.terrain = new Terrain(data, renderer)); scene.add(terrain.group);
   terrain.snowLine = shared.uSnowLine.value = number(params.get('snow') ?? load('snow'), 700, 2600, terrain.snowLine);
   const trees = new Trees(data, terrain, quality); scene.add(trees.group);
@@ -107,7 +109,7 @@ function run(host, params, game, data, character) {
   const fx = new Fx(scene, world, data);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });
   world.crowd = []; // places for people, filled by the village and the stations before life is made: { x, y, z, yaw, pose, prop }
-  const transit = (game.transit = new Transit(scene, world, data, game)), village = (game.village = new Village(scene, world, data, game)), life = new Life(scene, world, data, game), weather = (game.weather = new Weather(scene, world, sky, game));
+  const transit = (game.transit = new Transit(scene, world, data, game)), village = (game.village = new Village(scene, world, data, game)), life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps
   const view = (game.view = Object.create(player)); view.pos = new THREE.Vector3(); view.quat = new THREE.Quaternion();
@@ -157,6 +159,7 @@ function run(host, params, game, data, character) {
     else if (name === 'map') { if (state === 'map') closeMap(false); else game.openMap(); }
     else if (name === 'photo') { if (state === 'photo') { if (menuFrom === 'title') go('title'); else game.play(); } else if (state !== 'map') { if (state === 'title') menuFrom = 'title'; go('photo'); } }
     else if (name === 'mute') game.toggleMute();
+    else if (name === 'shop') game.toShop();
     else if (name === 'time') { const h = (wantHour ?? sky.hour) + 1.5; game.setHour(h > DUSK ? 6 : h); hud.toast(clockText(wantHour)); }
     else if (name === 'sportNext' || name === 'sportPrev') game.setSport(SPORTS[(SPORTS.indexOf(game.sport) + (name === 'sportNext' ? 1 : SPORTS.length - 1)) % SPORTS.length].id);
     else if (name.startsWith('sport')) { const s = SPORTS.find((q) => q.key === name.slice(5)); if (s) game.setSport(s.id); }
@@ -182,7 +185,7 @@ function run(host, params, game, data, character) {
   const settle = () => { world.camYaw = player.yaw; game.sport.update(player, blank, 1e-4, world); clock.reset(); };
   const switchSport = (next) => {
     const changed = game.sport !== next; game.sport = next; player.sport = next.id; player.stun = 0; player.vis = { gear: null }; world.agl = world.glide = world.carve = 0;
-    next.enter(player, world); if (changed) { hud.setSport(next.id); events.emit('sport', { id: next.id }); }
+    player.mode = 'ground'; next.enter(player, world); if (changed) { hud.setSport(next.id); events.emit('sport', { id: next.id }); }
   };
   game.setSport = (id) => { const next = sportById(id); if (game.sport !== next) { switchSport(next); settle(); } };
   /** Start somewhere: { x, z, yaw, sport, alt?, speed? }. Remembered, so holding R comes back to it exactly. */
@@ -198,6 +201,8 @@ function run(host, params, game, data, character) {
     place({ x: p.edge ? cliffLip(p) : p.x, z: p.z, yaw: p.yaw, sport: p.sport, alt: p.alt, speed: p.speed ?? (p.alt ? 30 : 0) });
   };
   game.travelTo = (x, z, alt, yaw = player.yaw) => place({ x: clamp(x, 60, terrain.size - 60), z: clamp(z, 60, terrain.size - 60), yaw, sport: game.sport.id, alt });
+  /** On foot, on the step of the ski shop in Mürren, turned so that the terrace of the bar is in the picture as well. */
+  game.toShop = () => { const s = game.village.spots.find((q) => q.id === 'shop'), c = Math.cos(s.yaw), n = Math.sin(s.yaw); place({ x: s.x + (n + c) * 1.2, z: s.z + (c - n) * 1.2, yaw: s.yaw + Math.PI + 0.95, sport: 'walk' }); hud.atShop(); };
   game.respawn = () => place(spawn);
   const goBack = () => {
     const ago = sinceSpawn > 0.6 && rewind(player, world, Math.min(3, sinceSpawn - 0.1)); // never further back than the start of this run
@@ -255,14 +260,14 @@ function run(host, params, game, data, character) {
   listen(canvas, 'webglcontextrestored', () => {
     clearTimeout(rescue); lost = false;
     // three.js uploads meshes and textures again by itself; anything rendered on the GPU has to be made again
-    sky.rebuildEnvironment(); post.setSky(sky); applySize(); events.emit('restored', {}); resolution.hold(3); hud.closeMessage();
+    post.setQuality(quality); sky.rebuildEnvironment(); post.setSky(sky); applySize(); events.emit('restored', {}); resolution.hold(3); hud.closeMessage();
   });
 
   // --- physics
   const step = (inp, dt) => {
     player.vis.sole = undefined; player.vis.squash = 1; world.carve = 0; sinceSpawn += dt;
     if (!transit.step(player, inp, dt) && !village.step(player, inp, dt)) { game.sport.update(player, inp, dt, world); afterStep(player, world, dt); }
-    explore.step(player, dt);
+    explore.step(player, dt, inp);
     if (wanted) { const id = wanted; wanted = null; game.setSport(id); }
     if (keepInside(world, player) && edgeT <= 0) { edgeT = 4; hud.toast('Edge of the map'); }
   };
@@ -324,7 +329,7 @@ function run(host, params, game, data, character) {
     if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, so draw it at a quarter of the rate and let the machine cool
-    if (!hud.covers && (state !== 'paused' || frame % 4 === 0)) { renderer.info.reset(); post.render(dt); }
+    if (!hud.covers && (state !== 'paused' || hud.sub === 'shop' || frame % 4 === 0)) { renderer.info.reset(); post.render(dt); }
     if (snapPicture) { snapPicture = false; canvas.toBlob(savePicture, 'image/png'); }
 
     if (stats) showStats(now, raw);

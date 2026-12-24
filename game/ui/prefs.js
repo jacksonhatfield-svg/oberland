@@ -8,6 +8,8 @@ const DEFAULTS = {
   lookSpeed: 50, // 0-100, where 50 is the speed the camera was tuned for
   invertLook: false,
   shake: 100, // 0-100
+  weather: 'clear', // 'clear', 'changing', 'snow' or 'fog'
+  ghost: true, // your best run rides beside you on a timed line
   clock: false, // true: the sun moves while you ride
   units: 'km/h', // or 'mph'
   plateSize: 'normal', // 'small', 'normal' or 'large'
@@ -20,7 +22,7 @@ const saved = (name) => { const text = load(`set.${name}`), was = DEFAULTS[name]
 export class Prefs {
   constructor(game) {
     this.game = game; this.values = {}; for (const name of Object.keys(DEFAULTS)) this.values[name] = saved(name);
-    if (!['km/h', 'mph'].includes(this.values.units)) this.values.units = 'km/h'; if (!['small', 'normal', 'large'].includes(this.values.plateSize)) this.values.plateSize = 'normal';
+    if (!['km/h', 'mph'].includes(this.values.units)) this.values.units = 'km/h'; if (!['small', 'normal', 'large'].includes(this.values.plateSize)) this.values.plateSize = 'normal'; if (!['clear', 'changing', 'snow', 'fog'].includes(this.values.weather)) this.values.weather = 'clear';
   }
   /** Time of day, snow line and detail belong to the game itself; the rest are kept here. */
   get(name) { const g = this.game; return name === 'hour' ? g.sky?.hour ?? 10.5 : name === 'snowLine' ? g.terrain?.snowLine ?? 1560 : name === 'detail' ? g.qualityName : this.values[name]; }

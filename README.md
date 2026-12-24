@@ -30,10 +30,12 @@ data; every file is addressed by its content hash, so later visits come from the
 | Space | jump · hold and release to pop on skis/board · wind up the pogo · wingsuit: jump, then parachute |
 | F | in a long fall: open the wingsuit |
 | Shift | run · tuck · boost |
-| E · Q | grab or parachute · brake |
+| E · Q | get on a lift or train, sit down, start a line · grab or parachute · brake |
 | Esc | pause |
 | C | descend (flying) |
 | 1–6 | on foot, ski, snowboard, wingsuit, fly, pogo |
+| 7 | the ski shop in Mürren, beside the bar |
+| J | stamp book |
 | M | map, travel, time of day, snow line, graphics |
 | T, [ ] | step / scrub the time of day |
 | R | rewind 3 seconds · hold to go back to the start of the run |
@@ -62,7 +64,7 @@ game/
                       GPU-baked sun-shadow and sky-visibility map for the whole valley
   lighting.js         shared material hooks (every lit object reads the same terrain shadows)
   sky.js, post.js     sun position by time of day, sky and clouds, image-based light, haze, bloom, tone mapping
-  trees.js            instanced forests streamed in chunks, three detail levels
+  trees.js            instanced forests streamed in chunks, four detail levels
   atmosphere.js       the scattering model behind sun, sky and haze colours
   detail.js, grass.js rock, snow and turf textures made at load; grass blades near the rider
   buildings.js        houses (timber, plaster, windows, eaves, roof snow)
@@ -75,9 +77,18 @@ game/
   character.js        the rider: springs and IK (poses.js), gear (gear.js), wipeouts (ragdoll.js)
   fx.js, particles.js tracks, spray, contact shadow, wing-tip trails; the snow particle pool
   sports/             one module per sport + shared helpers; sports/index.js is the registry
-  camera.js, input.js, hud.js, audio.js, places.js
+  horizon.js          hides what lies behind a ridge; batches what is left into few draws
+  transit.js          riding: cable cars, chairs and trains (transit/: track, coaches, stations)
+  village.js          the bar and its balcony, the punch stall, the ski shops and what you wear (village/)
+  life.js             people, skiers, animals, birds and flyers (life/), all from one pose table
+  explore.js          stamps, timed lines with a ghost, The Descent (explore/)
+  weather.js          snow, fog and wind; daylight.js and lightmaps.js move the light with the clock
+  audio.js            sounds, and soundscape.js for the villages, lifts and animals
+  ui/                 title, map, stamp book, shop, result and settings; hud.js is the plates in play
+  camera.js, input.js, places.js
 tools/                data pipeline (Python) and scripted play-tests (Playwright);
-                      tools/accept.mjs checks the handling in plain Node
+                      tools/accept.mjs checks the handling in plain Node, lines.mjs rides the timed
+                      lines, transit.mjs rides every lift and train
 ```
 
 ### Extending it
@@ -111,6 +122,9 @@ npm run bake
 - [postprocessing](https://github.com/pmndrs/postprocessing) and [n8ao](https://github.com/N8python/n8ao) — bloom, tone mapping, SMAA, ambient occlusion
 - The rider is adapted from the Microsoft Rocketbox avatar library (MIT, notice in `public/models/LICENSE-Microsoft-Rocketbox.txt`);
   `tools/build_rider.mjs` rebuilds `public/models/rider.glb`. Sport poses, gear and crashes are procedural
+- The people, cows, sheep, ibex and dog are adapted from the same library (notice in
+  `public/life/LICENSE-Microsoft-Rocketbox.txt`); `tools/build_life.mjs` rebuilds `public/life`. Birds, paragliders and
+  wingsuits are modelled in code
 - [Next.js](https://nextjs.org) — app shell and static export
 
 ## Data and credits

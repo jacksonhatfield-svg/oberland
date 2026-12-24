@@ -2,7 +2,7 @@
 
 **Decisions:** realistic world with game-like movement. Menus based on Swiss maps and yellow hiking signs, with small plates while riding. Everything open from the start; stamps and times are the reward. Target: steady 60 fps on an M3 MacBook Air (16 GB, built-in display) at the default setting.
 
-**Status:** steps 1 to 5 are built and on the branch, plus most of 6 and parts of 8. Not yet confirmed on real hardware: frame rate, heat, sound, gamepad. `node tools/accept.mjs` checks the handling, `?stats=1` shows frame time and draw calls. Next: fix what the first real play-through finds, then step 7.
+**Status:** steps 1 to 9 are built and on the branch. `main` has steps 1 to 5. Left: step 10 (faster loading, smaller download, photo mode, anything the owner reports), then `docs/backlog.md`. Not yet confirmed on real hardware: frame rate, heat, sound, gamepad. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains); `?stats=1` shows frame time and draw calls.
 
 Working order. Detail for each step is in the phase notes below and in `audit-findings.md` and `physics-design.md`.
 

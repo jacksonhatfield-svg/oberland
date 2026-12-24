@@ -10,6 +10,7 @@ const GEAR = {
   board: '<path d="M29.5 3.6c3.3-3.3 10.2 3.6 6.9 6.9L10.5 36.4c-3.3 3.3-10.2-3.6-6.9-6.9z"/><path d="M21.6 11.8l6.6 6.6M11.8 21.6l6.6 6.6" class="cut"/>',
   wingsuit: '<circle cx="20" cy="6.4" r="3.2"/><path d="M17.5 10.5h5l16 3v2.6L27 25l5.5 11.5h-3.2l-9.3-8-9.3 8H7.5L13 25 1.5 16.1v-2.6z"/>',
   superman: '<path d="M1 14.5C7 11 13 11.5 18.5 16.8c.8-3.3 2.6-5.4 5.4-6.2l3.6.9-2.7 1.5c-.3 1.3-.2 2.4.2 3.5 4.5-4 9-5.3 14.5-3.5-5.3.9-8.5 3.6-10.5 8-1.7 3.7-4.5 5.7-8.5 6.1l-4.2 5.4-2.7-.8 1.6-6.4C12.5 19.5 8 15.6 1 14.5z"/>',
+  shop: '<path d="M5 5h30l3 10a4.5 4.5 0 0 1-8.7 1.2 4.7 4.7 0 0 1-9.3 0 4.7 4.7 0 0 1-9.3 0A4.5 4.5 0 0 1 2 15z"/><path d="M6 23h28v13H22V26h-7v10H6z"/>',
   pogo: '<path d="M10 5h20v3.4h-8.2V22H27v3.4h-5.2v1.4h-3.6v-1.4H13V22h5.2V8.4H10z"/><path d="M15.5 28.5l9 1.7-9 1.9 9 1.9" class="wire"/><path d="M18.2 34.5h3.6V39h-3.6z"/>',
 };
 function gear(id) { const t = document.createElement('template'); t.innerHTML = `<svg class="gear" viewBox="0 0 40 40" aria-hidden="true">${GEAR[id] || ''}</svg>`; return t.content.firstChild; }
@@ -47,11 +48,11 @@ choice.n = 0;
 
 /** A right-aligned number whose digits are columns moved by transforms: changing it costs no layout and touches only what changed. */
 export class Digits {
-  constructor(n) { this.el = el('span', 'digits'); this.el.setAttribute('aria-hidden', 'true'); this.cells = Array.from({ length: n }, () => { const c = el('i', '', '0123456789'.split('').join('\n')); this.el.append(el('span', '', c)); return c; }); this.now = new Array(n).fill(-1); this.value = null; }
+  constructor(n, zeros = false) { this.zeros = zeros; this.el = el('span', 'digits'); this.el.setAttribute('aria-hidden', 'true'); this.cells = Array.from({ length: n }, () => { const c = el('i', '', '0123456789'.split('').join('\n')); this.el.append(el('span', '', c)); return c; }); this.now = new Array(n).fill(-1); this.value = null; }
   set(value) {
     value = Math.max(0, Math.round(value)); if (value === this.value) return; this.value = value;
     for (let i = this.cells.length - 1, v = value, first = true; i >= 0; i--, first = false) {
-      const d = v > 0 || first ? v % 10 : -2; v = Math.floor(v / 10); if (d === this.now[i]) continue;
+      const d = v > 0 || first || this.zeros ? v % 10 : -2; v = Math.floor(v / 10); if (d === this.now[i]) continue;
       const s = this.cells[i].style; if (d < 0) s.opacity = 0; else { if (this.now[i] < 0) s.opacity = 1; s.transform = `translateY(${d * -10}%)`; } this.now[i] = d;
     }
   }

@@ -38,8 +38,8 @@ export function letter(ctx, names, s, size, { k = 1, only, marks = [], avoid = [
     if (n.kind === 'water') { for (const part of n.parts) along(part, w, px, n.text, font); continue; }
     const x = n.x * s, y = n.z * s, gap = n.kind === 'peak' ? 11 : 15;
     if (n.kind === 'peak' && hits([x - 6, y - 7, x + 6, y + 5], taken)) continue;
-    const spots = [[x + gap, y], [x - gap - w, y], [x - w / 2, y - gap - h / 2], [x - w / 2, y + gap + h / 2], [x + gap * 0.6, y - gap - h / 4], [x + gap * 0.6, y + gap + h / 4], [x - gap * 0.6 - w, y - gap - h / 4], [x - gap * 0.6 - w, y + gap + h / 4]];
-    for (const [lx, ly] of spots) {
+    const spots = (gap) => [[x + gap, y], [x - gap - w, y], [x - w / 2, y - gap - h / 2], [x - w / 2, y + gap + h / 2], [x + gap * 0.6, y - gap - h / 4], [x + gap * 0.6, y + gap + h / 4], [x - gap * 0.6 - w, y - gap - h / 4], [x - gap * 0.6 - w, y + gap + h / 4]];
+    for (const [lx, ly] of n.size > 20 ? [...spots(gap), ...spots(gap * 1.7), ...spots(gap * 2.4)] : spots(gap)) { // a village must have its name, however many pins crowd it
       const box = [lx - 4, ly - h / 2 - 3, lx + w + 4, ly + h / 2 + 3]; if (!free(box)) continue;
       taken.push(box); out.push({ text: n.text, font, x: lx + w / 2, y: ly, angle: 0, kind: n.kind, px, mark: n.kind === 'peak' ? [x, y] : null });
       if (n.kind === 'peak') taken.push([x - 6, y - 7, x + 6, y + 5]);

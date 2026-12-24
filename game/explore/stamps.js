@@ -1,0 +1,30 @@
+// The places worth a stamp. Every one is a point in the survey data: the foot of a named fall, the end of a named lift, a station, a village or a summit that is lettered on the sheet.
+// Coordinates are metres from the map's NW corner; `r` is how near counts, across the ground, in metres; `alt` the height printed on the map, where the ground model rounds the top off.
+export const KINDS = { fall: 'Waterfalls', peak: 'Summits', station: 'Lifts and trains', village: 'Villages', view: 'Edges and water' };
+export const STAMPS = [
+  { id: 'staubbach', kind: 'fall', name: 'Staubbach', x: 4305, z: 2370, r: 75, hint: 'Stand under the tall fall beside Lauterbrunnen.' },
+  { id: 'spissbach', kind: 'fall', name: 'Spissbach', x: 4205, z: 3079, r: 70, hint: 'It comes off the west wall, a little north of the Buechenbächli.' },
+  { id: 'buechenbaechli', kind: 'fall', name: 'Buechenbächli', x: 4325, z: 3344, r: 70, hint: 'A thin fall on the west wall, halfway down the valley.' },
+  { id: 'hasenbach', kind: 'fall', name: 'Hasenbach', x: 5160, z: 3330, r: 80, hint: 'The east wall has falls too. Look across from the Buechenbächli.' },
+  { id: 'aegertenbach', kind: 'fall', name: 'Ägertenbach', x: 4005, z: 5165, r: 75, hint: 'It drops off the shelf just north of Mürren.' },
+  { id: 'muerrenbachfall', kind: 'fall', name: 'Mürrenbachfall', x: 3695, z: 6198, r: 80, hint: 'Below the south end of Mürren, close to the cable car.' },
+  { id: 'truemmelbach', kind: 'fall', name: 'Trümmelbach', x: 4868, z: 4560, r: 70, hint: 'The stream leaves a cleft at the foot of the east wall.' },
+  { id: 'bietenhorn', kind: 'peak', name: 'Bietenhorn', x: 1160, z: 3784, alt: 2756, r: 45, hint: 'North of Birg. No lift goes there.' },
+  { id: 'lauberhorn', kind: 'peak', name: 'Lauberhorn', x: 7522, z: 2046, alt: 2472, r: 45, hint: 'Above the Wixi lift, on the east side of the sheet.' },
+  { id: 'tschuggen', kind: 'peak', name: 'Tschuggen', x: 7640, z: 1172, alt: 2521, r: 45, hint: 'The next summit north of the Lauberhorn.' },
+  { id: 'birg', kind: 'station', name: 'Birg', x: 655, z: 5452, r: 70, hint: 'Where the cable car from Mürren ends.' },
+  { id: 'muttleren', kind: 'station', name: 'Muttleren', x: 1172, z: 4464, r: 55, hint: 'Two chairlifts meet on this shoulder below Birg.' },
+  { id: 'schiltgrat', kind: 'station', name: 'Schiltgrat', x: 1731, z: 5954, r: 55, hint: 'The top of the long chairlift south of Mürren.' },
+  { id: 'allmendhubel', kind: 'station', name: 'Allmendhubel', x: 3031, z: 5228, r: 55, hint: 'The top of the funicular, on the hill behind Mürren.' },
+  { id: 'winteregg', kind: 'station', name: 'Winteregg', x: 3540, z: 3240, r: 70, hint: 'A halt on the shelf railway, north of Mürren.' },
+  { id: 'gruetschalp', kind: 'station', name: 'Grütschalp', x: 3148, z: 1606, r: 70, hint: 'Where the cable car from Lauterbrunnen meets the shelf railway.' },
+  { id: 'wixi', kind: 'station', name: 'Wixi', x: 7458, z: 2684, r: 60, hint: 'The top of a chairlift below the Lauberhorn.' },
+  { id: 'muerren', kind: 'village', name: 'Mürren', x: 3430, z: 5627, r: 215, hint: 'The village on the edge.' },
+  { id: 'gimmelwald', kind: 'village', name: 'Gimmelwald', x: 3269, z: 7170, r: 130, hint: 'The next village south of Mürren, a little lower.' },
+  { id: 'wengen', kind: 'village', name: 'Wengen', x: 5491, z: 640, r: 150, hint: 'The big terrace on the east side.' },
+  { id: 'lauterbrunnen', kind: 'village', name: 'Lauterbrunnen', x: 4470, z: 1560, r: 150, hint: 'On the valley floor, by the station.' },
+  { id: 'stechelberg', kind: 'village', name: 'Stechelberg', x: 4037, z: 7446, r: 130, hint: 'Where the road ends.' },
+  { id: 'cliff-edge', kind: 'view', name: 'Mürren cliff edge', x: 3577, z: 5784, r: 28, hint: 'Walk east out of Mürren until there is no more ground.' },
+  { id: 'staubbach-rim', kind: 'view', name: 'Staubbach rim', x: 4207, z: 2628, r: 28, hint: 'The top of the wall, a short way south of the fall.' },
+  { id: 'floeschwaldsee', kind: 'view', name: 'Flöschwaldsee', x: 1703, z: 900, r: 80, hint: 'A small lake in the far north west.' },
+];

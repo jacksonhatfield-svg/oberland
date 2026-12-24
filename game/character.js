@@ -5,11 +5,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { patchLit } from './lighting.js';
 import { assetUrl } from './data.js';
 import { buildGear, BOARD_STAND } from './gear.js';
-import { POSES, K, SIZE, OMEGA, poleAxis } from './poses.js';
+import { POSES, K, SIZE, OMEGA, TABLE, poleAxis } from './poses.js';
 import { Ragdoll } from './ragdoll.js';
 
 /** Shared with the effects: the world the rider touches and the rider itself (contact points, wing tips, nozzles). */
-export const link = { world: null, rider: null };
+export const link = { world: null, rider: null, warm: { dir: new THREE.Vector3(0, 1, 0), col: new THREE.Color(0, 0, 0) } }; // warm: lamplight falling on the rider, set by whoever owns the lamps
 
 const V = THREE.Vector3, Q = THREE.Quaternion, E = THREE.Euler, clamp = THREE.MathUtils.clamp, UP = new V(0, 1, 0);
 const LEG = ['UpLeg', 'Leg', 'Foot'], ARM = ['Arm', 'ForeArm', 'Hand'], SIDES = [['Left', 1], ['Right', -1]];
@@ -29,7 +29,7 @@ export class Character {
     this.root = new THREE.Group(); this.model = new THREE.Group(); this.model.add(gltf.scene); this.root.add(this.model);
     this.bones = {}; this.names = []; this.parent = {}; gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => { if (o.isBone) { this.bones[o.name] = o; this.names.push(o.name); this.parent[o.name] = o.parent.isBone ? o.parent.name : null; } });
-    gltf.scene.traverse((o) => { if (!o.isSkinnedMesh) return; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this._material(o); });
+    gltf.scene.traverse((o) => { if (!o.isSkinnedMesh) return; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this._material(o); if (o.material.map) this.skin = o; else this.lens = o; });
     const B = this.bones, at = (n) => B[n].getWorldPosition(new V());
     this.rest = Object.fromEntries(this.names.map((n) => [n, at(n)]));
     this.len = {}; this.aimRest = {}; // limb lengths and rest frames for the IK
@@ -42,7 +42,7 @@ export class Character {
     this.x = new Float32Array(SIZE); this.v = new Float32Array(SIZE); this.t = new Float32Array(SIZE);
     this.clips = {}; for (const c of gltf.animations) this.clips[c.name] = { dur: c.duration, tracks: c.tracks.map((k) => { const [bone, prop] = k.name.split('.'); return { bone, hip: prop === 'position', at: k.createInterpolant() }; }) };
     this.weights = { idle: 1, walk: 0, run: 0 }; this.phase = 0; this.idleTime = 0;
-    this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, airTime: 0, fixL: new V(), fixR: new V(), fix: 0 };
+    this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, sip: 0, clink: 0, hold: 1, airTime: 0, fixL: new V(), fixR: new V(), fix: 0 };
     this.normal = new V(0, 1, 0); this.snow = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.dip = 0; this.dipV = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.fold = 1; this.power = 0;
     this.LEG = LEG; this.ARM = ARM; this.ragdoll = new Ragdoll(this); this._mount(); link.rider = this;
   }
@@ -51,7 +51,7 @@ export class Character {
     if (o.material.name === 'lens') { o.material = patchLit(new THREE.MeshPhysicalMaterial({ color: 0xffa04a, roughness: 0.05, metalness: 1, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 260 }), { key: 'lens' }); return; }
     const { map, normalMap, normalScale, roughnessMap } = o.material; for (const t of [map, normalMap]) t.anisotropy = 4;
     // a soft fabric sheen at grazing angles keeps the folds readable against snow
-    o.material = patchLit(new THREE.MeshStandardMaterial({ map, normalMap, normalScale, roughnessMap, metalness: 0 }), { key: 'rider', fragmentRough: 'diffuseColor.rgb += diffuseColor.rgb * 0.35 * pow( clamp( 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), 0.0, 1.0 ), 3.0 );' });
+    o.material = patchLit(new THREE.MeshStandardMaterial({ map, normalMap, normalScale, roughnessMap, metalness: 0 }), { key: 'rider', ...WARM, fragmentRough: 'diffuseColor.rgb += diffuseColor.rgb * 0.35 * pow( clamp( 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), 0.0, 1.0 ), 3.0 );' });
   }
 
   _mount() {
@@ -65,7 +65,12 @@ export class Character {
     B.Spine2.add(g.pack, g.jet); g.jet.position.set(0, -0.06, -0.2); this.model.add(g.board, g.pogo, g.chute, g.wing.mesh);
     this.loose = [g.skiL, g.skiR, g.board, g.poleL, g.poleR].map((o) => ({ o, home: o.parent, pos: new V(), quat: new Q(), vel: new V(), spin: new V(), len: o === g.board ? 0.7 : 0.8, free: false, back: 0 }));
     this.joints = Object.fromEntries(['LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'].map((n) => [n, new V()])); this.back = new V(0, 0, -1);
-    for (const o of [g.skiL, g.skiR, g.bootL, g.bootR, g.poleL, g.poleR, g.board, g.pogo, g.chute, g.jet, g.wing.mesh]) o.visible = false;
+    this.glass = beerGlass(); this.palm.Right.add(this.glass);
+    // for the bar the helmet comes off. It is painted on one patch of the skin, so its faces go to the end of the index and are left undrawn
+    this.shell = this.skin.geometry; const { index: { array: I }, attributes: { uv, position } } = this.shell, rest = [], helmet = [];
+    for (let i = 0; i < I.length; i += 3) { const t = [I[i], I[i + 1], I[i + 2]], on = (u0, u1, v0, v1) => t.every((k) => uv.getX(k) * 1536 > u0 && uv.getX(k) * 1536 < u1 && uv.getY(k) * 1024 > v0 && uv.getY(k) * 1024 < v1), plug = t.every((k) => Math.abs(position.getY(k) - 1.655) < 2e-4 || position.getY(k) < 1.62); (on(1022, 1346, 382, 706) || (on(1348, 1532, 388, 472) && !plug) ? helmet : rest).push(...t); }
+    I.set(rest); I.set(helmet, rest.length); this.bare = rest.length; for (const o of [g.hat, g.shades]) { o.geometry.translate(-this.rest.Head.x, -this.rest.Head.y, -this.rest.Head.z); B.Head.add(o); } g.shades.material = this.lens.material;
+    for (const o of [g.skiL, g.skiR, g.bootL, g.bootR, g.poleL, g.poleR, g.board, g.pogo, g.chute, g.jet, g.wing.mesh, g.hat, g.shades, this.glass]) o.visible = false;
   }
 
   /** vis: see the contract in sports/. Everything is optional; missing values fall back to calm defaults. */
@@ -105,7 +110,7 @@ export class Character {
     if (!flying && this.ground < 0) this.dipV += Math.min(9, 2.5 - this.ground * 5); this.ground = flying ? -Math.min(air, 1.2) : 1; // landing: throw the body into its suspension
     this.dipV += (-140 * this.dip - 17 * this.dipV) * Math.min(dt, 0.03); this.dip = clamp(this.dip + this.dipV * Math.min(dt, 0.03), -0.25, 1); s.dip = Math.max(0, this.dip);
     toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max((p.crouch ?? 0.3) + (vis.pose === 'ski' || vis.pose === 'board' ? 0.2 * clamp(s.speed / 16, 0, 1) : 0), s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
-    toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); s.eyes ??= 0; toward('eyes', vis.eyes ? 1 : 0, 14); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0;
+    toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); s.eyes ??= 0; toward('eyes', vis.eyes ? 1 : 0, 14); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0; s.sip = vis.sip || 0; s.clink = vis.clink || 0; s.hold = vis.hold ?? 1;
 
     // the snow in the rider's frame
     const slide = vis.pose === 'ski' || vis.pose === 'board';
@@ -131,7 +136,7 @@ export class Character {
     else for (let i = 0; i < SIZE; i++) { const w = OMEGA[i], d = x[i] - t[i], q = (v[i] + w * d) * dt, e = Math.exp(-w * dt); v[i] = (v[i] - w * q) * e; x[i] = t[i] + (d + q) * e; } // critically damped, exact at any frame rate
 
     const R = this.rot, P = this.pos; this.hip.set(x[K.hip], x[K.hip + 1], x[K.hip + 2]);
-    euler(R.Hips, x, K.hipR); euler(R.Spine2, x, K.chest); euler(R.Head, x, K.head); this._trunk();
+    euler(R.Hips, x, K.hipR); euler(R.Spine2, x, K.chest); euler(R.Head, x, K.head); this._trunk(); if (vis.pose === 'drink') this._lift(vis.level ?? 1);
     for (const [S, sg] of SIDES) {
       const f = sg > 0 ? K.fL : K.fR, r = sg > 0 ? K.fLR : K.fRR, foot = R[S + 'Foot'], sole = this.sole[S];
       euler(foot, x, r).multiply(_q.copy(sole.quaternion).invert()); // x holds the sole; the ankle sits above it
@@ -165,6 +170,12 @@ export class Character {
     if (w > 0.01) { _a.copy(this.fingerDir[S]).applyQuaternion(h); _b.set(x[g], x[g + 1], x[g + 2]).multiplyScalar(Math.sign(grip)); _c.copy(_b).normalize(); _a.addScaledVector(_c, -_a.dot(_c)); h.slerp(aim(_q, _a, _b).multiply(this.gripRest[S]), Math.min(1, w)); }
     const curl = x[K.curl + (sg > 0 ? 0 : 1)], roll = (n, a, b) => R[n].copy(h).multiply(_q.setFromAxisAngle(_d.set(b, 0, 1).normalize(), a)); // fingers fold about the axis that runs through the fist
     roll(S + 'Fingers', -sg * curl * 1.15, 0.15 * sg); R[S + 'FingerTips'].copy(R[S + 'Fingers']).multiply(_q.setFromAxisAngle(_d.set(0.15 * sg, 0, 1).normalize(), -sg * curl * 1.7)); R[S + 'Thumb'].copy(h).multiply(_q.setFromAxisAngle(_d.set(0, 1, 0), -sg * curl * 0.5)); R[S + 'ThumbTip'].copy(R[S + 'Thumb']).multiply(_q.setFromAxisAngle(_d.set(0, 0, 1), -sg * curl * 0.5));
+  }
+  /** Where the right hand is: beside the glass on the table, round it, at the lips, or held out to the right for a neighbour's. The glass tips further the emptier it gets. */
+  _lift(level) {
+    const { s, x } = this, tip = s.sip * (0.5 + 0.75 * (1 - level)), c = Math.cos(tip), q = Math.sin(tip), to = s.fixR, arc = Math.sin(Math.PI * s.sip) * 0.05;
+    _a.set(0.0, 0.055, 0.128).applyQuaternion(this.rot.Head).add(this.pos.Head); _a.y -= 0.075 * c; _a.z += 0.075 * q + 0.034 * c; // the rim, not the hand, meets the lips
+    to.set(-0.2, TABLE + 0.02, 0.4).lerp(GLASS, s.hold).lerp(_a, s.sip).lerp(TOAST, s.clink); to.z += arc; x[K.gR] = -0.1 * s.clink; x[K.gR + 1] = c; x[K.gR + 2] = -q;
   }
   /** Move a wrist goal so that the palm, not the wrist, lands on a point. */
   _palmTo(S, goal, at) { return goal.copy(at).sub(_b.copy(this.palm[S].position).applyQuaternion(this.rot[S + 'Hand'])); }
@@ -207,7 +218,9 @@ export class Character {
 
   _gear(dt, vis) {
     const g = this.gear, kind = vis.gear, s = this.s, model = this.model, local = (o, out) => model.worldToLocal(o.getWorldPosition(out)), ski = kind === 'ski', suit = kind === 'wing' || kind === 'chute', jet = kind === 'cape' || kind === 'jet';
-    g.skiL.visible = g.skiR.visible = g.bootL.visible = g.bootR.visible = g.poleL.visible = g.poleR.visible = ski; g.board.visible = kind === 'board'; g.pogo.visible = kind === 'pogo'; g.wing.mesh.visible = suit; g.jet.visible = jet; g.pack.visible = !jet && !vis.eyes;
+    g.skiL.visible = g.skiR.visible = g.bootL.visible = g.bootR.visible = g.poleL.visible = g.poleR.visible = ski; g.board.visible = kind === 'board'; g.pogo.visible = kind === 'pogo'; g.wing.mesh.visible = suit; g.jet.visible = jet; g.pack.visible = !jet && !vis.eyes && vis.pose !== 'drink' && vis.pose !== 'sit'; const bar = vis.pose === 'drink'; this.glass.visible = bar;
+    if (bar !== g.hat.visible) { g.hat.visible = g.shades.visible = bar; this.lens.visible = !bar; this.shell.setDrawRange(0, bar ? this.bare : Infinity); }
+    if (bar) { const held = s.hold > 0.99, home = held ? this.palm.Right : model, o = this.glass; o.fill(clamp(vis.level ?? 1, 0, 1)); if (o.parent !== home) { home.add(o); if (held) o.position.set(0, 0, 0); else o.position.copy(GLASS); o.rotation.x = held ? Math.PI / 2 : 0; } } // it stands on the table until a hand is round it
     this._loose(dt);
     if (g.board.visible && !this.loose[2].free) { // across the two soles
       local(this.sole.Left, _a); local(this.sole.Right, _b); g.board.position.copy(_a).add(_b).multiplyScalar(0.5); _c.subVectors(_a, _b); this.sole.Right.getWorldQuaternion(_q); _d.set(0, 1, 0).applyQuaternion(_q).applyQuaternion(model.getWorldQuaternion(_u).invert());
@@ -223,5 +236,18 @@ export class Character {
       this.power += ((vis.pose === 'hover' ? 0.45 : vis.pose === 'superman' ? 0.55 + 0.45 * Math.max(s.boost, clamp((s.speed - 60) / 90, 0, 1)) : 0) - this.power) * damp(5, dt); g.jetFlame.visible = this.power > 0.02; const u = g.jetFlame.material.uniforms; u.uPower.value = this.power; u.uTime.value = s.time; }
   }
 }
+/** Lamplight as one direction and one colour, worked out per frame for the spot the rider stands on. */
+const WARM = { uniforms: { uWarmDir: { value: link.warm.dir }, uWarmCol: { value: link.warm.col } }, fragmentPars: 'uniform vec3 uWarmDir, uWarmCol;', fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * uWarmCol * ( 0.25 + 0.75 * max( dot( unit( vWNrm ), uWarmDir ), 0.0 ) );' };
+
+/** A tall glass in the frame of the palm, where +Z runs up out of the fist. `fill(level)` sets how much beer is left; the foam rides on top. */
+function beerGlass() {
+  const g = new THREE.Group(), H = 0.15, turn = (pts, m) => { const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 20), m); g.add(o); return o; }, r = (y) => 0.031 + 0.008 * y / H;
+  const beer = turn([[0, 0.012], [r(0), 0.012], [r(H * 0.9), H * 0.9], [0, H * 0.9]], patchLit(new THREE.MeshStandardMaterial({ color: 0xf09408, roughness: 0.3, emissive: 0xd06a00, emissiveIntensity: 0.4 }), { key: 'beer', ...WARM })), foam = turn([[0, 0], [0.034, 0], [0.0365, 0.012], [0.033, 0.021], [0.018, 0.026], [0, 0.027]], patchLit(new THREE.MeshStandardMaterial({ color: 0xfff4dc, roughness: 0.9 }), { key: 'foam', ...WARM }));
+  const shell = turn([[0, 0], [0.034, 0], [0.034, 0.006], [0.0335, 0.012], [r(H) + 0.002, H], [r(H), H], [0.032, 0.014], [0, 0.012]], patchLit(new THREE.MeshStandardMaterial({ color: 0xb4c4cc, roughness: 0.05, transparent: true, opacity: 0.13, depthWrite: false }), { key: 'glass-prop' })); shell.renderOrder = 2; beer.castShadow = true;
+  g.rotation.x = Math.PI / 2; for (const o of g.children) o.position.y = -0.075; // the hand closes round the middle
+  g.fill = (level) => { beer.visible = foam.visible = level > 0.02; beer.scale.y = Math.max(0.02, level); beer.position.y = -0.075 + 0.012 * (1 - level); foam.position.y = -0.075 + 0.012 + (H * 0.9 - 0.012) * level; foam.scale.set(0.86 + 0.14 * level, 0.35 + 0.65 * level, 0.86 + 0.14 * level); };
+  return g;
+}
+const GLASS = new V(-0.33, TABLE + 0.075, 0.5), TOAST = new V(-0.46, TABLE + 0.375, 0.52); // the middle of the glass, seen from the seat
 const TUMBLE = { t: 0, speed: 12, kind: 'fall' }, IDLE = { idle: 1 }, STRIDE = { walk: 1.496, run: 2.357 };
 const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'Toe'].map((n) => s + n))];

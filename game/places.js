@@ -1,5 +1,6 @@
 // Named places: spawn points for fast travel, and labels for the HUD. Coordinates are metres from the map's NW corner.
 // The first entry is where a new game starts: a line that flows for over a minute even hands-off (tools/accept.mjs checks it).
+// `sign` moves the yellow signpost from its usual place beside an arriving rider, and names what is just round the corner.
 export const PLACES = [
   { id: 'below-birg', name: 'Below Birg', x: 1333, z: 4812, sport: 'ski', speed: 8, yaw: 1.12, blurb: 'Open snow, the longest flowing run' },
   { id: 'above-murren', name: 'Above Mürren', x: 2940, z: 5505, sport: 'ski', speed: 7, yaw: 1.57, blurb: 'Short runs into the village' },
@@ -8,7 +9,7 @@ export const PLACES = [
   { id: 'murren-edge', name: 'Mürren cliff edge', x: 3545, z: 5784, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: '700 m straight down' },
   { id: 'north-edge', name: 'Mürrenfluh', x: 3670, z: 5182, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: 'The big wall north of the village' },
   { id: 'staubbach-rim', name: 'Staubbach rim', x: 3930, z: 2628, edge: true, sport: 'wingsuit', yaw: 1.57, blurb: 'Exit beside the waterfall' },
-  { id: 'murren', name: 'Mürren', x: 3299, z: 5783, sport: 'walk', yaw: 1.57, blurb: 'Car-free village on the ledge' },
+  { id: 'murren', name: 'Mürren', x: 3562, z: 5472, sport: 'walk', yaw: 1.6, blurb: 'Car-free village on the ledge', sign: { x: 3571.2, z: 5473.2, near: [{ name: 'Zum müden Murmeli', x: 3583, z: 5470.3 }, { name: 'Kante & Kurve', x: 3568.1, z: 5477.1 }] } },
   { id: 'lauterbrunnen', name: 'Lauterbrunnen', x: 4456, z: 2020, sport: 'pogo', yaw: 5.9, blurb: 'Valley floor, 800 m' },
   { id: 'staubbach', name: 'Staubbach Falls', x: 4420, z: 2456, sport: 'walk', yaw: -2.15, blurb: 'A 297 m free-falling waterfall' },
   { id: 'wengen', name: 'Wengen', x: 5491, z: 600, sport: 'walk', yaw: 3.6, blurb: 'Terrace village on the east side' },
@@ -17,8 +18,9 @@ export const PLACES = [
   { id: 'stechelberg', name: 'Stechelberg', x: 4037, z: 7446, sport: 'walk', yaw: 0.2, blurb: 'End of the road' },
   { id: 'sky', name: 'Sky drop', x: 4300, z: 5200, alt: 3900, sport: 'wingsuit', yaw: 3.14, blurb: 'Start 3 km above the valley floor' },
 ];
+/** An edge gives its name only to the ground close to it, so that a village beside a cliff is not called after the cliff. */
 export function nearestPlace(x, z) {
   let best = null, bd = 520;
-  for (const p of PLACES) { if (p.alt) continue; const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+  for (const p of PLACES) { if (p.alt) continue; const d = Math.hypot(p.x - x, p.z - z) * (p.edge ? 2.5 : 1); if (d < bd) { bd = d; best = p; } }
   return best;
 }

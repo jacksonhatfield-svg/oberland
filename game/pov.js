@@ -27,7 +27,7 @@ export class PointOfView {
   constructor(camera, chase, terrain) { this.camera = camera; this.chase = chase; this.terrain = terrain; this.mode = 'chase'; this.before = 'chase'; this.pressed = 0; this.near = camera.near; this.eye = new V(); this.spin = this.flip = this.roll = 0; this.active = null; }
 
   key(mode, down) {
-    if (down) { this.before = this.mode; this.mode = this.mode === mode ? 'chase' : mode; this.pressed = performance.now(); this.chase.sinceLook = 10; this.fresh = true; }
+    if (down) { if (this.carried) return; this.before = this.mode; this.mode = this.mode === mode ? 'chase' : mode; this.pressed = performance.now(); this.chase.sinceLook = 10; this.fresh = true; }
     else if (this.mode === mode && performance.now() - this.pressed > GLANCE_MS) { this.mode = this.before; this.fresh = true; }
   }
 
@@ -41,7 +41,7 @@ export class PointOfView {
 
   /** After the chase camera. Lifts, trains, seats and crashes have views of their own. */
   update(dt, player, world) {
-    const vis = player.vis || {}, rider = link.rider, mode = world.riding || vis.crash || vis.pose === 'tumble' || !rider ? 'chase' : this.mode, c = this.camera, chase = this.chase, first = mode === 'first';
+    this.carried = !!world.riding; const vis = player.vis || {}, rider = link.rider, mode = world.riding || vis.crash || vis.pose === 'tumble' || !rider ? 'chase' : this.mode, c = this.camera, chase = this.chase, first = mode === 'first';
     if (this.active !== mode) { this.fresh = true; if (rider) headless(rider, first); if (this.active === 'first') { c.near = this.near; c.userData.near = 0; c.updateProjectionMatrix(); } this.active = mode; }
     if (mode === 'chase') { this.fresh = false; return; }
     if (first) this._first(dt, player, rider, chase, c); else this._second(player, world, chase, c);

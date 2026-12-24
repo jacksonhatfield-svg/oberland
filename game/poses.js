@@ -10,6 +10,8 @@ export const SIZE = 53;
 export const OMEGA = new Float32Array(SIZE);
 for (const [k, n, w] of [['hip', 3, 17], ['hipR', 3, 13], ['chest', 3, 11], ['head', 3, 9], ['fL', 3, 30], ['fLR', 3, 24], ['kL', 3, 14], ['fR', 3, 30], ['fRR', 3, 24], ['kR', 3, 14], ['hL', 3, 9.5], ['eL', 3, 9], ['hR', 3, 9.5], ['eR', 3, 9], ['gL', 3, 13], ['gR', 3, 13], ['grip', 2, 14], ['curl', 2, 12], ['load', 1, 20]]) OMEGA.fill(w, K[k], K[k] + n);
 
+/** Height of a bench above the floor, and of a table above the bench. */
+export const SEAT = 0.46, TABLE = 0.3;
 const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const set = (t, k, x, y, z) => { t[k] = x; t[k + 1] = y; t[k + 2] = z; };
 /** Both hands, mirrored: position and elbow direction, chest-relative, for the left side. */
@@ -19,7 +21,7 @@ const base = (t) => { t.fill(0); set(t, K.hip, 0, 0.89, 0); set(t, K.fL, 0.1, 0,
 /*
  * s (filled by the character every frame): time, speed, crouch 0..1, lean (signed, + = right, radians), extra (part of the lean the root does not
  * already carry), edge (ski roll against the snow), nx/nz (slope: height falls by nx per metre of x, nz per metre of z), load, tuck, brake, air 0..1,
- * reach 0..1 (legs extending for a landing), grab, look (-1..1 into the turn), sw (riding backwards), rough (terrain chatter), dip (landing compression), ax/az (felt acceleration).
+ * reach 0..1 (legs extending for a landing), grab, look (-1..1 into the turn), sw (riding backwards), rough (terrain chatter), hold, sip and clink 0..1 (a hand round the glass, the glass at the mouth, or held out), dip (landing compression), ax/az (felt acceleration).
  */
 export const POSES = {
   ski(t, s) {
@@ -101,8 +103,22 @@ export const POSES = {
     for (const [f, r, k, sg] of [[K.fL, K.fLR, K.kL, 1], [K.fR, K.fRR, K.kR, -1]]) { set(t, f, sg * 0.13, 0.13 - s.flare * 0.08, 0.17 + sg * 0.03 * q + s.flare * 0.1); set(t, r, 0.45 - s.flare * 0.5, sg * 0.15, 0); set(t, k, sg * 0.3, 0, 1); }
     set(t, K.hL, 0.27, 0.56 - pull(1), 0.1); set(t, K.hR, -0.27, 0.56 - pull(-1), 0.1); set(t, K.eL, 0.9, -0.5, -0.2); set(t, K.eR, -0.9, -0.5, -0.2); set(t, K.gL, 1, 0, 0.1); set(t, K.gR, 1, 0, -0.1); t[K.grip] = 0.5; t[K.grip + 1] = -0.5; t[K.curl] = t[K.curl + 1] = 1;
   },
+  stand(t, s) { // at ease: the weight goes from one leg to the other every few seconds, hands loose, eyes on the view
+    base(t); const w = Math.sin(s.time * 0.42) + 0.35 * Math.sin(s.time * 0.97 + 1), k = clamp(w * 1.4, -1, 1), b = Math.sin(s.time * 1.5), l = Math.max(0, -k), r = Math.max(0, k);
+    set(t, K.hip, k * -0.035, 0.872 - 0.01 * Math.abs(k), 0.01); set(t, K.hipR, 0.02, 0.05 * k, k * 0.055); set(t, K.chest, 0.045 + 0.012 * b, 0.06 * k, k * -0.03); set(t, K.head, 0.02 + 0.03 * Math.sin(s.time * 0.31), 0.3 * Math.sin(s.time * 0.23) + 0.08 * w, 0);
+    set(t, K.fL, 0.125, 0, 0.01 + 0.05 * r); set(t, K.fR, -0.125, 0, 0.01 + 0.05 * l); set(t, K.fLR, 0, 0.2, 0); set(t, K.fRR, 0, -0.2, 0); set(t, K.kL, 0.25, 0, 1); set(t, K.kR, -0.25, 0, 1);
+    set(t, K.hL, 0.27, -0.44 + 0.006 * b, 0.05 + 0.02 * r); set(t, K.hR, -0.27, -0.44 + 0.006 * b, 0.05 + 0.02 * l); set(t, K.eL, 0.6, -0.4, -0.7); set(t, K.eR, -0.6, -0.4, -0.7);
+  },
+  sit(t, s) { // the root is on the seat, the floor SEAT below it
+    base(t); const b = Math.sin(s.time * 1.4); set(t, K.hip, 0, 0.115, -0.03); set(t, K.hipR, -0.1, 0, 0); set(t, K.chest, 0.07 + 0.012 * b, 0.03 * Math.sin(s.time * 0.4), 0); set(t, K.head, 0.02, 0.22 * Math.sin(s.time * 0.27), 0);
+    set(t, K.fL, 0.15, -SEAT, 0.4); set(t, K.fR, -0.14, -SEAT, 0.33); set(t, K.fLR, 0, 0.18, 0); set(t, K.fRR, 0, -0.14, 0); set(t, K.kL, 0.12, 0, 1); set(t, K.kR, -0.12, 0, 1);
+    set(t, K.hL, 0.16, -0.37, 0.29); set(t, K.hR, -0.16, -0.37, 0.27); set(t, K.eL, 0.7, -0.3, -0.6); set(t, K.eR, -0.7, -0.3, -0.6); t[K.curl] = t[K.curl + 1] = 0.35;
+  },
+  drink(t, s) { // seated at a table with a glass; the character moves the right hand between the table, the mouth and a neighbour
+    POSES.sit(t, s); const q = s.sip; set(t, K.chest, 0.13 - 0.12 * q + 0.012 * Math.sin(s.time * 1.4), -0.1 * s.clink, -0.05 * s.clink); set(t, K.head, 0.03 - 0.2 * q, (0.3 + 0.12 * Math.sin(s.time * 0.23)) * (1 - q) - 0.75 * s.clink, 0);
+    s.fixL.set(0.2, TABLE + 0.02, 0.43); s.fix = 1; set(t, K.eL, 0.8, -0.5, -0.4); set(t, K.eR, -0.75, -0.55, -0.35); set(t, K.gL, -0.6, 0.35, -0.7); t[K.grip] = 0; t[K.grip + 1] = s.hold; t[K.curl] = 0.1; t[K.curl + 1] = mix(0.12, 0.62, s.hold);
+  },
 };
-POSES.stand = (t) => base(t);
 POSES.tumble = POSES.fall;
 
 /** Where a ski pole should point: up-axis of the held pole, so that its basket trails just above, or bites, the snow. h: hand height above the snow. */
