@@ -8,6 +8,9 @@ export function pisteRuns() {
   return (runs = RUNS.map(([name, number, grade, high]) => { const line = [], half = []; let y = null; let x = 0, z = 0, w = 0; for (let n = next(); n > 0; n--) { x += next(); z += next(); w += next(); line.push([x / 2, z / 2]); half.push(w / 2); } if (high) { let h = 0; y = line.map(() => (h += next()) / 5); } return { name, number, grade, line, half, y }; }));
 }
 
-export default function pistes() {
-  return pisteRuns().map((r, run) => ({ kind: 'strip', line: r.line, half: r.half, run, shoulder: 9, round: 4, smooth: r.grade === 2 ? 16 : 20, fine: false, ends: 24, ...(r.line[0][0] < 4200 ? { set: 1, cut: 11, fill: 11, clear: 3, y: r.y, soft: 9 } : { cut: 3, fill: 3 }) })); // on the Mürren side the hill makes way for the run
+/** Runs as shapes for game/earth.js. */
+export function strips(list) {
+  return list.map((r, run) => ({ kind: 'strip', line: r.line, half: r.half, run, shoulder: 9, round: 4, smooth: r.grade === 2 ? 16 : 20, fine: false, ends: 24, ...(r.line[0][0] < 4200 ? { set: 1, cut: 8, fill: 8, clear: 3, y: r.y, soft: 9 } : { cut: 3, fill: 3 }) })); // on the Mürren side the hill makes way for the run
 }
+
+export default function pistes() { return strips(pisteRuns()); }

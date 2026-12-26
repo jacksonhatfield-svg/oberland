@@ -1,7 +1,7 @@
 // Turns the mapped ski runs into the pistes of the game: node tools/bake_pistes.mjs, after `python3 tools/bake_overture.py pistes`.
 // Loose sections are pointed downhill, joined into runs, led to the lift stations of the game, moved clear of houses and given a width. Writes game/earth/runs.js.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { openWorld } from './world.mjs'; import { groundworks } from '../game/transit/track.js'; import { soften, trace } from '../game/earth/trace.js'; import { liftName } from '../game/transit/site.js';
+import { openWorld } from './world.mjs'; import { groundworks } from '../game/transit/track.js'; import { soften, trace } from '../game/earth/trace.js'; import { liftName } from '../game/transit/site.js'; import { shapeEarth } from '../game/earth.js'; import { strips } from '../game/earth/pistes.js';
 
 const LOW = 1430, EDGE = 90, GRID = 4; // where the snow gives out; margin to the border of the map; metres between samples while working
 const GRADE = { novice: 0, easy: 0, intermediate: 1, advanced: 2, expert: 2 }, BASE = [17, 15.5, 13]; // blue, red, black, and the half width each would like to have
@@ -66,13 +66,14 @@ for (const r of parts) {
     const w0 = seenHalf(r, x, z); v = w0 ? clamp(w0, 9, 24) : Math.min(v, Math.max(9.5, 8 / Math.max(across, 0.02))); return Math.min(v, Math.max(4, room(x, z)[0] - 3)); // here the ground is moved for it, so even the narrowest is as wide as two machines
   });
   for (let pass = 0; pass < 14; pass++) { const was = half.slice(); for (let i = 0; i < half.length; i++) half[i] = Math.min(was[i] + 0.6, (was[Math.max(0, i - 1)] + was[i] * 2 + was[Math.min(half.length - 1, i + 1)]) / 4); }
+if (west(r)) for (let i = 0; i < half.length; i++) { let d = 99; for (let j = 0; j < half.length; j++) if (Math.abs(i - j) * t.gap > 55) { const e = Math.hypot(t.x[i] - t.x[j], t.z[i] - t.z[j]); if (e < d) d = e; } half[i] = Math.min(half[i], Math.max(5.5, d * 0.36)); } // between the legs of a hairpin there is a bank
   if (west(r)) for (let i = 0; i < half.length; i++) half[i] = Math.min(half[i], Math.max(4, room(t.x[i], t.z[i])[0] - 2.5));
   Object.assign(r, { t, half });
 }
 
 // --- the height of the middle on the Mürren side, worked out for all runs together: it never climbs, has no lumps, and where two runs meet both are level with each other. Hollows are filled
 // and humps cut for it, up to DIG. Runs the opening descent takes (read by hand) keep the ground they have, and the others are led to that
-const DIG = 9, LEAST = 0.045, MOST = [0.42, 0.52, 0.68], some = parts.filter(west), rails = tracks.flatMap((t) => { const p = []; for (let i = 0; i < t.n; i += 4) p.push([t.x[i], t.z[i]]); return p; }), pads = data.features.aerial.flatMap((a) => (a.site ? a.site.ends.map((e) => [e.back.x + e.dir.x * 4, e.back.z + e.dir.z * 4]) : []));
+const DIG = 7.5, LEAST = 0.045, MOST = [0.42, 0.52, 0.68], some = parts.filter(west), rails = tracks.flatMap((t) => { const p = []; for (let i = 0; i < t.n; i += 4) p.push([t.x[i], t.z[i]]); return p; }), pads = data.features.aerial.flatMap((a) => (a.site ? a.site.ends.map((e) => [e.back.x + e.dir.x * 4, e.back.z + e.dir.z * 4]) : []));
 const level = (y, w, gap, least, sign) => { // the nearest profile that falls at least so much (sign 1), or at most so much (-1), everywhere
   const at = [], n = y.length; for (let k = 0; k < n; k++) { let v = sign * (y[k] + least * k * gap), q = w[k], c = 1; while (at.length && at.at(-1)[0] < v) { const [a, b, d] = at.pop(); v = (a * b + v * q) / (b + q); q += b; c += d; } at.push([v, q, c]); } let k = 0; for (const [v, , c] of at) for (let i = 0; i < c; i++, k++) y[k] = sign * v - least * k * gap;
 };
@@ -83,12 +84,20 @@ for (const r of some) {
 }
 const ties = []; for (const a of some) for (const b of some) if (a !== b) for (let i = 0; i < a.t.n; i++) { if (a.still[i]) continue; let best = 1e9, k = -1; for (let j = 0; j < b.t.n; j++) { const d = Math.hypot(a.t.x[i] - b.t.x[j], a.t.z[i] - b.t.z[j]); if (d < best) { best = d; k = j; } } const m = clamp(1.6 - 1.6 * best / (a.half[i] + b.half[k]), 0, 1); if (m > 0) { ties.push([a, i, b, k, m]); if (Math.min(k, b.t.n - 1 - k) * b.t.gap > 28) a.end[i] = 0; } }
 for (const r of some) for (let i = 0; i < r.t.n; i++) r.w[i] = Math.max(r.w[i], r.end[i]); // a free end runs out into the hill, one on another run is led to that
-for (let pass = 0; pass < 500; pass++) {
-  for (const { t, y, g, w, still } of some) { const N = t.n, was = y.slice(); for (let i = 0; i < N; i++) if (!still[i]) { const mid = i && i < N - 1 ? (was[i - 1] + was[i + 1]) / 2 : was[i]; y[i] += 0.5 * (mid - was[i]) + 0.012 * w[i] * (g[i] - was[i]); } }
-  for (const [a, i, b, j, m] of ties) a.y[i] += 0.4 * m * (b.y[j] - a.y[i]);
-  for (const r of some) if (!r.kept) { level(r.y, r.w, r.t.gap, r.least, 1); level(r.y, r.w, r.t.gap, MOST[r.grade], -1); for (let i = 0; i < r.y.length; i++) r.y[i] = r.still[i] ? r.start[i] : clamp(r.y[i], r.g[i] - DIG, r.g[i] + DIG); }
+const beside = []; for (const a of some) for (const b of some) for (let i = 0; i < a.t.n; i++) { if (a.still[i]) continue; let best = 1e9, k = -1; for (let j = 0; j < b.t.n; j++) { if (a === b && Math.abs(i - j) * a.t.gap < 55) continue; const d = Math.hypot(a.t.x[i] - b.t.x[j], a.t.z[i] - b.t.z[j]); if (d < best) { best = d; k = j; } } if (k < 0) continue; const free = best - a.half[i] - b.half[k]; if (free > 30) continue; beside.push([a, i, b, k, clamp((30 - free) / 25, 0, 1)]); if (free > 4) a.w[i] = Math.max(a.w[i], 5); } // neighbours are not cut on one side and filled on the other
+const natural = h.slice(); for (let round = 0; ; round++) { // then the hill is shaped as the game does it, and wherever that leaves a bank steeper than 1 in 1 beside a run, the run stays closer to the ground it has
+  for (let pass = 0; pass < 500; pass++) {
+    for (const { t, y, g, w, still } of some) { const N = t.n, was = y.slice(); for (let i = 0; i < N; i++) if (!still[i]) { const mid = i && i < N - 1 ? (was[i - 1] + was[i + 1]) / 2 : was[i]; y[i] += 0.5 * (mid - was[i]) + 0.012 * w[i] * (g[i] - was[i]); } }
+    for (const [a, i, b, j, m] of beside) a.y[i] += 0.2 * m * ((b.y[j] - b.g[j]) - (a.y[i] - a.g[i]));
+    for (const [a, i, b, j, m] of ties) a.y[i] += 0.4 * m * (b.y[j] - a.y[i]);
+    for (const r of some) if (!r.kept) { level(r.y, r.w, r.t.gap, r.least, 1); level(r.y, r.w, r.t.gap, MOST[r.grade], -1); for (let i = 0; i < r.y.length; i++) r.y[i] = r.still[i] ? r.start[i] : clamp(r.y[i], r.g[i] - DIG, r.g[i] + DIG); }
+  }
+  for (const r of some) if (!r.kept) r.high = soften(r.y, 11 / r.t.gap);
+  h.set(natural); shapeEarth(data, [strips(some.map((r) => ({ grade: r.grade, line: Array.from(r.t.x, (x, i) => [x, r.t.z[i]]), half: Array.from(r.half), y: r.high })))]); const steep = [];
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < 2150; i++) { const o = j * n + i, d = h[o] - natural[o]; if (d) for (const q of [o + 1, o + n]) { const e = Math.abs(d - h[q] + natural[q]) - Math.abs(natural[o] - natural[q]); if (e > 1.8) steep.push([i * cell, j * cell, e]); } }
+  console.log(`round ${round}: ${steep.length} steep banks, worst ${steep.reduce((a, q) => Math.max(a, q[2]), 0).toFixed(2)}`); h.set(natural); if (!steep.length || round > 9) break;
+  for (const r of some) if (!r.kept) for (let i = 0; i < r.t.n; i++) if (!r.still[i]) { const e = steep.reduce((a, q) => Math.max(a, 1 - (Math.hypot(q[0] - r.t.x[i], q[1] - r.t.z[i]) - r.half[i]) / 24), 0); if (e > 0) { const m = Math.min(1, e); r.w[i] = Math.min(150, r.w[i] * (1 + 4 * m)); r.half[i] = Math.max(Math.min(r.half[i], 7), r.half[i] * (1 - 0.07 * m)); } }
 }
-for (const r of some) if (!r.kept) r.high = soften(r.y, 11 / r.t.gap);
 
 // --- as few points as the shape needs: a sample stays when a straight line (or an even change of width) between its neighbours would miss it
 const bytes = [], put = (v) => { v = Math.round(v); v = v < 0 ? -v * 2 - 1 : v * 2; while (v > 127) { bytes.push((v & 127) | 128); v >>= 7; } bytes.push(v); }, heads = []; let points = 0, metres = 0, area = 0;
