@@ -1,6 +1,7 @@
 // The map sheet's drawing office: prepares the survey data once, then draws squares on request, all away from the game's own thread.
 import { drawPart, drawSquare, SQUARE } from './ink.js';
 import { centreLines } from './trace.js';
+import { pisteRuns } from '../../earth/pistes.js';
 
 let world = null;
 
@@ -38,6 +39,7 @@ function prepare({ heights, n, cell, size, cover, lines, features }) {
     size, wood, heights: pyramid(heights, n, cell), buildings: features.obbs,
     streams: open.filter((w) => !isRiver(w)).map((w) => shape(flat(w.p))), rivers: open.filter(isRiver).map((w) => shape(flat(w.p))), lakes: water.filter((w) => w.poly).map((w) => shape(flat(w.p))),
     roads: paths.filter((l) => l.wide > 0.5).map((l) => shape(l.pts, m)), tracks: paths.filter((l) => l.wide <= 0.5).map((l) => shape(l.pts, m)),
+    pistes: [0, 1, 2].map((grade) => pisteRuns().filter((r) => r.grade === grade).map((r) => shape(flat(r.line)))),
     rails: features.rail.map((p) => shape(flat(p))), lifts: features.aerial.map((a) => shape(flat(a.p.length > 8 ? [a.p[0], a.p[a.p.length - 1]] : a.p))),
   };
 }
