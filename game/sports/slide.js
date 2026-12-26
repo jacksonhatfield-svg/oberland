@@ -70,7 +70,7 @@ function makeSlide(cfg) {
     const snow = g.roof ? 0.6 : world.terrain.snowAt(x0, z0, pos.y), brake = inp.brake || inp.moveY < 0, boost = world.flow.boost(inp.boost, 16, dt);
 
     // steering: heading first, then the edges bring the direction of travel round to it
-    const grade = Math.hypot(g.sx, g.sz), steering = Math.abs(inp.moveX) >= 0.1, deep = g.roof ? 0 : deepAt(world, x0, z0, pos.y, grade);
+    const grade = Math.hypot(g.sx, g.sz), steering = Math.abs(inp.moveX) >= 0.1, groomed = (world.groomed = g.roof || !world.terrain.groomed ? 0 : world.terrain.groomed(x0, z0) * snow), deep = g.roof ? 0 : deepAt(world, x0, z0, pos.y, grade) * (1 - groomed);
     const most = Math.min(cfg.turn * k.turn * back * (brake ? 1.45 : 1) * (inp.boost ? 0.8 : 1), (cfg.lat * k.lat * (brake ? 1.3 : 1)) / Math.max(v, 1));
     p.steer += (assist(p, world, inp.moveX, dir, v, most, dt) - p.steer) * damp(12 * k.edge, dt);
     const rate = p.steer * most; p.yaw -= rate * dt;
@@ -96,7 +96,7 @@ function makeSlide(cfg) {
       p.edgeSide = side; p.edgeT = p.edgeSkid = 0;
     } else if (side) { p.edgeT += dt; p.edgeSkid += skid * dt; }
 
-    const mu = cfg.muGrass + (cfg.muSnow * between(k.mu, deep) - cfg.muGrass) * snow, drag = (cfg.drag + (cfg.dragTuck - cfg.drag) * p.tuck) * k.drag;
+    const mu = cfg.muGrass + (cfg.muSnow * between(k.mu, deep) * (1 - 0.25 * groomed) - cfg.muGrass) * snow, drag = (cfg.drag + (cfg.dragTuck - cfg.drag) * p.tuck) * k.drag;
     let a = -G * rise * c - mu * G * c - drag * v * v - 12 * Math.sin(Math.min(skid, 1.5));
     if (brake) { a -= 14 * (0.4 + 0.6 * snow); if (inp.brake && cfg.drift && side && v > 9) { a += 7; world.flow.fill(9 * dt); } }
     a -= 11 * p.hemmed; if (boost) a += 6; if ((inp.moveY > 0 || steering && !brake) && v < (climbs && rise > 0.15 ? CLIMB : SKATE)) a += 4 * (k.skins ? 1 + (k.push - 1) * clamp((SLIPS - rise) / (SLIPS - HOLDS), 0, 1) : k.push); // skating

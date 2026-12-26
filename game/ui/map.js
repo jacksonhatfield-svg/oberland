@@ -14,6 +14,7 @@ const LEGEND = [
   ['You', '<path d="M20 1l7.5 19L20 15.5 12.5 20z" fill="#C8007A" stroke="#fff"/>'], ['Checkpoint', '<circle cx="20" cy="11" r="8" fill="none" stroke="#C8007A" stroke-width="2.6"/>'],
   ['Stamp', '<circle cx="20" cy="11" r="6" fill="#fff" stroke="#5A2F70" stroke-width="2"/>'], ['Found', '<circle cx="20" cy="11" r="7" fill="#5A2F70" stroke="#fff"/>'],
   ['Lift', '<path d="M1 11h38" stroke="#111"/><path d="M6 11h.01M15 11h.01M24 11h.01M33 11h.01" stroke="#111" stroke-width="5" stroke-linecap="round"/>'], ['Railway', '<path d="M1 11h38M5 7v8M12 7v8M19 7v8M26 7v8M33 7v8" stroke="#D8232A" stroke-width="1.6"/>'],
+  ['Piste', '<path d="M1 11h12" stroke="#1c4fd6" stroke-width="4"/><path d="M14 11h12" stroke="#d8232a" stroke-width="4"/><path d="M27 11h12" stroke="#26282c" stroke-width="4"/>'],
   ['Timed line', '<path d="M15 20V2h12l-3 4.5 3 4.5H16" fill="#D8232A" stroke="#111"/>'], ['Your last run', '<path d="M1 11h38" stroke="#C8007A" stroke-width="4"/>'],
   ['Place', '<path d="M20 3l8 8-8 8-8-8z" fill="#FFCB05" stroke="#111"/>'], ['Contours', '<path d="M1 7c12-3 24 2 38-1M1 12c12-3 24 2 38-1M1 17c12-3 24 2 38-1" fill="none" stroke="#B0743C" stroke-width="1.3"/>'],
 ];

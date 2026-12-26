@@ -24,7 +24,7 @@ export class Terrain {
     this.n = meta.n; this.cell = meta.cell; this.size = meta.size;
     this.h = data.heights; this.min = meta.min; this.max = meta.max;
     this.far = data.far; this.farN = meta.farN; this.farCell = meta.farCell;
-    this.snowLine = 1560;
+    this.snowLine = 1560; this.groom = data.earth?.groom; // the pistes, see earth.js
     this.wind = { value: new THREE.Vector3(0.88, 0.47, 3) }; // which way it blows, and how fast: everything rooted here sways to this
     this.renderer = renderer;
     this.group = new THREE.Group();
@@ -63,9 +63,15 @@ export class Terrain {
     return out.set(-hx, 2 * d, -hz).normalize();
   }
 
+  /** 1 on a piste, 0 off it. */
+  groomed(x, z) {
+    const g = this.groom; if (!g || !this.inside(x, z, 4)) return 0; const e = g.edge[(z / g.cell | 0) * g.n + (x / g.cell | 0)] - g.out;
+    return e <= 0 ? 0 : e >= 2 ? 1 : e / 2;
+  }
+
   /** 0..1 snow cover for physics and effects; mirrors the shader without its noise. */
   snowAt(x, z, y) {
-    const t = (y - (this.snowLine - 60)) / 150;
+    const t = (y + 125 * this.groomed(x, z) - (this.snowLine - 60)) / 150;
     return t < 0 ? 0 : t > 1 ? 1 : t;
   }
 
@@ -138,7 +144,7 @@ export class Terrain {
 
   _buildMesh() {
     this.uniforms = {
-      tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tAlbedo: { value: this.tAlbedo }, tLines: { value: this.tLines }, tCover: { value: this.tCover },
+      tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tAlbedo: { value: this.tAlbedo }, tLines: { value: this.tLines }, tCover: { value: this.tCover }, tGroom: { value: this._groomTexture() },
       uTexel: { value: this.cell }, uN: { value: this.n }, uTreeFar: { value: 2600 }, uDrift: { value: new THREE.Vector2() },
     };
     const mat = this._surface('terrain', this.uniforms, /* glsl */ `
@@ -150,6 +156,22 @@ export class Terrain {
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`, CHUNK);
     this.material = mat;
     this.lods = this._lods(LOD_CELLS, CHUNK, this.chunksPerSide ** 2, mat); this.lods.seen = new Uint8Array(this.chunksPerSide ** 2);
+  }
+
+  /** Where the pistes are, for the shader: metres in from the edge, and across from the middle. */
+  _groomTexture() {
+    const t0 = performance.now(), g = this.groom, n = g?.n || 1, d = new Uint16Array(n * n * 2), to = THREE.DataUtils.toHalfFloat, none = to(-8), { edge, side, run, out } = g || {};
+    const on = []; for (let i = 0; i < n * n; i++) if (g && edge[i] > 0) on.push(i); else d[i * 2] = none;
+    const inner = on.filter((i) => i > n && i < n * n - n - 1), next = new Float32Array(inner.length), was = new Float32Array(g ? n * n : 0), clear = new Float32Array(was.length), swap = (into) => inner.forEach((i, k) => { into[i] = next[k]; }); for (const i of on) { was[i] = side[i]; clear[i] = 1; }
+    for (let pass = 0; pass < 4; pass++) { // the line is made of short pieces: evened out, or the ridges would show each joint
+      for (let k = 0; k < inner.length; k++) { const i = inner[k]; let s = was[i] * 2, c = 2; for (const o of [1, n, n + 1, n - 1]) { const a = i + o, b = i - o; if (run[a] === run[i] && run[b] === run[i] && Math.abs(was[a] - was[i]) < 6 && Math.abs(was[b] - was[i]) < 6) { s += was[a] + was[b]; c += 2; } } next[k] = s / c; } swap(was);
+    }
+    // where two runs meet the ridges would cross, so they thin out before that: past 2 m in from the edge, what is stored is how clear the snow is of such a seam
+    const around = [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1]; for (const i of inner) if (around.some((o) => edge[i + o] > 0 && (run[i + o] !== run[i] || Math.abs(was[i + o] - was[i]) > 6))) clear[i] = 0;
+    for (let pass = 0; pass < 2; pass++) { for (let k = 0; k < inner.length; k++) { const i = inner[k]; let v = clear[i]; for (const o of around) if (edge[i + o] > 0) v = Math.min(v, clear[i + o] + 0.5); next[k] = v; } swap(clear); }
+    for (const i of on) { d[i * 2] = to(Math.min(edge[i] - out, 2 + 3 * clear[i])); d[i * 2 + 1] = to(was[i]); }
+    this.groomMs = performance.now() - t0;
+    const t = new THREE.DataTexture(d, n, n, THREE.RGFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
 
   _surface(key, uniforms, vertexPars, chunk, lightmap) {
@@ -350,7 +372,7 @@ ${MEADOW_GLSL}
 #ifdef FAR_TERRAIN
   uniform sampler2D tFarNormal; uniform float uOrg;
 #else
-  uniform sampler2D tNormal, tAlbedo, tLines, tCover, tLush, tShort; uniform float uTreeFar; uniform vec2 uDrift;
+  uniform sampler2D tNormal, tAlbedo, tLines, tCover, tLush, tShort; uniform highp sampler2D tGroom; uniform float uTreeFar; uniform vec2 uDrift;
 #endif
   uniform sampler2D tRock, tSnowD, tTurf;
   vec3 tN; float tRough, tSnow, tDist, tLeaf;
@@ -363,6 +385,15 @@ ${MEADOW_GLSL}
     vec2 aa = textureLod(tLines, a, 0.0).rb, ba = textureLod(tLines, vec2(b.x, a.y), 0.0).rb, ab = textureLod(tLines, vec2(a.x, b.y), 0.0).rb, bb = textureLod(tLines, b, 0.0).rb, m = mix(mix(aa, ba, g1.x), mix(ab, bb, g1.x), g1.y);
     return vec4(m.x, vec2(mix(ba.x - aa.x, bb.x - ab.x, g1.y), mix(ab.x - aa.x, bb.x - ba.x, g1.x)) * 0.35, m.y);
   }
+  /** What the groomer leaves on a piste, as a slope per metre in xz and a change of brightness in z: the comb's ridges along the run, a seam between one pass and the next, and the snow pushed out at the edge. */
+  vec3 groomAt(vec2 w, float dist, float pix, float worn, vec4 nB){
+    vec2 t = w / 4.0 - 0.5; ivec2 i = ivec2(floor(t)); vec2 f = fract(t); // read by hand: the card blends in steps of 1.6 cm, which shows in ridges this fine
+    vec2 a = texelFetch(tGroom, i, 0).rg, b = texelFetch(tGroom, i + ivec2(1, 0), 0).rg, c = texelFetch(tGroom, i + ivec2(0, 1), 0).rg, d = texelFetch(tGroom, i + ivec2(1, 1), 0).rg, m = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    vec4 g = vec4(mix(b - a, d - c, f.y), mix(c - a, d - b, f.x)) / 4.0; vec2 out_ = g.xz, over = g.yw; float len = length(over), one = smoothstep(0.45, 0.8, len) * smoothstep(1.5, 1.2, max(max(length(b - a), length(d - c)), max(length(c - a), length(d - b))) / 4.0); // where two runs meet the ridges break off
+    over /= max(len, 0.01); float in_ = smoothstep(2.0, 3.6, m.x), s = m.y + (nB.r - 0.5) * 3.0, comb = s / 0.13, pass = s / 5.4, q = (fract(pass) - 0.5) * 5.4;
+    float keen = (1.0 - smoothstep(0.20, 0.75, pix / 0.13)), ridge = cos(comb * 6.2832) * 0.70 * keen * smoothstep(0.70, 0.52, worn), seam = -q / 0.05 * exp(-q * q / 0.03) * 0.15 * (1.0 - smoothstep(60.0, 220.0, dist)), turn = clamp(sin(pass * 3.14159) * 5.0, -0.5, 0.5);
+    float e = m.x - 0.1 + (worn - 0.5) * 1.2, heap = exp(-e * e / 0.35) * (1.0 - smoothstep(80.0, 260.0, dist));
+    return vec3((over * (ridge + seam) * one + over * turn * 0.03 * one) * in_ - out_ * e / 0.35 * heap * 0.34, (turn * 0.06 - (0.5 + 0.5 * sin(comb * 6.2832)) * 0.24 * keen * smoothstep(0.70, 0.52, worn) - 0.12 * exp(-q * q / 0.012) * (1.0 - smoothstep(60.0, 220.0, dist))) * one * in_ + 0.05 * heap); }
 #endif
   vec3 unpackN(vec2 e){ e = e * 2.0 - 1.0; vec2 t = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(t.x, max(1.0 - abs(t.x) - abs(t.y), 0.004), t.y)); }`;
 
@@ -396,8 +427,9 @@ const TERRAIN_FRAG = /* glsl */ `
 #ifndef FAR_TERRAIN
   // --- turf, soil and forest floor, coloured by the aerial photo
   float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 700.0 ? mix(textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b, 0.5, smoothstep(450.0, 700.0, dist)) : 0.5;
-  float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.30, 0.62, cov.r + (worn - 0.5) * 0.55 + (nB.g - 0.5) * 0.25) * step(0.02, cov.r) * (1.0 - 0.8 * smoothstep(0.3, 0.8, cov.g)); // the mask is 8 m coarse: give the edge of the wood its bays back
-  bool hidden = rock >= 0.99 || rock <= 0.0 && canopy <= 0.0 && lines.r + lines.g + lines.b < 0.02 && nW.y + (nB.g - 0.5) * 0.12 > 0.73 && vWPos.y > uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0 + 90.0; // under bare rock or full snow: the most of any view, and none of the turf would show
+  float groom = smoothstep(0.0, 1.6, texture2D(tGroom, uv).r + (worn - 0.5) * 1.2 + (nB.g - 0.5)), onRun = groom * smoothstep(uSnowLine - 185.0, uSnowLine - 95.0, vWPos.y + (nB.b - 0.5) * 60.0 + (worn - 0.5) * 130.0); // pistes are made, so they reach further down than the snow that lies
+  float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.30, 0.62, cov.r + (worn - 0.5) * 0.55 + (nB.g - 0.5) * 0.25) * step(0.02, cov.r) * (1.0 - 0.8 * smoothstep(0.3, 0.8, cov.g)) * (1.0 - groom); // the mask is 8 m coarse: give the edge of the wood its bays back
+  bool hidden = rock >= 0.99 || onRun >= 0.99 || rock <= 0.0 && canopy <= 0.0 && lines.r + lines.g + lines.b < 0.02 && nW.y + (nB.g - 0.5) * 0.12 > 0.73 && vWPos.y > uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0 + 90.0; // under bare rock or full snow: the most of any view, and none of the turf would show
   Sward S = Sward(alb, 0.0, 0.0, 0.0, 0.0); if (!hidden) S = sward(vWPos.xz, vWPos.y, nW.y, alb, textureLod(tAlbedo, uv, broadLod).rgb, lines.rgb, textureLod(tLines, uv, max(3.6, broadLod)).g, cov, nA, nB, worn, pix);
   float lum = dot(alb, vec3(0.3, 0.55, 0.15)), green = S.grass, lay = 0.0, forest0 = canopy;
   if (!hidden && near > 0.0) {
@@ -500,12 +532,18 @@ const TERRAIN_FRAG = /* glsl */ `
 #endif
   snow *= hold * (1.0 - forest * 0.75 * (1.0 - smoothstep(sl + 60.0, sl + 260.0, vWPos.y))); // under trees it lies thin near the snow line, then closes over
   snow = clamp(snow, 0.0, 1.0);
+#ifndef FAR_TERRAIN
+  snow = max(snow, onRun);
+#endif
   if (snow > 0.004) {
     float fine = 1.0 - smoothstep(25.0, 130.0, dist), wide = 1.0 - smoothstep(350.0, 1500.0, dist); vec2 sg = vec2(0.0); float sc = 0.5;
     if (wide > 0.0) { vec2 w1 = mat2(0.86, -0.51, 0.51, 0.86) * vWPos.xz, a = mat2(0.86, -0.51, 0.51, 0.86) * px.xz, b = mat2(0.86, -0.51, 0.51, 0.86) * py.xz;
       vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * 0.62 * wide; sc = mix(0.5, s1.b, wide);
       if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * 0.42 * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine); }
       sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
+#ifndef FAR_TERRAIN
+    vec3 comb = vec3(0.0); if (onRun > 0.01) { sg *= 1.0 - 0.8 * onRun; lean *= 1.0 - onRun; sc = mix(sc, 0.56, 0.75 * onRun); if (dist < 1200.0) comb = groomAt(vWPos.xz, dist, pix, worn, nB) * onRun * (1.0 - smoothstep(500.0, 1200.0, dist)); sg += comb.xy; sc += comb.z; }
+#endif
     vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x + lean.x, 0.0, sg.y + lean.y));
     // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach
     float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - 0.7 * lmSun);

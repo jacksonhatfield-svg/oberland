@@ -7,6 +7,9 @@ import { Fittings } from './town/furniture.js';
 import { busStops } from './town/stops.js';
 import { stationYard } from './town/yard.js';
 import { PLACES } from './places.js';
+import { laid, nearWay } from './ways.js';
+import { furnishStreets } from './town/street.js';
+import { furnishField } from './town/field.js';
 
 const VILLAGES = [[3300, 5700, 900], [4500, 1450, 900], [5560, 700, 1000], [3290, 7200, 560], [4030, 7300, 560], [4500, 2500, 700]]; // centre and extent
 const BLOOMS = [0xc8102e, 0xd8304a, 0xe86a8a, 0xf0e6e0, 0xb03070];
@@ -21,7 +24,7 @@ export function roadMap(T, cx, cz, across) {
 
 export function* addVillageProps(B, storey) {
   const fit = (B.fit = new Fittings()); dressWalls(B, storey); yield; doorways(B); yield; ornaments(B, storey, fit.paint); shopFronts(B, fit.art); yield; B.stops = busStops(B, fit); stationYard(B, fit); yield; dressGround(B); yield;
-  for (const [x, z, size] of VILLAGES) { alongRoads(B, x, z, size, fit.lamps); yield; } B.group.add(addSigns(B));
+  for (const [x, z, size] of VILLAGES) { alongRoads(B, x, z, size, fit.lamps); yield; } furnishStreets(B); furnishField(B); B.group.add(addSigns(B));
 }
 
 /** Balconies on the sunny gable, firewood under the eaves, a bench by the door. */
@@ -153,14 +156,14 @@ function alongRoads(B, cx, cz, size, lamps) {
   const taken = new Set(), free = (x, z, cell, kind) => { const i = Math.floor(x / cell), j = Math.floor(z / cell); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (taken.has(kind + (i + a) + '|' + (j + b))) return false; taken.add(kind + i + '|' + j); return true; };
   for (let j = 4; j < n - 4; j += 2) for (let i = 4; i < n - 4; i += 2) {
     const x = (i + x0 + 0.5) / px, z = (j + z0 + 0.5) / px, v = smoothRoad(x, z); if (v < 25 || v > 80) continue;
-    const g = grad(x, z); if (!g || B.occupied(x, z, 0.7) || !T.inside(x, z, 20) || byStop(x, z)) continue;
+    const g = grad(x, z); if (!g || B.occupied(x, z, 0.7) || !T.inside(x, z, 20) || byStop(x, z) || nearWay(laid.roads, x, z, 9).way) continue; // the streets of game/ways.js have furniture of their own
     const house = B.occupied(x, z, 14);
     if (house && free(x, z, 17, 'l')) { lamp(B.detailAt(x, z).small, x, T.height(x, z), z, Math.atan2(g[0], g[1])); lamps.push([x + g[0] * 0.95, z + g[1] * 0.95]); continue; }
     if (hash(i, j) > 0.35 || !free(x, z, 22, 'f')) continue;
     // follow the edge of the road, staying a stride outside it
     let p = [x - g[0] * 0.8, z - g[1] * 0.8], prev = null; const turn = hash(j, i) > 0.5 ? 1 : -1, kit = B.detailAt(x, z).small, steps = 7 + Math.floor(hash(i + 3, j) * 10);
     for (let s = 0; s < steps; s++) {
-      const h = T.height(p[0], p[1]); if (B.occupied(p[0], p[1], 1.2) || smoothRoad(p[0], p[1]) > 90 || byStop(p[0], p[1]) || T.canopyAt(p[0], p[1]) > 0.35) break;
+      const h = T.height(p[0], p[1]); if (B.occupied(p[0], p[1], 1.2) || nearWay(laid.roads, p[0], p[1], 6).way || nearWay(laid.streams, p[0], p[1], 5).way || smoothRoad(p[0], p[1]) > 90 || byStop(p[0], p[1]) || T.canopyAt(p[0], p[1]) > 0.35) break;
       const q = [p[0], h, p[1]]; kit.at(0, 0, 0).mat(TIMBER, 0x6e5a48, { rough: 0.95 }); kit.beam([q[0], h - 0.4, q[2]], [q[0], h + 1.12, q[2]], 0.12);
       if (prev) for (const y of [0.5, 0.92]) kit.beam([prev[0], prev[1] + y, prev[2]], [q[0], h + y, q[2]], 0.05, 0.13);
       prev = q; const e = grad(p[0], p[1]); if (!e) break;
