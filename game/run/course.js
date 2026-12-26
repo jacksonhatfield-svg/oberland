@@ -4,9 +4,9 @@
 // the forest road of 33. Between the hairpin and Winteregg the real way, a road, climbs 34 m, so the run falls across the hillside above it instead.
 import { trace } from '../earth/trace.js';
 
-export const START = { x: 1190, z: 4446, yaw: 1.4, sport: 'ski', speed: 5 }, SNOW = 1350; // the snow lies lower than elsewhere, so that the wall is white to its rim
+export const START = { x: 1213, z: 4442, yaw: 1.55, sport: 'ski', speed: 5 }, SNOW = 1350; // the snow lies lower than elsewhere, so that the wall is white to its rim
 export const LAND = { x: 4430, z: 2425, r: 90 }, RIM = { x: 4006, z: 3967 };
-/** The middle of the piste, every 18 m down to the lip: [x, z, height of the snow]. Laid by a search for the way with the least digging that never falls by less than 1 in 6.5 and never turns tighter than 105 m, close to the real pistes. */
+/** The middle of the piste, every 18 m down to the lip: [x, z, height of the snow]. Laid by a search for the way with the least digging that never falls by less than 1 in 6.5 and never turns tighter than about 90 m, close to the real pistes. */
 const WAY = [
   [1186, 4446, 2437.7], [1204, 4442.5, 2434.4], [1222.5, 4442, 2431.1], [1240.5, 4444.5, 2427.7], [1258.5, 4448, 2424.4], [1276.5, 4452, 2421.1], [1294.5, 4455, 2417.8], [1312.5, 4459, 2414.4], [1330, 4463, 2411], [1348, 4468, 2406.9], [1365, 4474, 2401.8], [1382.5, 4480, 2396.2],
   [1399.5, 4486.5, 2390.1], [1417, 4492.5, 2383.7], [1434.5, 4498.5, 2377.1], [1452, 4504, 2370.5], [1469.5, 4508.5, 2364], [1487.5, 4512.5, 2358], [1505.5, 4515, 2352.4], [1524, 4516, 2346.8], [1542, 4514.5, 2341.3], [1560, 4510.5, 2335.4], [1577.5, 4504.5, 2328.8], [1594.5, 4497.5, 2321.7],

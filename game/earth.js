@@ -168,7 +168,7 @@ function* shaping(data, layers) {
     const i0 = Math.max(0, x0 / big | 0), j0 = Math.max(0, z0 / big | 0), w = Math.min(m, Math.ceil(x1 / big)) - i0, h = Math.min(m, Math.ceil(z1 / big)) - j0, f = new Float32Array(w * h).fill(-OUT);
     for (let k = 0; k + 1 < d.n; k++) { const R = Math.max(d.half[k], d.half[k + 1]) + OUT, X = d.x[k], Z = d.z[k], ux = d.x[k + 1] - X, uz = d.z[k + 1] - Z, l = ux * ux + uz * uz;
       for (let j = Math.max(0, ((Math.min(Z, Z + uz) - R) / big | 0) - j0); j <= Math.min(h - 1, ((Math.max(Z, Z + uz) + R) / big | 0) - j0); j++) for (let i = Math.max(0, ((Math.min(X, X + ux) - R) / big | 0) - i0), o = j * w + i; i <= Math.min(w - 1, ((Math.max(X, X + ux) + R) / big | 0) - i0); i++, o++) {
-        const dx = (i + i0 + 0.5) * big - X, dz = (j + j0 + 0.5) * big - Z, t = clamp((dx * ux + dz * uz) / l, 0, 1), e = d.half[k] + (d.half[k + 1] - d.half[k]) * t - Math.hypot(dx - ux * t, dz - uz * t); if (e > f[o]) f[o] = e; } }
+        const dx = (i + i0 + 0.5) * big - X, dz = (j + j0 + 0.5) * big - Z, t = clamp((dx * ux + dz * uz) / l, 0, k + 2 < d.n ? 1 : 30 / Math.sqrt(l)), e = d.half[k] + (d.half[k + 1] - d.half[k]) * t - Math.hypot(dx - ux * t, dz - uz * t); if (e > f[o]) f[o] = e; } }
     return { i0, j0, w, h, f };
   }
   function feature(s) {
@@ -198,7 +198,7 @@ function* shaping(data, layers) {
         for (let i = ia, o = j * w + ia, dx = (ia + i0 + 0.5) * cell - X; i <= ib; i++, o++, dx += cell) { const d = dx * dx + dz * dz; if (d < near[o]) { near[o] = d; own[o] = q; } } } }
     for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) { const q = own[o]; if (q < 0) continue; const X = (i + i0 + 0.5) * cell, Z = (j + j0 + 0.5) * cell, dx = X - t.x[q], dz = Z - t.z[q], u = (dz * t.tx[q] - dx * t.tz[q]) * side - f; if (u <= 0) continue;
       const on = q + clamp((dx * t.tx[q] + dz * t.tz[q]) / t.gap, -1, 1), a = clamp(on | 0, 0, t.n - 2), e = clamp(on - a, 0, 1), low = base[a] + (base[a + 1] - base[a]) * e, top = tall[a] + (tall[a + 1] - tall[a]) * e;
-      const behind = Math.max(0, u - face - crest), c = (j + j0) * n + i + i0, y = Math.min(low + (u < face ? top * (u / face) ** 1.5 : top - behind * back), H[c] + Math.max(0, most - behind * 0.35)); if (y > H[c]) H[c] += (y - H[c]) * stay(k, X, Z); }
+      const behind = Math.max(0, u - face - crest), c = (j + j0) * n + i + i0, y = Math.min(low + (u < face ? top * (u / face) ** 1.5 : top - behind * back), H[c] + Math.max(0, most * Math.max(0.01, Math.min(1, (Math.min(on, t.n - 1 - on) * t.gap) / ends)) - behind * 0.35)); if (y > H[c]) H[c] += (y - H[c]) * stay(k, X, Z); }
   }
 
   const earth = (data.earth = {
