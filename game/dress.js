@@ -30,7 +30,7 @@ function material(src, dyes, tiles, extra, hair) {
   return patchLit(m, { ...extra, key: hair ? 'rider-hair' : 'rider', uniforms: { ...extra.uniforms, uDye: { value: dyes }, uWeave: { value: tiles } }, // _mat: which dyes (0: painted as it is), which cloth, how much it is skin, tiles across the picture
     vertexPars: 'attribute vec4 _mat; varying vec4 vCloth;', vertex: 'vCloth = _mat;', fragmentPars: `varying vec4 vCloth; uniform vec3 uDye[9]; uniform mediump sampler2DArray uWeave; ${extra.fragmentPars}`,
     fragmentAlbedo: 'int dye = int( vCloth.x + 0.5 ) * 3; if ( dye > 0 ) { vec3 m = diffuseColor.rgb; diffuseColor.rgb = mix( mix( uDye[ dye - 3 ], uDye[ dye - 2 ], m.g ), uDye[ dye - 1 ], m.b ) * m.r * 2.0; }',
-    fragmentNormal: `float skin = vCloth.z / 255.0; if ( vCloth.w > 0.5 ) { vec2 q = vMapUv * vCloth.w; vec3 w = mix( texture( uWeave, vec3( q, floor( vCloth.y + 0.5 ) ) ).rgb, texture( uWeave, vec3( q * 0.75, 1.0 ) ).rgb, texture2D( roughnessMap, vRoughnessMapUv ).r * ( 1.0 - skin ) ) * 2.0 - 1.0;
+    fragmentNormal: `${hair ? 'normal = normalize( vNormal );' : ''} float skin = vCloth.z / 255.0; if ( vCloth.w > 0.5 ) { vec2 q = vMapUv * vCloth.w; vec3 w = mix( texture( uWeave, vec3( q, floor( vCloth.y + 0.5 ) ) ).rgb, texture( uWeave, vec3( q * 0.75, 1.0 ) ).rgb, texture2D( roughnessMap, vRoughnessMapUv ).r * ( 1.0 - skin ) ) * 2.0 - 1.0;
       normal = normalize( normal + tbn[ 0 ] * w.x + tbn[ 1 ] * w.y ); diffuseColor.rgb *= 1.0 + w.z; }
       float rim = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); diffuseColor.rgb *= 1.0 + ( 1.0 - skin ) * 0.45 * roughnessFactor * rim * rim * rim; // loose fibres catch the light at the edge`,
     // light goes a little way through skin: the edge of the shade is warm
@@ -55,11 +55,11 @@ export class Dress {
   put(suited, indoors, pack) {
     const key = (suited ? 1 : 0) | (indoors ? 2 : 0) | (pack ? 4 : 0) | (this.head ? 8 : 0); if (key === this.key) return; this.key = key; const w = this.worn, top = suited ? 'shell' : w.top, legs = suited ? 'straight' : w.legs, hat = indoors ? 'beanie' : w.hat, c = this.colours;
     if (c) { this._dye('top', suited ? c.suit : c.top); this._dye('legs', suited ? c.suit.slice(1) : c.legs); this._dye('hat', c.hat); }
-    this._draw(this.whole[0], [...(this.head ? ['head', hat] : []), top, legs, 'gloves', 'boots', ...(pack ? [top + 'Straps'] : []), ...(top === 'hoodie' ? ['strings'] : [])]); this._draw(this.whole[1], ['frame', hat === 'helmet' ? 'strapHard' : 'strapSoft']); this.hair.visible = this.goggles.visible = this.head; this.high = hat === 'helmet' ? 0.62 : 0.6;
+    this._draw(this.whole[0], [...(this.head ? ['head', hat] : []), top, legs, 'gloves', 'boots', ...(pack ? [top + 'Straps'] : []), ...(top === 'hoodie' ? ['strings'] : [])]); this._draw(this.whole[1], ['frame', hat === 'helmet' ? 'strapHard' : 'strapSoft']); this.hair.visible = this.goggles.visible = this.head; this.high = hat === 'helmet' ? 0.62 : 0.5;
   }
   /** Goggles, eyelids and eyes, and the loose ends. `chest` is the chest's turn from standing, `acc` and `speed` the rider's own, in his frame. */
   update(dt, { up, chest, acc, speed, time }) {
-    const S = this.small, R = this.home; this.up += ((up ? 1 : 0) - this.up) * damp(7, dt); const a = this.up * this.high; this.goggles.rotation.x = -a; this.goggles.position.set(this.pivot.x, this.pivot.y + 0.012 * this.up, this.pivot.z + 0.006 * this.up);
+    const S = this.small, R = this.home; this.up += ((up ? 1 : 0) - this.up) * damp(7, dt); const a = this.up * this.high; this.goggles.rotation.x = -a; this.goggles.position.set(this.pivot.x, this.pivot.y + 0.012 * this.up, this.pivot.z + 0.006 * this.up); this.goggles.scale.set(1 - 0.05 * this.up, 1, 1 - 0.05 * this.up);
     this.blink -= dt; if (this.blink < -0.16) this.blink = 1.4 + Math.random() * 4; const shut = this.blink < 0 ? Math.sin(Math.PI * Math.min(1, -this.blink / 0.16)) : 0, e = this.eye; e.t -= dt; if (e.t < 0) { e.t = 0.5 + Math.random() * 2.2; e.x = (Math.random() - 0.5) * 0.12; e.y = (Math.random() - 0.5) * 0.3; }
     for (const s of ['L', 'R']) { S['_Lid' + s].rotation.x = 0.12 + shut * 0.5; const o = S['_Eye' + s].rotation; o.x += (e.x + 0.03 - o.x) * damp(40, dt); o.y += (e.y - o.y) * damp(40, dt); }
     // one soft spring for everything that hangs: it lags behind the body and trembles in the wind
