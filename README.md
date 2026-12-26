@@ -33,6 +33,7 @@ to hold 60 fps. Low, Medium and High can be switched while playing, in Settings.
 | Barrel roll when flying | Q, E | LB, RB |
 | Open the wingsuit in a long fall | F | B |
 | Down when flying | C | B |
+| Backflip in the wingsuit; with forward a front flip, with left or right a barrel roll; hold for a second turn | C | B |
 | Rewind 3 seconds; hold to start the run again | R | View |
 | On foot, ski, snowboard, wingsuit, fly, pogo, supersonic | 1 to 7 | LB, RB or d-pad left, right |
 | The ski shop | 8 | Menu, then Change sport |

@@ -8,7 +8,7 @@ import { G, UP, fwd, right, damp, clamp, groundUnder, normalOf, fallTime, walkSt
 
 const DEG = Math.PI / 180, NEUTRAL = -17 * DEG, DIVE = -60 * DEG, CLIMB = 30 * DEG, ROLL = 1.15, SKIM = 25, FEEL = 45, RINGS = [5, 11, 18, SKIM, FEEL], TAU = Math.PI * 2;
 const V_NEUTRAL = 45, K0 = 0.00036, KI = 3 * K0 * V_NEUTRAL ** 4, K_DIVE = 0.00085, K_FLARE = 0.0004, K_OVER = 0.006;
-const FLIP = 0.86, ROLLS = 1.2, LATE = 0.2; // turns a second, and how much of a turn too far still counts as letting go late
+const FLIP = 0.86, ROLLS = 1.2, LATE = 0.24; // turns a second, and how much of a turn too far still counts as letting go late
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null };
 const b = new THREE.Vector3(), u = new THREE.Vector3(), r0 = new THREE.Vector3(), tmp = new THREE.Vector3(), q = new THREE.Quaternion();
 
