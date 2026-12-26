@@ -162,9 +162,10 @@ export class Terrain {
   _groomTexture() {
     const t0 = performance.now(), g = this.groom, n = g?.n || 1, d = new Uint16Array(n * n * 2), to = THREE.DataUtils.toHalfFloat, none = to(-8), { edge, side, run, out } = g || {};
     const on = []; for (let i = 0; i < n * n; i++) if (g && edge[i] > 0) on.push(i); else d[i * 2] = none;
-    const inner = on.filter((i) => i > n && i < n * n - n - 1), next = new Float32Array(inner.length), was = new Float32Array(g ? n * n : 0), clear = new Float32Array(was.length), swap = (into) => inner.forEach((i, k) => { into[i] = next[k]; }); for (const i of on) { was[i] = side[i]; clear[i] = 1; }
-    for (let pass = 0; pass < 4; pass++) { // the line is made of short pieces: evened out, or the ridges would show each joint
-      for (let k = 0; k < inner.length; k++) { const i = inner[k]; let s = was[i] * 2, c = 2; for (const o of [1, n, n + 1, n - 1]) { const a = i + o, b = i - o; if (run[a] === run[i] && run[b] === run[i] && Math.abs(was[a] - was[i]) < 6 && Math.abs(was[b] - was[i]) < 6) { s += was[a] + was[b]; c += 2; } } next[k] = s / c; } swap(was);
+    const inner = Int32Array.from(on.filter((i) => i > n && i < n * n - n - 1)), next = new Float32Array(inner.length), was = new Float32Array(g ? n * n : 0), clear = new Float32Array(was.length), swap = (into) => { for (let k = 0; k < inner.length; k++) into[inner[k]] = next[k]; }; for (const i of on) { was[i] = side[i]; clear[i] = 1; }
+    const joined = new Uint8Array(inner.length), ways = [1, n, n + 1, n - 1]; for (let k = 0; k < inner.length; k++) for (let w = 0; w < 4; w++) { const i = inner[k], a = i + ways[w], b = i - ways[w]; if (run[a] === run[i] && run[b] === run[i] && Math.abs(was[a] - was[i]) < 6 && Math.abs(was[b] - was[i]) < 6) joined[k] |= 1 << w; }
+    for (let pass = 0; pass < 10; pass++) { // the line is made of short pieces: evened out, or the ridges would show each joint
+      for (let k = 0; k < inner.length; k++) { const i = inner[k], j = joined[k]; let s = was[i] * 2, c = 2; if (j & 1) { s += was[i + 1] + was[i - 1]; c += 2; } if (j & 2) { s += was[i + n] + was[i - n]; c += 2; } if (j & 4) { s += was[i + n + 1] + was[i - n - 1]; c += 2; } if (j & 8) { s += was[i + n - 1] + was[i - n + 1]; c += 2; } next[k] = s / c; } swap(was);
     }
     // where two runs meet the ridges would cross, so they thin out before that: past 2 m in from the edge, what is stored is how clear the snow is of such a seam
     const around = [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1]; for (const i of inner) if (around.some((o) => edge[i + o] > 0 && (run[i + o] !== run[i] || Math.abs(was[i + o] - was[i]) > 6))) clear[i] = 0;
@@ -390,7 +391,7 @@ ${MEADOW_GLSL}
     vec2 t = w / 4.0 - 0.5; ivec2 i = ivec2(floor(t)); vec2 f = fract(t); // read by hand: the card blends in steps of 1.6 cm, which shows in ridges this fine
     vec2 a = texelFetch(tGroom, i, 0).rg, b = texelFetch(tGroom, i + ivec2(1, 0), 0).rg, c = texelFetch(tGroom, i + ivec2(0, 1), 0).rg, d = texelFetch(tGroom, i + ivec2(1, 1), 0).rg, m = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
     vec4 g = vec4(mix(b - a, d - c, f.y), mix(c - a, d - b, f.x)) / 4.0; vec2 out_ = g.xz, over = g.yw; float len = length(over), one = smoothstep(0.45, 0.8, len) * smoothstep(1.5, 1.2, max(max(length(b - a), length(d - c)), max(length(c - a), length(d - b))) / 4.0); // where two runs meet the ridges break off
-    over /= max(len, 0.01); float in_ = smoothstep(2.0, 3.6, m.x), s = m.y + (nB.r - 0.5) * 3.0, comb = s / 0.13, pass = s / 5.4, q = (fract(pass) - 0.5) * 5.4;
+    over /= max(len, 0.01); float in_ = smoothstep(2.0, 3.6, m.x), s = m.y + (nB.r - 0.5) * 0.4, comb = s / 0.13, pass = s / 5.4, q = (fract(pass) - 0.5) * 5.4;
     float keen = (1.0 - smoothstep(0.20, 0.75, pix / 0.13)), ridge = cos(comb * 6.2832) * 0.70 * keen * smoothstep(0.70, 0.52, worn), seam = -q / 0.05 * exp(-q * q / 0.03) * 0.15 * (1.0 - smoothstep(60.0, 220.0, dist)), turn = clamp(sin(pass * 3.14159) * 5.0, -0.5, 0.5);
     float e = m.x - 0.1 + (worn - 0.5) * 1.2, heap = exp(-e * e / 0.35) * (1.0 - smoothstep(80.0, 260.0, dist));
     return vec3((over * (ridge + seam) * one + over * turn * 0.03 * one) * in_ - out_ * e / 0.35 * heap * 0.34, (turn * 0.06 - (0.5 + 0.5 * sin(comb * 6.2832)) * 0.24 * keen * smoothstep(0.70, 0.52, worn) - 0.12 * exp(-q * q / 0.012) * (1.0 - smoothstep(60.0, 220.0, dist))) * one * in_ + 0.05 * heap); }
