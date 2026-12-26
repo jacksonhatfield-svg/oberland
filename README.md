@@ -18,7 +18,7 @@ npm run build      # static site in ./out — host it anywhere
 ```
 
 Needs a WebGL2 browser. Medium graphics are tuned for a MacBook Air: the render resolution eases up and down by itself
-to hold 60 fps. Low, Medium and High can be switched while playing, in Settings. The first visit downloads about 16 MB; every file is addressed by its content hash, so later visits come from the browser cache.
+to hold 60 fps. Low, Medium and High can be switched while playing, in Settings. The first visit downloads about 18 MB; every file is addressed by its content hash, so later visits come from the browser cache.
 
 ## Controls
 
@@ -67,6 +67,9 @@ game/
   data.js             fetches the baked world in public/data; data.worker.js unpacks it (codec.js), progress.js times the load
   terrain.js          heightfield queries + chunked-LOD terrain, snow/rock/grass/forest shading,
                       GPU-baked sun-shadow and sky-visibility map for the whole valley
+  earth.js, earth/    the ground as people have shaped it, once at load: groomed pistes from the real map data, the jumps of the run, the landing
+  pistes.js           poles, number discs, arrow boards and nets along the pistes
+  ways.js             roads and streams laid level or always downhill, with a bridge where they cross; tools/bake_ways.mjs paints them
   lighting.js         shared material hooks (every lit object reads the same terrain shadows)
   sky.js, post.js     sun position by time of day, sky and clouds, image-based light, haze, bloom, tone mapping
   trees.js            instanced forests streamed in chunks, four detail levels
@@ -100,7 +103,7 @@ game/
   camera.js, input.js, places.js
 tools/                data pipeline (Python) and scripted play-tests (Playwright);
                       tools/accept.mjs checks the handling in plain Node, lines.mjs rides the timed
-                      lines (`people` sets the medals), transit.mjs rides every lift and train,
+                      lines (`people` sets the medals), transit.mjs rides every lift and train, earth.mjs looks for steps in the ground,
                       run.mjs takes riders of several kinds down the run, hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma
 ```
 
