@@ -1,11 +1,11 @@
 // Proof that everything which carries people works, on the real terrain in plain Node: node --no-warnings tools/transit.mjs [name filter]
 import * as THREE from 'three'; import { openWorld } from './world.mjs';
-import { Terrain } from '../game/terrain.js'; import { Lifts, CROWN } from '../game/lifts.js'; import { Trees } from '../game/trees.js'; import { Transit } from '../game/transit.js'; import { groundworks, WIRE } from '../game/transit/track.js'; import { CAR, CHAIR } from '../game/transit/site.js';
+import { Terrain } from '../game/terrain.js'; import { Lifts, CROWN } from '../game/lifts.js'; import { Trees } from '../game/trees.js'; import { Transit } from '../game/transit.js'; import { groundworks, WIRE } from '../game/transit/track.js'; import { shapeEarth } from '../game/earth.js'; import { CAR, CHAIR } from '../game/transit/site.js';
 import { sportById, initWorld, afterStep } from '../game/sports/index.js'; import { keepInside, groundAt } from '../game/sports/common.js'; import { ChaseCamera } from '../game/camera.js';
 
 const t0 = performance.now(), only = process.argv[2], STEP = 1 / 120;
 const data = openWorld(), { meta, heights: h } = data, n = meta.n, nc = meta.treeChunks ** 2;
-const natural = h.slice(), before = data.buildings.count, w0 = performance.now(), tracks = groundworks(data), works = performance.now() - w0;
+const natural = h.slice(), before = data.buildings.count, w0 = performance.now(), tracks = groundworks(data), works = performance.now() - w0, dug = h.slice(); shapeEarth(data);
 const terrain = Object.assign(Object.create(Terrain.prototype), { n, cell: meta.cell, size: meta.size, h, snowLine: 1560 }), lifts = new Lifts(data, terrain);
 const { counts, records } = data.trees, offsets = new Uint32Array(nc); for (let i = 1; i < nc; i++) offsets[i] = offsets[i - 1] + counts[i - 1];
 Trees.prototype.clearFor.call({ terrain, counts, records, offsets, _p: new THREE.Vector3(), cleared: 0 }, { inRiver: () => false, falls: [], outlines: [] }, lifts, []);
@@ -22,7 +22,7 @@ const roofAt = (x, z, pad = 0, y = 1e9) => { let top = -Infinity; lifts._roof.ea
 
 const TESTS = {
   ground() {
-    let moved = 0, most = 0; for (let i = 0; i < h.length; i++) { const d = Math.abs(h[i] - natural[i]); if (d > 0.05) { moved++; most = Math.max(most, d); } }
+    let moved = 0, most = 0; for (let i = 0; i < h.length; i++) { const d = Math.abs(dug[i] - natural[i]); if (d > 0.05) { moved++; most = Math.max(most, d); } }
     ok('earthworks stay small', most < 25 && moved < 6e4, `${(moved * meta.cell ** 2 / 1e4).toFixed(1)} ha touched, at most ${most.toFixed(1)} m, ${(before - data.buildings.count) / 3} of ${before / 3} building triangles removed, in ${works | 0} ms`);
   },
   track() {
