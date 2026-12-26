@@ -5,7 +5,7 @@ import { Kit, kitMaterial, PAINT } from '../kit.js';
 import { Track } from '../fx.js';
 import { Course } from './course.js';
 
-const POLES = [[30, 1680, 60, 11], [2430, 2800, 45, 8]], TRACKS = [[14, 1660], [2360, 2890]], NEAR = 900; // from, to, spacing and how far beside the line, in metres
+const POLES = [[30, 1680, 60, 11], [2430, 2800, 45, 8]], TRACKS = [[14, 1660], [2360, 2868]], NEAR = 900; // from, to, spacing and how far beside the line, in metres
 const FLOCKS = [{ x: 2330, z: 3846 }, { x: 4030, z: 3975 }];
 
 export class Marks {

@@ -57,7 +57,7 @@ export class Run {
   back() { const t = this.track; if (!t.on || !t.offer) return false; this.moving = true; this.game.place(t.back(), true); this.moving = false; return true; }
 
   step(p, dt) {
-    const t = this.track; if (t.on) t.step(p, dt, this.game.sport.id); this.world.suitAt = t.suitAt(p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > 2900 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
+    const t = this.track; if (t.on) t.step(p, dt, this.game.sport.id); this.world.suitAt = t.suitAt(p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > 2870 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
     if (t.flown) { const to = Math.atan2(LAND.x - p.pos.x, LAND.z - p.pos.z), way = Math.atan2(p.vel.x, p.vel.z), off = Math.abs(Math.atan2(Math.sin(to - way), Math.cos(to - way))); this.turn = p.flyTime > 1.5 && (this.turn ? off > 0.35 : off > 0.9); }
     if (this.bells > 0 && (this.bells -= dt) <= 0) this.game.events.emit('bells', {});
   }
