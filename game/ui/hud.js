@@ -40,7 +40,7 @@ export class Hud {
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => { this.nearId = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
     on('trick', (t) => { if (t.name) this.did(t.name, t.points); });
-    on('land', (l) => { if (l.chute) this.toast(l.clean === false ? 'Hard landing' : 'Down safely'); });
+    on('land', (l) => { if (l.chute) this.toast(l.impact > 7 ? 'Hard landing' : l.clean === false ? 'Landed' : 'Down safely'); });
     on('link', () => this.did('Sport linked', this._newest()));
     on('low', () => this.toast('Too low to flip'));
     on('exit', () => this._teach('wingsuit', RIDE_KEYS.wingsuit, 5.5));
@@ -86,6 +86,7 @@ export class Hud {
   /** The one thing worth pressing right now, if any. */
   _wanted(p, dt) {
     const mode = p.mode, { input, world } = this.game;
+    if (this.game.run?.track.fell) return this.game.run.prompt; // three seconds back would only be the same fall
     if (this.crashT > 0) return ['R', 'Rewind', 'hold to start again'];
     if (p.prompt === 'canopy') return ['Space', 'Open the parachute'];
     if (p.prompt === 'wingsuit') return ['F', 'Open the wingsuit'];
@@ -93,7 +94,7 @@ export class Hud {
     const { transit, village, explore, run } = this.game, near = transit?.prompt || village?.prompt || run?.prompt || explore?.prompt; if (near) return near;
     if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go at the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
-    if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0) return ['Space', 'Jump off an edge'];
+    if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0 && this.ofRun.on !== 'done') return ['Space', 'Jump off an edge'];
     if (explore?.lesson && !(explore.lesson.to && (this.keysT > 0 || run?.on))) return explore.lesson; // the way somewhere can wait until the keys have been read
     return this.freeT > 1.5 && this.keysT <= 0 ? ['Click', 'Look around'] : null;
   }
@@ -101,7 +102,7 @@ export class Hud {
     const { pad } = this.game.input, text = want ? want.text || want[1] : null, to = want?.to, note = !want ? '' : to ? this._toward(to) : this._worded(want.note ?? want[2] ?? '', pad); if (want && text === this.saying) put(this.promptNote, note);
     if (text !== this.saying) { // a wish has to last a moment before it is shown, and then stays long enough to read
       this.askT = (this.asked === text ? this.askT : 0) + dt; this.asked = text; this.promptT -= dt; if (this.askT < 0.12 || (this.promptT > 0 && !want)) return;
-      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, text); put(this.promptNote, note); flag(this.prompt, 'way', !!to); this.promptKey.replaceChildren(...(to ? [] : [cap(want.key || want[0]), want.key2 ? cap(want.key2) : ''])); labelKeys(this.prompt, pad); }
+      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, text); put(this.promptNote, note); flag(this.prompt, 'toward', !!to); this.promptKey.replaceChildren(...(to ? [] : [cap(want.key || want[0]), want.key2 ? cap(want.key2) : ''])); labelKeys(this.prompt, pad); }
       flag(this.prompt, 'on', !!want);
     } else { this.asked = text; this.askT = 0; this.promptT -= dt; }
   }
@@ -144,7 +145,7 @@ export class Hud {
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 2.2); } if (p.onGround) this.aired = false;
     if (pad !== this._pad) { this._pad = pad; g.hud.label(pad); }
     this._say(this._wanted(p, dt), dt);
-    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0 && this.stampT <= 0);
+    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; if (this.ofRun.on !== 'done') this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0 && this.stampT <= 0 && this.ofRun.on !== 'done');
     this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing && !this.ofRun.on);
     if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }
     if ((this.slow -= dt) > 0) return; this.slow = 0.25; const near = g.nearest;

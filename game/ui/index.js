@@ -18,6 +18,7 @@ import { arm, el, labelKeys, metres } from './dom.js';
 const FONTS = ['16px "Oberland Sheet"', 'italic 16px "Oberland Sheet"', '16px "Oberland Plate"', '700 16px "Oberland Plate"'];
 const ARROWS = { ArrowUp: 'menuUp', ArrowDown: 'menuDown', ArrowLeft: 'menuLeft', ArrowRight: 'menuRight' };
 
+const GREET = 5; // seconds the sports stand on their post the first time
 export class Ui {
   constructor(host, game) {
     this.game = game; this.settings = game.settings = new Prefs(game); this.store = new SheetStore(); this.loading = Loading.on(host); this.muted = false; this.from = 'title'; this.sub = null; this.screen = null;
@@ -26,7 +27,7 @@ export class Ui {
     for (const s of Object.values(this.screens)) { s.root.hidden = true; this.root.append(s.root); }
     this.root.append(photoTips()); this.message = el('div', 'screen message paper'); this.message.setAttribute('role', 'alertdialog'); this.message.hidden = true; this.root.append(this.message);
     game.events.on('line', (r) => setTimeout(() => { if (r.id === 'descent' && this.hud.ofRun.ends) return; game.pause(); this.screens.result.set(r); this.open('result'); })); // after the physics step that finished it
-    game.events.on('run', (r) => { if (r.what === 'start') this.hud.switchT = 0; if (this.greet && (r.what === 'finish' || r.what === 'abort')) this._greet(); });
+    game.events.on('run', (r) => { if (r.what === 'start') { if (this.hud.switchT === GREET) { this.greeted = false; this.greet = true; } this.hud.switchT = 0; } if (this.greet && (r.what === 'finish' || r.what === 'abort')) this._greet(); });
     this.off = []; const on = (t, ev, fn) => { t.addEventListener(ev, fn); this.off.push(() => t.removeEventListener(ev, fn)); };
     on(window, 'resize', () => this.layout()); on(window, 'keydown', (e) => this._key(e));
     this.layout(); Promise.all(FONTS.map((f) => document.fonts.load(f))).then(() => { for (const s of Object.values(this.screens)) if (s.sheet) { s.sheet.lettering = null; s.sheet.invalidate(); } });
@@ -52,7 +53,7 @@ export class Ui {
     this._put(this.screens[state] || null, state === 'playing' && (was === 'title' || was === 'map' || was === 'loading'));
   }
   /** The first time out, show what the number keys do; after the run, if that comes first, which has enough on the screen as it is. */
-  _greet() { this.greeted = true; this.greet = false; this.hud.switchT = 5; }
+  _greet() { this.greeted = true; this.greet = false; this.hud.switchT = GREET; }
   /** Swap screens. Leaving a sheet for the valley pulls it up and away; everything else is a cut, with the arms swinging in. */
   _put(next, pull) {
     const last = this.screen; if (last === next) return; this.screen = next;
@@ -72,7 +73,7 @@ export class Ui {
 
   // --- what the game tells it
   /** Name the place a saved visit goes on from. */
-  setContinue(place) { this.screens.title.setContinue(place, this.game.sport?.id); }
+  setContinue(place, loaded) { this.screens.title.setContinue(place, this.game.sport?.id, loaded); }
   setMuted(m) { this.muted = m; this.screens.settings.refresh(); }
   setSport(id) { this.hud.sport(id, this.game.state === 'playing'); }
   atShop() { this.hud.atShop(); }

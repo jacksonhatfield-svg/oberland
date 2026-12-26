@@ -10,23 +10,23 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => M
 
 /** One ride. `kind`: 'good', 'lazy', 'none', or { practice, seed } for somebody at the keyboard. */
 export function ride(V, kind, { sec = 300, start = START } = {}) {
-  const g = V.G(), p = g.p, c = new Course(), who = typeof kind === 'object' ? person(kind.practice, kind.seed) : null, path = [], pace = who?.nerve ?? 1; let t = 0, i = 0, exit = 0, open = 0, down = 0, still = 0, off = 0, lazy = 0, early = 0; const heard = [], track = new Tracker((what, more) => heard.push({ what, ...more })), hours = [];
+  const g = V.G(), p = g.p, c = new Course(), who = typeof kind === 'object' ? person(kind.practice, kind.seed) : null, path = [], pace = who?.nerve ?? 1; let t = 0, i = 0, exit = 0, open = 0, down = 0, still = 0, off = 0, lazy = 0, early = 0, asked = 0; const heard = [], track = new Tracker((what, more) => heard.push({ what, ...more })), hours = [];
   g.at(start.x, start.z, start.yaw); g.set(start.sport); p.vel.set(Math.sin(start.yaw) * start.speed, 0, Math.cos(start.yaw) * start.speed); track.start(p);
   g.run(sec, (now) => {
     t = now; const v = p.vel.length(), agl = p.pos.y - V.terrain.height(p.pos.x, p.pos.z);
     if (g.sport.id === 'wingsuit') {
       if (p.mode === 'ground') return { brake: true };
       if (p.mode === 'chute') { open ||= t; const far = Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z), e = wrap(p.yaw - Math.atan2(LAND.x - p.pos.x, LAND.z - p.pos.z)); const out = { moveX: kind === 'none' ? 0 : clamp(e * 2, -1, 1), moveY: far > 60 && agl > 25 ? 1 : agl < 5 ? -1 : 0 }; return who ? who.act(out) : out; }
-      while (i < FLIGHT.length - 1 && (Math.hypot(FLIGHT[i][0] - p.pos.x, FLIGHT[i][1] - p.pos.z) < 120 || p.pos.z < FLIGHT[i][1] - 30)) i++; const w = FLIGHT[i]; if (p.flyTime > 5 && (agl < (kind === 'good' ? 150 : 110) && p.pos.z < 2560 || p.pull || agl < 60)) return { pressed: ['jump'] };
+      while (i < FLIGHT.length - 1 && (Math.hypot(FLIGHT[i][0] - p.pos.x, FLIGHT[i][1] - p.pos.z) < 120 || p.pos.z < FLIGHT[i][1] - 30)) i++; const w = FLIGHT[i]; if (p.flyTime > 5 && (track.pull(p) && (asked ||= t) && t > asked + (who ? 0.9 : 0) || p.pull || agl < 60)) return { pressed: ['jump'] };
       const e = wrap(p.yaw - Math.atan2(w[0] - p.pos.x, w[1] - p.pos.z) - (who ? who.aim() : 0)), far = Math.hypot(w[0] - p.pos.x, w[1] - p.pos.z), aim = Math.atan2(w[2] - p.pos.y, Math.max(far, 20)), way = Math.asin(clamp(p.vel.y / v, -1, 1));
-      const out = { moveX: p.flyTime < 1.2 || kind === 'none' ? 0 : clamp(e * 2.4, -1, 1), moveY: p.flyTime < 4 || kind !== 'good' ? 0 : clamp((way - aim) * 3, -0.6, 1) }; return who ? who.act(out) : out;
+      const out = { moveX: p.flyTime < 1.2 || kind === 'none' ? 0 : clamp(e * 2.4, -1, 1), moveY: p.flyTime < 4 || kind !== 'good' || p.pos.z < 2700 ? 0 : clamp((way - aim) * 3, -0.6, 1) }; return who ? who.act(out) : out;
     }
     c.find(p.pos.x, p.pos.z); if (p.prompt === 'wingsuit' && !p.onGround && Math.hypot(p.pos.x - RIM.x, p.pos.z - RIM.z) < 160) { exit ||= t; if (kind === 'good' || t > exit + 0.4) return { pressed: ['suit'] }; }
     if (kind === 'none') return {}; const on = c.point(c.s + 6 + v * (kind === 'lazy' ? 1.5 : 1.05)); let e = wrap((v > 2 ? Math.atan2(p.vel.x, p.vel.z) : p.yaw) - Math.atan2(on.x - p.pos.x, on.z - p.pos.z) - (who ? who.aim() : 0));
     if (kind === 'lazy') { if (Math.abs(c.off) > 14 || Math.abs(e) > 0.4) lazy = 1; else if (Math.abs(e) < 0.12) lazy = 0; return { moveX: lazy * clamp(e * 2.6, -1, 1), moveY: v < 4 ? 1 : 0 }; }
     const most = on.v * pace; const out = { moveX: clamp(e * 2.6, -1, 1), boost: Math.abs(e) < 0.35 && v < most, brake: p.onGround && v > most + 5, moveY: v < 4 ? 1 : 0 }; return who ? who.act(out) : out;
   }, 120, () => {
-    const v = p.vel.length(); track.step(p, 1 / 120, g.sport.id); g.world.suitAt = track.suitAt(p); if (p.prompt === 'wingsuit' && p.pos.x < RIM.x - 26) early++; hours.push(track.hour); path.push([p.pos.x, p.pos.y, p.pos.z, v * 3.6, p.onGround ? 1 : 0, g.sport.id === 'ski' ? c.s : -1, c.off]); if (g.sport.id === 'ski') off = Math.max(off, Math.abs(c.off));
+    const v = p.vel.length(); track.step(p, 1 / 120, g.sport.id); g.world.suitAt = track.suitAt(p); g.world.glideAt = track.glideAt(p); if (p.prompt === 'wingsuit' && p.pos.x < RIM.x - 26) early++; hours.push(track.hour); path.push([p.pos.x, p.pos.y, p.pos.z, v * 3.6, p.onGround ? 1 : 0, g.sport.id === 'ski' ? c.s : -1, c.off]); if (g.sport.id === 'ski') off = Math.max(off, Math.abs(c.off));
     if (track.offer && kind !== 'none') { path.back = (path.back || 0) + 1; const q = track.back(); g.at(q.x, q.z, q.yaw); p.vel.set(Math.sin(q.yaw) * q.speed, 0, Math.cos(q.yaw) * q.speed); c.s = track.course.s; } // R, as the game offers it
     still = v < 1.2 && t > 4 ? still + 1 : 0; if (still > 900) return false; if (exit && p.onGround && p.stun <= 0 && p.pos.y < 940) { down ||= t; if (!track.on || t > down + 3) return false; }
   });
@@ -53,5 +53,13 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const told = (move) => { const heard = [], t = new Tracker((what, more) => heard.push({ what, ...more })), p = { pos: { x: START.x, y: 2632, z: START.z }, vel: { length: () => move ? 10 : 0 }, onGround: true, stun: 0 }; let arrow = 0, offer = 0, over = 0; t.start(p); for (let i = 0; i < 120 * 130 && !over; i++) { if (move) p.pos.z -= 10 / 120; t.step(p, 1 / 120, 'ski'); if (t.lost) arrow ||= i / 120; if (t.offer) offer ||= i / 120; if (!t.on) over = i / 120; } return [arrow, offer, over, heard.at(-1).what, heard.at(-1).why]; };
     const away = told(true), rest = told(false); ok('off the line there is an arrow, then R, then an end', away[0] > 0 && away[1] > away[0] && away[2] > away[1] && away[3] === 'abort' && away[4] === 'elsewhere', away.join(' ')); ok('the same standing still, without the arrow', !rest[0] && rest[1] > 0 && rest[2] > rest[1] && rest[4] === 'rest', rest.join(' '));
   }
+  { // down the wall without the suit, and with it into the ground: neither is a finish, and R puts the rider back at the edge, from where it can be done properly
+    const drop = (suit) => { const g = V.G(), p = g.p, heard = [], t = new Tracker((what) => heard.push(what)); g.at(START.x, START.z, START.yaw); g.set('ski'); t.start(p); t.good = t.course.s = 2790; const q = t.course.point(2790); g.at(q.x, q.z, q.yaw); p.vel.set(Math.sin(q.yaw) * 27, 0, Math.cos(q.yaw) * 27);
+      let fell = 0, again = false, i = 0; const c = new Course(), tick = () => { const s = 1 / 120; t.step(p, s, g.sport.id); g.world.suitAt = t.suitAt(p); g.world.glideAt = t.glideAt(p); if (t.fell && !again) { fell ||= p.pos.y; if (p.stun <= 0) { again = true; const b = t.back(); g.at(b.x, b.z, b.yaw); g.set('ski'); p.vel.set(Math.sin(b.yaw) * b.speed, 0, Math.cos(b.yaw) * b.speed); } } return !t.on ? false : undefined; };
+      g.run(200, () => { if (g.sport.id === 'ski') { if (p.prompt === 'wingsuit' && (again || suit)) return { pressed: ['suit'] }; if (p.onGround) { c.find(p.pos.x, p.pos.z, true); const on = c.point(c.s + 30); return { moveX: clamp(wrap(p.yaw - Math.atan2(on.x - p.pos.x, on.z - p.pos.z)) * 2.6, -1, 1) }; } return {}; }
+        if (p.mode === 'chute' || !again) return {}; while (i < FLIGHT.length - 1 && p.pos.z < FLIGHT[i][1] + 60) i++; return { moveX: p.flyTime < 1.2 ? 0 : clamp(wrap(p.yaw - Math.atan2(FLIGHT[i][0] - p.pos.x, FLIGHT[i][1] - p.pos.z)) * 2.4, -1, 1), pressed: t.pull(p) || p.pull ? ['jump'] : [] }; }, 120, tick); return [fell | 0, again, heard.join().split('beat,').join('')]; };
+    for (const suit of [false, true]) { const [y, again, told] = drop(suit); ok(`${suit ? 'no canopy' : 'no wingsuit'}: the fall is no finish, and from the edge it can be done again`, y > 0 && again && told === 'start,finish', `down at ${y} m, then ${told}`); }
+  }
+  ok('who only steers comes past Staubbach low and lands on the meadow', done.filter((r) => r.land < 90).length >= done.length * 0.6 && !done.some((r) => r.land > 260), `${done.filter((r) => r.land < 90).length} of ${done.length} within 90 m, half within ${done.map((r) => r.land).sort((a, b) => a - b)[done.length >> 1] | 0} m`);
   process.exit(failed ? 1 : 0);
 }

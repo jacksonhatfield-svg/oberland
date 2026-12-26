@@ -12,10 +12,11 @@ export class RunPlates {
     this.done = el('div', 'run-done', el('div', 'plate', a, b, c), arm('Again', () => this.again(), { key: 'R' })); this.done.setAttribute('role', 'status');
     const on = (type, fn) => game.events.on(type, fn), away = () => { if (this.age > 0.3) this._put(null); }, over = () => { if (this.age > 0.3) this.going = false; }; // the run may put the rider at its start just after it has begun
     on('run', (e) => { if (e.what === 'start') this._begin(e); else if (e.what === 'finish') this._finish(e); else if (e.what === 'abort') { this.going = false; this._put(null); } });
-    on('spawn', () => { over(); away(); }); on('crash', away); on('trick', (t) => (t.flips || t.rolls || t.spin || t.grab ? this._moment(t.name, t.points / 300) : this._moment(`${(t.air || 0).toFixed(1)} s in the air`, (t.air || 0) / 1.6)));
+    on('spawn', () => { over(); away(); }); on('crash', away); on('trick', (t) => (t.flips || t.rolls || t.spin || t.grab ? this._moment(t.name, t.points / 300 + (t.air || 0) / 1.6) : this._moment(`${(t.air || 0).toFixed(1)} s in the air`, (t.air || 0) / 1.6)));
+    on('chute', () => { const s = Math.round(this.game.player.flyTime); if (this.going && s > 5) this._moment(`${s} s in the wingsuit`, Math.min(3.2, s / 14)); });
     on('near', (n) => { const m = Math.max(1, Math.round(n.distance)); if (n.kind === 'rock') this._moment(`${m} m from the rock`, 14 / (m + 1)); else if (n.kind === 'tree') this._moment(`${m} m from a tree`, 1.2); });
   }
-  /** Keep the best thing done. The weights only put unlike things in one order: a flip, 2 s of air and 9 m from the rock are about equal. */
+  /** Keep the best thing done. The weights only put unlike things in one order: a flip, 2 s of air and 9 m from the rock are about equal, and a whole flight is worth more than any plain jump. */
   _moment(text, worth) { if (!this.best || worth > this.best.worth) this.best = { text, worth }; }
   _put(which) { this.on = which; this.age = 0; flag(this.card, 'on', which === 'card'); flag(this.done, 'on', which === 'done'); }
   _begin(e) {

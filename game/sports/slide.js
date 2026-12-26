@@ -8,7 +8,7 @@ import { startAir, airTricks, scoreAir } from './tricks.js';
 const PI = Math.PI, DEG = PI / 180, STEP_BACK = 1.5;
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null }, up = new THREE.Vector3();
 const LEAN = 0.62, LEAN_RATE = 6.5; // the most the body tips into a turn (36 degrees), and how briskly it gets there: a tap is a shift of weight, not a full carve
-const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, HARD = 24;
+const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, HARD = 24, BACKWARDS = 2.5; // the last: seconds skied tail first before the rider turns round again
 
 // What sets one pair apart from another, as factors on the handling below. Two figures are for hard snow and for deep snow. Grat and Plangge are 1 throughout.
 // turn: rate at low speed. lat: hold at high speed. edge: how briskly it goes over. grip: how soon the travel follows the tips. mu, drag: glide. push: skating and climbing.
@@ -184,12 +184,13 @@ function makeSlide(cfg) {
 
   function present(p, inp, dt, world) {
     const v = p.vis, q = p.params, air = !p.onGround;
+    if (!cfg.drift) { p.about = Math.max(0, p.about - dt / 0.5); p.backT = p.switch && !air ? p.backT + dt : 0; if (p.backT > BACKWARDS) { p.switch = false; p.about = 1; } }
     p.tuck += ((inp.boost && !inp.brake ? 1 : 0) - p.tuck) * damp(7, dt); p.squat *= 1 - damp(6, dt); p.landYaw *= 1 - damp(10, dt); p.landFlip *= 1 - damp(12, dt); p.wobble *= 1 - damp(3, dt); p.grab *= air ? 1 : 1 - damp(14, dt);
     p.crouch += (clamp((air ? 0.4 : 0.28) + p.tuck * 0.6 + (inp.jump ? 0.2 + p.charge * 0.45 : 0) + p.squat * 0.6 + (p.grab || 0) * 0.5, 0, 1) - p.crouch) * damp(12, dt);
     const flip = p.flipT < 1 ? p.flipA : p.landFlip, spin = p.spinA + p.landYaw; p.turnAbout += ((air && (flip || Math.abs(spin) > 0.1) ? 0.95 : 0) - p.turnAbout) * damp(air ? 14 : 25, dt);
     up.copy(p.normal).lerp(UP, air ? 1 : 0.35); p.upV.lerp(up, damp(air ? 3 : 14, dt)).normalize();
     const roll = p.lean + Math.sin(p.wobble * 14) * p.wobble * 0.35;
-    frameQuat(p.quat, p.yaw, p.upV, roll, flip - 0.22 * p.stop, spin + p.stopYaw + cfg.stanceYaw + (p.switch ? PI : 0));
+    frameQuat(p.quat, p.yaw, p.upV, roll, flip - 0.22 * p.stop, spin + p.stopYaw + cfg.stanceYaw + (p.switch ? PI : 0) + PI * p.about * p.about * (3 - 2 * p.about));
     q.crouch = p.crouch; q.lean = -p.lean;
     v.pose = cfg.pose; v.anchor = 'feet'; v.anim = null; v.gear = cfg.gear;
     v.pivot = p.turnAbout; v.edge = clamp(p.lean / LEAN + 0.6 * p.stop * p.stopSide, -1, 1) * (p.switch ? -1 : 1); v.load = air ? 0 : clamp(p.force, 0, 1.5); v.slip = p.slip;
@@ -202,7 +203,7 @@ function makeSlide(cfg) {
     enter(p, world) {
       p.sportId = cfg.id; p.vis.gear = cfg.gear; p.stun = 0; p.upV ||= new THREE.Vector3(0, 1, 0); p.upV.set(0, 1, 0);
       p.steer = p.lean = p.leanV = p.charge = p.slip = p.stop = p.stopYaw = p.tuck = p.squat = p.landYaw = p.landFlip = p.wobble = p.turnAbout = 0; p.stopSide = 1; p.crouch = 0.3; p.force = 0.5;
-      p.edgeSide = p.edgeT = p.edgeSkid = p.dodge = p.dodgeK = p.hemmed = p.lookT = p.wallX = p.wallZ = p.rideT = 0; p.lastVy = p.vel.y; p.switch = p.wasSwitch = p.popped = false; p.ask = null; p.drawY = NaN;
+      p.edgeSide = p.edgeT = p.edgeSkid = p.dodge = p.dodgeK = p.hemmed = p.lookT = p.wallX = p.wallZ = p.rideT = 0; p.lastVy = p.vel.y; p.switch = p.wasSwitch = p.popped = false; p.about = p.backT = 0; p.ask = null; p.drawY = NaN;
       startAir(p); p.landT = 0; p.landIn = 0; p.flipReady = p.spinReady = false; world.carve = 0;
       if (Math.hypot(p.vel.x, p.vel.z) > 1) p.yaw = Math.atan2(p.vel.x, p.vel.z);
     },

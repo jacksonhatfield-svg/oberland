@@ -8,6 +8,7 @@ import { titleView } from './layout.js';
 import { Sheet, drawScale } from './sheet/view.js';
 import { arm, cap, el, length, metres, namePlate, points, post } from './dom.js';
 import { onPost } from './hud.js';
+import { load } from '../settings.js';
 
 const CREDIT = 'Terrain and buildings © swisstopo. Streams, roads and lifts © OpenStreetMap contributors.';
 const HOW = { walk: 'on foot', ski: 'on skis', board: 'on a snowboard', wingsuit: 'in a wingsuit', superman: 'flying', supersonic: 'flying', pogo: 'on a pogo stick' };
@@ -27,12 +28,12 @@ export class Title {
     this.root = el('section', 'screen title paper', canvas, this.name, post(this.plate, this.start, this.again, arm('Map', () => ui.game.openMap()), arm('Stamps', () => ui.open('stamps')), arm('Settings', () => ui.open('settings'))), el('p', 'credit', CREDIT, ' ', link('All credits', () => ui.open('credits')))); this.root.setAttribute('aria-label', 'Title');
   }
   layout(m) { this.m = m; this.sheet.small = m.small; this.sheet.resize(m.w, m.h, m.sheet, m.u); const v = titleView(m.sheet, REGION); this.sheet.figures = !m.small; this.sheet.look(v.cx, v.cz, v.s); this.sheet.avoid = [[v.x0, v.z0, v.x0 + m.sheet.w / v.s, v.z0 + (m.sheet.h * 0.32) / v.s]]; }
-  /** Coming back, the way on is the large arm, as on the loading sheet that has just made way for this one. */
-  setContinue(place, sport) {
-    this.again.hidden = !place; const [first, second] = place ? [this.again, this.start] : [this.start, this.again]; first.after(second); first.classList.replace('arm-m', 'arm-l'); second.classList.replace('arm-l', 'arm-m'); first.classList.add('primary'); second.classList.remove('primary');
+  /** Coming back, the way on is the large arm, as on the loading sheet that has just made way for this one. Until the run has been finished once, that is the run. */
+  setContinue(place, sport, loaded) {
+    this.again.hidden = !place; this.main = place && !(loaded && load('run.best') == null) ? this.again : this.start; const [first, second] = this.main === this.again ? [this.again, this.start] : [this.start, this.again]; first.after(second); first.classList.replace('arm-m', 'arm-l'); second.classList.replace('arm-l', 'arm-m'); first.classList.add('primary'); second.classList.remove('primary');
     if (place) this.again.note.textContent = `${place}, ${HOW[sport] || ''}`.replace(/, $/, '');
   }
-  show() { const p = PLACES[0], t = this.ui.game.terrain; if (t) this.plate.set(p.name, t.height(p.x, p.z)); this.sheet.show(true); return this.again.hidden ? this.start : this.again; }
+  show() { const p = PLACES[0], t = this.ui.game.terrain; if (t) this.plate.set(p.name, t.height(p.x, p.z)); this.sheet.show(true); return this.main || this.start; }
   hide() { this.sheet.show(false); }
 }
 
