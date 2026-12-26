@@ -81,29 +81,31 @@ export class Trails {
 const CELLS = 34;
 class Grain {
   constructor(light, terrain) {
-    const n = (this.n = CELLS + 1), g = new THREE.BufferGeometry(), idx = []; this.terrain = terrain; this.i = this.j = NaN; this.pos = new Float32Array(n * n * 3); this.on = new Float32Array(n * n);
+    const n = (this.n = CELLS + 1), g = new THREE.BufferGeometry(), idx = []; this.terrain = terrain; this.i = this.j = NaN; this.pos = new Float32Array(n * n * 3); this.on = new Float32Array(n * n); this.up = new Float32Array(n * n * 3);
     for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); } g.setIndex(idx);
-    this.attrs = [['position', this.pos, 3], ['aOn', this.on, 1]].map(([k, a, w]) => { const b = new THREE.BufferAttribute(a, w).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
+    this.attrs = [['position', this.pos, 3], ['aOn', this.on, 1], ['aUp', this.up, 3]].map(([k, a, w]) => { const b = new THREE.BufferAttribute(a, w).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      uniforms: { ...light, tSnowD: { value: terrain.detail.snow }, uAt: { value: new V() } },
-      vertexShader: 'attribute float aOn; varying float vOn; varying vec3 vW; void main(){ vOn = aOn; vW = position; vec3 e = cameraPosition - position; float d = max( length( e ), 0.1 ); gl_Position = projectionMatrix * viewMatrix * vec4( position + e / d * min( 0.05 + 0.012 * d, d * 0.3 ), 1.0 ); }',
+      uniforms: { ...light, tSnowD: { value: terrain.detail.snow }, uAt: { value: new V() }, uK: { value: 0 } },
+      vertexShader: 'attribute float aOn; attribute vec3 aUp; varying float vOn; varying vec3 vW, vUp; void main(){ vOn = aOn; vUp = aUp; vW = position; vec3 e = cameraPosition - position; float d = max( length( e ), 0.1 ); gl_Position = projectionMatrix * viewMatrix * vec4( position + e / d * min( 0.05 + 0.012 * d, d * 0.3 ), 1.0 ); }',
       fragmentShader: /* glsl */ `
-        uniform vec3 uSun, uAmb, uLightDir, uAt; uniform sampler2D uNoise, tSnowD; varying float vOn; varying vec3 vW; ${LIGHT_GLSL}
+        uniform vec3 uSun, uAmb, uLightDir, uAt; uniform float uK; uniform sampler2D uNoise, tSnowD; varying float vOn; varying vec3 vW, vUp; ${LIGHT_GLSL}
         void main() {
-          float d = distance( vW, cameraPosition ), on = vOn * ( 1.0 - smoothstep( 16.0, 32.0, d ) ) * smoothstep( 0.35, 1.1, distance( vW.xz, uAt.xz ) ); if ( on < 0.01 ) discard;
+          float d = distance( vW, cameraPosition ), on = vOn * uK * ( 1.0 - smoothstep( 16.0, 32.0, d ) ) * smoothstep( 0.35, 1.1, distance( vW.xz, uAt.xz ) ); if ( on < 0.01 ) discard;
           vec2 w = mat2( 0.86, -0.51, 0.51, 0.86 ) * vW.xz; vec4 a = texture2D( tSnowD, w / 3.1 ), b = texture2D( tSnowD, w.yx / 1.27 + 0.3 ); float patchy = 0.55 + 0.9 * texture2D( uNoise, vW.xz * 0.0017 ).r;
           vec2 sg = ( ( a.rg * 2.0 - 1.0 ) * 0.92 + ( b.gr * 2.0 - 1.0 ) * 0.55 ) * patchy * on; sg = vec2( 0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y );
-          vec3 N0 = cross( dFdx( vW ), dFdy( vW ) ); N0 *= sign( N0.y + 1e-9 ) / max( length( N0 ), 1e-9 ); vec3 N = N0 - vec3( sg.x, 0.0, sg.y ); N /= max( length( N ), 1e-4 );
-          vec2 lit = terrainLight( vW ), sun = uLightDir.xz / max( length( uLightDir.xz ), 1e-3 ); vec3 key = uSun * lit.x, amb = uAmb * lit.y; float open = 1.0 - 0.7 * dot( sg, sun ) + 0.4 * ( a.b + b.b - 1.0 ) * on; // where no sun reaches, the brighter half of the sky still models it
-          vec3 ratio = ( amb * open + key * max( dot( N, uLightDir ), 0.0 ) ) / max( amb + key * max( dot( N0, uLightDir ), 0.0 ), vec3( 1e-3 ) );
+          vec3 N0 = vUp / max( length( vUp ), 1e-4 ); sg *= smoothstep( 0.66, 0.82, N0.y ); /* laid from above, it would run down a steep face in stripes */ vec3 N = N0 - vec3( sg.x, 0.0, sg.y ); N /= max( length( N ), 1e-4 );
+          vec2 lit = terrainLight( vW ), sun = uLightDir.xz / max( length( uLightDir.xz ), 1e-3 ); vec3 key = uSun * lit.x, amb = uAmb * lit.y; float open = 1.0 - 0.7 * dot( sg, sun ) + 0.4 * ( a.b + b.b - 1.0 ) * on * smoothstep( 0.66, 0.82, N0.y ); // where no sun reaches, the brighter half of the sky still models it
+          vec3 ratio = ( amb * open + key * ( 0.06 + max( dot( N, uLightDir ), 0.0 ) ) ) / max( amb + key * ( 0.06 + max( dot( N0, uLightDir ), 0.0 ) ), vec3( 1e-3 ) ); // the 0.06 keeps a low sun from cutting them into stripes
           gl_FragColor = vec4( clamp( ratio, vec3( 0.55, 0.62, 0.71 ), vec3( 1.4 ) ), 1.0 );
         }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 0.5;
   }
-  update(at, off) {
+  update(at, off, speed, dt) { // soft snow for who stands, and all of it at 60 km/h
+    const k = this.mesh.material.uniforms.uK; k.value += (0.12 + 0.88 * clamp((speed - 4) / 12, 0, 1) - k.value) * (1 - Math.exp(-3 * dt));
     const T = this.terrain, n = this.n, c = T.cell, i0 = Math.round(at.x / c - 0.5) - CELLS / 2, j0 = Math.round(at.z / c - 0.5) - CELLS / 2; this.mesh.material.uniforms.uAt.value.copy(at);
     this.mesh.visible = !off && T.snowAt(at.x, at.z, at.y) > 0 && at.y - T.height(at.x, at.z) < 12; if (!this.mesh.visible || (i0 === this.i && j0 === this.j)) return; this.i = i0; this.j = j0;
-    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) { const x = (i0 + i + 0.5) * c, z = (j0 + j + 0.5) * c, y = T.height(x, z); this.pos[k * 3] = x; this.pos[k * 3 + 1] = y; this.pos[k * 3 + 2] = z; this.on[k] = T.snowAt(x, z, y) * (1 - 0.6 * T.groomed(x, z)); }
+    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) { const x = (i0 + i + 0.5) * c, z = (j0 + j + 0.5) * c, y = T.height(x, z); this.pos[k * 3] = x; this.pos[k * 3 + 1] = y; this.pos[k * 3 + 2] = z; this.on[k] = T.snowAt(x, z, y) * (1 - 0.25 * T.groomed(x, z)); }
+    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) { const l = i ? 1 : 0, r = i < n - 1 ? 1 : 0, u = j ? n : 0, d = j < n - 1 ? n : 0, y = (o) => this.pos[(k + o) * 3 + 1], sx = (y(r) - y(-l)) / ((r + l) * c), sz = (y(d) - y(-u)) / ((d + u) / n * c), f = 1 / Math.hypot(sx, 1, sz); this.up[k * 3] = -sx * f; this.up[k * 3 + 1] = f; this.up[k * 3 + 2] = -sz * f; }
     for (const a of this.attrs) a.needsUpdate = true;
   }
 }
@@ -153,7 +155,7 @@ export class Fx {
     if (moving || !this.trails.mesh.visible) this.trails.update(dt, this.tips, this.cut ? 0 : tip);
 
     const rush = clamp((speed - 13) / 38, 0, 1) * (vis.crash ? 0 : 1), close = Math.max(vis.boost || 0, vis.prox || 0); this.uStreak.uA.value = moving ? 0.1 + 0.4 * rush + 0.4 * close * rush : 0; this.streaks.visible = rush > 0.01 && moving; this.uStreak.uVel.value.copy(this.vel).clampLength(0, vis.gear === 'hero' ? 150 : 90);
-    this.grain?.update(player.pos, world.onRoof || vis.gear === 'hero');
+    this.grain?.update(player.pos, world.onRoof || vis.gear === 'hero', speed, dt);
     // at speed the edges of the picture stream a little; the way ahead and the rider stay sharp (post.js)
     if (moving && !this.cut && world === this.world && (slide || wing) && !world.riding) {
       const stir = Math.min(1, (world.weather?.game?.settings.get('shake') ?? 50) / 50) * (still?.matches ? 0 : 1), h = Math.tan(camera.fov * 0.00872665), d = _a.copy(this.vel).applyQuaternion(_q.copy(camera.quaternion).invert()), z = Math.max(-d.z, 0.3 * speed), to = speed > 1 ? (slide ? clamp((speed - 14) / 26, 0, 1) * 0.016 : clamp((speed - 34) / 36, 0, 1) * (0.008 + 0.018 * close)) : 0;
