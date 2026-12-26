@@ -69,6 +69,9 @@ export function lay(ground, obbs = [], roads = ROADS, streams = STREAMS) {
     const most = lift.map((_, k) => { let m = 0; for (let i = Math.max(0, k - 4); i <= Math.min(t.n - 1, k + 4); i++) m = Math.max(m, lift[i]); return m; }), soft = soften(most, 8 / t.gap); for (let k = 0; k < t.n; k++) way.y[k] += soft[k];
     return way;
   });
+  for (const r of laid.roads) { // a road that starts from another leaves it at its height, and has come down to its own ten metres on
+    const { way, k: j } = nearWay(laid.roads.filter((o) => o !== r), r.x[0], r.z[0], 1.5); if (!way) continue; const e = Math.floor((way.half + 1) / r.gap); for (let k = 0; k <= e; k++) r.y[k] = way.y[j]; const up = way.y[j] - (r.y[e + 1] + (r.y[e + 1] - r.y[e + 2])); for (let k = e + 1; k < r.n; k++) { const f = Math.max(0, 1 - (k - e) * r.gap / 12); r.y[k] += up * f * f * (3 - 2 * f); }
+  }
   for (const w of laid.streams) {
     const bed = soften(Float64Array.from(w.x, (x, k) => { let low = 1e9; for (const o of [-2, 0, 2]) low = Math.min(low, ground(x - w.tz[k] * o, w.z[k] + w.tx[k] * o)); return low - w.deep; }), 8 / w.gap);
     if (w.pool) for (let k = 0; k < w.n; k++) { const d = Math.hypot(w.x[k] - w.pool.x, w.z[k] - w.pool.z); if (d < w.pool.r) bed[k] = Math.min(bed[k], w.pool.y - 0.2); }
