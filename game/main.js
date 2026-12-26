@@ -37,7 +37,7 @@ import { PLACES, nearestPlace } from './places.js';
 import { Explore } from './explore.js';
 import { Transit } from './transit.js';
 import { Town } from './town/town.js';
-import { prepareGround } from './earth.js';
+import { prepareGroundGently } from './earth.js';
 import { Pistes } from './pistes.js';
 import { Village } from './village.js';
 import { Life, loadLife } from './life.js';
@@ -97,7 +97,7 @@ async function run(host, params, game, data, need) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, host.clientWidth / Math.max(1, host.clientHeight), 0.4, 70000);
   shared.uNoise.value = makeNoiseTexture();
 
-  clearBridge(data); prepareGround(data); // stations and railways stand on levelled ground, and people have shaped the rest
+  clearBridge(data); for (const _ of prepareGroundGently(data)) await nextTask(); // stations and railways stand on levelled ground, and people have shaped the rest
   await built(0.09, 'Laying the ground');
   const terrain = (game.terrain = new Terrain(data, renderer)); scene.add(terrain.group);
   terrain.snowLine = shared.uSnowLine.value = number(params.get('snow') ?? load('snow'), 700, 2600, terrain.snowLine);

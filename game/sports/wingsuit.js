@@ -73,7 +73,7 @@ function goOver(p, inp, dt, world, V) {
 function caught(p, world, late) {
   const n = p.goal, round = Math.abs(p.trick) === 2, name = `${['', '', 'Double ', 'Triple '][n] ?? n + 'x '}${round ? 'Barrel roll' : p.trick > 0 ? 'Frontflip' : 'Backflip'}`, close = 1 - p.nearest / SKIM;
   const points = Math.round((round ? 150 : 300) * n * (0.75 + 0.25 * n) * (1 + 1.5 * close * close) * (late ? 0.5 : p.stuck ? 1.25 : 1));
-  world.flow.add('trick', name, points, Math.min(30, points / 20)); world.events.emit('trick', { name: late ? `Wobbly ${name.toLowerCase()}` : p.nearest < 15 ? `${name}, ${Math.max(1, Math.round(p.nearest))} m from the rock` : name, points, flips: round ? 0 : n, spin: 0, air: p.turnT, clean: !late });
+  world.flow.add('trick', name, points, Math.min(30, points / 20)); world.events.emit('trick', { name: late ? `Wobbly ${name.toLowerCase()}` : p.nearest < 15 ? `${name}, ${Math.max(1, Math.round(p.nearest))} m from the rock` : name, points, flips: round ? 0 : n, rolls: round ? n : 0, spin: 0, air: p.turnT, clean: !late });
   p.turned -= n; p.settling = true; p.wob = late ? 1 : 0.12; if (late) world.events.emit('buffet', { power: 0.3 });
 }
 

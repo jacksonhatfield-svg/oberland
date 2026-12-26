@@ -124,9 +124,9 @@ const FORMS = {
   channel: { box: (f) => [-f.length / 2, f.length / 2, f.H], add: (u, v, f) => -ease((f.H - Math.abs(v)) / (f.H * (1 - f.flat))) * ease((f.length / 2 - Math.abs(u)) / f.ends) },
 };
 
-/** Shape data.heights once. Leaves data.earth behind: `cleared(x, z)` where trees make way, `fell(trees)` to take them out, `groom` for the pistes and `ms`, the time it took. */
-export function shapeEarth(data, layers = LAYERS) {
-  const t0 = performance.now(), { n, cell, size } = data.meta, H = data.heights, ground = sampler(H, n, cell), m = n >> 1, big = cell * 2;
+/** Shape data.heights once, in pieces: it stops now and then, so that the loading screen can keep moving. Leaves data.earth behind: `cleared(x, z)` where trees make way, `fell(trees)` to take them out, `groom` for the pistes and `ms`, the time it took. */
+function* shaping(data, layers) {
+  let t0 = performance.now(), ms = 0; const rest = () => { ms += performance.now() - t0; }, { n, cell, size } = data.meta, H = data.heights, ground = sampler(H, n, cell), m = n >> 1, big = cell * 2;
   let kept = null;
   const open = new Float32Array(m * m), groom = { n: m, cell: big, edge: new Float32Array(m * m), side: new Float32Array(m * m), run: new Uint8Array(m * m), out: OUT }; // `open`: metres inside the ground that is cleared of trees, plus OUT; `edge` the same for the nearest piste
   const clear = (x, z, r, test) => { for (let j = Math.max(0, Math.ceil((z - r) / big - 0.5)); j <= Math.min(m - 1, (z + r) / big - 0.5); j++) for (let i = Math.max(0, Math.ceil((x - r) / big - 0.5)); i <= Math.min(m - 1, (x + r) / big - 0.5); i++) { const e = test((i + 0.5) * big - x, (j + 0.5) * big - z) + OUT, o = j * m + i; if (e > open[o]) open[o] = e; } };
@@ -137,14 +137,15 @@ export function shapeEarth(data, layers = LAYERS) {
     const strips = list.filter((s) => !FORMS[s.kind]).map((s) => { const thin = s.fine ?? Math.min(...[s.half].flat()) < WIDE; return Object.assign(design(s, thin ? 2 : STEP, ground), { thin, reach: Math.max(s.shoulder ?? 10, 24) + 2 * big }); });
     for (const d of strips) for (let k = 0; k < d.n; k += 4) kept.mark(d.x[k], d.z[k], d.half[k] + d.reach + 24);
     for (const s of list) if (FORMS[s.kind]) if (s.line) { const t = trace(s.line, 0, 20); for (let k = 0; k < t.n; k++) kept.mark(t.x[k], t.z[k], 60); } else kept.mark(...s.at, s.length + s.width + 20);
-    kept.settle();
+    kept.settle(); rest(); yield; t0 = performance.now();
     for (const thin of [false, true]) {
       const some = strips.filter((d) => d.thin === thin); if (!some.length) continue; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       for (const d of some) for (let k = 0; k < d.n; k++) { const r = d.half[k] + d.reach; x0 = Math.min(x0, d.x[k] - r); z0 = Math.min(z0, d.z[k] - r); x1 = Math.max(x1, d.x[k] + r); z1 = Math.max(z1, d.z[k] + r); }
-      const own = (d) => [d.s.cut ?? 3, d.s.fill ?? 3], first = own(some[0]), patch = new Patch(thin ? cell : big, thin ? n : m, x0, z0, x1, z1, some.every((d) => own(d).join() === first.join()) && first); for (const d of some) patch.lay(d, guard(d.s), thin ? null : open, !thin && d.s.run != null ? groom : null); patch.settle(H, n, cell);
+      const own = (d) => [d.s.cut ?? 3, d.s.fill ?? 3], first = own(some[0]), patch = new Patch(thin ? cell : big, thin ? n : m, x0, z0, x1, z1, some.every((d) => own(d).join() === first.join()) && first); for (const d of some) patch.lay(d, guard(d.s), thin ? null : open, !thin && d.s.run != null ? groom : null); rest(); yield; t0 = performance.now(); patch.settle(H, n, cell);
       if (thin) for (const d of some) { const c = d.s.clear ?? 2; if (c !== false) for (let k = 0; k < d.n; k++) clear(d.x[k], d.z[k], d.half[k] + c + OUT, (dx, dz) => d.half[k] + c - Math.sqrt(dx * dx + dz * dz)); }
     }
     for (const s of list) if (FORMS[s.kind]) (s.line ? trough : feature)(s);
+    rest(); yield; t0 = performance.now();
   }
 
   function feature(s) {
@@ -165,7 +166,7 @@ export function shapeEarth(data, layers = LAYERS) {
   }
 
   const earth = (data.earth = {
-    groom, ms: performance.now() - t0,
+    groom, ms: ms + performance.now() - t0,
     cleared: (x, z) => between(open, m, x, z) > OUT,
     /** Metres inside the nearest piste, down to -8 outside it. */
     groomed: (x, z) => between(groom.edge, m, x, z) - OUT,
@@ -176,5 +177,10 @@ export function shapeEarth(data, layers = LAYERS) {
   return earth;
 }
 
+/** All of it in one go, for the checks. */
+export function shapeEarth(data, layers = LAYERS) { for (const _ of shaping(data, layers)); return data.earth; }
+
 /** Everything that moves earth, in its order. */
 export function prepareGround(data) { groundworks(data); return shapeEarth(data); }
+/** The same with pauses: `for (const _ of prepareGroundGently(data)) await …`. */
+export function* prepareGroundGently(data) { groundworks(data); yield; yield* shaping(data, LAYERS); }
