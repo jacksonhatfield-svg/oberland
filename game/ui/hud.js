@@ -7,7 +7,7 @@ import { stampArt } from './stamps.js';
 const MPH = 0.621371, SOUND = 343,  PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
 const RIDE_KEYS = {
   walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Tuck']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
-  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['Space'], 'Hold, let go to take off'], [['W'], 'Fly'], [['Shift'], 'Faster than sound'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
+  wingsuit: [[['W'], 'Dive'], [['S'], 'Slow down'], [['A', 'D'], 'Turn'], [['C'], 'Backflip']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['Space'], 'Hold, let go to take off'], [['W'], 'Fly'], [['Shift'], 'Faster than sound'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
 };
 const AIR_KEYS = [[['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
 const PLATES = 3, STAMP_FOR = 3.4; // plates at once, and seconds a new stamp stays
@@ -41,6 +41,7 @@ export class Hud {
     on('trick', (t) => { if (t.name) this.did(t.name, t.points); });
     on('land', (l) => { if (l.chute) this.toast(l.clean === false ? 'Hard landing' : 'Down safely'); });
     on('link', () => this.did('Sport linked', this._newest()));
+    on('low', () => this.toast('Too low to flip'));
     on('exit', () => this._teach('wingsuit', RIDE_KEYS.wingsuit, 5.5));
     on('near', (n) => { if (n.kind !== 'rock' && this.trickT < 0.8) this.did('Near miss', this._newest()); });
     on('bank', (b) => { if (b.points > 0) this.did('Kept', b.points, true); });

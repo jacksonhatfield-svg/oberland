@@ -18,10 +18,28 @@ const set = (t, k, x, y, z) => { t[k] = x; t[k + 1] = y; t[k + 2] = z; };
 const arms = (t, x, y, z, ex = 0.5, ey = -0.6, ez = -0.6) => { set(t, K.hL, x, y, z); set(t, K.hR, -x, y, z); set(t, K.eL, ex, ey, ez); set(t, K.eR, -ex, ey, ez); };
 const base = (t) => { t.fill(0); set(t, K.hip, 0, 0.89, 0); set(t, K.fL, 0.1, 0, 0); set(t, K.fR, -0.1, 0, 0); set(t, K.kL, 0.12, 0, 1); set(t, K.kR, -0.12, 0, 1); arms(t, 0.3, -0.42, 0.06); set(t, K.gL, 0, 1, 0); set(t, K.gR, 0, 1, 0); t[K.curl] = t[K.curl + 1] = 0.25; };
 
+/** Shoulder to wrist with a straight arm. */
+const ARM_LEN = 0.557;
+/**
+ * The air on the arms of a wingsuit flyer. Each arm is a spring that is a little too soft: turbulence, the load of a turn and a badly caught trick push it,
+ * and it swings back past the middle once. d: up, s: swept back (radians, left and right), buzz: metres of shaking asked for, most of which the pose spring takes out again.
+ */
+function airArms(s) {
+  const W = (s.suit ||= { d: [0, 0], dv: [0, 0], s: [0, 0], sv: [0, 0], t: s.time, buzz: 0, wob: 0 }), dt = clamp(s.time - W.t, 0, 0.1), n = Math.ceil(dt / 0.012), h = dt / Math.max(1, n), v = clamp(s.speed / 55, 0, 1.3), T = s.time;
+  W.t = s.time; W.wob = s.wob * Math.sin(T * 9.5); W.buzz = 0.3 * v * v * (0.3 + 0.7 * s.prox + 0.3 * s.flare + 0.4 * s.boost) * s.spread;
+  const g = clamp((s.load * 2 - 1) * 0.1, -0.12, 0.26), a = v * (0.55 + 0.6 * s.prox);
+  for (let i = 0; i < 2; i++) {
+    const sg = i ? -1 : 1, q = i * 2.4, up = g + a * (0.075 * Math.sin(T * 1.7 + q) + 0.06 * Math.sin(T * 3.9 + q * 2.3) + 0.035 * Math.sin(T * 7.1 + q * 3.1)) + sg * W.wob * 0.55, aft = a * (0.05 * Math.sin(T * 1.3 + 1 + q) + 0.035 * Math.sin(T * 3.1 + q * 1.7)) - 0.25 * s.wob * Math.abs(Math.sin(T * 9.5 + i));
+    for (let k = 0; k < n; k++) { W.dv[i] += ((up - W.d[i]) * 200 - W.dv[i] * 13) * h; W.d[i] += W.dv[i] * h; W.sv[i] += ((aft - W.s[i]) * 170 - W.sv[i] * 13) * h; W.s[i] += W.sv[i] * h; }
+  }
+  return W;
+}
+
 /*
  * s (filled by the character every frame): time, speed, crouch 0..1, lean (signed, + = right, radians), extra (part of the lean the root does not
  * already carry), edge (ski roll against the snow), nx/nz (slope: height falls by nx per metre of x, nz per metre of z), load, tuck, brake, air 0..1,
- * reach 0..1 (legs extending for a landing), grab, look (-1..1 into the turn), sw (riding backwards), rough (terrain chatter), hold, sip and clink 0..1 (a hand round the glass, the glass at the mouth, or held out), dip (landing compression), ax/az (felt acceleration).
+ * reach 0..1 (legs extending for a landing), grab, look (-1..1 into the turn), sw (riding backwards), rough (terrain chatter), hold, sip and clink 0..1 (a hand round the glass, the glass at the mouth, or held out), dip (landing compression), ax/az (felt acceleration),
+ * trick 0..1 (how tightly a wingsuit flyer is folded in the middle of a trick), kind (-1 backflip, 1 front flip, ±2 barrel roll to the right or left), wob 0..1 (caught it badly), prox 0..1 (rock close by).
  */
 export const POSES = {
   ski(t, s) {
@@ -74,11 +92,25 @@ export const POSES = {
     set(t, K.eL, 0.8, -0.4, -0.45); set(t, K.eR, -0.8, -0.4, -0.45); set(t, K.gL, 0.97, 0.05, 0.2); set(t, K.gR, 0.97, -0.05, -0.2); t[K.grip] = 1; t[K.grip + 1] = -1; t[K.curl] = t[K.curl + 1] = 1;
   },
   wing(t, s) { // origin at the hips, flying head first with the chest to the ground
-    base(t); const w = s.spread, b = 0.01 * s.rough, f = (k) => b * Math.sin(s.time * 37 + k);
-    set(t, K.hip, 0, 0, 0); set(t, K.hipR, 0.1 - s.flare * 0.12, 0, s.lean * 0.12); set(t, K.chest, -0.1 - s.flare * 0.16, 0, s.lean * 0.2); set(t, K.head, -0.62 - s.flare * 0.15, -s.lean * 0.35, 0);
-    for (const [q, r, k, sg] of [[K.fL, K.fLR, K.kL, 1], [K.fR, K.fRR, K.kR, -1]]) { set(t, q, sg * mix(0.12, 0.4, w) + f(sg), -0.84 + mix(-0.03, 0.07, w), -0.05 - s.flare * 0.03 + f(sg * 3)); set(t, r, 1.3, sg * 0.25, 0); set(t, k, sg * 0.3, 0, 1); }
-    const q = s.eyes ? 1 : 0, x = mix(mix(0.42, 0.74, w), 0.86, q), y = mix(mix(-0.36, 0.0, w), 0.1, q); // hands relative to the chest; the inside arm drops to bank. Seen through his own eyes the arms are straight, or an elbow hides its hand
-    set(t, K.hL, x + f(5), y + s.lean * 0.12, -0.03 + f(6)); set(t, K.hR, -x + f(7), y - s.lean * 0.12, -0.03 + f(8)); set(t, K.eL, 0.1, 1, -0.5); set(t, K.eR, -0.1, 1, -0.5); t[K.curl] = t[K.curl + 1] = 0.35;
+    base(t); const W = airArms(s), w = s.spread, dive = s.tuck, flare = s.flare, L = s.lean, k = s.trick, over = k * Math.max(0, -s.kind) * (s.kind > -1.5 ? 1 : 0), pike = k * (s.kind === 1 ? 1 : 0), barrel = Math.abs(s.kind) === 2 ? Math.sign(s.kind) : 0, buzz = (n) => W.buzz * Math.sin(s.time * 49 + n * 2.1);
+    // a backflip arches and throws the head back, a front flip folds at the waist, a barrel roll winds the shoulders up
+    set(t, K.hip, 0, 0, 0); set(t, K.hipR, 0.1 - flare * 0.14 - 0.24 * over + 0.42 * pike, barrel * k * 0.25, L * 0.12); set(t, K.chest, -0.1 - flare * 0.18 + 0.08 * dive - 0.34 * over + 0.75 * pike, L * 0.1 - barrel * k * 0.45, L * 0.2 + W.wob * 0.12);
+    set(t, K.head, -0.62 - flare * 0.12 + 0.12 * dive - 0.35 * over + 1.25 * pike, -L * 0.5 - barrel * k * 0.5, -L * 0.1);
+    // legs: wide and pressing on the tail wing, together in a dive, knees drawn up while going over
+    const fold = Math.max(over, pike), wide = mix(0.13, 0.37, w) + 0.05 * flare - 0.17 * dive * w - 0.14 * k * (barrel ? 1 : 0.4);
+    for (const [q, r, n, sg] of [[K.fL, K.fLR, K.kL, 1], [K.fR, K.fRR, K.kR, -1]]) {
+      set(t, q, sg * wide + buzz(sg) * 0.6, -0.84 + mix(-0.03, 0.06, w) + 0.34 * fold + 0.02 * flare, -0.05 - flare * 0.05 - W.d[sg > 0 ? 0 : 1] * 0.12 + sg * L * 0.05 + buzz(sg * 3) * 0.8 + mix(-0.3 * over, 0.3 * pike, pike > over ? 1 : 0));
+      set(t, r, 1.3 - 0.4 * fold, sg * 0.25, 0); set(t, n, sg * 0.3, 0, 1);
+    }
+    for (const [h, e, i, sg] of [[K.hL, K.eL, 0, 1], [K.hR, K.eR, 1, -1]]) {
+      const inside = Math.max(0, -sg * L), outside = Math.max(0, sg * L), pull = barrel ? (sg === -barrel ? 1 : 0.3) * k : k;
+      // sweep turns the arm back towards the feet, rise lifts it above the back, reach is how far it is stretched
+      let sweep = mix(1.15, 0.2, w) + 0.72 * dive * w - 0.3 * flare + 0.3 * inside - 0.1 * outside + 0.85 * pull + W.s[i], rise = 0.05 - 0.2 * flare - 0.06 * dive - 0.38 * inside + 0.16 * outside + W.d[i] - 0.25 * over - 0.45 * pike, reach = mix(0.9, 0.966, w) + 0.022 * flare - 0.035 * dive - 0.2 * pull - 0.05 * inside;
+      if (s.eyes) { const q = s.eyes; sweep = mix(sweep, -0.98 + 0.1 * dive + 0.1 * flare + 0.2 * inside + 0.8 * pull + 0.6 * W.s[i], q); rise = mix(rise, rise * 0.6 - 0.24, q); reach = mix(reach, 0.98 - 0.2 * pull, q); } // through his own eyes the arms reach further ahead, or they would be behind the picture
+      const c = Math.cos(sweep) * Math.cos(rise) * ARM_LEN * reach; set(t, h, sg * (0.21 + c) + buzz(5 + i) * 0.7, -0.013 - Math.sin(sweep) * Math.cos(rise) * ARM_LEN * reach, -0.005 - Math.sin(rise) * ARM_LEN * reach + buzz(8 + i));
+      const back = clamp(sweep, 0, 1.2) / 1.2; set(t, e, sg * mix(mix(0.15, 0.9, back), 1, s.eyes || 0), mix(mix(1, 0.35, back), -0.2, s.eyes || 0), mix(-0.35, 0.5, s.eyes || 0)); // the elbow leads the wing, and points out once the arm is swept back
+    }
+    t[K.curl] = t[K.curl + 1] = 0.55; // holding the grip at the wing tip
   },
   superman(t, s) { // jet wing at speed: a clean arrow, arms swept back just off the thighs
     base(t); const f = 0.006 * s.rough, w = s.lean;

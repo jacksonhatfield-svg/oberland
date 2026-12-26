@@ -42,7 +42,7 @@ export class Character {
     this.x = new Float32Array(SIZE); this.v = new Float32Array(SIZE); this.t = new Float32Array(SIZE);
     this.clips = {}; for (const c of gltf.animations) this.clips[c.name] = { dur: c.duration, tracks: c.tracks.map((k) => { const [bone, prop] = k.name.split('.'); return { bone, hip: prop === 'position', at: k.createInterpolant() }; }) };
     this.weights = { idle: 1, walk: 0, run: 0 }; this.phase = 0; this.idleTime = 0;
-    this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, sip: 0, clink: 0, hold: 1, airTime: 0, fixL: new V(), fixR: new V(), fix: 0 };
+    this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, trick: 0, kind: 0, wob: 0, prox: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, sip: 0, clink: 0, hold: 1, airTime: 0, fixL: new V(), fixR: new V(), fix: 0 };
     this.normal = new V(0, 1, 0); this.snow = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.dip = 0; this.dipV = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.fold = 1; this.power = 0; this.gaze = null; this.twist = 0;
     this.LEG = LEG; this.ARM = ARM; this.ragdoll = new Ragdoll(this); this._mount(); link.rider = this;
   }
@@ -111,6 +111,8 @@ export class Character {
     this.dipV += (-140 * this.dip - 17 * this.dipV) * Math.min(dt, 0.03); this.dip = clamp(this.dip + this.dipV * Math.min(dt, 0.03), -0.25, 1); s.dip = Math.max(0, this.dip);
     toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max((p.crouch ?? 0.3) + (vis.pose === 'ski' || vis.pose === 'board' ? 0.2 * clamp(s.speed / 16, 0, 1) : 0), s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
     toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); s.eyes ??= 0; toward('eyes', vis.eyes ? 1 : 0, 14); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0; s.sip = vis.sip || 0; s.clink = vis.clink || 0; s.hold = vis.hold ?? 1;
+
+    s.trick = vis.trick || 0; s.kind = vis.kind || 0; s.wob = vis.wob || 0; s.prox = vis.prox || 0; // the wingsuit's own
 
     // the snow in the rider's frame
     const slide = vis.pose === 'ski' || vis.pose === 'board';
@@ -239,7 +241,7 @@ export class Character {
       if (_c.lengthSq() > 1e-6) { _x.copy(_c).normalize(); _z.crossVectors(_x, _d); if (_z.lengthSq() > 1e-6) { _z.normalize(); _y.crossVectors(_z, _x); g.board.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)); } }
       if (s.air < 0.5 && this.source === 'pose') g.board.position.y = Math.min(g.board.position.y, BOARD_STAND + 0.02); }
     if (g.pogo.visible) { local(this.sole.Left, _a); local(this.sole.Right, _b); g.pogo.position.addVectors(_a, _b).multiplyScalar(0.5); g.pogo.rotation.x = 0.1; const ext = Math.max(0.09, g.pogo.position.y / Math.cos(0.1)); g.pogoRod.scale.y = Math.max(0.01, ext - 0.03); g.pogoCoil.position.y = -0.05; g.pogoCoil.scale.y = Math.max(0.05, ext - 0.12); g.pogoTip.position.y = -ext; }
-    if (suit) { for (const n in this.joints) local(this.bones[n], this.joints[n]); this.back.set(0, 0, -1).applyQuaternion(this.rot.Spine1); const fly = vis.pose === 'wing'; this.inflate = this.inflate + ((fly ? 0.35 + 0.65 * s.spread : 0.06) - this.inflate) * damp(3, dt); g.wing.update(this.joints, this.back, this.inflate, fly ? s.speed : 3, s.time); }
+    if (suit) { for (const n in this.joints) local(this.bones[n], this.joints[n]); this.back.set(0, 0, -1).applyQuaternion(this.rot.Spine1); const fly = vis.pose === 'wing'; this.inflate = this.inflate + ((fly ? 0.35 + 0.65 * s.spread : 0.06) - this.inflate) * damp(3, dt); g.wing.update(this.joints, this.back, this.inflate, fly ? s.speed : 3, s.time, fly ? s.load + 0.5 * s.prox : 0.5); }
     const under = kind === 'chute'; this.open = under ? Math.min(1, this.open + dt / 1.9) : 0; g.chute.visible = under;
     if (under) { // snivel, then cells fill from the middle out with a surge at the end
       const o = this.open, e = 1 - (1 - o) ** 2, wide = clamp((o - 0.18) / 0.72, 0, 1), w = 0.1 + 0.9 * wide * wide * (3 - 2 * wide) + Math.sin(o * 9) * 0.05 * (1 - o), y = 0.35 + 0.65 * Math.min(1, o * 3.2); g.chute.scale.set(Math.max(0.05, w), y, 0.22 + 0.78 * wide);

@@ -68,13 +68,13 @@ export class Sports {
 
 const KEYS = [
   ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats, shops, start posts'], ['R', 'Rewind, hold to start again'], ['M', 'Map'], ['J', 'Stamps']]],
-  ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['F', 'Open the wingsuit'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q E', 'Barrel roll when you fly'], ['C', 'Down when you fly']]],
+  ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['F', 'Open the wingsuit'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q E', 'Barrel roll when you fly'], ['C', 'Backflip in the wingsuit, or down when you fly'], ['C W', 'Front flip in the wingsuit'], ['C A D', 'Barrel roll in the wingsuit']]],
   ['Any time', [[`1 – ${SPORTS.length}`, 'Change sport'], ['8', 'Ski shop'], ['P', 'Through your own eyes'], ['K', 'Look back at yourself'], ['O', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off'], ['Esc', 'Pause']]],
 ];
 /** The same page while a gamepad is in use, by the names of its keys; `labelKeys` turns them into buttons. */
 const PAD = [
   ['Everywhere', [['W', 'Steer and lean'], ['Mouse', 'Look around'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats, shops, start posts'], ['R', 'Rewind, hold to start again']]],
-  ['In the air', [['W', 'Flip and spin'], ['E', 'Grab'], ['F', 'Open the wingsuit, or down when you fly'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q|LB E|RB', 'Barrel roll when you fly']]],
+  ['In the air', [['W', 'Flip and spin'], ['E', 'Grab'], ['F', 'Open the wingsuit, or down when you fly'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q|LB E|RB', 'Barrel roll when you fly'], ['C', 'Backflip in the wingsuit'], ['C|B + left stick up', 'Front flip in the wingsuit'], ['C|B + left stick', 'Barrel roll in the wingsuit']]],
   ['Any time', [['1|LB RB', 'Change sport'], ['P', 'Your own eyes'], ['K', 'Look back'], ['O', 'Photo'], ['M', 'Map'], ['Esc', 'Pause, stamps and ski shop']]],
 ];
 const caps = (text) => (/^1 –/.test(text) ? [cap('1'), ' to ', cap(text.slice(4))] : text === '1|LB RB' ? [cap('1|LB'), cap('2|RB')] : text.split(' ').map(cap));

@@ -9,7 +9,8 @@ import { INK } from './gear.js';
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = (rate, dt) => 1 - Math.exp(-rate * dt), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const calm = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null, GLANCE_MS = 350, UP = new V(0, 1, 0);
 const _f = new V(), _u = new V(), _p = new V(), _a = new V(), _b = new V(), _d = new V(), _n = new V(), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new THREE.Quaternion();
-const LEVEL = { ski: 0.31, board: 0.42, pogo: 0.57 }, WIDE = { board: 7, pogo: 7 }, TURN = 1.15; // how far down the eyes rest on level ground: skis, the nose of the board and the handlebar stay in the picture, with a little help from the lens
+const LEVEL = { ski: 0.31, board: 0.42, pogo: 0.57 }, WIDE = { board: 7, pogo: 7, wingsuit: 6 }, BEHIND = { wingsuit: 0.16 }, TURN = 1.15; // how far down the eyes rest on level ground: skis, the nose of the board and the handlebar stay in the picture, with a little help from the lens
+// BEHIND: metres further back, as from a camera on the helmet, so that both hands and the leading edge of the wing are in the picture
 const COLLAR = { at: [0, 1.505, -0.015], r: [0.108, 0.07, 0.108] }, HEAD = { at: [0, 1.71, 0.01], r: [0.115, 0.15, 0.14] };
 // what the eyes keep clear of, as bones with a thickness
 const SOLID = [['LeftArm', 'RightArm', 0.135], ['Neck', 'Spine2', 0.13], ['Spine2', 'Hips', 0.16], ['LeftArm', 'LeftForeArm', 0.08], ['RightArm', 'RightForeArm', 0.08], ['LeftForeArm', 'LeftHand', 0.06], ['RightForeArm', 'RightHand', 0.06]], CLEAR = 0.2;
@@ -68,7 +69,7 @@ export class PointOfView {
 
   _first(dt, player, rider, chase, c) {
     const jet = player.sportId === 'superman' || player.sportId === 'supersonic', cut = this.fresh, k = (r) => (cut ? 1 : damp(r, dt)), still = calm?.matches, onto = (key, to, r) => { this[key] = still ? 0 : wrap(this[key] + wrap(to - this[key]) * k(r)); };
-    const air = !player.onGround; onto('spin', air && !jet ? player.spinA || 0 : 0, air ? 40 : 7); onto('flip', air && player.flipT < 1 ? player.flipA || 0 : 0, air ? 40 : 7); onto('roll', jet ? player.rollA || 0 : 0, 40);
+    const air = !player.onGround; onto('spin', air && !jet ? player.spinA || 0 : 0, air ? 40 : 7); onto('flip', air && player.flipT < 1 ? player.flipA || 0 : 0, air ? 40 : 7); onto('roll', jet || player.sportId === 'wingsuit' ? player.rollA || 0 : 0, 40);
     // which way the head points: the look, a little of the horizon's roll, then whatever the whole body is doing
     const yaw = chase.yaw + this.spin, turned = player.yaw + this.spin, low = 1.4 - 0.8 * THREE.MathUtils.smoothstep(Math.abs(wrap(yaw - turned)), 1.3, 2.1), pitch = clamp(chase.pitch - (chase.sinceLook > 9 && player.sportId === 'walk' ? 0.12 : 0), -1.4, low), cp = Math.cos(pitch); // nobody can look straight down his own back
     _f.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp);
@@ -79,7 +80,7 @@ export class PointOfView {
     rider.gaze = yaw; const root = rider.root, turn = _r.copy(root.quaternion).invert(); rider.bones.Head.getWorldPosition(_p).sub(root.position).applyQuaternion(turn); if (cut) this.eye.copy(_p); else this.eye.lerp(_p, k(28));
     _f.set(0, 0, -1).applyQuaternion(c.quaternion); _u.set(0, 1, 0).applyQuaternion(c.quaternion); rider.bones.Spine2.getWorldQuaternion(_q); const down = clamp(-_a.copy(_f).applyQuaternion(turn).y, 0, 1), eye = _p.copy(this.eye).applyQuaternion(root.quaternion).add(root.position);
     // in the chest's own frame the eyes go out over it, or back over the shoulder blades when looking behind, but hardly to the side and never down into the collar
-    _d.copy(_f).multiplyScalar(0.1).addScaledVector(_u, 0.085 + 0.16 * down * down * (3 - 2 * down)).applyQuaternion(_s.copy(_q).invert()); const back = clamp(-_d.z * 8, 0, 1); _d.set(_d.x * 0.35, Math.max(_d.y, 0.05 + 0.06 * back), _d.z - 0.07 * back); eye.add(_d.applyQuaternion(_q)); const near = this._clear(rider, eye);
+    _d.copy(_f).multiplyScalar(0.1).addScaledVector(_u, 0.085 + 0.16 * down * down * (3 - 2 * down)).applyQuaternion(_s.copy(_q).invert()); const back = clamp(-_d.z * 8, 0, 1); _d.set(_d.x * 0.35, Math.max(_d.y, 0.05 + 0.06 * back), _d.z - 0.07 * back); eye.add(_d.applyQuaternion(_q)).addScaledVector(_f, player.vis.pose === 'wing' ? -(BEHIND[player.sportId] || 0) : 0); const near = this._clear(rider, eye);
     const p = c.position.copy(eye); p.y = Math.max(p.y, this.terrain.height(p.x, p.z) + 0.3);
     c.near = c.userData.near = near; c.fov = clamp(80 + (chase.fov.x - 62) * 0.6, 76, 92) + (WIDE[player.sportId] ?? 0); c.updateProjectionMatrix();
   }

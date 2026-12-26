@@ -271,6 +271,7 @@ async function run(host, params, game, data, need) {
   events.on('near', (n) => audio.near(n.distance));
   events.on('boost', (b) => audio.boost(b.on));
   events.on('roll', (r) => audio.roll(r.side));
+  events.on('buffet', (b) => shake(b.power));
   events.on('carve', (c) => audio.carve(c.quality));
   events.on('link', () => audio.chime(2));
   events.on('bank', (b) => { if (b.points > 0) audio.bank(); });
