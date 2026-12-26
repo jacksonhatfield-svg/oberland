@@ -28,6 +28,6 @@ export default function shapes() {
     // two more where the hill rolls over by itself: at the end of the larches, and off the Maulerhubel on to the piste
     { kind: 'kicker', at: [2822, 4223.5], yaw: 0.89, length: 20, width: 26, height: 2.6, curve: 1.4 }, { kind: 'kicker', at: [3036, 4307.5], yaw: 1.5, length: 18, width: 30, height: 2.2, curve: 1.4 },
     ...[[3150, 4316], [3270, 4317], [3375, 4310]].map((at) => ({ kind: 'roller', at, yaw: 1.57, length: 34, width: 36, height: 1.3, side: 8 })),
-    { kind: 'kicker', at: [3983, 3968.5], yaw: 1.74, length: 16, width: 22, height: 2, curve: 1.5 },
+    { kind: 'kicker', at: [3984, 3969], yaw: 1.74, length: 30, width: 26, height: 6.5, curve: 2, drop: 6 },
   ];
 }

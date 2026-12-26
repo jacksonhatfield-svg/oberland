@@ -1,6 +1,6 @@
 // The run: Start puts you on the Bietenhorn at first sun, and three minutes later you stand on a meadow in Lauterbrunnen. This ties the line and the rules
 // (game/run/) to the game: the light that moves with the rider, what marks the way, a few cues for the camera and the ears, and events for the plates:
-//   run { what: 'start', name, line, height } | { what: 'beat', id, title, n, time } | { what: 'finish', time, drop, best, away } | { what: 'abort', why }
+//   run { what: 'start', name, line, height } | { what: 'beat', id, title, n, time } | { what: 'finish', time, drop, away, fastest } | { what: 'abort', why }
 // and it listens for { what: 'again' }. The valley stays open: who rides somewhere else is shown the way back, and after a while left in peace.
 import * as THREE from 'three';
 import { START, SNOW, LAND, DAY, hourAt } from './run/course.js';
@@ -10,12 +10,12 @@ import { shared } from './lighting.js';
 import { load, save, number } from './settings.js';
 
 const { clamp, smoothstep } = THREE.MathUtils, ease = (rate, dt) => 1 - Math.exp(-rate * dt), still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)');
-const EVERY = 2.5, NAME = 'Bietenhorn', LINE = 'to Lauterbrunnen'; // seconds between two steps of the light: short enough to glide, long enough to prepare
-const timeText = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const EVERY = 2.5, NAME = 'Bietenhorn', LINE = 'To Lauterbrunnen, by way of the cliff'; // seconds between two steps of the light: short enough to glide, long enough to prepare
 
 export class Run {
   constructor(game, { scene, world, fx, data }) {
     this.game = game; this.world = world; this.light = null; this.snow = null; this.starting = false; this.lightT = 0; this.left = 9; this.low = this.high = this.hush = this.wide = 0; this.wake = false;
+    this.fresh = !game.scripted && load('hour') == null && !new URLSearchParams(location.search).has('t'); // a first visit: the title shows the evening, and riding begins in the morning
     this.track = new Tracker((what, more) => this._say(what, more)); this.marks = new Marks(scene, world.terrain, fx);
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => this._spawned()); on('run', (r) => { if (r.what === 'again') this.start(); }); on('restored', () => { this.light = null; });
@@ -36,8 +36,8 @@ export class Run {
   /** Every start somewhere comes through here, holding R included. At the start of the run it begins, anywhere else it is over. */
   _spawned() {
     const { game, track } = this, p = game.player; if (this.moving) return; const here = this.starting || (track.on || this.done) && Math.hypot(p.pos.x - START.x, p.pos.z - START.z) < 2; this.starting = false; track.stop('left'); this.done = false;
-    if (!here) { this._ground(null); if (this.wake) { this.wake = false; game.setHour(DAY.from); } return; }
-    this._ground(SNOW); this._sun(); this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.lightT = EVERY; track.start(p); this.marks.gather(game.life?.birds);
+    if (!here) { this._ground(null); if (this.wake) game.setHour(DAY.from); else if (this.fresh && game.state !== 'loading') game.setHour(DAY.play); else return; this.wake = this.fresh = false; return; }
+    this._ground(SNOW); this._sun(); this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.lightT = EVERY; track.start(p); this.marks.gather(game.life?.birds);
   }
   _sun() { const { sky } = this.game; if (this.light && sky.grey < 0.02) sky.recall(this.light); else this.game.setHour(START_HOUR); }
   /** The snow lies lower for the run. What the player has set comes back with the next start somewhere else, never while they look. */
@@ -45,7 +45,7 @@ export class Run {
 
   _say(what, more) {
     const out = { type: 'run', what, name: NAME, line: LINE, ...more };
-    if (what === 'finish') { const was = number(load('run.best'), 1, 1e5, null), first = was == null, faster = !first && more.time < was; if (first || faster) save('run.best', more.time.toFixed(2)); out.best = first ? 'First time down' : faster ? `Your fastest, ${timeText(was)} before` : `Your fastest is ${timeText(was)}`; this.done = true; }
+    if (what === 'finish') { const was = number(load('run.best'), 1, 1e5, null), first = was == null, faster = !first && more.time < was; if (first || faster) save('run.best', more.time.toFixed(2)); out.fastest = first || faster ? more.time : was; this.done = true; }
     if (what === 'abort') this.done = more.why !== 'left';
     this.game.events.emit('run', out);
   }
