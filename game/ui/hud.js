@@ -2,6 +2,7 @@
 import { SPORTS } from '../sports/index.js';
 import { Digits, arm, cap, el, flag, labelKeys, length, metres, namePlate, points, post, put, wording } from './dom.js';
 import { RockLine } from './rock.js';
+import { RunPlates } from './runPlates.js';
 import { stampArt } from './stamps.js';
 
 const MPH = 0.621371, SOUND = 343,  PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
@@ -34,7 +35,7 @@ export class Hud {
     this.arms = onPost((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.sport = s.id; return a; }, (this.shop = arm('Ski shop', () => {}, { key: '8', icon: 'shop', size: 's', left: true }))); this.switch = post(...this.arms); this.switch.classList.add('switch');
     this.nook = el('div', 'nook'); // the corner for a small map
     this.root = el('div', 'ride', this.place, this.clock, this.stamp, this.trick, this.toastEl, el('div', 'low', this.main, this.seat, el('div', 'say', this.prompt, this.keys)), this.switch, this.nook, this.fps); this.root.inert = true;
-    this.rock = new RockLine(this.root, game); host.append(this.root);
+    this.rock = new RockLine(this.root, game); this.ofRun = new RunPlates(game); this.root.append(this.ofRun.card, this.ofRun.done); host.append(this.root);
     this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => { this.nearId = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
@@ -136,7 +137,7 @@ export class Hud {
     const ms = p.vel.length(), shown = ms * 3.6 * (this.mph ? MPH : 1); this.speed.set(shown < 1000 ? shown : Math.round(shown / 10) * 10); if (this.id === 'supersonic') this._sound(ms);
     if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } }
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
-    this.rock.update(dt);
+    this.rock.update(dt); this.ofRun.update(dt);
 
     this._riding(g.world.riding); this._line(g.explore, dt);
     this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 0.4) - dt : 0.4; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
@@ -144,7 +145,7 @@ export class Hud {
     if (pad !== this._pad) { this._pad = pad; g.hud.label(pad); }
     this._say(this._wanted(p, dt), dt);
     this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0 && this.stampT <= 0);
-    this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing);
+    this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing && !this.ofRun.on);
     if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }
     if ((this.slow -= dt) > 0) return; this.slow = 0.25; const near = g.nearest;
     if (near && near.id !== this.nearId) { this.nearId = near.id; put(this.place.firstChild, near.name); this.placeT = PLACE_FOR; }
