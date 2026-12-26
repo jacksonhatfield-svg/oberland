@@ -144,22 +144,6 @@ export function buildGear() {
     b.box(0.112, 0.15, -0.225, 0.012, 0.024, 0.15, STEEL, 1.3); gear.pack = mesh(b);
   }
 
-  { // for the bar: a knitted hat with hair under it and dark glasses, in the rider's own standing frame. The helmet's shell is the measure for all of it, since there is no head inside
-    const b = new Builder(), TAU = Math.PI * 2, mid = 1.712, front = (t) => Math.abs(Math.atan2(Math.sin(t), Math.cos(t))), mix = (p, q, k) => p + (q - p) * k, HAIR = 0x2c1d13, LOCK = 0x46301f;
-    const shell = (t, y, off) => { const s = Math.min(1, Math.abs(y - mid) / (y > mid ? 0.146 : 0.2)), r = Math.sqrt(1 - s ** 2.15), c = Math.cos(t), n = Math.sin(t), q = (Math.abs(n / (0.112 + off)) ** 2.25 + Math.abs(c / ((c > 0 ? 0.137 : 0.139) + off)) ** 2.25) ** (-1 / 2.25); return [n * q * r, y, 0.008 + c * q * r]; };
-    const hem = (t) => { const a = front(t); return mix(mix(1.746, 1.708, step(0.5, 1.5, a)), 1.682, step(1.6, 3, a)); }, tips = (t) => { const a = front(t); return mix(mix(1.75, 1.63, step(0.98, 1.36, a)), 1.606, step(1.8, 2.8, a)) + 0.006 * Math.sin(t * 17) + 0.004 * Math.sin(t * 41 + 1); };
-    b.grid(120, 7, (u, v) => { const t = u * TAU, y = mix(hem(t) + 0.03, tips(t), v); return shell(t, y, -0.009 + 0.0035 * Math.sin(t * 31 + v * 2) + 0.002 * Math.sin(t * 67 + v * 5) - (v === 1 ? 0.014 : 0)); }, HAIR, 0.7, { flip: true, tint: (u) => (Math.sin(u * TAU * 31 + 1) + Math.sin(u * TAU * 13) > 0.9 ? LOCK : undefined) });
-    const rib = (t, d) => d * Math.abs(Math.cos(t * 26)) ** 0.7, CUFF = [[0.004, -0.008], [0.001, 0.003], [0.008, 0.011], [0.024, 0.0125], [0.04, 0.011], [0.046, 0.004]]; // height above the hem, distance from the shell
-    b.grid(208, 14, (u, v) => { const t = u * TAU, y = hem(t) + 0.036, k = Math.max(0, Math.cos(v * Math.PI / 2)) ** 0.55, w = shell(t, y, 0.003 + rib(t, 0.004) * (1 - v)); return [w[0] * k, y + (1.892 - y) * Math.sin(v * Math.PI / 2), 0.008 + (w[2] - 0.008) * k - 0.012 * v * v]; }, BONE, 0.95, { tint: (u, v) => (v > 0.27 && v < 0.35 || v > 0.42 && v < 0.5 ? RED : undefined) });
-    b.grid(208, CUFF.length - 1, (u, v) => { const t = u * TAU, [h, off] = CUFF[Math.round(v * (CUFF.length - 1))]; return shell(t, hem(t) + h, off + (off > 0 ? rib(t, 0.004) : 0)); }, BONE, 0.95);
-    b.grid(26, 14, (u, v) => { const a = u * TAU, e = v * Math.PI, r = 0.03 * (1 + 0.1 * Math.sin(a * 7 + v * 19) + 0.08 * Math.sin(a * 12 - v * 31)); return [Math.sin(e) * Math.cos(a) * r, 1.906 + Math.cos(e) * r, -0.004 + Math.sin(e) * Math.sin(a) * r]; }, RED, 0.95);
-    // glasses: a rim that lies on the cheek all the way round, and an arm on each side that goes in under the hat
-    const face = (a, h, off) => { const t = a * 1.12, notch = 0.012 * Math.exp(-((a / 0.2) ** 2)) * Math.max(0, -h); return [Math.sin(t) * (0.094 + off), 1.697 + h * 0.031 + notch - Math.abs(a) ** 3 * 0.003, 0.034 + Math.cos(t) * (0.098 + off) - h * h * 0.004]; }, oval = (u, s) => { const c = Math.cos(u * TAU), q = Math.sin(u * TAU), r = (Math.abs(c) ** 3 + Math.abs(q) ** 3) ** (-1 / 3); return [c * r * s, q * r * s]; };
-    const RIM = [[1.13, -0.016], [1.12, 0.002], [1.07, 0.0085], [1.0, 0.0085], [0.96, 0.003]]; b.grid(48, RIM.length - 1, (u, v) => { const [s, off] = RIM[Math.round(v * (RIM.length - 1))]; return face(...oval(u, s), off); }, BLACK, 0.3);
-    for (const s of [1, -1]) b.tube([s * 0.093, 1.703, 0.07], [s * 0.113, 1.712, -0.01], 0.005, 0.004, BLACK, 0.3, 8);
-    const l = new Builder(); l.grid(48, 5, (u, v) => { const s = 0.98 * (1 - v); return face(...oval(u, s), 0.004 + 0.004 * (1 - s * s)); }, 0xffffff); gear.hat = mesh(b); gear.shades = mesh(l);
-  }
-
   { // pogo: origin at the pegs, everything that slides is a separate mesh
     const g = (gear.pogo = new THREE.Group()), body = new Builder(), rod = new Builder(), coil = new Builder();
     body.tube([0, -0.06, 0], [0, 0.98, 0], 0.034, 0.03, RED, 0.3, 14).tube([-0.27, POGO_BAR, 0], [0.27, POGO_BAR, 0], 0.014, 0.014, STEEL, 1.25, 10).tube([0, 0.94, 0], [0, 1.03, 0], 0.036, 0.024, STEEL, 1.25, 12);

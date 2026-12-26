@@ -17,16 +17,7 @@ const SOLID = [['LeftArm', 'RightArm', 0.135], ['Neck', 'Spine2', 0.13], ['Spine
 
 /** Draw the rider without head and neck, which are where the eyes are, and close the collar they leave open. */
 function headless(rider, on) {
-  rider.model.traverse((o) => {
-    if (!o.isSkinnedMesh) return; const G = o.geometry, u = G.userData;
-    if (!u.whole) {
-      const I = G.index, si = G.attributes.skinIndex, sw = G.attributes.skinWeight, up = new Set(o.skeleton.bones.flatMap((b, i) => (/^(Head|Neck)$/.test(b.name) ? [i] : []))), out = [];
-      const high = (v) => { let w = 0; for (let k = 0; k < 4; k++) if (up.has(si.getComponent(v, k))) w += sw.getComponent(v, k); return w > 0.5; };
-      for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2); if (!high(a) && !high(b) && !high(c)) out.push(a, b, c); }
-      u.whole = I; u.body = new THREE.BufferAttribute(new I.array.constructor(out), 1);
-    }
-    G.setIndex(on ? u.body : u.whole);
-  });
+  rider.dress.head = !on;
   rider.collar.visible = rider.shade.visible = on;
 }
 /** What stands in for the missing head: a dome of fleece inside the collar, and a shape nobody sees that keeps a head on the rider's shadow. */

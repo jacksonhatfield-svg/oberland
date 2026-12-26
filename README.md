@@ -83,6 +83,7 @@ game/
   collision.js        walls, roofs and trunks, for the sports and the camera
   flow.js, rewind.js  flow meter and combo chain; the last 30 seconds, to step back into
   character.js        the rider: springs and IK (poses.js), gear (gear.js), wipeouts (ragdoll.js)
+  dress.js            what the rider wears: garments as parts of one mesh, dyes, weave, goggles, blinking and loose ends
   fx.js, particles.js tracks, spray, contact shadow, wing-tip trails; the snow particle pool
   sports/             one module per sport + shared helpers; sports/index.js is the registry
   hero.js             what Supersonic looks and sounds like: cape, blast, camera
