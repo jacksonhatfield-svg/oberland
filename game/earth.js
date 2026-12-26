@@ -33,7 +33,10 @@ function design(s, step, ground) {
   if (!s.y) mid = soften(mid, (s.smooth ?? 14) / t.gap); tilt = soften(tilt, (s.smooth ?? 14) / t.gap); if (s.bank != null) for (let k = 0; k < n; k++) tilt[k] = per(s.bank, t.own[k]);
   if (s.lift != null) for (let k = 0; k < n; k++) mid[k] += per(s.lift, t.own[k]);
   const fall = new Float32Array(n); for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1); fall[k] = (mid[b] - mid[a]) / ((b - a) * t.gap); }
-  return { ...t, s, half, mid, tilt, fall };
+  // the shoulder on either side grows with what there is to blend away at that edge, so that a bank never gets steeper than about 1 in 2
+  let left = new Float64Array(n), right = new Float64Array(n); const least = s.shoulder ?? 10; for (let k = 0; k < n; k++) for (const [f, out] of [[-1, left], [1, right]]) { const w = half[k] * f; out[k] = clamp(3.6 * Math.abs(mid[k] + tilt[k] * w - ground(t.x[k] - t.tz[k] * w, t.z[k] + t.tx[k] * w)), least, Math.max(least, 24)); }
+  left = soften(left, 8 / t.gap); right = soften(right, 8 / t.gap);
+  return { ...t, s, half, mid, tilt, fall, left, right };
 }
 
 /** Sums for one patch of ground on a grid of its own: weights, heights, how firmly each cell is held, and the furthest a shape may cut or fill there. */
@@ -45,17 +48,17 @@ class Patch {
   }
   /** `kept`: what stays, on the 4 m grid. `open` and `groom` are only for grids of that size. */
   lay(d, kept, open, groom) {
-    const { cell, i0, j0, w, h, sum, top, hold, cut, fill, busy, tw } = this, { s } = d, coarse = cell > 2, shoulder = Math.max(s.shoulder ?? 10, cell), soft = coarse ? 1 / 180 : 1 / 16, maxCut = s.cut ?? 3, maxFill = s.fill ?? 3, near = d.gap / 2;
+    const { cell, i0, j0, w, h, sum, top, hold, cut, fill, busy, tw } = this, { s } = d, coarse = cell > 2, soft = coarse ? 1 / 180 : 1 / 16, maxCut = s.cut ?? 3, maxFill = s.fill ?? 3, near = d.gap / 2;
     const M = kept?.length ? Math.sqrt(kept.length) : 0, edge = groom?.edge, side = groom?.side, run = groom?.run, c = open ? s.clear ?? 2 : false, tell = open ? OUT : 0;
     for (let k = 0; k < d.n; k++) {
-      const half = d.half[k], R = half + Math.max(shoulder + cell * 1.6, tell), X = d.x[k], Z = d.z[k], tx = d.tx[k], tz = d.tz[k], g = d.fall[k], q0 = d.tilt[k], y = d.mid[k] - BASE, R2 = R * R;
+      const half = d.half[k], left = 1 / Math.max(cell, d.left[k]), right = 1 / Math.max(cell, d.right[k]), R = half + Math.max(Math.max(d.left[k], d.right[k]) + cell * 1.6, tell), X = d.x[k], Z = d.z[k], tx = d.tx[k], tz = d.tz[k], g = d.fall[k], q0 = d.tilt[k], y = d.mid[k] - BASE, R2 = R * R;
       const ja = Math.max(0, Math.ceil((Z - R) / cell - 0.5) - j0), jb = Math.min(h - 1, Math.floor((Z + R) / cell - 0.5) - j0);
       for (let j = ja; j <= jb; j++) {
         const dz = (j + j0 + 0.5) * cell - Z, r = Math.sqrt(R2 - dz * dz) || 0, ia = Math.max(0, Math.ceil((X - r) / cell - 0.5) - i0), ib = Math.min(w - 1, Math.floor((X + r) / cell - 0.5) - i0); if (ib < ia) continue;
         const row = (j >> 4) * tw; for (let i = ia >> 4; i <= ib >> 4; i++) busy[row + i] = 1;
         for (let i = ia, o = j * w + ia, dx = (ia + i0 + 0.5) * cell - X, G = (j + j0) * M + ia + i0; i <= ib; i++, o++, G++, dx += cell) {
           const u = dx * tx + dz * tz, v = dz * tx - dx * tz, a = u > near ? u - near : u < -near ? -u - near : 0; let q = 1 / (1 + (u * u + v * v) * soft); q *= q; q *= q; sum[o] += q; top[o] += q * (y + g * u + q0 * v); if (cut) { cut[o] += q * maxCut; fill[o] += q * maxFill; }
-          const e = half - (a ? Math.sqrt(v * v + a * a) : v < 0 ? -v : v); let m = 1; if (e < 0) { m = 1 + e / shoulder; m = m > 0 ? m * m * (3 - 2 * m) : 0; }
+          const e = half - (a ? Math.sqrt(v * v + a * a) : v < 0 ? -v : v); let m = 1; if (e < 0) { m = 1 + e * (v < 0 ? left : right); m = m > 0 ? m * m * (3 - 2 * m) : 0; }
           if (m > 0 && kept) m *= 1 - (coarse ? kept[G] : between(kept, M, (i + i0 + 0.5) * cell, (j + j0 + 0.5) * cell)); if (m > hold[o]) hold[o] = m;
           if (c !== false && e + c + OUT > open[G]) open[G] = e + c + OUT;
           if (edge) { const at = (kept && e > 0 ? Math.min(e, 7 - 14 * kept[G]) : e) + OUT; if (at > edge[G]) { edge[G] = at; side[G] = v; run[G] = s.run + 1; } } // it also ends short of what stands there
@@ -131,7 +134,7 @@ export function shapeEarth(data, layers = LAYERS) {
 
   for (const layer of layers) {
     const list = (typeof layer === 'function' ? layer({ ground, features: data.features, size, tracks: data.tracks }) : layer) || []; if (!list.length) continue; kept ||= new Standing(data, m, big);
-    const strips = list.filter((s) => !FORMS[s.kind]).map((s) => { const thin = s.fine ?? Math.min(...[s.half].flat()) < WIDE; return Object.assign(design(s, thin ? 2 : STEP, ground), { thin, reach: (s.shoulder ?? 10) + 4 * big }); });
+    const strips = list.filter((s) => !FORMS[s.kind]).map((s) => { const thin = s.fine ?? Math.min(...[s.half].flat()) < WIDE; return Object.assign(design(s, thin ? 2 : STEP, ground), { thin, reach: Math.max(s.shoulder ?? 10, 24) + 2 * big }); });
     for (const d of strips) for (let k = 0; k < d.n; k += 4) kept.mark(d.x[k], d.z[k], d.half[k] + d.reach + 24);
     for (const s of list) if (FORMS[s.kind]) if (s.line) { const t = trace(s.line, 0, 20); for (let k = 0; k < t.n; k++) kept.mark(t.x[k], t.z[k], 60); } else kept.mark(...s.at, s.length + s.width + 20);
     kept.settle();
