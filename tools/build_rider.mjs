@@ -34,11 +34,11 @@ const sky = (b, x, y, z, nx, ny, nz) => { let o = 0; for (const [t, w] of [[0.01
 for (const k in G) {
   const { m, P, PN } = fine[k], ids = new Map(), list = [], isTop = k === 'hoodie' || k === 'shell', rim = new Map();
   for (const [a, b, c, d] of edges(m.low.T)) if (d < 0) for (const i of [a, b]) rim.set(i, [...(rim.get(i) || []), c]);
-  const id = (c) => { let i = ids.get(c); if (i !== undefined) return i; ids.set(c, (i = list.length)); const o = m.own[c], w = {}; m.W[o].forEach((x, b) => { if (x > 1e-3) w[b] = x; }); const y = P[o * 3 + 1];
+  const id = (c) => { let i = ids.get(c); if (i !== undefined) return i; ids.set(c, (i = list.length)); const o = m.own[c], w = {}; m.W[o].forEach((x, b) => { if (x > 1e-3) w[b] = x; }); const y = P[o * 3 + 1], tuck = isTop ? 0 : 0.034 * step(0.822, 0.885, y); // trousers slip in under the top, so they never come through it
     if (!isTop) { const h = step(0.79, 0.88, y); for (const b in w) w[b] *= 1 - h; if (h) w[B.Hips] = (w[B.Hips] || 0) + h; } // the waistband stays under the top when a knee comes up
     if (isTop) { const h = m.hood[o] * step(0.05, -0.06, P[o * 3 + 2]) * 0.75; for (const b in w) w[b] *= 1 - h; if (h) w[B._Hood] = h; const e = step(0.99, 0.86, y) * (Math.abs(P[o * 3]) < 0.3 ? 0.8 : 0); if (e) { let moved = 0; for (const b in w) if (+b === B.Hips || +b === B.Spine) { moved += w[b] * e; w[b] *= 1 - e; } if (moved) w[B._Hem] = moved; } }
-    list.push({ p: new V(P[o * 3], y, P[o * 3 + 2]), n: new V(PN[o * 3], PN[o * 3 + 1], PN[o * 3 + 2]), uv: [m.U[c * 2] * 1024, m.U[c * 2 + 1] * 1024], w, c, o }); return i; };
-  const tris = []; for (let t = 0; t < m.low.C.length; t += 3) { const q = [0, 1, 2].map((e) => m.low.C[t + e]); if (!isTop && q.every((c) => P[m.own[c] * 3 + 1] > 0.885)) continue; if (isTop && q.reduce((s, c) => s + m.rib[m.own[c]], 0) > 1.2 && k === 'hoodie' && Math.abs(P[m.own[q[0]] * 3]) < 0.3) continue; if (isTop && q.some((c) => { const u = m.U[c * 2]; return (u < 0.28 || u > 0.72) && m.U[c * 2 + 1] > SLEEVE; })) continue; tris.push(q.map(id)); } // the waistband is always under the top
+    list.push({ p: new V(P[o * 3] - PN[o * 3] * tuck, y, P[o * 3 + 2] - PN[o * 3 + 2] * tuck), n: new V(PN[o * 3], PN[o * 3 + 1], PN[o * 3 + 2]), uv: [m.U[c * 2] * 1024, m.U[c * 2 + 1] * 1024], w, c, o }); return i; };
+  const tris = []; for (let t = 0; t < m.low.C.length; t += 3) { const q = [0, 1, 2].map((e) => m.low.C[t + e]); if (!isTop && q.every((c) => P[m.own[c] * 3 + 1] > 0.905)) continue; if (isTop && q.reduce((s, c) => s + m.rib[m.own[c]], 0) > 1.2 && k === 'hoodie' && Math.abs(P[m.own[q[0]] * 3]) < 0.3) continue; if (isTop && q.some((c) => { const u = m.U[c * 2]; return (u < 0.28 || u > 0.72) && m.U[c * 2 + 1] > SLEEVE; })) continue; tris.push(q.map(id)); } // the waistband is always under the top
   // hems and cuffs turn in, so nobody looks at the back of the cloth from below
   const lips = [], turned = new Map(), lip = (i, r) => { const key = `${i}/${r}`; let j = turned.get(key); if (j !== undefined) return j; const q = list[i], inner = rim.get(q.o).reduce((s, e) => s.add(new V(P[e * 3], P[e * 3 + 1], P[e * 3 + 2])), new V()).divideScalar(rim.get(q.o).length).sub(q.p); inner.addScaledVector(q.n, -inner.dot(q.n)).normalize(); turned.set(key, (j = list.length)); list.push({ ...q, p: q.p.clone().addScaledVector(q.n, r ? -0.02 : -0.006).addScaledVector(inner, r ? 0.05 : 0), n: q.n.clone().multiplyScalar(r ? -1 : -0.6).addScaledVector(inner, r ? 0 : -0.8).normalize() }); return j; };
   for (const [a, b] of tris.flatMap((t) => [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]])) if (rim.has(list[a].o) && rim.has(list[b].o) && k !== 'hoodie' && list[a].p.y < (isTop ? 1.25 : 0.86) && Math.abs(list[a].p.x) < 0.3) { const key = [list[a].o, list[b].o].sort().join(); if (key && edgeOpen(m, list[a].o, list[b].o)) { const c = lip(a, 0), d = lip(b, 0), e = lip(a, 1), f = lip(b, 1); lips.push([b, a, c], [b, c, d], [d, c, e], [d, e, f]); } }
@@ -51,14 +51,23 @@ const c = { r: 0, g: 0, b: 0, rough: 0.8, h: 0, rib: 0 };
 const dye = (which, a) => { if (a <= 0) return; if (which === 2) { c.g = mix(c.g, 1, a); c.b *= 1 - a; } else if (which === 3) { c.b = mix(c.b, 1, a); } else { c.g *= 1 - a; c.b *= 1 - a; } }, dim = (a, k) => { c.r *= 1 - a * k; };
 /** A sewn edge: the cloth steps up, with a groove beside it and a row of stitches on the raised side. `d` runs across the edge in metres, positive on the raised side, `s` along it. */
 const sewn = (d, s, up = 0.0012, thread = 0.25) => { c.h += up * step(-0.0012, 0.0012, d); const groove = line(d, 0.0016); c.h -= 0.0008 * groove; dim(groove, 0.34); const st = line(d - 0.0062, 0.0011) * step(-0.25, 0.25, Math.sin(s * 1500)); c.h += 0.0005 * st; c.r *= 1 + thread * st; };
+/** Creases, where moving cloth keeps them: ridges that run out and turn. `a` counts creases across them, `x` and `z` run along them. A coarse picture of the light on them goes into the shade, so they are still there from far away. */
+const crease = (a, x, z, high) => { if (high < 1e-5) return; const bend = 2.4 * noise(a * 0.3 + 9, x * 0.5, z * 0.5), n = noise(a + bend, x, z + 31), k = (1 - Math.abs(2 * n - 1)) ** 2.2; c.h += high * k; c.r *= 1 + clamp(high / 0.006) * (0.62 * k - 0.34); };
 const zipper = (d, s, wide = 0.006) => { const t = line(d, wide); dim(t, 0.45); c.h -= 0.001 * t; const teeth = line(d, 0.0022); c.h += (0.0012 + 0.0006 * Math.sin(s * 1800)) * teeth; c.rough = mix(c.rough, 0.42, teeth); dim(teeth, 0.35); };
 const box = (x, y, cx, cy, hx, hy, r = 0.008) => { const a = Math.abs(x - cx) - hx + r, b = Math.abs(y - cy) - hy + r; return r - Math.hypot(Math.max(a, 0), Math.max(b, 0)) - Math.min(Math.max(a, b), 0); }; // inside is positive
 const ridge = (x, y, s) => { x /= s; y /= s; return Math.abs(x) < 1 && y > 0 && y < 1 ? Math.max(band(y - (1 - Math.abs(x + 0.18) * 1.5) + 0.62, 0.3, 0.62, 0.05), band(y - (0.72 - Math.abs(x - 0.42) * 1.5) + 0.5, 0.26, 0.5, 0.05)) : 0; }; // two ridgelines
 const M = 1.8; // metres of cloth to the width of the pattern
+/** On a top: stacked above the cuff, broken at the elbow, pulled from the armpit, slouching over the hem. */
+const folds = (p, { limb: { t } }, high) => {
+  if (Math.abs(p[0]) > 0.2 && t > 0) crease(t * 0.27 / 0.045, p[2] * 7, (p[0] + p[1]) * 3, high * (0.35 + 0.9 * band(t, 0.72, 1.3, 0.2) + 1.1 * step(1.35, 1.75, t)));
+  else { const ax = Math.abs(p[0]); crease((ax * 0.75 - (p[1] - 1.2) * 0.66) / 0.055 + (p[0] > 0 ? 40 : 0), p[1] * 3, p[2] * 3, high * 0.85 * step(1.42, 1.25, p[1]) * step(1.0, 1.1, p[1]) * step(0.015, 0.08, ax)); crease((p[1] - ax * 0.75) / 0.055, p[0] * 5, p[2] * 5, high * 0.9 * step(1.1, 0.98, p[1])); }
+};
+/** On trousers: drawn from the crotch to the knee, broken behind it, stacked on the boot. */
+const breaks = (p, { limb: { t } }, high) => { const back = step(0.05, -0.04, p[2]); crease(t * 0.4 / 0.055, p[0] * 6, p[2] * 6, high * (0.2 + (0.35 + 0.75 * back) * band(t, 0.8, 1.25, 0.16) + 1.1 * step(1.45, 1.8, t))); crease((Math.abs(p[0]) * 1.1 + p[1] * 0.55) / 0.05, p[2] * 5, p[1] * 2, high * 0.7 * band(t, 0.05, 0.75, 0.15)); };
 const PAINT = {
   hoodie(u, v, p, q) {
     const X = (u - 0.5) * M, front = v > 0.4 && v < 0.8 && Math.abs(X) < 0.27; c.rough = 0.97; c.r *= 0.965 + 0.07 * noise(u * 900, v * 900); // marl
-    c.rib = q.rib > 0.5 ? 1 : 0; if (q.hood > 0.98) return;
+    c.rib = q.rib > 0.5 ? 1 : 0; if (q.hood > 0.98) return; if (q.rib < 0.4) folds(p, q, 0.0055);
     if (front) { // the pouch: straight top, mouths cut on the slant, bottom sewn into the rib
       const Y = (v - 0.605) * M, half = 0.128 + 0.052 * clamp((Y - 0.03) / 0.15), d = Math.min(half - Math.abs(X), Y); if (q.rib < 0.4) { sewn(d, Math.abs(X) > half - 0.01 ? Y : X, 0.003, 0.18); const mouth = step(0.012, 0, Math.abs(d)) * step(0.02, 0.05, Y) * step(0.6, 1, Math.abs(X) / half); dim(mouth, 0.18); }
       dye(3, ridge(X - 0.1, (0.725 - v) * M, 0.024)); if (Math.abs(X) < 0.05 && v < 0.5) for (const s of [1, -1]) { const e = Math.hypot(X - s * 0.025, (v - 0.47) * M); c.h += 0.0012 * line(e - 0.0045, 0.0014); if (e < 0.0032) dim(1, 0.7); }
@@ -67,23 +76,26 @@ const PAINT = {
   shell(u, v, p, q) {
     const X = (u - 0.5) * M, body = Math.abs(X) < 0.27 && v < 0.8, front = body && v > 0.4, Y = v * M; c.rough = 0.6; c.r *= 0.97 + 0.06 * noise(u * 60, v * 60);
     if (q.hood > 0.98) { dye(2, 1); return; }
-    if (body) { const yoke = front ? 0.545 + 0.02 * Math.abs(X) / 0.2 : 0.285 - 0.015 * Math.abs(X) / 0.2, d = (front ? yoke - v : v - yoke) * M; dye(2, step(-0.001, 0.001, d)); sewn(d, X, 0.0008); }
+    folds(p, q, 0.006);
+    if (body) { const yoke = front ? 0.545 + 0.02 * Math.abs(X) / 0.2 : 0.285 - 0.015 * Math.abs(X) / 0.2, d = (front ? yoke - v : v - yoke) * M; sewn(d, X, 0.0008); if (!front) dye(3, line(d + 0.012, 0.0065)); // a pale line across the shoulders
+      const flank = Math.abs(X) - 0.205 + 0.05 * step(0.05, 0.3, Math.abs(v - (front ? 0.76 : 0.04)) * M); dye(2, step(-0.001, 0.001, flank) * step(0.05, 0.047, d)); if (d < 0.045) sewn(flank, Y, 0.0008); } // and dark sides, which draw the waist in
     if (front) {
       const flap = 0.024 - Math.abs(X - 0.006); if (v > 0.47) { sewn(flap, Y, 0.0022, 0.3); zipper(X - 0.006, Y, 0.004); }
       for (const s of [1, -1]) { const d = seg(X, Y, s * 0.1, 0.665 * M, s * 0.165, 0.735 * M), r = seg(X, Y, s * 0.108, 0.673 * M, s * 0.158, 0.727 * M); sewn(0.012 - d, Y * 1.4, 0.0016); if (r < 0.007) zipper(r, Y * 1.4); }
       const chest = seg(X, Y, -0.1, 0.548 * M, -0.1, 0.6 * M); if (v > 0.5) { sewn(0.01 - chest, Y, 0.0014); if (chest < 0.006) zipper(X + 0.1, Y); } dye(3, ridge(X - 0.085, (0.575 - v) * M, 0.026));
     }
-    if (!body) { const { t } = q.limb; if (Math.abs(p[0]) > 0.2) { dye(2, step(1.86, 1.862, t)); sewn((t - 1.862) * 0.25, u * M, 0.001); const tab = box(u < 0.5 ? u * M : (1 - u) * M, t * 0.25, 0.27, 0.485, 0.036, 0.012, 0.004); sewn(tab, u * M, 0.0022); dye(2, step(0, 0.001, tab)); } }
-    if (body && (v > 0.752 || v < 0.052)) sewn((front ? v - 0.757 : 0.047 - v) * M, X, 0.0006);
+    if (!body) { const { t } = q.limb; if (Math.abs(p[0]) > 0.2) { const s = u < 0.5 ? u : 1 - u, inner = Math.abs(s - 0.143) * M - 0.158 + 0.05 * t; dye(2, step(-0.001, 0.001, inner)); sewn(inner, t * 0.25, 0.0008); dye(2, step(1.72, 1.722, t)); dye(3, line((t - 1.69) * 0.25, 0.005)); dye(2, step(1.86, 1.862, t)); sewn((t - 1.862) * 0.25, u * M, 0.001); const tab = box(u < 0.5 ? u * M : (1 - u) * M, t * 0.25, 0.27, 0.485, 0.036, 0.012, 0.004); sewn(tab, u * M, 0.0022); dye(2, step(0, 0.001, tab)); } }
+    if (body) { const d = q.hemY - 0.052; dye(2, step(0.001, -0.001, d)); sewn(-d, X, 0.001); dye(3, line(d - 0.009, 0.0055)); } // a dark hem under a pale line: the jacket is seen to end at the hip
   },
   baggy(u, v, p, q) {
     const s = u < 0.5 ? u : 1 - u, X = (s - 0.143) * 1.95, Y = v * 2.3; c.rough = 0.95; c.r *= (0.94 + 0.12 * noise(u * 45, v * 45)) * (0.975 + 0.05 * noise(u * 700, v * 500));
+    breaks(p, q, 0.007); const guard = seg(Math.abs(X), Y, 0.23, 0.7, 0.23, 1.0); c.r *= 1 - 0.45 * step(0.09, 0.088, guard); sewn(0.089 - guard, Y, 0.0014); // the inside of the calf is reinforced where the edges cut
     sewn(X, Y, 0.0006, 0.35); if (Y > 0.2) { const pocket = box(X, Y, 0.0, 0.335, 0.088, 0.095, 0.012), flap = box(X, Y, 0.0, 0.262, 0.094, 0.03, 0.006); sewn(pocket, X + Y, 0.0032, 0.35); sewn(flap, X, 0.0022, 0.35); if (pocket > 0) { sewn(X - 0.018, Y, 0.0008); sewn(-X - 0.018, Y, 0.0008); } for (const b of [0.06, -0.06]) { const e = Math.hypot(X - b, Y - 0.272); c.h += 0.0018 * step(0.0075, 0.006, e); if (e < 0.0065) { dim(1, 0.35); c.rough = 0.4; } } }
     const knee = box(X, Y, 0.128, 0.6, 0.072, 0.125, 0.01); sewn(knee, X + Y, 0.0018, 0.35); c.r *= 1 + 0.12 * step(0, 0.05, knee) * noise(u * 30, v * 30 + 5); // worn at the knee
     if (q.hem < 0.034) sewn(q.hem - 0.026, X, 0.0005, 0.35); c.r *= 1 - 0.25 * step(0.05, 0.0, q.hem) * noise(u * 120, v * 40);
   },
   straight(u, v, p, q) {
-    const s = u < 0.5 ? u : 1 - u, X = (s - 0.143) * 1.95, Y = v * 2.3; c.rough = 0.66; c.r *= 0.96 + 0.08 * noise(u * 45, v * 45);
+    const s = u < 0.5 ? u : 1 - u, X = (s - 0.143) * 1.95, Y = v * 2.3; c.rough = 0.66; c.r *= 0.96 + 0.08 * noise(u * 45, v * 45); breaks(p, q, 0.0045);
     const vent = Y > 0.24 && Y < 0.62 ? Math.abs(X) : seg(X, Y, 0, 0.24, 0, 0.62); sewn(0.011 - vent, Y, 0.0012); if (vent < 0.007) zipper(X, Y); if (Y >= 0.62) sewn(X, Y, 0.0005);
     const knee = box(X, Y, 0.128, 0.6, 0.078, 0.13, 0.012); sewn(knee, X + Y, 0.0014); c.r *= 1 + 0.16 * step(0, 0.003, knee);
     const thigh = box(X, Y, 0.105, 0.27, 0.06, 0.008, 0.006); if (thigh > -0.004) sewn(thigh, X, 0.0015); if (thigh > 0.001) zipper(Y - 0.27, X);
@@ -94,17 +106,22 @@ for (const [pair, X0] of [[['hoodie', 'baggy'], 0], [['shell', 'straight'], 1024
   const leaf = new Leaf(1024, 1024), { W, H } = leaf;
   for (const [no, k] of pair.entries()) {
     const { m, N, wide } = fine[k], F = frames(leaf, G[k].list, G[k].tris), T = m.T, C = m.C, P = m.P, X = m.U.map((x) => x * W), n = [0, 0, 0], out = [0, 0, 0], isTop = !no;
-    const cave = new Float32Array(P.length / 3), light = new Float32Array(P.length / 3); for (let i = 0; i < cave.length; i++) { const o = i * 3; cave[i] = (wide[o] - P[o]) * N[o] + (wide[o + 1] - P[o + 1]) * N[o + 1] + (wide[o + 2] - P[o + 2]) * N[o + 2]; light[i] = sky(around[k], P[o], P[o + 1], P[o + 2], N[o], N[o + 1], N[o + 2]); } soften(light, m.T, 8);
+    const ends = new Float32Array(P.length / 3), cave = new Float32Array(P.length / 3), light = new Float32Array(P.length / 3); for (let i = 0; i < cave.length; i++) { const o = i * 3; cave[i] = (wide[o] - P[o]) * N[o] + (wide[o + 1] - P[o + 1]) * N[o + 1] + (wide[o + 2] - P[o + 2]) * N[o + 2]; ends[i] = P[o + 1] - (k === 'shell' ? hemAt(m, P[o], P[o + 2]) : 0); light[i] = sky(around[k], P[o], P[o + 1], P[o + 2], N[o], N[o + 1], N[o + 2]); } soften(light, m.T, 8);
     raster(C, X, W, H, (i, a, b, g, t) => {
       const e = [T[t] * 3, T[t + 1] * 3, T[t + 2] * 3], L = (A) => A[T[t]] * a + A[T[t + 1]] * b + A[T[t + 2]] * g, p = [0, 1, 2].map((q) => P[e[0] + q] * a + P[e[1] + q] * b + P[e[2] + q] * g); for (let q = 0; q < 3; q++) n[q] = N[e[0] + q] * a + N[e[1] + q] * b + N[e[2] + q] * g;
       const u = (i % W + 0.5) / W, v = (Math.floor(i / W) + 0.5) / H; inFrame(F, i, n, out); const limb = isTop ? (Math.abs(p[0]) > 0.2 ? place(p[0], p[1], p[2], true) : { t: 0 }) : place(p[0], p[1], p[2]);
       const cav = L(cave), occ = L(light); c.r = 1; c.g = c.b = 0; c.rough = 0.8; c.h = 0; c.rib = 0;
-      PAINT[k](u, v, p, { rib: isTop ? L(m.rib) : 0, hood: isTop ? L(m.hood) : 0, limb, hem: isTop ? 1 : (0.424 - v) * 2.3 });
-      const shade = c.r * (0.6 + 0.4 * occ) * clamp(1 - cav * (cav > 0 ? 34 : 14), 0.55, 1.12); leaf.col[i * 3] = shade * 0.5; leaf.col[i * 3 + 1] = c.g; leaf.col[i * 3 + 2] = c.b; leaf.rough[i] = c.rough; leaf.rib[i] = c.rib; leaf.high[i] = c.h; leaf.part[i] = no + 1; for (let q = 0; q < 3; q++) leaf.n[i * 3 + q] = out[q];
+      PAINT[k](u, v, p, { rib: isTop ? L(m.rib) : 0, hood: isTop ? L(m.hood) : 0, limb, hemY: isTop ? L(ends) : 1, hem: isTop ? 1 : (0.424 - v) * 2.3 });
+      const shade = c.r * (0.6 + 0.4 * occ) * clamp(1 - cav * (cav > 0 ? 42 : 20), 0.5, 1.18); leaf.col[i * 3] = shade * 0.5; leaf.col[i * 3 + 1] = c.g; leaf.col[i * 3 + 2] = c.b; leaf.rough[i] = c.rough; leaf.rib[i] = c.rib; leaf.high[i] = c.h; leaf.part[i] = no + 1; for (let q = 0; q < 3; q++) leaf.n[i * 3 + q] = out[q];
     });
     seams(leaf, m, no + 1);
   }
   leaf.relief().into(sheet, X0, 0);
+}
+/** How low a top hangs in the direction of (x, z) from the middle: the cloth settles unevenly, and a band along its edge should follow it. */
+function hemAt(m, x, z) {
+  m.lows ||= (() => { const l = new Float32Array(48).fill(9); for (let i = 0; i < m.P.length; i += 3) if (Math.abs(m.P[i]) < 0.3 && m.P[i + 1] < 1) { const a = Math.floor((Math.atan2(m.P[i], m.P[i + 2]) / TAU + 1) * 48) % 48; l[a] = Math.min(l[a], m.P[i + 1]); } for (let q = 0; q < 4; q++) l.set(l.map((y, i) => (l[(i + 47) % 48] + 2 * y + l[(i + 1) % 48]) / 4)); return l; })();
+  const a = (Math.atan2(x, z) / TAU + 1) * 48, i = Math.floor(a); return mix(m.lows[i % 48], m.lows[(i + 1) % 48], a - i);
 }
 /** Even a value out over neighbouring points. */
 function soften(v, T, rounds) { for (let k = 0; k < rounds; k++) { const s = new Float32Array(v.length), n = new Float32Array(v.length); for (let t = 0; t < T.length; t += 3) for (let e = 0; e < 3; e++) { const a = T[t + e], b = T[t + (e + 1) % 3]; s[a] += v[b]; s[b] += v[a]; n[a]++; n[b]++; } for (let i = 0; i < v.length; i++) if (n[i]) v[i] = mix(v[i], s[i] / n[i], 0.6); } }
@@ -155,12 +172,12 @@ const knitted = (rows, wales = 24) => (s, t) => { c.h = knit(s * SHARE % 1, t, w
   const X = (u, k) => 512 + (u * SHARE - k) * 510 + 1, mat = [DYE.hat, CLOTH.plain, 0, 0];
   for (let k = 0; k < SHARE; k++) { // the pattern is drawn once and used all the way round
     const at = (u, y0, y1, v) => [X(u, k), mix(y0, y1, v)], U = (a) => (k + a) / SHARE, th = (u) => u * TAU + 0.3;
-    page('beanie', grid(12, 13, (a, v) => { const u = U(a), T = th(u), y0 = hem(T) + CUFF * 0.55, back = Math.cos(T) < 0 ? -Math.cos(T) : 0, rise = Math.sin(v * Math.PI / 2), top = 1.872, y = y0 + (top - y0) * rise, slack = step(0.12, 0.5, v) * step(1, 0.72, v), q = soft(T, Math.min(y, 1.8), 0.006 + 0.004 * slack * Math.sin(T * 5 + 1.3) + 0.012 * slack * back), r = Math.cos(v * Math.PI / 2) ** 0.62, base = soft(T, y0, 0.006);
-      const p = new V(mix(q.x, base.x, step(0.25, 0.6, v)) * (v < 0.2 ? 1 : r / Math.cos(0.1 * Math.PI) ** 0.62), y - 0.012 * back * v, 0); p.z = 0.01 + (mix(q.z, base.z, step(0.25, 0.6, v)) - 0.01) * (v < 0.2 ? 1 : r / Math.cos(0.1 * Math.PI) ** 0.62) - 0.022 * v * v; p.addScaledVector(new V(Math.sin(T), 0, Math.cos(T)), 0.0035 * Math.sin(T * 7) * step(0.35, 0.7, v) * step(1, 0.85, v)); p.y += 0.004 * Math.sin(T * 3 + 2) * step(0.3, 0.8, v) * step(1, 0.9, v); return { p, at: at(u, 130, 345, v), st: [u, v] }; }, { flip: true }), mat, (s, t) => { knitted(26)(s, t); c.r *= 0.72 + 0.28 * step(0, 0.14, t); });
-    const EDGE = [[-0.004, -0.004], [-0.002, 0.0055], [0.012, 0.0105], [0.03, 0.014], [0.046, 0.0148], [0.054, 0.012], [0.052, 0.004]];
+    page('beanie', grid(12, 13, (a, v) => { const u = U(a), T = th(u), y0 = hem(T) + CUFF * 0.55, back = Math.cos(T) < 0 ? -Math.cos(T) : 0, rise = Math.sin(v * Math.PI / 2), top = 1.852, y = y0 + (top - y0) * rise, slack = step(0.12, 0.5, v) * step(1, 0.72, v), q = soft(T, Math.min(y, 1.8), 0.013 + 0.005 * slack * Math.sin(T * 5 + 1.3) + 0.012 * slack * back), r = Math.cos(v * Math.PI / 2) ** 0.66, base = soft(T, y0, 0.013);
+      const p = new V(mix(q.x, base.x, step(0.25, 0.6, v)) * (v < 0.2 ? 1 : r / Math.cos(0.1 * Math.PI) ** 0.66), y - 0.012 * back * v, 0); p.z = 0.01 + (mix(q.z, base.z, step(0.25, 0.6, v)) - 0.01) * (v < 0.2 ? 1 : r / Math.cos(0.1 * Math.PI) ** 0.66) - 0.022 * v * v; p.addScaledVector(new V(Math.sin(T), 0, Math.cos(T)), 0.0035 * Math.sin(T * 7) * step(0.35, 0.7, v) * step(1, 0.85, v)); p.y += 0.004 * Math.sin(T * 3 + 2) * step(0.3, 0.8, v) * step(1, 0.9, v); return { p, at: at(u, 130, 345, v), st: [u, v] }; }, { flip: true }), mat, (s, t) => { knitted(26)(s, t); c.r *= 0.72 + 0.28 * step(0, 0.14, t); });
+    const EDGE = [[-0.004, -0.004], [-0.002, 0.0055], [0.012, 0.0125], [0.03, 0.0175], [0.046, 0.0195], [0.054, 0.018], [0.052, 0.008]];
     page('beanie', grid(12, 6, (a, v) => { const u = U(a), T = th(u), [y, o] = EDGE[Math.round(v * 6)]; return { p: soft(T, Math.min(hem(T) + y, 1.83), o + 0.0012 * Math.sin(T * 4)), at: at(u, 10, 125, v), st: [u, v] }; }, { flip: true }), mat, knitted(13));
   }
-  const L = 0.62; page('beanie', grid(4, 3, (a, v) => { const T = L + (a - 0.5) * 0.34; return { p: soft(T, hem(T) + 0.013 + v * 0.026, 0.0185), at: [520 + a * 80, 404 - v * 48], st: [a, v] }; }, { flip: true }), mat, (s, t) => { dye(3, 1); c.rough = 0.8; const e = Math.min(s * 0.042, (1 - s) * 0.042, t * 0.026, (1 - t) * 0.026); sewn(e - 0.0008, s + t, 0.0006); dye(2, ridge((s - 0.5) * 0.042, (t - 0.2) * 0.026, 0.017)); }); // a woven label
+  const L = 0.62; page('beanie', grid(4, 3, (a, v) => { const T = L + (a - 0.5) * 0.34; return { p: soft(T, hem(T) + 0.013 + v * 0.026, 0.0225), at: [520 + a * 80, 404 - v * 48], st: [a, v] }; }, { flip: true }), mat, (s, t) => { dye(3, 1); c.rough = 0.8; const e = Math.min(s * 0.042, (1 - s) * 0.042, t * 0.026, (1 - t) * 0.026); sewn(e - 0.0008, s + t, 0.0006); dye(2, ridge((s - 0.5) * 0.042, (t - 0.2) * 0.026, 0.017)); }); // a woven label
 }
 // helmet: a fitted shell that drops over the ears and the nape, open at the face
 {
@@ -174,7 +191,7 @@ const gog = (a, b, off) => { const th = a * 1.12, notch = 0.019 * Math.exp(-((a 
 const FRAME = [[1.13, -0.018], [1.13, -0.004], [1.11, 0.008], [1.06, 0.0135], [1.0, 0.0125], [0.95, 0.0085], [0.93, 0.002]], black = [DYE.none, CLOTH.plain, 0, 0], own = [DYE.hat, CLOTH.plain, 0, 0], tint = (r, g, b) => { c.r = r; c.g = g; c.b = b; };
 page('frame', grid(52, 6, (u, w) => { const [s, off] = FRAME[Math.round(w * 6)]; return { p: gog(...oval(-u * TAU, s), off), at: [890 + u * 125, 400 + w * 40] }; }), black, (s, t) => { tint(0.02, 0.021, 0.024); c.rough = t < 0.3 ? 0.95 : 0.42; c.h -= 0.0012 * line(t - 0.68, 0.03, 0.02); });
 const lens = grid(48, 6, (u, w) => { const s = 0.95 * (1 - w); return { p: gog(...oval(-u * TAU, s), 0.0075 + 0.0062 * (1 - s * s)), at: [1000, 1000] }; });
-for (const [name, on, off] of [['strapSoft', soft, 0.0185], ['strapHard', hard, 0.004]]) page(name, grid(44, 3, (u, w) => { const th = 1.2 + u * (TAU - 2.4), e = w === 0 || w === 1 ? -0.0015 : 0, p = on(th, 1.71 + Math.cos(th) * 0.004 + (0.5 - w) * 0.037, off + e), near = step(1.75, 1.2, wrap(th)); p.lerp(gog(Math.sign(Math.sin(th)) * 1.12, (0.5 - w) * 0.84, 0.002), near); return { p, at: [890 + u * 125, 450 + w * 34] }; }), own, (s, t) => { dye(2, 1); dye(3, band(t, 0.32, 0.68, 0.03) * (0.5 + 0.5 * Math.sign(Math.sin(s * 60)))); c.rough = 0.85; c.h += 0.0003 * Math.sin(t * 90); });
+for (const [name, on, off] of [['strapSoft', soft, 0.0225], ['strapHard', hard, 0.004]]) page(name, grid(44, 3, (u, w) => { const th = 1.2 + u * (TAU - 2.4), e = w === 0 || w === 1 ? -0.0015 : 0, p = on(th, 1.71 + Math.cos(th) * 0.004 + (0.5 - w) * 0.037, off + e), near = step(1.75, 1.2, wrap(th)); p.lerp(gog(Math.sign(Math.sin(th)) * 1.12, (0.5 - w) * 0.84, 0.002), near); return { p, at: [890 + u * 125, 450 + w * 34] }; }), own, (s, t) => { dye(2, 1); dye(3, band(t, 0.32, 0.68, 0.03) * (0.5 + 0.5 * Math.sign(Math.sin(s * 60)))); c.rough = 0.85; c.h += 0.0003 * Math.sin(t * 90); });
 
 // hair: strands on cards, cut off where a hat sits
 {
@@ -198,9 +215,9 @@ for (const [name, on, off] of [['strapSoft', soft, 0.0185], ['strapHard', hard, 
 // Knitted hem and cuffs, and the shell's tabs, are rings of their own: the loose cloth above falls over them.
 {
   const hips = new Body(); hips.add(G.baggy.P, G.baggy.T); hips.add(G.straight.P, G.straight.T); const near = (k, p) => { const { m } = fine[k]; let best = 9, at = 0; for (let i = 0; i < m.P.length / 3; i += 3) { const d = (m.P[i * 3] - p.x) ** 2 + (m.P[i * 3 + 1] - p.y) ** 2 + (m.P[i * 3 + 2] - p.z) ** 2; if (d < best) { best = d; at = i; } } const w = {}; m.W[at].forEach((x, b) => { if (x > 1e-3) w[b] = x; }); return w; };
-  const N = 72, Z = 0.005, far = Array.from({ length: N }, (_, i) => { const a = i / N * TAU; let most = 0; for (const y of [0.775, 0.8, 0.83]) { let q = 0.3; while (q > 0.05 && hips.at(Math.sin(a) * q, y, Z + Math.cos(a) * q) > 0.008) q -= 0.002; most = Math.max(most, q); } return most; }); for (let q = 0; q < 6; q++) far.splice(0, N, ...far.map((x, i) => Math.max(x, (far[(i + N - 2) % N] + far[(i + 2) % N]) / 2)).map((x, i, l) => (l[(i + N - 1) % N] + 2 * x + l[(i + 1) % N]) / 4));
+  const N = 72, Z = 0.005, far = Array.from({ length: N }, (_, i) => { const a = i / N * TAU; let most = 0; for (const y of [0.816, 0.84, 0.87]) { let q = 0.3; while (q > 0.05 && hips.at(Math.sin(a) * q, y, Z + Math.cos(a) * q) > 0.008) q -= 0.002; most = Math.max(most, q); } return most; }); for (let q = 0; q < 6; q++) far.splice(0, N, ...far.map((x, i) => Math.max(x, (far[(i + N - 2) % N] + far[(i + 2) % N]) / 2)).map((x, i, l) => (l[(i + N - 1) % N] + 2 * x + l[(i + 1) % N]) / 4));
   const round = (a) => { const x = ((a / TAU) % 1 + 1) % 1 * N, i = x | 0; return mix(far[i % N], far[(i + 1) % N], x - i); }, strip = (u, y) => [512 + u * 510 + 1, mix(125, 10, y)], ring = (k, count, cols, rows, f, mat, at, flip, hold) => { for (let q = 0; q < count; q++) put(k, ...Object.values(grid(cols, rows, (u, v) => { const p = f((q + u) / count, v); return { p, w: hold ? hold(v) : near(k, p), at: at(u, v, q) }; }, { flip })), { x: 1024, y: 1024, mat }); };
-  const HEM = [[0.852, 0.004], [0.83, 0.01], [0.8, 0.0125], [0.772, 0.008], [0.768, 0.001], [0.79, -0.004]], rib = [DYE.top, CLOTH.plain, 0, 0];
+  const HEM = [[0.893, 0.004], [0.871, 0.01], [0.841, 0.0125], [0.813, 0.008], [0.809, 0.001], [0.831, -0.004]], rib = [DYE.top, CLOTH.plain, 0, 0];
   ring('hoodie', 10, 5, 5, (u, v) => { const a = u * TAU, [y, o] = HEM[Math.round(v * 5)], q = round(a) + o; return new V(Math.sin(a) * q, y + 0.012 * step(0.3, 1, Math.cos(a)), Z + Math.cos(a) * q); }, rib, (u, v) => strip(u, Math.min(1, v * 1.2)));
   for (const s of [1, -1]) {
     const { d } = place(s * 0.6, 1, 0, true), side = new V(0, 0, 1).addScaledVector(d, -d.z).normalize(), up = new V().crossVectors(d, side), start = s > 0 ? restP[B.LeftHand] : restP[B.RightHand], frame = (p) => { const q = p.clone().sub(start); return [q.dot(d), q.dot(side), q.dot(up)]; }, at = (l, a, c, r) => start.clone().addScaledVector(d, l).addScaledVector(side, c[0] + Math.cos(a) * r[0]).addScaledVector(up, c[1] + Math.sin(a) * r[1]);

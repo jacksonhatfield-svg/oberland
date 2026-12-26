@@ -52,9 +52,9 @@ export class Dress {
   wear(worn, colours) { this.worn = worn; this.colours = colours; this.key = -1; }
   _dye(set, list) { const i = SETS.indexOf(set) * 3; for (let k = 0; k < 3; k++) this.dyes[i + k].set(list[k] ?? list[list.length - 1]); }
   _draw({ g, all, parts }, names) { let n = 0; const to = g.index.array; for (const p of names) { const [from, count] = parts[p]; to.set(all.subarray(from, from + count), n); n += count; } g.index.needsUpdate = true; g.setDrawRange(0, n); }
-  /** suited: in a wingsuit, which is one piece and has its own colours; indoors: no helmet at the bar; pack: its straps are on. */
+  /** suited: in a wingsuit, which is one piece with its own colours, and flown in a helmet; indoors: no helmet at the bar; pack: its straps are on. */
   put(suited, indoors, pack) {
-    const key = (suited ? 1 : 0) | (indoors ? 2 : 0) | (pack ? 4 : 0) | (this.head ? 8 : 0); if (key === this.key) return; this.key = key; const w = this.worn, top = suited ? 'shell' : w.top, legs = suited ? 'straight' : w.legs, hat = indoors ? 'beanie' : w.hat, c = this.colours;
+    const key = (suited ? 1 : 0) | (indoors ? 2 : 0) | (pack ? 4 : 0) | (this.head ? 8 : 0); if (key === this.key) return; this.key = key; const w = this.worn, top = suited ? 'shell' : w.top, legs = suited ? 'straight' : w.legs, hat = indoors ? 'beanie' : suited ? 'helmet' : w.hat, c = this.colours;
     if (c) { this._dye('top', suited ? c.suit : c.top); this._dye('legs', suited ? c.suit.slice(1) : c.legs); this._dye('hat', c.hat); }
     this._draw(this.whole[0], [...(this.head ? ['head', hat] : []), top, legs, 'gloves', 'boots', ...(pack ? [top + 'Straps'] : []), ...(top === 'hoodie' ? ['strings'] : [])]); this._draw(this.whole[1], ['frame', hat === 'helmet' ? 'strapHard' : 'strapSoft']); this.hair.visible = this.goggles.visible = this.head; this.high = hat === 'helmet' ? 0.62 : 0.5;
   }
