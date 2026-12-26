@@ -44,15 +44,15 @@ function airArms(s) {
 export const POSES = {
   ski(t, s) {
     base(t); const L = s.lean, l = Math.abs(L), side = Math.sign(L), a = s.air, c = clamp(s.crouch + s.dip * 0.5, 0, 1.15), ground = 1 - a;
-    const h = mix(0.8, 0.52, c) + SKI_STAND - 0.075 * (s.load - 1) * ground + a * 0.03, half = mix(0.115, 0.13, Math.min(1, l * 1.4)), lift = a * (1 - s.reach) * (0.17 + 0.1 * s.grab);
+    const h = mix(0.75, 0.48, c) + SKI_STAND - 0.11 * (s.load - 1) * ground + a * 0.03, half = mix(0.118, 0.165, Math.min(1, l * 1.4)) * (1 - 0.2 * s.tuck), lift = a * (1 - s.reach) * (0.17 + 0.1 * s.grab);
     // feet on the snow plane; the inside ski leads a little and both skis roll onto the edge
     for (const [f, r, k, sg] of [[K.fL, K.fLR, K.kL, 1], [K.fR, K.fRR, K.kR, -1]]) {
       const x = sg * half, z = -sg * side * 0.09 * l, inside = Math.max(0, -sg * side) * l;
       set(t, f, x + s.grab * sg * 0.03, SKI_STAND - (s.nx * x + s.nz * z) * ground + lift + s.rough * 0.008 * Math.sin(s.time * 31 + sg * 0.4), z + lift * 0.25);
       set(t, r, Math.atan(s.nz) * ground - a * 0.16 * (1 - s.reach) + s.grab * 0.28 * sg, sg * a * 0.05, -Math.atan(s.nx) * ground + s.edge * ground - sg * s.grab * 0.35);
-      set(t, k, sg * (0.1 + 0.2 * inside) - Math.sin(L) * 0.35 * ground, 0, 1);
+      set(t, k, sg * (0.12 + 0.34 * inside) - Math.sin(L) * 0.34 * ground, 0, 1);
     }
-    const E = s.extra, in_ = Math.sin(L) * 0.07 * ground; // hips drop inside the turn, shoulders stay level over the outside ski
+    const E = s.extra, in_ = Math.sin(L) * 0.1 * ground; // hips drop inside the turn, shoulders stay level over the outside ski
     set(t, K.hip, -Math.sin(E) * h - in_, Math.cos(E) * h - l * 0.05 * ground, mix(-0.07, -0.2, c) + s.nz * -0.12 * ground + lift * 0.4);
     set(t, K.hipR, mix(0.32, 0.62, c) - a * 0.1, L * 0.22, E - L * 0.12);
     set(t, K.chest, mix(0.62, 1.16, c) - 0.18 * s.reach * a - s.az * 0.012 + a * 0.05, L * 0.5 + s.sw * 0.7, E - L * 0.62 - s.grab * 0.25);
@@ -60,10 +60,10 @@ export const POSES = {
     if (s.eyes) { t[K.chest] -= 0.5 * s.eyes; t[K.hip + 2] -= 0.12 * s.eyes; } // seen from inside: a taller back, so the skis are ahead of the eyes and not under them
     // hands: wide and forward, dropped low together in a tuck, thrown out in the air
     const k = s.tuck * (1 - a), o = l * side; // o > 0 leaning right: left (outside) hand reaches forward, right hand stays low
-    set(t, K.hL, mix(0.37, 0.12, k) + a * 0.16 - s.ax * 0.006, mix(-0.17, -0.05, k) + a * 0.13 - o * 0.1 + 0.02 * Math.sin(s.time * 2.3), mix(0.37, 0.43, k) - a * 0.1 + o * 0.12);
-    set(t, K.hR, -mix(0.37, 0.12, k) - a * 0.16 - s.ax * 0.006, mix(-0.17, -0.05, k) + a * 0.13 + o * 0.1 + 0.02 * Math.sin(s.time * 2.1 + 1), mix(0.37, 0.43, k) - a * 0.1 - o * 0.12);
+    set(t, K.hL, mix(0.44, 0.12, k) + a * 0.16 - s.ax * 0.006, mix(-0.13, -0.05, k) + a * 0.13 - o * 0.1 + 0.02 * Math.sin(s.time * 2.3), mix(0.37, 0.43, k) - a * 0.1 + o * 0.12);
+    set(t, K.hR, -mix(0.44, 0.12, k) - a * 0.16 - s.ax * 0.006, mix(-0.13, -0.05, k) + a * 0.13 + o * 0.1 + 0.02 * Math.sin(s.time * 2.1 + 1), mix(0.37, 0.43, k) - a * 0.1 - o * 0.12);
     if (s.eyes) for (const h of [K.hL, K.hR]) { t[h + 1] += 0.21 * s.eyes; t[h + 2] += 0.22 * s.eyes; }
-    set(t, K.eL, 0.5, -0.8, -0.4); set(t, K.eR, -0.5, -0.8, -0.4);
+    set(t, K.eL, mix(0.7, 0.5, k), -0.65, -0.4); set(t, K.eR, -mix(0.7, 0.5, k), -0.65, -0.4); // elbows away from the ribs
     t[K.grip] = t[K.grip + 1] = 1; t[K.curl] = t[K.curl + 1] = 1; t[K.load] = s.load;
   },
   board(t, s) {
