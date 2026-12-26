@@ -30,7 +30,7 @@ export class Particles {
           float size = aData.y * mix( 0.45 + 1.05 * sqrt( max( age, 0.0 ) ), 1.0, vGrain.x ), px = uScale * size / z;
           // crystals below a pixel keep their size and lose brightness; nothing is allowed to fill the lens
           gl_PointSize = aData.x <= 0.0 ? 0.0 : clamp( px, 1.4, 420.0 );
-          float a = mix( dens * smoothstep( 0.0, 0.06, age ) * aData.x * aData.x, min( 1.0, aData.x * 2.5 ) * min( 1.0, px / 1.4 ), vGrain.x ) * mix( smoothstep( 0.9, 3.6 + aData.y * 1.4, z ), smoothstep( 0.8, 2.5, z ), vGrain.x );
+          float a = mix( dens * smoothstep( 0.0, 0.06, age ) * aData.x * aData.x, min( 1.0, aData.x * 2.5 ) * min( 1.0, px / 1.4 ), vGrain.x ) * mix( smoothstep( 1.8, 5.2 + aData.y, z ), smoothstep( 0.8, 2.5, z ), vGrain.x );
           vec3 V = normalize( mv.xyz ); float mu = max( dot( V, uSunView ), 0.0 ); vec2 ground = terrainLight( position );
           float r = aData.z * 6.2832 + age * ( aData.z - 0.5 ) * 2.4; vP = vec4( cos( r ), sin( r ), a, floor( aData.z * 3.999 ) ); vS = vec4( ground.x, mu * mu * mu * mu, aData.z, ground.y );
         }`,

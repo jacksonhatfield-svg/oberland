@@ -193,7 +193,7 @@ function makeSlide(cfg) {
     if (odd) p.switch = !p.switch;
     p.yaw = travel; p.landYaw = spinErr; p.landFlip = flipErr; p.squat = clamp(impact / 8, 0.1, 1.15); p.force = clamp(impact / 9, 0.3, 1.5); p.wobble = clean ? 0 : 1;
     if (p.air > 0.25) {
-      world.events.emit('land', { impact, air: p.air, clean }); if (impact > 3) world.events.emit('buffet', { power: Math.min(0.6, impact * 0.045) });
+      world.events.emit('land', { impact, air: p.air, clean }); if (impact > 3) world.events.emit('buffet', { power: Math.min(0.35, impact * 0.026) });
       const t = scoreAir(p, clean, p.wasSwitch); if (t) { world.flow.add('trick', t.name, t.points, Math.min(30, t.points / 20)); world.events.emit('trick', t); }
     }
     startAir(p);
@@ -213,8 +213,8 @@ function makeSlide(cfg) {
     v.pivot = p.turnAbout; v.edge = clamp(p.lean / LEAN + 0.6 * p.stop * p.stopSide, -1, 1) * (p.switch ? -1 : 1); v.load = air ? 0 : clamp(p.force, 0, 1.5); v.slip = p.slip;
     v.airTime = air ? p.air : 0; v.predictedAir = air ? p.air + Math.max(0, p.landIn) : 0; v.grab = air ? p.grab : 0; v.switch = p.switch;
     v.brake = p.stop; v.tuck = p.tuck; v.boost = world.flow.boosting && !air ? 1 : 0;
-    // chatter of the skis: the lens trembles with the speed, and more as the edges are driven sideways
-    p.buffT = (p.buffT || 0) - dt; if (!air && p.buffT <= 0) { p.buffT = 0.09; const power = 0.1 * clamp((p.vel.length() - 17) / 18, 0, 1) * (1 - 0.4 * (world.groomed || 0)) + 0.05 * p.slip * clamp(p.vel.length() / 15, 0, 1); if (power > 0.015) world.events.emit('buffet', { power }); }
+    // chatter of the skis: the lens trembles a little with the speed, and never from braking (S must feel steady)
+    p.buffT = (p.buffT || 0) - dt; if (!air && !p.halt && p.buffT <= 0) { p.buffT = 0.09; const power = 0.06 * clamp((p.vel.length() - 17) / 18, 0, 1) * (1 - 0.4 * (world.groomed || 0)); if (power > 0.015) world.events.emit('buffet', { power }); }
   }
 
   return {

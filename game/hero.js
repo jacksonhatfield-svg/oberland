@@ -111,7 +111,7 @@ export class Hero {
     cam.position.lerp(eye, k); cam.quaternion.slerp(_q, k); cam.rotateZ(-this.roll.x * k);
     cam.rotateX(k * (slow * (Math.sin(t * 2.3) + 0.6 * Math.sin(t * 5.1 + 1)) + quick * (Math.sin(t * 43) + 0.6 * Math.sin(t * 67 + 2)))); cam.rotateY(k * (slow * (Math.sin(t * 1.9 + 2) + 0.6 * Math.sin(t * 4.3)) + quick * 0.8 * (Math.sin(t * 37 + 1) + 0.6 * Math.sin(t * 71)))); cam.rotateZ(k * quick * 0.5 * Math.sin(t * 29));
     const lens = mix(cam.fov, this.fov.x, k); if (Math.abs(cam.fov - lens) > 0.01) { cam.fov = lens; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
-    if (mine && v > 150) { _a.copy(this.dir).applyQuaternion(_q.copy(cam.quaternion).invert()); const h = Math.tan(cam.fov * 0.00872665), ahead = _a.z < -0.25; rush.set(vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.x / _a.z / (2 * h * cam.aspect), 0, 1), vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.y / _a.z / (2 * h), 0, 1), (0.022 * clamp((v - 150) / 200, 0, 1) + 0.05 * over + 0.03 * this.punch) * Math.min(1, this.stir * 1.6) * (1 - long) * k, cam.aspect); }
+    if (mine && v > 150) { _a.copy(this.dir).applyQuaternion(_q.copy(cam.quaternion).invert()); const h = Math.tan(cam.fov * 0.00872665), ahead = _a.z < -0.25; rush.set(vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.x / _a.z / (2 * h * cam.aspect), 0, 1), vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.y / _a.z / (2 * h), 0, 1), (0.022 * clamp((v - 150) / 200, 0, 1) + 0.05 * over + 0.03 * this.punch) * Math.min(1, this.stir * 1.6) * (1 - long) * k, cam.aspect); shared.uRushFar.value = 1e9; }
     if (mine) link.rider.root.visible = cam.position.distanceToSquared(focus) > 0.8;
   }
 

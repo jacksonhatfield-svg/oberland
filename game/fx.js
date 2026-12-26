@@ -159,7 +159,7 @@ export class Fx {
     // at speed the edges of the picture stream a little; the way ahead and the rider stay sharp (post.js)
     if (moving && !this.cut && world === this.world && (slide || wing) && !world.riding) {
       const stir = Math.min(1, (world.weather?.game?.settings.get('shake') ?? 50) / 50) * (still?.matches ? 0 : 1), h = Math.tan(camera.fov * 0.00872665), d = _a.copy(this.vel).applyQuaternion(_q.copy(camera.quaternion).invert()), z = Math.max(-d.z, 0.3 * speed), to = speed > 1 ? (slide ? clamp((speed - 14) / 26, 0, 1) * 0.016 : clamp((speed - 34) / 36, 0, 1) * (0.008 + 0.018 * close)) : 0;
-      this.smear += ((to + 0.008 * (vis.boost || 0)) * stir - this.smear) * (1 - Math.exp(-5 * dt)); if (this.smear > 0.0005) shared.uRush.value.set(clamp(0.5 + d.x / z / (2 * h * camera.aspect), 0, 1), clamp(0.5 + d.y / z / (2 * h), 0, 1), this.smear, camera.aspect);
+      this.smear += ((to + 0.008 * (vis.boost || 0)) * stir - this.smear) * (1 - Math.exp(-5 * dt)); if (this.smear > 0.0005) { shared.uRush.value.set(clamp(0.5 + d.x / z / (2 * h * camera.aspect), 0, 1), clamp(0.5 + d.y / z / (2 * h), 0, 1), this.smear, camera.aspect); shared.uRushFar.value = 900; }
     } else if (this.cut) this.smear = 0;
   }
 
@@ -180,7 +180,6 @@ export class Fx {
         _n.copy(rider.normal); _s.set(-this.vel.z, 0, this.vel.x); if (_s.lengthSq() > 1e-4) _s.normalize(); _s.multiplyScalar(vis.switch ? side : -side); if (s.brake > 0.4 || slip > 0.5) _s.multiplyScalar(0.5).addScaledVector(this.vel, 0.5 / Math.max(speed, 1)); // skidding ploughs the snow ahead of the edge
         this.carry[i] += amount * dt * (board ? 560 : 400); const out = 1.4 + speed * (0.1 + 0.13 * work), up = 0.8 + work * (1.5 + speed * 0.085);
         while (this.carry[i] > 1) { this.carry[i]--; const t = Math.random(), along = (Math.random() - 0.62) * (board ? 1.0 : 1.3), x = from.x + (_a.x - from.x) * t + _b.x * along + _s.x * 0.07, z = from.z + (_a.z - from.z) * t + _b.z * along + _s.z * 0.07, y = T.height(x, z) + 0.03, e = 0.55 + Math.random() * 0.9, f = 0.52 + Math.random() * 0.36; // it keeps most of the speed it was thrown with, so it hangs beside him instead of vanishing past the lens
-         
           const vx = this.vel.x * f + _s.x * out * e + _n.x * up * 0.4 + rnd() * 0.8, vz = this.vel.z * f + _s.z * out * e + _n.z * up * 0.4 + rnd() * 0.8, vy = this.vel.y * f + up * e; P.spawn(x, y, z, vx, vy, vz, (0.14 + 0.3 * Math.random()) * (0.65 + 0.85 * work), 0.45 + Math.random() * 0.7, 0.42 + 0.4 * Math.min(1, work));
           if (Math.random() < 0.75) P.spawn(x, y, z, vx * 1.25 + rnd(), vy * 1.35 + Math.random(), vz * 1.25 + rnd(), 0.013 + Math.random() * 0.016, 0.45 + Math.random() * 0.5, 1, true); }
       } else this.carry[i] = 0;
