@@ -7,6 +7,7 @@ import { assetUrl } from './data.js';
 import { buildGear, BOARD_STAND } from './gear.js';
 import { POSES, K, SIZE, OMEGA, TABLE, poleAxis } from './poses.js';
 import { Ragdoll } from './ragdoll.js';
+import { Dress } from './dress.js';
 
 /** Shared with the effects: the world the rider touches and the rider itself (contact points, wing tips, nozzles). */
 export const link = { world: null, rider: null, warm: { dir: new THREE.Vector3(0, 1, 0), col: new THREE.Color(0, 0, 0) } }; // warm: lamplight falling on the rider, set by whoever owns the lamps
@@ -28,10 +29,11 @@ export class Character {
   constructor(gltf) {
     this.root = new THREE.Group(); this.model = new THREE.Group(); this.model.add(gltf.scene); this.root.add(this.model);
     this.bones = {}; this.names = []; this.parent = {}; gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((o) => { if (o.isBone) { this.bones[o.name] = o; this.names.push(o.name); this.parent[o.name] = o.parent.isBone ? o.parent.name : null; } });
-    gltf.scene.traverse((o) => { if (!o.isSkinnedMesh) return; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this._material(o); if (o.material.map) this.skin = o; else this.lens = o; });
+    const small = {}, nodes = {}; gltf.scene.traverse((o) => { if (o.isBone && o.name[0] === '_') small[o.name] = o; else if (o.isBone) { this.bones[o.name] = o; this.names.push(o.name); this.parent[o.name] = o.parent.isBone ? o.parent.name : null; } });
+    gltf.scene.traverse((o) => { if (!o.isMesh) return; nodes[o.name] = o; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; });
     const B = this.bones, at = (n) => B[n].getWorldPosition(new V());
     this.rest = Object.fromEntries(this.names.map((n) => [n, at(n)]));
+    this.dress = new Dress(nodes, small, this.rest, WARM, patchLit(new THREE.MeshPhysicalMaterial({ color: 0xffa04a, roughness: 0.05, metalness: 1, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 260 }), { key: 'lens' })); B.Head.add(this.dress.goggles);
     this.len = {}; this.aimRest = {}; // limb lengths and rest frames for the IK
     for (const [S] of SIDES) for (const [list, pole] of [[LEG, new V(0, 0, 1)], [ARM, new V(0, 0, -1)]]) for (const i of [0, 1]) { const n = S + list[i], d = this.rest[S + list[i + 1]].clone().sub(this.rest[n]); this.len[n] = d.length(); this.aimRest[n] = aim(new Q(), d, pole).invert(); }
     this.gripRest = {}; this.fingerDir = {};
@@ -47,13 +49,6 @@ export class Character {
     this.LEG = LEG; this.ARM = ARM; this.ragdoll = new Ragdoll(this); this._mount(); link.rider = this;
   }
 
-  _material(o) {
-    if (o.material.name === 'lens') { o.material = patchLit(new THREE.MeshPhysicalMaterial({ color: 0xffa04a, roughness: 0.05, metalness: 1, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 260 }), { key: 'lens' }); return; }
-    const { map, normalMap, normalScale, roughnessMap } = o.material; for (const t of [map, normalMap]) t.anisotropy = 4;
-    // a soft fabric sheen at grazing angles keeps the folds readable against snow
-    o.material = patchLit(new THREE.MeshStandardMaterial({ map, normalMap, normalScale, roughnessMap, metalness: 0 }), { key: 'rider', ...WARM, fragmentRough: 'diffuseColor.rgb += diffuseColor.rgb * 0.35 * pow( clamp( 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), 0.0, 1.0 ), 3.0 );' });
-  }
-
   _mount() {
     const g = (this.gear = buildGear()), B = this.bones; this.sole = {}; this.palm = {};
     for (const [S, sg] of SIDES) {
@@ -66,11 +61,7 @@ export class Character {
     this.loose = [g.skiL, g.skiR, g.board, g.poleL, g.poleR].map((o) => ({ o, home: o.parent, pos: new V(), quat: new Q(), vel: new V(), spin: new V(), len: o === g.board ? 0.7 : 0.8, free: false, back: 0 }));
     this.joints = Object.fromEntries(['LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'].map((n) => [n, new V()])); this.back = new V(0, 0, -1);
     this.glass = beerGlass(); this.palm.Right.add(this.glass);
-    // for the bar the helmet comes off. It is painted on one patch of the skin, so its faces go to the end of the index and are left undrawn
-    this.shell = this.skin.geometry; const { index: { array: I }, attributes: { uv, position } } = this.shell, rest = [], helmet = [];
-    for (let i = 0; i < I.length; i += 3) { const t = [I[i], I[i + 1], I[i + 2]], on = (u0, u1, v0, v1) => t.every((k) => uv.getX(k) * 1536 > u0 && uv.getX(k) * 1536 < u1 && uv.getY(k) * 1024 > v0 && uv.getY(k) * 1024 < v1), plug = t.every((k) => Math.abs(position.getY(k) - 1.655) < 2e-4 || position.getY(k) < 1.62); (on(1022, 1346, 382, 706) || (on(1348, 1532, 388, 472) && !plug) ? helmet : rest).push(...t); }
-    I.set(rest); I.set(helmet, rest.length); this.bare = rest.length; for (const o of [g.hat, g.shades]) { o.geometry.translate(-this.rest.Head.x, -this.rest.Head.y, -this.rest.Head.z); B.Head.add(o); } g.shades.material = this.lens.material;
-    for (const o of [g.skiL, g.skiR, g.bootL, g.bootR, g.poleL, g.poleR, g.board, g.pogo, g.chute, g.jet, g.wing.mesh, g.hat, g.shades, this.glass]) o.visible = false;
+    for (const o of [g.skiL, g.skiR, g.bootL, g.bootR, g.poleL, g.poleR, g.board, g.pogo, g.chute, g.jet, g.wing.mesh, this.glass]) o.visible = false;
   }
 
   /** vis: see the contract in sports/. Everything is optional; missing values fall back to calm defaults. */
@@ -231,7 +222,7 @@ export class Character {
   _gear(dt, vis) {
     const g = this.gear, kind = vis.gear, s = this.s, model = this.model, local = (o, out) => model.worldToLocal(o.getWorldPosition(out)), ski = kind === 'ski', suit = kind === 'wing' || kind === 'chute', jet = kind === 'cape' || kind === 'jet';
     g.skiL.visible = g.skiR.visible = g.bootL.visible = g.bootR.visible = g.poleL.visible = g.poleR.visible = ski; g.board.visible = kind === 'board'; g.pogo.visible = kind === 'pogo'; g.wing.mesh.visible = suit; g.jet.visible = jet; g.pack.visible = !jet && !vis.eyes && vis.pose !== 'drink' && vis.pose !== 'sit'; const bar = vis.pose === 'drink'; this.glass.visible = bar;
-    if (bar !== g.hat.visible) { g.hat.visible = g.shades.visible = bar; this.lens.visible = !bar; this.shell.setDrawRange(0, bar ? this.bare : Infinity); }
+    this.dress.put(suit, bar, g.pack.visible); this.dress.update(dt, { up: this.source === 'clip' || bar || vis.pose === 'stand' || vis.pose === 'sit', chest: this.rot.Spine2, acc: _e.set(s.ax, this.acc.y, s.az), speed: s.speed, time: s.time });
     if (bar) { const held = s.hold > 0.99, home = held ? this.palm.Right : model, o = this.glass; o.fill(clamp(vis.level ?? 1, 0, 1)); if (o.parent !== home) { home.add(o); if (held) o.position.set(0, 0, 0); else o.position.copy(GLASS); o.rotation.x = held ? Math.PI / 2 : 0; } } // it stands on the table until a hand is round it
     this._loose(dt);
     if (g.board.visible && !this.loose[2].free) { // across the two soles
