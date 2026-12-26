@@ -27,14 +27,15 @@ const WAY = [
 ];
 const HALF = [[0, 16], [300, 17], [800, 16], [960, 14], [1450, 14], [1560, 15], [2300, 16], [2480, 18], [2760, 16], [3050, 14.5], [3200, 14], [3320, 14]]; // half its width, by metres along it
 const WAVES = [1590, 2420, 1.3, 118]; // long rollers on the traverse: from, to, height either way and length, so that an even slope is not a dull one
-const TOP = [2434.4, 0.205]; // it falls away from the lift at once, by so much a metre from this height, so that the piste lies in sight from the start
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const TOP = (s) => (s > 260 ? 1e9 : 2434.4 - 0.23 * s - 0.16 * clamp(s - 104, 0, 46) + 0.07 * Math.max(0, s - 150)); // it falls away from the lift at once, so that the piste lies in sight from the start, and steeper behind the first jump
 const OVER = [[4012, 3961.5, 1600], [4036, 3956, 1580], [4060, 3951, 1540]]; // and out over the railway
 
 /** The same line every six metres: [x, z, speed of a good rider, height, half width]. */
 export const LINE = []; {
   const W = [...WAY, ...OVER], P = (i) => W[Math.max(0, Math.min(W.length - 1, i))], at = (list, s) => { let i = 1; while (i < list.length - 1 && list[i][0] < s) i++; const [a, p] = list[i - 1], [b, q] = list[i]; return p + (q - p) * Math.max(0, Math.min(1, (s - a) / (b - a))); }; let s = 0, last = null;
   for (let i = 0; i < W.length - 1; i++) for (let k = 0; k < 3; k++) { const t = k / 3, a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2), q = [0, 1, 2].map((j) => b[j] + 0.5 * t * (c[j] - a[j] + t * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + t * (3 * (b[j] - c[j]) + d[j] - a[j]))));
-    if (last) s += Math.hypot(q[0] - last[0], q[1] - last[1]); const e = Math.max(0, Math.min(1, (s - WAVES[0]) / 90, (WAVES[1] - s) / 90)); LINE.push([q[0], q[1], 34, Math.min(q[2], TOP[0] - TOP[1] * s) + WAVES[2] * e * Math.sin((2 * Math.PI * (s - WAVES[0])) / WAVES[3]), at(HALF, s)]); last = q; }
+    if (last) s += Math.hypot(q[0] - last[0], q[1] - last[1]); const e = Math.max(0, Math.min(1, (s - WAVES[0]) / 90, (WAVES[1] - s) / 90)); LINE.push([q[0], q[1], 34, Math.min(q[2], TOP(s)) + WAVES[2] * e * Math.sin((2 * Math.PI * (s - WAVES[0])) / WAVES[3]), at(HALF, s)]); last = q; }
   LINE.push([W.at(-1)[0], W.at(-1)[1], 45, W.at(-1)[2], 14]);
 }
 
