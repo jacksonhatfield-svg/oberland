@@ -51,14 +51,14 @@ class Patch {
     const { cell, i0, j0, w, h, sum, top, hold, cut, fill, busy, tw } = this, { s } = d, coarse = cell > 2, soft = coarse ? 1 / 180 : 1 / 16, maxCut = s.cut ?? 3, maxFill = s.fill ?? 3, near = d.gap / 2;
     const M = kept?.length ? Math.sqrt(kept.length) : 0, edge = groom?.edge, side = groom?.side, run = groom?.run, c = open ? s.clear ?? 2 : false, tell = open ? OUT : 0;
     for (let k = 0; k < d.n; k++) {
-      const half = d.half[k], left = 1 / Math.max(cell, d.left[k]), right = 1 / Math.max(cell, d.right[k]), R = half + Math.max(Math.max(d.left[k], d.right[k]) + cell * 1.6, tell), X = d.x[k], Z = d.z[k], tx = d.tx[k], tz = d.tz[k], g = d.fall[k], q0 = d.tilt[k], y = d.mid[k] - BASE, R2 = R * R;
+      const half = d.half[k], left = 1 / Math.max(cell, d.left[k]), right = 1 / Math.max(cell, d.right[k]), R = half + Math.max(Math.max(d.left[k], d.right[k]) + cell * 1.6, tell), X = d.x[k], Z = d.z[k], tx = d.tx[k], tz = d.tz[k], g = d.fall[k], q0 = d.tilt[k], y = d.mid[k] - BASE, R2 = R * R, all = s.ends ? 0.15 + 0.85 * ease(Math.min(k, d.n - 1 - k) * d.gap / s.ends) : 1;
       const ja = Math.max(0, Math.ceil((Z - R) / cell - 0.5) - j0), jb = Math.min(h - 1, Math.floor((Z + R) / cell - 0.5) - j0);
       for (let j = ja; j <= jb; j++) {
         const dz = (j + j0 + 0.5) * cell - Z, r = Math.sqrt(R2 - dz * dz) || 0, ia = Math.max(0, Math.ceil((X - r) / cell - 0.5) - i0), ib = Math.min(w - 1, Math.floor((X + r) / cell - 0.5) - i0); if (ib < ia) continue;
         const row = (j >> 4) * tw; for (let i = ia >> 4; i <= ib >> 4; i++) busy[row + i] = 1;
         for (let i = ia, o = j * w + ia, dx = (ia + i0 + 0.5) * cell - X, G = (j + j0) * M + ia + i0; i <= ib; i++, o++, G++, dx += cell) {
           const u = dx * tx + dz * tz, v = dz * tx - dx * tz, a = u > near ? u - near : u < -near ? -u - near : 0; let q = 1 / (1 + (u * u + v * v) * soft); q *= q; q *= q; sum[o] += q; top[o] += q * (y + g * u + q0 * v); if (cut) { cut[o] += q * maxCut; fill[o] += q * maxFill; }
-          const e = half - (a ? Math.sqrt(v * v + a * a) : v < 0 ? -v : v); let m = 1; if (e < 0) { m = 1 + e * (v < 0 ? left : right); m = m > 0 ? m * m * (3 - 2 * m) : 0; }
+          const e = half - (a ? Math.sqrt(v * v + a * a) : v < 0 ? -v : v); let m = 1; if (e < 0) { m = 1 + e * (v < 0 ? left : right); m = m > 0 ? m * m * (3 - 2 * m) : 0; } m *= all;
           if (m > 0 && kept) m *= 1 - (coarse ? kept[G] : between(kept, M, (i + i0 + 0.5) * cell, (j + j0 + 0.5) * cell)); if (m > hold[o]) hold[o] = m;
           if (c !== false && e + c + OUT > open[G]) open[G] = e + c + OUT;
           if (edge) { const at = (kept && e > 0 ? Math.min(e, 7 - 14 * kept[G]) : e) + OUT; if (at > edge[G]) { edge[G] = at; side[G] = v; run[G] = s.run + 1; } } // it also ends short of what stands there

@@ -161,11 +161,11 @@ export class Terrain {
   /** Where the pistes are, for the shader: metres in from the edge, and across from the middle. */
   _groomTexture() {
     const g = this.groom, n = g?.n || 1, d = new Uint16Array(n * n * 2), to = THREE.DataUtils.toHalfFloat, none = to(-8), { edge, side, run, out } = g || {};
-    for (let i = 0; i < n * n; i++) {
-      if (!g || !(edge[i] > 0)) { d[i * 2] = none; continue; } let s = side[i] * 2, k = 2; const like = (o) => run[o] === run[i] && Math.abs(side[o] - side[i]) < 6;
-      if (i > n && i < n * n - n - 1) for (const o of [1, n, n + 1, n - 1]) if (like(i + o) && like(i - o)) { s += side[i + o] + side[i - o]; k += 2; } // the line is made of short pieces: evened out, or the ridges would show each joint
-      d[i * 2] = to(edge[i] - out); d[i * 2 + 1] = to(s / k);
+    const on = []; for (let i = 0; i < n * n; i++) if (g && edge[i] > 0) on.push(i); else d[i * 2] = none;
+    let was = side; for (let pass = 0; pass < 4; pass++) { // the line is made of short pieces: evened out, or the ridges would show each joint
+      const now = was.slice(); for (const i of on) { let s = was[i] * 2, k = 2; if (i > n && i < n * n - n - 1) for (const o of [1, n, n + 1, n - 1]) { const a = i + o, b = i - o; if (run[a] === run[i] && run[b] === run[i] && Math.abs(was[a] - was[i]) < 6 && Math.abs(was[b] - was[i]) < 6) { s += was[a] + was[b]; k += 2; } } now[i] = s / k; } was = now;
     }
+    for (const i of on) { d[i * 2] = to(edge[i] - out); d[i * 2 + 1] = to(was[i]); }
     const t = new THREE.DataTexture(d, n, n, THREE.RGFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
 
@@ -385,10 +385,10 @@ ${MEADOW_GLSL}
     vec2 t = w / 4.0 - 0.5; ivec2 i = ivec2(floor(t)); vec2 f = fract(t); // read by hand: the card blends in steps of 1.6 cm, which shows in ridges this fine
     vec2 a = texelFetch(tGroom, i, 0).rg, b = texelFetch(tGroom, i + ivec2(1, 0), 0).rg, c = texelFetch(tGroom, i + ivec2(0, 1), 0).rg, d = texelFetch(tGroom, i + ivec2(1, 1), 0).rg, m = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
     vec4 g = vec4(mix(b - a, d - c, f.y), mix(c - a, d - b, f.x)) / 4.0; vec2 out_ = g.xz, over = g.yw; float len = length(over), one = smoothstep(0.45, 0.8, len) * smoothstep(1.5, 1.2, max(max(length(b - a), length(d - c)), max(length(c - a), length(d - b))) / 4.0); // where two runs meet the ridges break off
-    over /= max(len, 0.01); float in_ = smoothstep(0.3, 1.4, m.x), s = m.y + (nB.r - 0.5) * 3.0, comb = s / 0.17, pass = s / 5.4, q = (fract(pass) - 0.5) * 5.4;
-    float keen = (1.0 - smoothstep(0.20, 0.75, pix / 0.17)), ridge = cos(comb * 6.2832) * 0.85 * keen * smoothstep(0.70, 0.52, worn), seam = -q / 0.05 * exp(-q * q / 0.03) * 0.22 * (1.0 - smoothstep(60.0, 220.0, dist)), turn = mod(floor(pass), 2.0) - 0.5;
+    over /= max(len, 0.01); float in_ = smoothstep(0.3, 1.4, m.x), s = m.y + (nB.r - 0.5) * 3.0, comb = s / 0.13, pass = s / 5.4, q = (fract(pass) - 0.5) * 5.4;
+    float keen = (1.0 - smoothstep(0.20, 0.75, pix / 0.13)), ridge = cos(comb * 6.2832) * 0.70 * keen * smoothstep(0.70, 0.52, worn), seam = -q / 0.05 * exp(-q * q / 0.03) * 0.22 * (1.0 - smoothstep(60.0, 220.0, dist)), turn = clamp(sin(pass * 3.14159) * 5.0, -0.5, 0.5);
     float e = m.x - 0.1 + (worn - 0.5) * 1.2, heap = exp(-e * e / 0.35) * (1.0 - smoothstep(80.0, 260.0, dist));
-    return vec3((over * (ridge + seam) * one + over * turn * 0.05 * one) * in_ - out_ * e / 0.35 * heap * 0.34, (turn * 0.10 - (0.5 + 0.5 * sin(comb * 6.2832)) * 0.30 * keen * smoothstep(0.70, 0.52, worn) - 0.22 * exp(-q * q / 0.012) * (1.0 - smoothstep(60.0, 220.0, dist))) * one * in_ + 0.05 * heap); }
+    return vec3((over * (ridge + seam) * one + over * turn * 0.03 * one) * in_ - out_ * e / 0.35 * heap * 0.34, (turn * 0.06 - (0.5 + 0.5 * sin(comb * 6.2832)) * 0.24 * keen * smoothstep(0.70, 0.52, worn) - 0.22 * exp(-q * q / 0.012) * (1.0 - smoothstep(60.0, 220.0, dist))) * one * in_ + 0.05 * heap); }
 #endif
   vec3 unpackN(vec2 e){ e = e * 2.0 - 1.0; vec2 t = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(t.x, max(1.0 - abs(t.x) - abs(t.y), 0.004), t.y)); }`;
 

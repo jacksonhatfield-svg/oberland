@@ -9,5 +9,5 @@ export function pisteRuns() {
 }
 
 export default function pistes() {
-  return pisteRuns().map((r, run) => ({ kind: 'strip', line: r.line, half: r.half, run, shoulder: 9, round: 4, smooth: r.grade === 2 ? 16 : 20, cut: 3, fill: 3, fine: false }));
+  return pisteRuns().map((r, run) => ({ kind: 'strip', line: r.line, half: r.half, run, shoulder: 9, round: 4, smooth: r.grade === 2 ? 16 : 20, cut: 3, fill: 3, fine: false, ends: 24 }));
 }

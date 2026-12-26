@@ -3,9 +3,9 @@
 // sent down each line by the same tool (`people`): gold is one run in four for the practised, silver every other run, bronze three in four on a third try.
 // `pace` is the speed (m/s) at which that rider stops tucking, and `limit` the longest it may take. `field` ends a line with a landing.
 export const LINES = [
-  { id: 'muttleren', name: 'Muttleren', sport: 'ski', start: { x: 1190, z: 4470, yaw: 1.2 }, pace: 36, medals: [87, 92.5, 110],
+  { id: 'muttleren', name: 'Muttleren', sport: 'ski', start: { x: 1190, z: 4470, yaw: 1.2 }, pace: 36, medals: [88.5, 96.5, 116.5],
     gates: [[1286, 4524, 1.61], [1400, 4519, 1.3], [1497, 4583, 1.3], [1607, 4577, 1.5], [1715, 4599, 1.69], [1820, 4551, 1.55], [1922, 4604, 1.42], [2041, 4585, 1.3], [2126, 4661, 0.75], [2152, 4703, 0.9], [2319, 4814, 1.18], [2415, 4811, 1.37], [2546, 4860, 1.04], [2581, 4909, 0.94], [2681, 4959, 1.47], [2794, 4931, 1.57], [2900, 4960, 1.3]] },
-  { id: 'riggli', name: 'Riggli gully', sport: 'ski', start: { x: 1062, z: 4690, yaw: 0.35 }, pace: 33, medals: [85, 95, 114.5],
+  { id: 'riggli', name: 'Riggli gully', sport: 'ski', start: { x: 1062, z: 4690, yaw: 0.35 }, pace: 33, medals: [87.5, 98, 118.5],
     gates: [[1151, 4809, 1.08], [1280, 4878, 0.75], [1342, 5015, 0.64], [1446, 5100, 0.88], [1560, 5194, 1.07], [1698, 5237, 1.18], [1828, 5305, 1.34], [1976, 5301, 1.38], [2111, 5359, 1.37], [2257, 5358, 1.45], [2396, 5394, 1.34], [2539, 5425, 1.15], [2657, 5511, 1.16], [2803, 5539, 1.22], [2930, 5610, 1.06]] },
   { id: 'birg', name: 'Birg face', sport: 'board', start: { x: 780, z: 5490, yaw: 1.2 }, pace: 31, medals: [62, 69.5, 84],
     gates: [[896, 5580, 1.06], [1052, 5639, 1.38], [1193, 5641, 1.89], [1345, 5524, 2.03], [1468, 5492, 1.93], [1589, 5432, 1.76], [1736, 5443, 1.64], [1880, 5413, 1.42], [2012, 5486, 1.45], [2156, 5447, 1.69], [2300, 5450, 1.55]] },

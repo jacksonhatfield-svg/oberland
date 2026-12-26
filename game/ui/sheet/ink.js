@@ -5,7 +5,7 @@ import { contours } from './trace.js';
 export const SQUARE = 512;
 export const PAPER = [250, 248, 241];
 const GROUND = '#B0743C', ICE = '#468CBE', WATER = '#267FC7', INK = '#111111', ROCK = '#4E4A4D', RAIL = '#D8232A', FOREST = [196, 219, 170];
-const PISTE = ['#2f6fc4', '#d8232a', '#26282c']; // blue, red and black runs
+const PISTE = ['#1c4fd6', '#d8232a', '#26282c']; // blue, red and black runs
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t;
 /** A repeatable random number for a cell, so the hatching is the same whichever square it is drawn in. */
 const rand = (x, y, k) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(k, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -118,7 +118,7 @@ export function drawPart(ctx, world, { S, px, minor, snow, x0, z0, plain = 0 }) 
   const river = mix(2.6, 4, near);
   stroke(world.streams, WATER, mix(0.7, 1, near)); stroke(world.rivers, `rgb(${PAPER})`, river + 1.6); stroke(world.rivers, WATER, river);
   const lakes = new Path2D(); for (const v of world.lakes) if (seen(v)) { trail(lakes, v.p); lakes.closePath(); } ctx.fillStyle = WATER; ctx.fill(lakes);
-  world.pistes.forEach((list, grade) => { stroke(list, `rgb(${PAPER})`, mix(2.4, 5.4, near), 0.75); stroke(list, PISTE[grade], mix(1.3, 2.8, near), 0.9); });
+  world.pistes.forEach((list, grade) => { stroke(list, `rgb(${PAPER})`, mix(3.4, 6.2, near), 0.85); stroke(list, PISTE[grade], mix(1.9, 3.4, near), 0.95); });
   if (!plain) stroke(world.tracks, INK, mix(0.45, 0.7, near), 0.8); stroke(world.roads, INK, mix(1.2, 1.7, near));
 
   const houses = new Path2D();
