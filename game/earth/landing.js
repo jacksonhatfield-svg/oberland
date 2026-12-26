@@ -3,7 +3,7 @@
 import { lay } from '../ways.js';
 
 /** Where the run comes down, the foot of the fall it looks back at, and the cows that graze beside it, with the places they wander between. */
-export const MEADOW = { x: 4430, z: 2425, fall: [4284, 2364], herd: { x: 4388, z: 2452, at: [[4378, 2446], [4386, 2455], [4393, 2449], [4402, 2458], [4371, 2454], [4397, 2466], [4382, 2465], [4364, 2446], [4408, 2467], [4390, 2461]] } };
+export const MEADOW = { x: 4430, z: 2425, fall: [4284, 2364], herd: { x: 4380, z: 2438, at: [[4372, 2428], [4380, 2436], [4388, 2443], [4376, 2444], [4366, 2436], [4394, 2450], [4384, 2452], [4361, 2427], [4390, 2433], [4368, 2449]] } };
 
 /** A laid line for a shape, from sample a to b: every second one, with one height for each. */
 const points = (w, a = 0, b = w.n - 1) => { const at = []; for (let k = a; k < b; k += 2) at.push(k); at.push(b); return { at, line: at.map((k) => [w.x[k], w.z[k]]), y: at.map((k) => w.y[k]), round: 0 }; };

@@ -70,19 +70,19 @@ export function streets(terrain) {
   const mesh = batch(terrain, parts, mat, { order: ORDER.houses }); mesh.name = 'streets'; return mesh;
 }
 
-/** Decks to stand on: pavements, and the tarmac itself where a wall close by kept the ground from being levelled. Quads like those of the bridges. */
+/** What there is to stand on: the pavements (decks), and the tarmac (floors) itself where a wall close by kept the ground from being levelled. Quads like those of the bridges. */
 export function streetFloors() {
-  const floors = [], a = {}, b = {}; for (const r of laid.roads) if (!r.foot) for (let s = 0; s < r.length - 0.1; s += 4) {
-    const e = Math.min(r.length, s + 4), k = Math.min(r.n - 1, Math.round((s + 2) / r.gap)); along(r, s, a); along(r, e, b); const quad = (u, v, y) => floors.push([[a, u], [b, u], [b, v], [a, v]].map(([q, o]) => [q.x - q.tz * o, q.y + y, q.z + q.tx * o]));
-    for (const side of [-1, 1]) if (walkAt(r, side, s) && walkAt(r, side, e)) quad(side * r.half, side * (r.half + r.walks.find((w) => w.side === side).wide), OVER + KERB);
-    if (Math.min(r.out[0][k], r.out[1][k]) < r.half) quad(-r.half, r.half, OVER);
-  } return floors;
+  const floors = [], decks = [], a = {}, b = {}; for (const r of laid.roads) if (!r.foot) for (let s = 0; s < r.length - 0.1; s += 4) {
+    const e = Math.min(r.length, s + 4), k = Math.min(r.n - 1, Math.round((s + 2) / r.gap)); along(r, s, a); along(r, e, b); const quad = (list, u, v, y) => list.push([[a, u], [b, u], [b, v], [a, v]].map(([q, o]) => [q.x - q.tz * o, q.y + y, q.z + q.tx * o]));
+    for (const side of [-1, 1]) if (walkAt(r, side, s) && walkAt(r, side, e)) quad(decks, side * r.half, side * (r.half + r.walks.find((w) => w.side === side).wide), OVER + KERB);
+    if (Math.min(r.out[0][k], r.out[1][k]) < r.half) quad(floors, -r.half, r.half, OVER);
+  } return { floors, decks };
 }
 
 const _p = {};
 /** Lamps along the pavements, and at the bridge a bench with a view of the fall. Goes into the kits and fittings of the houses, before they are built. */
 export function furnishStreets(B) {
-  B.fit.floors.push(...streetFloors());
+  const { decks, floors } = streetFloors(); B.fit.floors.push(...floors, ...decks); B.fit.decks.push(...decks); // light falls on what counts as a deck, and no grass grows there
   for (const r of laid.roads) for (const w of r.walks || []) for (let s = w.from + 5; s < w.to - 2; s += r.lamps) {
     let q = s; const bad = (t) => !walkAt(r, w.side, t - 2) || !walkAt(r, w.side, t + 2) || r.crossed.some((m) => Math.abs(m.s - t) < 7) || (r.zebra || []).some((z) => Math.abs(z - t) < 2.6); for (let d = 0; d < 12 && bad(q); d++) q = s + d;
     if (bad(q)) continue; along(r, q, _p); const o = w.side * (r.half + w.wide - 0.18), x = _p.x - _p.tz * o, z = _p.z + _p.tx * o; if (B.occupied(x, z, 0.25)) continue;
