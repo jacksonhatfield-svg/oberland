@@ -22,7 +22,6 @@ Working order. Detail for each step is in the phase notes below and in `audit-fi
 One three-minute descent made extraordinary, as the opening of the game: from the summit, over the Mürren cliff, past Staubbach and down to the valley floor. What works there is then spread over the rest of the map.
 
 - Terrain worth riding, and light that changes with the drama
-- The run as a film: an automatic 15-second replay that can be saved
 - Real pistes, wide and groomed, with markers and joined to the real chairlifts; the Mürren side first
 - Wingsuit: better arms, and backflips
 - Rider: a better face, hoodies, baggy pants and beanies

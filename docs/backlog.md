@@ -24,3 +24,4 @@ A catalogue that grows over time. Add new ideas to it. Do not build them early, 
 ## General backlog
 
 - **Music player.** Connect Apple Music or Spotify and control it from a small player, designed in Figma first. Known limits: a new Spotify app allows five approved users until Spotify grants wider access, and Apple Music needs a paid developer membership.
+- **"Somewhere new" in the pause menu.** One press drops the player at a fresh, hand-picked spot, as in Riders Republic, for when a ride gets boring. Each spot comes with its own sport, hour and weather, faces something worth riding within seconds, and does not repeat until all have been seen.
