@@ -1,0 +1,37 @@
+// Follows a rider down the run and says what has happened. No drawing and no sound, so tools/run.mjs can play it in Node.
+import { BEATS, Course, LAND, RIM, START, hourAt } from './course.js';
+
+const WIDE = [[2200, 120], [Infinity, 60]]; // how far beside the line still counts as on it, by metres along it
+const LOST = 4, OFFER = 15, GIVE_UP = 55, REST = 12, LEAVE = 90, LONGEST = 1200; // seconds: off the line until an arrow shows the way, until R offers it, until the run ends by itself; standing still until R offers it, until it ends
+const BY_WAY = new Set(['ski', 'board', 'wingsuit', 'walk']);
+
+export class Tracker {
+  /** `say(what, detail)`: 'start', 'beat', 'finish' or 'abort'. */
+  constructor(say) { this.say = say; this.course = new Course(); this.on = false; this.reset(); }
+  reset() { this.time = this.out = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = false; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; this.hour = hourAt(0); }
+  start(p) { this.reset(); this.on = true; this.y0 = p.pos.y; this.say('start', { height: Math.round(p.pos.y), length: Math.round(this.course.length) }); this._beat(0); }
+  stop(why) { if (!this.on) return; this.on = this.offer = this.lost = false; this.say('abort', { why, time: this.time }); }
+  _beat(i) { this.beat = i + 1; const { id, title } = BEATS[i]; this.say('beat', { id, title, n: i, time: this.time }); }
+
+  /** One physics step. */
+  step(p, dt, sport) {
+    if (!this.on) return; this.time += dt; const { x, y, z } = p.pos, v = p.vel.length(), c = this.course;
+    if (!BY_WAY.has(sport)) return this.stop('sport'); if (this.time > LONGEST) return this.stop('time');
+    if (!this.flown) {
+      c.find(x, z); const wide = WIDE.find(([s]) => c.s < s)[1], near = c.far < wide; if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && c.far < 25) this.good = c.s; }
+      if (!p.onGround && (sport === 'wingsuit' || x > RIM.x + 46)) this.flown = true;
+      this.out = near ? 0 : this.out + dt; this.idle = v < 1.2 && p.stun <= 0 ? this.idle + dt : 0;
+      this.lost = this.out > LOST; this.offer = this.time > 6 && (this.out > OFFER || this.idle > REST);
+      if (this.out > GIVE_UP) return this.stop('elsewhere'); if (this.idle > LEAVE) return this.stop('rest');
+    } else {
+      this.lost = this.offer = false; this.way = Math.max(this.way, c.length + Math.max(0, RIM.z - z)); this.down = p.onGround && !(p.stun > 0) && y < 1000 ? this.down + dt : 0;
+      if (this.down > 0.5 || (this.down > 0 && v < 2)) { this.on = false; return this.say('finish', { time: this.time - this.down, drop: Math.round(this.y0 - y), away: Math.round(Math.hypot(x - LAND.x, z - LAND.z)) }); }
+    }
+    this.hour = Math.max(this.hour, hourAt(this.way));
+    while (this.beat < BEATS.length) { const b = BEATS[this.beat]; if (b.s != null ? this.s >= b.s || this.flown : this.flown && z < b.z) this._beat(this.beat); else break; }
+  }
+  /** Where R puts back a rider who has left the line or come to rest: the last place on it, with some way on. */
+  back() { const q = this.course.point(Math.max(0, this.good - 15)); this.course.s = this.good; this.out = this.idle = 0; this.offer = this.lost = false; return { x: q.x, z: q.z, yaw: q.yaw, sport: START.sport, speed: Math.min(14, q.v * 0.5) }; }
+  /** The nearest place on the line further down, to point at. */
+  ahead() { return this.course.point(Math.max(this.s, this.course.s) + 60); }
+}

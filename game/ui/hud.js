@@ -88,11 +88,11 @@ export class Hud {
     if (p.prompt === 'canopy') return ['Space', 'Open the parachute'];
     if (p.prompt === 'wingsuit') return ['F', 'Open the wingsuit'];
     if (mode === 'chute' && world.agl < 25) return ['S', 'Slow down to land'];
-    const { transit, village, explore } = this.game, near = transit?.prompt || village?.prompt || explore?.prompt; if (near) return near;
+    const { transit, village, explore, run } = this.game, near = transit?.prompt || village?.prompt || run?.prompt || explore?.prompt; if (near) return near;
     if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go at the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
     if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0) return ['Space', 'Jump off an edge'];
-    if (explore?.lesson && !(explore.lesson.to && this.keysT > 0)) return explore.lesson; // the way somewhere can wait until the keys have been read
+    if (explore?.lesson && !(explore.lesson.to && (this.keysT > 0 || run?.on))) return explore.lesson; // the way somewhere can wait until the keys have been read
     return this.freeT > 1.5 && this.keysT <= 0 ? ['Click', 'Look around'] : null;
   }
   _say(want, dt) {

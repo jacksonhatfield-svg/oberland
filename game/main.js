@@ -44,6 +44,7 @@ import { Life, loadLife } from './life.js';
 import { loadArt } from './art.js';
 import { Weather } from './weather.js';
 import { Intro } from './intro.js';
+import { Run } from './run.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
 const QUALITY = {
@@ -140,6 +141,7 @@ async function run(host, params, game, data, need) {
   const village = (game.village = new Village(scene, world, data, game)); await built(0.05);
   const life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
+  const tour = (game.run = new Run(game, { scene, world, fx })); // the run: Start on the title
   const minimap = new Minimap(hud.hud.nook, game);
   for (const _ of makeNoise()) await nextTask();
   await built(0.03);
@@ -226,13 +228,13 @@ async function run(host, params, game, data, need) {
   };
   game.setSport = (id) => { const next = sportById(id); if (game.sport !== next) { switchSport(next); settle(); } };
   /** Start somewhere: { x, z, yaw, sport, alt?, speed? }. Remembered, so holding R comes back to it exactly. */
-  const place = (s) => {
+  const place = (game.place = (s, keep) => {
     const head = Math.sin(s.yaw), ahead = Math.cos(s.yaw), v = s.speed || 0, air = s.alt != null;
     player.pos.set(s.x, 0, s.z); player.pos.y = air ? s.alt : groundAt(world, player.pos); player.onGround = !air; player.yaw = s.yaw; player.charge = 0;
     player.vel.set(head * v, air ? -v * 0.65 : 0, ahead * v);
     switchSport(sportById(s.sport)); if (air) player.flyTime = 2; // the suit is already inflated
-    settle(); chase.snap(view); chase.pitch = 0.2; spawn = s; sinceSpawn = 0; events.emit('spawn', {});
-  };
+    settle(); chase.snap(view); chase.pitch = 0.2; if (!keep) spawn = s; sinceSpawn = 0; events.emit('spawn', {});
+  });
   game.travel = (id) => {
     const p = PLACES.find((q) => q.id === id) || PLACES[0];
     place({ x: p.edge ? cliffLip(p) : p.x, z: p.z, yaw: p.yaw, sport: p.sport, alt: p.alt, speed: p.speed ?? (p.alt ? 30 : 0) });
@@ -242,6 +244,7 @@ async function run(host, params, game, data, need) {
   game.toShop = () => { const s = game.village.spots.find((q) => q.id === 'shop'), c = Math.cos(s.yaw), n = Math.sin(s.yaw); place({ x: s.x + (n + c) * 1.2, z: s.z + (c - n) * 1.2, yaw: s.yaw + Math.PI + 0.95, sport: 'walk' }); hud.atShop(); };
   game.respawn = () => place(spawn);
   const goBack = () => {
+    if (tour.back()) return;
     const ago = sinceSpawn > 0.6 && rewind(player, world, Math.min(3, sinceSpawn - 0.1)); // never further back than the start of this run
     if (!ago) return game.respawn();
     if (player.sport !== game.sport.id) { game.sport = sportById(player.sport); hud.setSport(player.sport); }
@@ -251,7 +254,7 @@ async function run(host, params, game, data, need) {
     if (game.scripted || !game.sport || intro.own) return;
     const flying = !player.onGround && world.agl > 20 && ['wingsuit', 'superman', 'supersonic'].includes(game.sport.id);
     save('position', JSON.stringify({ x: +player.pos.x.toFixed(1), z: +player.pos.z.toFixed(1), yaw: +player.yaw.toFixed(3), sport: game.sport.id, alt: flying ? Math.round(player.pos.y) : undefined, speed: flying ? Math.round(Math.hypot(player.vel.x, player.vel.z)) : 0 }));
-    save('hour', photo.hour.toFixed(2)); save('snow', terrain.snowLine);
+    save('hour', photo.hour.toFixed(2)); save('snow', tour.snow ?? terrain.snowLine);
   };
 
   // --- events → feedback. This bus is also the hook for achievements, scoring or networking later.
@@ -305,7 +308,7 @@ async function run(host, params, game, data, need) {
     player.vis.sole = undefined; player.vis.squash = 1; world.carve = 0; sinceSpawn += dt;
     town.step(player, dt);
     if (!transit.step(player, inp, dt) && !village.step(player, inp, dt)) { game.sport.update(player, inp, dt, world); afterStep(player, world, dt); }
-    explore.step(player, dt, inp);
+    explore.step(player, dt, inp); tour.step(player, dt);
     if (wanted) { const id = wanted; wanted = null; game.setSport(id); }
     if (keepInside(world, player) && edgeT <= 0) { edgeT = 4; hud.toast('Edge of the map'); }
   };
@@ -335,7 +338,7 @@ async function run(host, params, game, data, need) {
     for (const k in hints) hints[k] = undefined;
     Object.assign(hints, cam, world.riding?.camera);
     hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
-    pov.hint(hints, player); chase.update(dt, view, look, hints, world); hero.camera(dt, view); pov.update(dt, view, world); views.glide(dt, view.pos);
+    pov.hint(hints, player); chase.update(dt, view, look, hints, world); hero.camera(dt, view); tour.camera(dt, view, camera); pov.update(dt, view, world); views.glide(dt, view.pos);
     village.seats.frame(dt, camera); // before the terrain chooses what to draw
   };
   // the film before the title: only on a fresh visit, with its own riders in `intro.place`
@@ -350,7 +353,7 @@ async function run(host, params, game, data, need) {
 
     if (resized) { resized = false; const dpr = window.devicePixelRatio || 1; if (Math.min(quality.ratio.max, dpr) !== resolution.max) resolution.setLimits(quality.ratio, dpr); applySize(); }
     else if (running && adaptive && resolution.sample(raw)) applySize();
-    if (running && game.settings.get('clock') && (clockT -= dt) <= 0) { clockT = 5; const h = sky.hour + 1 / 60; game.setHour(h > DUSK ? DAWN : h); }
+    if (running && !tour.on && game.settings.get('clock') && (clockT -= dt) <= 0) { clockT = 5; game.setHour(tour.tick(sky.hour)); }
     if (timeDir && (timeWait -= dt) <= 0) { timeWait = 0.12; game.setHour(clamp((wantHour ?? sky.hour) + timeDir * 0.15, DAWN, DUSK)); hud.toast(clockText(wantHour)); }
     if (wantHour != null) { applyHour(wantHour); wantHour = null; }
     if (mapStale > 0 && (mapStale -= dt) <= 0) { hud.buildMapImage(data, terrain); }
@@ -372,7 +375,7 @@ async function run(host, params, game, data, need) {
     terrain.update(camera); trees.update(camera.position, frustum, who.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); town.update(time, sky.hour, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, who, camera); weather.update(worldDt, time, view, camera);
     particles.update(worldDt, sky); fx.update(worldDt, who, place, sky, camera); hero.update(worldDt, who); sky.update(worldDt, who.pos, time, world.collision);
     if (intro.on && intro.loud) audio.update(dt, who, place, sky, camera, water.falls);
-    if (running) { explore.update(dt, view, camera); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); minimap.update(dt); }
+    if (running) { explore.update(dt, view, camera); tour.update(dt, player); audio.update(dt, player, world, sky, camera, water.falls); hud.update(dt); minimap.update(dt); }
     if (frame % 6 === 0) game.nearest = nearestPlace(player.pos.x, player.pos.z);
     // behind a menu nothing moves, and nobody is watching a window that is not in front: draw less and let the machine cool
     const lazy = !game.scripted ? (state === 'paused' && hud.sub !== 'shop' ? 0.066 : state !== 'playing' && state !== 'loading' && state !== 'intro' && !document.hasFocus() ? 0.12 : 0) : 0;
@@ -389,6 +392,7 @@ async function run(host, params, game, data, need) {
   applyHour(number(params.get('t') ?? load('hour'), DAWN, DUSK, PLACES[0].hour));
   const saved = !params.has('spawn') && !game.scripted && loadPosition(terrain.size, SPORTS.map((s) => s.id));
   if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn'));
+  if (!game.scripted) tour.prepare();
   if (SPORTS.some((s) => s.id === params.get('sport'))) game.setSport(params.get('sport'));
   views.enterTitle(view.pos, sky.sunDir); views.title(0); await built(0.02, 'Letting the light in', 'light');
 

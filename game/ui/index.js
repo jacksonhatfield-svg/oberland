@@ -61,7 +61,7 @@ export class Ui {
   /** One step back within the interface. False when there was nothing of its own to close, or the screen says `back = true`, so the game should act. */
   back() { if (!this.sub || this.sub === 'result' || this.screens[this.sub].back === true) return false; const [sub, from] = this.under.pop(); this.sub = sub; this._put(this.screens[sub || this.game.state] || null); if (this.screen?.root.contains(from)) from.focus({ preventScroll: true }); return true; }
   closeMap() { this.game.closeMap(); }
-  start() { if (!this.screens.title.again.hidden) this.game.travel(); this.game.play(); }
+  start() { this.game.run.start(); this.game.play(); }
   leave() { const g = this.game; this.setContinue(g.nearest?.name || `${metres(g.player.pos.y)} up`); g.toTitle(); }
   photo() { this.game.openPhoto(); }
   /** True while paper covers the whole picture and the valley need not be drawn. */

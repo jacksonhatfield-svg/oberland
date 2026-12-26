@@ -2,7 +2,7 @@
 // The first entry is where a new game starts, at the `hour` it names: tools/accept.mjs rides it hands-off and with two dozen kinds of carving.
 // `sign` moves the yellow signpost from its usual place beside an arriving rider, and names what is just round the corner.
 export const PLACES = [
-  { id: 'bietenhorn', name: 'Bietenhorn', x: 1312, z: 3878, sport: 'ski', speed: 2.5, yaw: 1.4, hour: 17.1, blurb: 'High shoulder facing the Eiger, the Mönch and the Jungfrau', sign: { x: 1303, z: 3893 } },
+  { id: 'bietenhorn', name: 'Bietenhorn', x: 1312, z: 3878, sport: 'ski', speed: 2.5, yaw: 1.4, hour: 17.1, run: true, blurb: 'Where the run to Lauterbrunnen begins, facing the Eiger', sign: { x: 1303, z: 3893 } },
   { id: 'below-birg', name: 'Below Birg', x: 1333, z: 4812, sport: 'ski', speed: 8, yaw: 1.12, blurb: 'Open snow, the longest flowing run' },
   { id: 'above-murren', name: 'Above Mürren', x: 2940, z: 5505, sport: 'ski', speed: 7, yaw: 1.57, blurb: 'Short runs into the village' },
   { id: 'birg', name: 'Birg', x: 700, z: 5440, sport: 'board', speed: 7, yaw: 2.2, blurb: '2,670 m, the long run down' },

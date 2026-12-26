@@ -10,7 +10,7 @@ const DEFAULTS = {
   shake: 100, // 0-100
   weather: 'clear', // 'clear', 'changing', 'snow' or 'fog'
   ghost: true, // your best run rides beside you on a timed line
-  clock: false, // true: the sun moves while you ride
+  clock: true, // the sun moves while you ride
   units: 'km/h', // or 'mph'
   plateSize: 'normal', // 'small', 'normal' or 'large'
   plates: true, // plates while riding
