@@ -15,6 +15,9 @@ const many = (n, what) => `${n} ${n === 1 ? what.slice(0, -1) : what}`;
 /** The artwork a deck wears, across a box from tail to tip. */
 function sheet(g, item, top, x, y, w, h) { if (item.style) STYLES[item.style](g, x, y, w, h, item.colours); else if (top) g.drawImage(top, x, y, w, h); }
 
+/** Under a drawing the colour is enough; the drawing says what it is. */
+const short = (name) => name.replace(/ (hoodie|shell|baggies|beanie|helmet)$/, '');
+
 export class Shop {
   constructor(ui) {
     this.ui = ui; this.back = true; // Esc goes straight back to the ride
@@ -44,8 +47,8 @@ export class Shop {
   /** A page of clothes: one row of cards for each kind. */
   _rail(parts) {
     const page = { parts: parts.map((id) => {
-      const part = PARTS.find((p) => p.id === id), name = el('span'), cards = part.items.map((item) => { const note = el('span', 'note'), b = pick('card', GARMENTS[id](item), el('b', '', item.name), note); this._piece(b, part, item, () => this.fitting.show(id)); return { item, b, note }; });
-      const box = el('div', 'cards', ...cards.map((c) => c.b)); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', part.name); return { part, name, cards, root: el('div', `rail ${id}`, el('h3', '', part.name), name, box) };
+      const part = PARTS.find((p) => p.id === id), name = el('span'), cards = part.items.map((item) => { const note = el('span', 'note'), b = pick('card', GARMENTS[id](item), el('b', '', short(item.name)), note); b.setAttribute('aria-label', item.name); this._piece(b, part, item, () => this.fitting.show(id)); return { item, b, note }; });
+      const box = el('div', 'cards', ...cards.map((c) => c.b)); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', part.name); box.style.setProperty('--n', cards.length); return { part, name, cards, root: el('div', `rail ${id}`, el('h3', '', part.name), name, box) };
     }) };
     page.root = el('div', 'shelf', ...page.parts.map((p) => p.root), el('div', 'foot-left', el('p', '', 'Pale pieces are earned. Point at one to see what is missing.'), el('p', 'soft', 'Everything else is free.'))); return page;
   }
