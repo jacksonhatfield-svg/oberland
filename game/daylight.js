@@ -4,7 +4,7 @@ import { addSky, skyIrradiance, transmittance, LUT_W, LUT_H } from './atmosphere
 
 const RAD = Math.PI / 180, LAT = 46.57 * RAD;
 export const SUN_POWER = 15; // sunlight above the atmosphere; everything else in the scene is relative to this
-const WHITE = [0.955, 1.0, 1.085]; // the eye takes high-altitude midday sun as nearly neutral
+const WHITE = [0.955, 1.0, 1.085], HIGH = [1.05, 1.0, 0.87]; // the eye takes high-altitude midday sun as nearly neutral; against blue shade it still looks warm, and with the sun high up it needs that help or snow turns grey
 export const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smoothstep = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -42,7 +42,7 @@ export function daylight(hour, out = { lut: new Float32Array(LUT_W * LUT_H * 4) 
   for (let i = 0; i < sky.length; i += 4) { sky[i] += 0.0062 * night; sky[i + 1] += 0.0098 * night; sky[i + 2] += 0.0185 * night; }
   skyIrradiance(sky, irr);
 
-  const useMoon = moonlit(alt), peak = lum(T), rgb = useMoon ? [0.60, 0.76, 1.0] : T.map((v, i) => lerp(v, peak, 0.16) * WHITE[i]), power = useMoon ? moon : SUN_POWER * boost;
+  const useMoon = moonlit(alt), peak = lum(T), rgb = useMoon ? [0.60, 0.76, 1.0] : T.map((v, i) => lerp(v, peak, 0.16) * WHITE[i] * lerp(1, HIGH[i], smoothstep(deg, 17, 32))), power = useMoon ? moon : SUN_POWER * boost;
   const ct = transmittance(6, Math.max(S.y, -0.03), [0, 0, 0]).map((v) => v * SUN_POWER * boost / Math.PI * smoothstep(deg, -5.5, 0.5)), cl = lum(ct), glow = [0.10, 0.13, 0.17];
   out.hour = hour; out.irr = irr; out.sun = rgb.map((v) => v * power); out.disc = T.map((v) => v * 260 * Math.min(boost, 2)); out.cloud = ct.map((v, i) => lerp(v, cl, 0.2) + moon * glow[i]);
   out.stars = smoothstep(-deg, 5, 11); out.night = night; out.day = smoothstep(alt, -0.10, 0.06); out.warm = 1 - smoothstep(alt, 0.0, 0.42); out.glow = out.warm * smoothstep(deg, -6, 0); out.up = Math.max(useMoon ? M.y : S.y, 0.02);

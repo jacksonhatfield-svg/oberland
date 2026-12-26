@@ -1,5 +1,5 @@
 // Follows a rider down the run and says what has happened. No drawing and no sound, so tools/run.mjs can play it in Node.
-import { BEATS, Course, EDGE, GLIDE, LAND, PULL, RIM, START, SUIT, hourAt } from './course.js';
+import { BEATS, Course, EDGE, GLIDE, LAND, PULL, RIM, START, SUIT } from './course.js';
 
 const WIDE = [[2200, 120], [Infinity, 60]]; // how far beside the line still counts as on it, by metres along it
 const LOST = 4, OFFER = 15, GIVE_UP = 55, REST = 12, LEAVE = 90, LONGEST = 1200, SHAKEN = 5, FLYING = 3; // seconds: off the line until an arrow shows the way, until R offers it, until the run ends by itself; standing still until R offers it, until it ends; how long after a crash coming to the ground is still that fall; in the air again for so long, it is forgotten
@@ -8,7 +8,7 @@ const BY_WAY = new Set(['ski', 'board', 'wingsuit', 'walk']);
 export class Tracker {
   /** `say(what, detail)`: 'start', 'beat', 'finish' or 'abort'. */
   constructor(say) { this.say = say; this.course = new Course(); this.on = false; this.reset(); }
-  reset() { this.time = this.out = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = this.fell = false; this.hurt = 99; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; this.hour = hourAt(0); }
+  reset() { this.time = this.out = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = this.fell = false; this.hurt = 99; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; }
   start(p) { this.reset(); this.on = true; this.y0 = p.pos.y; this.say('start', { height: Math.round(p.pos.y), length: Math.round(this.course.length) }); this._beat(0); }
   stop(why) { if (!this.on) return; this.on = this.offer = this.lost = false; this.say('abort', { why, time: this.time }); }
   _beat(i) { this.beat = i + 1; const { id, title } = BEATS[i]; this.say('beat', { id, title, n: i, time: this.time }); }
@@ -30,7 +30,6 @@ export class Tracker {
       this.way = Math.max(this.way, c.length + Math.max(0, RIM.z - z)); this.down = p.onGround && !hurt && !this.fell && y < 1000 ? this.down + dt : 0;
       if (this.down > 0.5 || (this.down > 0 && v < 2)) { this.on = false; return this.say('finish', { time: this.time - this.down, drop: Math.round(this.y0 - y), away: Math.round(Math.hypot(x - LAND.x, z - LAND.z)) }); }
     }
-    this.hour = Math.max(this.hour, hourAt(this.way));
     while (this.beat < BEATS.length) { const b = BEATS[this.beat]; if (b.s != null ? this.s >= b.s || this.flown : this.flown && z < b.z) this._beat(this.beat); else break; }
   }
   /** Where R puts back a rider who has left the line or come to rest: the last place on it, with some way on. */

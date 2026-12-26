@@ -101,7 +101,7 @@ class AerialPerspective extends Effect {
 class Grade extends Effect {
   constructor() {
     super('Grade', /* glsl */ `
-      uniform vec3 uShadow, uLight; uniform float uSat, uContrast; uniform vec4 uFrame; // the middle and the size of the picture, when it is less than the window
+      uniform vec3 uShadow, uLight; uniform float uSat, uContrast, uTop; uniform vec4 uFrame; // the middle and the size of the picture, when it is less than the window
       const mat3 IN = mat3(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859);
       const mat3 OUT = mat3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
       const mat3 TO2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956);
@@ -114,12 +114,12 @@ class Grade extends Effect {
         c = pow(max(c * mix(uShadow, uLight, smoothstep(0.0, 0.8, l)), vec3(0.0)), vec3(uContrast));
         l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSat), vec3(0.0));
         c = max(FROM2020 * pow(max(OUT * c, vec3(0.0)), vec3(2.2)) * 1.05, vec3(0.0));
-        c = min(c * (1.0 + 0.2 * smoothstep(0.32, 0.75, dot(c, vec3(0.2126, 0.7152, 0.0722)))), vec3(1.0)); // the film curve alone leaves sunlit snow grey: open up the top
+        c = min(c * (1.0 + uTop * smoothstep(0.32, 0.75, dot(c, vec3(0.2126, 0.7152, 0.0722)))), vec3(1.0)); // the film curve alone leaves sunlit snow grey: open up the top
         vec2 q = (uv - uFrame.xy) * uFrame.zw * vec2(1.0, 0.85); c *= 1.0 - smoothstep(0.12, 0.62, dot(q, q)) * 0.42;
         float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
         outputColor = vec4(max(c + n * (0.3 + sqrt(c)) / 200.0, 0.0), inputColor.a);
       }`, {
-      uniforms: new Map([['uShadow', new THREE.Uniform(new THREE.Color(1, 1, 1))], ['uLight', new THREE.Uniform(new THREE.Color(1, 1, 1))], ['uSat', new THREE.Uniform(1.22)], ['uContrast', new THREE.Uniform(1.30)], ['uFrame', new THREE.Uniform(new THREE.Vector4(0.5, 0.5, 1, 1))]]),
+      uniforms: new Map([['uShadow', new THREE.Uniform(new THREE.Color(1, 1, 1))], ['uLight', new THREE.Uniform(new THREE.Color(1, 1, 1))], ['uSat', new THREE.Uniform(1.22)], ['uContrast', new THREE.Uniform(1.30)], ['uTop', new THREE.Uniform(0.2)], ['uFrame', new THREE.Uniform(new THREE.Vector4(0.5, 0.5, 1, 1))]]),
     });
   }
 }
@@ -161,7 +161,7 @@ export class Post {
   frame(x, y, w, h) { this.grade.uniforms.get('uFrame').value.set(x, y, w, h); }
 
   setSky(sky) {
-    const u = this.aerial.uniforms, g = this.grade.uniforms, { day, warm } = sky, dusk = warm * day, night = 1 - day, h = sky.shown;
+    const u = this.aerial.uniforms, g = this.grade.uniforms, { day, warm } = sky, dusk = warm * day, night = 1 - day, h = sky.shown, noon = day * (1 - warm);
     u.get('uSun').value.copy(sky.lightDir);
     u.get('uGlow').value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * (day * 0.9 + 0.1));
     u.get('uDensity').value = 0.000020 + 0.000014 * dusk;
@@ -170,8 +170,9 @@ export class Post {
     const b = (a, c, d, e) => THREE.MathUtils.smoothstep(h, a, c) * (1 - THREE.MathUtils.smoothstep(h, d, e)); // mist rises before dawn, burns off by mid-morning, and gathers again at dusk
     u.get('uMist').value = (0.0016 * b(3, 5.5, 7.4, 9.4) + 0.00035 * b(18.4, 20, 23, 24.5)) * (1 - sky.cloud);
     const a = sky.uniforms.uCloudAmb.value, s = sky.uniforms.uCloudSun.value; u.get('uMistCol').value.setRGB(a.r * 1.3 + s.r * 0.12, a.g * 1.3 + s.g * 0.12, a.b * 1.3 + s.b * 0.12);
-    g.get('uShadow').value.setRGB(1 - 0.02 * dusk - 0.05 * night, 1 - 0.015 * night, 1 + 0.03 * dusk + 0.05 * night); g.get('uLight').value.setRGB(1.0 + 0.05 * dusk, 1.003 - 0.004 * dusk, 1.02 - 0.085 * dusk);
-    g.get('uSat').value = 1.22 + 0.16 * dusk - 0.12 * night;
+    // under a high sun: snow bright and a little warm, shade cool, and more between the two
+    g.get('uShadow').value.setRGB(1 - 0.02 * dusk - 0.05 * night - 0.015 * noon, 1 - 0.015 * night, 1 + 0.03 * dusk + 0.05 * night + 0.05 * noon); g.get('uLight').value.setRGB(1.0 + 0.05 * dusk + 0.010 * noon, 1.003 - 0.004 * dusk, 1.02 - 0.085 * dusk - 0.025 * noon);
+    g.get('uContrast').value = 1.30 + 0.08 * noon; g.get('uTop').value = 0.2 + 0.2 * noon; g.get('uSat').value = 1.22 + 0.16 * dusk - 0.12 * night;
   }
 
   setSize(w, h) { this.composer.setSize(w, h); }
