@@ -43,6 +43,7 @@ import { Life, loadLife } from './life.js';
 import { loadArt } from './art.js';
 import { Weather } from './weather.js';
 import { Intro } from './intro.js';
+import { Caves } from './caves/index.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
 const QUALITY = {
@@ -180,6 +181,7 @@ async function run(host, params, game, data, need) {
   const command = (name, down) => {
     if (name === 'cancel') { player.charge = 0; rHeld = -1; timeDir = 0; return; }
     if (name === 'padLost') return game.pause();
+    if (game.caves?.takes(name)) return; // underground, the valley's keys rest
     if (name === 'reset') { if (down && game.state === 'playing') rHeld = 0; else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
     if (name === 'timeFwd' || name === 'timeBack') { timeDir = down ? (name === 'timeFwd' ? 1 : -1) : 0; timeWait = 0; return; }
     if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing' && !village.viewKey(name === 'viewFirst', down)) pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
@@ -299,12 +301,15 @@ async function run(host, params, game, data, need) {
     post.setQuality(quality); sky.rebuildEnvironment(); post.setSky(sky); applySize(); events.emit('restored', {}); resolution.hold(3); hud.closeMessage();
   });
 
+  const caves = (game.caves = new Caves(game, { renderer, scene, camera, post, resolution, applySize }));
+
   // --- physics
   const step = (inp, dt) => {
     player.vis.sole = undefined; player.vis.squash = 1; world.carve = 0; sinceSpawn += dt;
     town.step(player, dt);
     if (!transit.step(player, inp, dt) && !village.step(player, inp, dt)) { game.sport.update(player, inp, dt, world); afterStep(player, world, dt); }
     explore.step(player, dt, inp);
+    caves.step(player, inp);
     if (wanted) { const id = wanted; wanted = null; game.setSport(id); }
     if (keepInside(world, player) && edgeT <= 0) { edgeT = 4; hud.toast('Edge of the map'); }
   };
@@ -349,6 +354,7 @@ async function run(host, params, game, data, need) {
 
     if (resized) { resized = false; const dpr = window.devicePixelRatio || 1; if (Math.min(quality.ratio.max, dpr) !== resolution.max) resolution.setLimits(quality.ratio, dpr); applySize(); }
     else if (running && adaptive && resolution.sample(raw)) applySize();
+    if (caves.frame(dt, raw, look, running)) { if (stats) { drawn.calls = renderer.info.render.calls; drawn.triangles = renderer.info.render.triangles; if (running) stats.frame(raw * 1000, performance.now() - now); stats.show(now); } return; } // a cave has the picture
     if (running && game.settings.get('clock') && (clockT -= dt) <= 0) { clockT = 5; const h = sky.hour + 1 / 60; game.setHour(h > DUSK ? DAWN : h); }
     if (timeDir && (timeWait -= dt) <= 0) { timeWait = 0.12; game.setHour(clamp((wantHour ?? sky.hour) + timeDir * 0.15, DAWN, DUSK)); hud.toast(clockText(wantHour)); }
     if (wantHour != null) { applyHour(wantHour); wantHour = null; }
