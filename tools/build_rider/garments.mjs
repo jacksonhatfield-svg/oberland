@@ -14,13 +14,14 @@ export function place(x, y, z, arm) {
   m.x *= s; d.x *= s; return { t, m, d };
 }
 /** The person the clothes come from wears them wide. Taken in before anything is sewn: sleeves follow the arm, the waist is narrower than the chest, so the build of the wearer is seen from six metres away. */
-const SLEEVES = [[-0.3, 0.135], [0, 0.118], [0.35, 0.096], [0.8, 0.086], [1, 0.088], [1.25, 0.08], [1.6, 0.066], [1.9, 0.05], [2.4, 0.045]];
+const SLEEVES = [[-0.3, 0.14], [0, 0.125], [0.35, 0.106], [0.8, 0.093], [1, 0.096], [1.25, 0.088], [1.6, 0.07], [1.9, 0.05], [2.4, 0.045]];
 const curve = (list, t) => { let i = 0; while (i < list.length - 2 && t > list[i + 1][0]) i++; const [a, b] = [list[i], list[i + 1]]; return mix(a[1], b[1], step(a[0], b[0], t)); };
 function tailor(m) {
   const { P, W } = m;
   for (let i = 0; i < P.length; i += 3) {
     const a = armness(W[i / 3]), y = P[i + 1];
     if (a > 0.02) { const { t, m: c } = place(P[i], y, P[i + 2], true), q = [P[i] - c.x, y - c.y, P[i + 2] - c.z], rad = Math.hypot(...q), cap = curve(SLEEVES, t), k = mix(1, (1 + (rad / cap) ** 4) ** -0.25, step(0.02, 0.7, a)); P[i] = c.x + q[0] * k; P[i + 1] = c.y + q[1] * k; P[i + 2] = c.z + q[2] * k; }
+    const pad = step(0.09, 0.19, Math.abs(P[i])) * step(0.3, 0.2, Math.abs(P[i])) * step(1.33, 1.43, P[i + 1]); P[i + 1] += 0.02 * pad; P[i] += Math.sign(P[i]) * 0.014 * pad; // square shoulders
     const b = 1 - step(0, 0.5, a), waist = step(1.3, 1.06, y) * b, hip = step(1.0, 0.88, y) * b; P[i] *= 1 - 0.13 * waist + 0.05 * hip; P[i + 2] = (P[i + 2] - 0.004) * (1 - 0.13 * waist + 0.03 * hip) + 0.004;
   }
   return m;
