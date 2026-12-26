@@ -189,8 +189,8 @@ export class GameAudio {
   land(impact = 5, snow = 1) {
     if (!this._ready() || this.t - this.lastThump < 0.12) return; this.lastThump = this.t;
     const k = clamp((impact - 1.5) / 14); if (k <= 0) return;
-    this._tone('sine', 92 + 20 * k, 36, 0.12 + 0.6 * k, 0.005, 0.16 + 0.16 * k, { echo: 0.25 * k });
-    this._burst('brown', 'lowpass', 520, 90, 0.25 + 0.8 * k, 0.004, 0.13 + 0.12 * k, { echo: 0.2 * k });
+    this._tone('sine', 88 + 20 * k, 31, 0.2 + 0.75 * k, 0.004, 0.2 + 0.22 * k, { echo: 0.25 * k });
+    this._burst('brown', 'lowpass', 480, 75, 0.32 + 0.85 * k, 0.004, 0.13 + 0.12 * k, { echo: 0.2 * k });
     this._burst('white', 'bandpass', snow > 0.35 ? 1900 : 800, 420, 0.06 + 0.24 * k, 0.01, 0.16 + 0.3 * k, { q: 0.5 });
   }
   crash(speed = 15, snow = 1) {
