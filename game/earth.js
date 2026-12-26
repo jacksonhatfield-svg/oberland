@@ -32,7 +32,7 @@ function design(s, step, ground) {
     const w = (half[k] = per(s.half, t.own[k])), nx = -t.tz[k], nz = t.tx[k], q = [-0.9, -0.45, 0, 0.45, 0.9].map((f) => ground(t.x[k] + nx * w * f, t.z[k] + nz * w * f)), lean = (0.9 * (q[4] - q[0]) + 0.45 * (q[3] - q[1])) / (2.025 * w); // least squares
     mid[k] = s.y ? per(s.y, t.own[k]) : (q[0] + q[1] + q[2] + q[3] + q[4]) / 5; tilt[k] = lean - clamp(lean * level, -0.85 * most / w, 0.85 * most / w); // on a steep traverse no more is levelled than the limits allow
   }
-  if (!s.y) mid = soften(mid, (s.smooth ?? 14) / t.gap); tilt = soften(tilt, (s.smooth ?? 14) / t.gap); if (s.bank != null) for (let k = 0; k < n; k++) tilt[k] = per(s.bank, t.own[k]);
+  if (!s.y) mid = soften(mid, (s.smooth ?? 14) / t.gap); else if (s.soft) mid = soften(mid, s.soft / t.gap); tilt = soften(tilt, (s.smooth ?? 14) / t.gap); if (s.bank != null) for (let k = 0; k < n; k++) tilt[k] = per(s.bank, t.own[k]);
   if (s.lift != null) for (let k = 0; k < n; k++) mid[k] += per(s.lift, t.own[k]);
   const fall = new Float32Array(n); for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1); fall[k] = (mid[b] - mid[a]) / ((b - a) * t.gap); }
   // the shoulder on either side grows with what there is to blend away at that edge, so that a bank never gets steeper than about 1 in 2, or than `steep` where a wall is wanted
@@ -141,8 +141,8 @@ function* shaping(data, layers) {
     for (const d of strips) for (let k = 0; k < d.n; k += 4) kept.mark(d.x[k], d.z[k], d.half[k] + d.reach + 24);
     for (const s of list) if (s.kind !== 'strip' && s.kind !== 'trees') if (s.line) { const t = trace(s.line, 0, 20); for (let k = 0; k < t.n; k++) kept.mark(t.x[k], t.z[k], 60); } else kept.mark(...s.at, s.length + s.width + 20);
     kept.settle(); rest(); yield; t0 = performance.now();
-    for (const thin of [false, true]) {
-      const some = strips.filter((d) => d.thin === thin); if (!some.length) continue; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (const set of new Set(strips.map((d) => d.s.set || 0))) for (const thin of [false, true]) {
+      const some = strips.filter((d) => d.thin === thin && (d.s.set || 0) === set); if (!some.length) continue; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       for (const d of some) for (let k = 0; k < d.n; k++) { const r = d.half[k] + d.reach; x0 = Math.min(x0, d.x[k] - r); z0 = Math.min(z0, d.z[k] - r); x1 = Math.max(x1, d.x[k] + r); z1 = Math.max(z1, d.z[k] + r); }
       const own = (d) => [d.s.cut ?? 3, d.s.fill ?? 3], first = own(some[0]), patch = new Patch(thin ? cell : big, thin ? n : m, x0, z0, x1, z1, some.every((d) => own(d).join() === first.join()) && first); for (const d of some) patch.lay(d, guard(d.s), thin ? null : open, !thin && d.s.run != null ? groom : null); rest(); yield; t0 = performance.now(); patch.settle(H, n, cell);
       if (thin) for (const d of some) { const c = d.s.clear ?? 2; if (c !== false) for (let k = 0; k < d.n; k++) clear(d.x[k], d.z[k], d.half[k] + c + OUT, (dx, dz) => d.half[k] + c - Math.sqrt(dx * dx + dz * dz)); }
