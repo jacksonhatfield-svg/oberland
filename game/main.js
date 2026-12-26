@@ -28,6 +28,7 @@ import { PhotoMode } from './photo.js';
 import { Photo } from './ui/photo.js';
 import { Particles } from './particles.js';
 import { GameAudio, makeNoise } from './audio.js';
+import { Music } from './music.js';
 import { Ui } from './ui/index.js';
 import { Minimap } from './ui/minimap.js';
 import { SPORTS, sportById, initWorld, afterStep, rewind } from './sports/index.js';
@@ -288,6 +289,7 @@ async function run(host, params, game, data, need) {
 
   // --- the window around the game
   const offs = [], listen = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };
+  const music = (game.music = new Music(game)); offs.push(() => music.dispose()); events.on('music', (t) => hud.toast(`${t.title} · ${t.by}`, 4200)); // the piece is named as it begins
   let resized = true, hadLock = false, rescue;
   listen(window, 'resize', () => { resized = true; });
   listen(document, 'pointerlockchange', () => { const has = document.pointerLockElement === canvas; if (hadLock && !has && game.state === 'playing') game.pause(); hadLock = has; });

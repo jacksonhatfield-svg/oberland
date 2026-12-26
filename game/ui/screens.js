@@ -1,4 +1,4 @@
-// The signpost screens: title, pause, sports, keys, the end of a line and messages. The map, the settings and photo mode have files of their own.
+// The signpost screens: title, pause, sports, credits, the end of a line and messages. The map, the settings, the controls and photo mode have files of their own.
 export { photoTips } from './photo.js';
 import { SPORTS } from '../sports/index.js';
 import { PLACES } from '../places.js';
@@ -6,9 +6,10 @@ import { pairById } from '../pairs.js';
 import { REGION } from './contours.js';
 import { titleView } from './layout.js';
 import { Sheet, drawScale } from './sheet/view.js';
-import { arm, cap, el, length, metres, namePlate, points, post } from './dom.js';
+import { arm, el, length, metres, namePlate, points, post } from './dom.js';
 import { onPost } from './hud.js';
 import { load } from '../settings.js';
+import { TRACKS } from '../music.js';
 
 const CREDIT = 'Terrain and buildings © swisstopo. Streams, roads and lifts © OpenStreetMap contributors.';
 const HOW = { walk: 'on foot', ski: 'on skis', board: 'on a snowboard', wingsuit: 'in a wingsuit', superman: 'flying', supersonic: 'flying', pogo: 'on a pogo stick' };
@@ -45,7 +46,7 @@ export class Pause {
   constructor(ui) {
     this.ui = ui; const canvas = Object.assign(el('canvas'), { ariaHidden: 'true' }), g = ui.game; this.plate = namePlate(); this.sheet = new Sheet(canvas, ui.store, { minor: () => 20, frame: false }); this.stats = el('div'); this.holder = el('div', 'inset', canvas);
     this.primary = arm('Resume', () => g.play(), { size: 'l', key: 'Esc', cls: 'primary' });
-    this.root = el('section', 'screen pause', post(this.plate, this.primary, arm('Map', () => g.openMap(), { key: 'M' }), arm('Stamps', () => ui.open('stamps'), { key: 'J' }), arm('Change sport', () => ui.open('sports')), (this.together = arm('Ride together', () => ui.open('together'))), arm('Start this run again', () => { g.respawn(); g.play(); }), arm('Settings', () => ui.open('settings')), arm('Take a photo', () => ui.photo(), { key: 'O' }), arm('Leave the valley', () => ui.leave(), { left: true, cls: 'leave' })),
+    this.root = el('section', 'screen pause', post(this.plate, this.primary, arm('Map', () => g.openMap(), { key: 'M' }), arm('Stamps', () => ui.open('stamps'), { key: 'J' }), arm('Change sport', () => ui.open('sports')), arm('Controls', () => ui.open('keys'), { key: 'H' }), (this.together = arm('Ride together', () => ui.open('together'))), arm('Start this run again', () => { g.respawn(); g.play(); }), arm('Settings', () => ui.open('settings')), arm('Take a photo', () => ui.photo(), { key: 'O' }), arm('Leave the valley', () => ui.leave(), { left: true, cls: 'leave' })),
       el('aside', 'side paper', this.holder, el('div', 'facts', el('h2', '', 'This run'), this.stats))); this.root.setAttribute('aria-label', 'Paused');
   }
   layout(m) { this.m = m; if (this.sheet.visible) this._size(); }
@@ -70,29 +71,6 @@ export class Sports {
   hide() {}
 }
 
-const KEYS = [
-  ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats, shops, start posts'], ['R', 'Rewind, hold to start again'], ['M', 'Map'], ['J', 'Stamps']]],
-  ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['F', 'Open the wingsuit'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q E', 'Barrel roll when you fly'], ['C', 'Backflip in the wingsuit, or down when you fly'], ['C W', 'Front flip in the wingsuit'], ['C A D', 'Barrel roll in the wingsuit']]],
-  ['Any time', [[`1 – ${SPORTS.length}`, 'Change sport'], ['8', 'Ski shop'], ['P', 'Through your own eyes'], ['K', 'Look back at yourself'], ['O', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off'], ['Esc', 'Pause']]],
-];
-/** The same page while a gamepad is in use, by the names of its keys; `labelKeys` turns them into buttons. */
-const PAD = [
-  ['Everywhere', [['W', 'Steer and lean'], ['Mouse', 'Look around'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats, shops, start posts'], ['R', 'Rewind, hold to start again']]],
-  ['In the air', [['W', 'Flip and spin'], ['E', 'Grab'], ['F', 'Open the wingsuit, or down when you fly'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q|LB E|RB', 'Barrel roll when you fly'], ['C', 'Backflip in the wingsuit'], ['C|B + left stick up', 'Front flip in the wingsuit'], ['C|B + left stick', 'Barrel roll in the wingsuit']]],
-  ['Any time', [['1|LB RB', 'Change sport'], ['P', 'Your own eyes'], ['K', 'Look back'], ['O', 'Photo'], ['M', 'Map'], ['Esc', 'Pause, stamps and ski shop']]],
-];
-const caps = (text) => (/^1 –/.test(text) ? [cap('1'), ' to ', cap(text.slice(4))] : text === '1|LB RB' ? [cap('1|LB'), cap('2|RB')] : text.split(' ').map(cap));
-const sheetOf = (cls, list) => el('div', `columns ${cls}`, ...list.map(([head, rows]) => el('div', '', el('h3', '', head), el('dl', 'table', ...rows.map(([k, does]) => el('div', '', el('dt', '', does), el('dd', '', ...caps(k))))))));
-export class Keys {
-  constructor(ui) {
-    this.primary = arm('Back', () => ui.back(), { key: 'Esc|B', left: true });
-    this.root = el('section', 'screen keys paper', el('div', 'framed', el('h2', '', 'Keys'), sheetOf('by-keys', KEYS), sheetOf('by-pad', PAD), this.primary)); this.root.setAttribute('aria-label', 'Keys');
-  }
-  layout() {}
-  show() { return this.primary; }
-  hide() {}
-}
-
 /** Who made what the game is built from, under which licence. */
 const MADE = [
   ['The valley', [
@@ -112,6 +90,7 @@ const MADE = [
     ['Next.js and React', '© 2025 Vercel, Inc. and © Meta Platforms, Inc. and affiliates, MIT licence', 'https://github.com/vercel/next.js/blob/canary/license.md'],
   ]],
 ];
+if (TRACKS.length) { MADE[1][0] = 'People, animals, letters and music'; MADE[1][1].push(...TRACKS.map((t) => [`${t.title}, music for the way down`, `${t.by}, ${t.licence}, from Freesound`, t.from])); }
 export class Credits {
   constructor(ui) {
     this.primary = arm('Back', () => ui.back(), { key: 'Esc|B', left: true }); const entry = ([what, who, href]) => { const a = el('a', '', what); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return el('li', '', a, el('p', '', who)); };

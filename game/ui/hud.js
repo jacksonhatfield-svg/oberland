@@ -103,7 +103,7 @@ export class Hud {
     const { pad } = this.game.input, text = want ? want.text || want[1] : null, to = want?.to, note = !want ? '' : to ? this._toward(to) : this._worded(want.note ?? want[2] ?? '', pad); if (want && text === this.saying) put(this.promptNote, note);
     if (text !== this.saying) { // a wish has to last a moment before it is shown, and then stays long enough to read
       this.askT = (this.asked === text ? this.askT : 0) + dt; this.asked = text; this.promptT -= dt; if (this.askT < 0.12 || (this.promptT > 0 && !want)) return;
-      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, text); put(this.promptNote, note); flag(this.prompt, 'toward', !!to); this.promptKey.replaceChildren(...(to ? [] : [cap(want.key || want[0]), want.key2 ? cap(want.key2) : ''])); labelKeys(this.prompt, pad); }
+      this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, text); put(this.promptNote, note); flag(this.prompt, 'toward', !!to); flag(this.prompt, 'lesson', !to && typeof want.when === 'function'); this.promptKey.replaceChildren(...(to ? [] : [cap(want.key || want[0]), want.key2 ? cap(want.key2) : ''])); labelKeys(this.prompt, pad); }
       flag(this.prompt, 'on', !!want);
     } else { this.asked = text; this.askT = 0; this.promptT -= dt; }
   }

@@ -14,12 +14,12 @@ const GEAR = {
   supersonic: '<path d="M39 20C30 15.500 22 9.500 15 1.500M39 20C30 24.500 22 30.500 15 38.500" class="wire air"/><path d="M38 19.300v1.400l-12.500 1.900c-1.800 3-4.700 4.300-8.700 4.400L9 26.800.8 28.600l-.5-2 7.200-3.400L.6 21.400l.3-2.100 9.300.8 7-3.300c2-.9 3.700-.8 5.300.300l1.300.900z"/><circle cx="24.300" cy="15.200" r="2.900"/>',
   pogo: '<path d="M10 5h20v3.4h-8.2V22H27v3.4h-5.2v1.4h-3.6v-1.4H13V22h5.2V8.4H10z"/><path d="M15.5 28.5l9 1.7-9 1.9 9 1.9" class="wire"/><path d="M18.2 34.5h3.6V39h-3.6z"/>',
 };
-function gear(id) { const t = document.createElement('template'); t.innerHTML = `<svg class="gear" viewBox="0 0 40 40" aria-hidden="true">${GEAR[id] || ''}</svg>`; return t.content.firstChild; }
+export function gear(id) { const t = document.createElement('template'); t.innerHTML = `<svg class="gear" viewBox="0 0 40 40" aria-hidden="true">${GEAR[id] || ''}</svg>`; return t.content.firstChild; }
 
 const PAD = { Esc: 'Menu', Space: 'A', Enter: 'A', Shift: 'RT', Q: 'LT', E: 'X', C: 'B', F: 'B', R: 'View', M: 'Y', O: 'RS press', P: 'D-pad up', K: 'D-pad down', W: 'LS', S: 'LS', A: 'LS', D: 'LS', Mouse: 'RS', Click: 'RS' };
 const SONY = { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', 'LB RB': 'L1 R1', LT: 'L2', RT: 'R2', LS: 'L', RS: 'R', 'RS press': 'R3', Menu: 'Options', View: 'Create' };
 /** What a gamepad calls `key`, or '' when it has no button for it. `pad` is false, 'pad' or 'sony'. */
-const called = (b, pad) => (pad === 'sony' ? SONY[b] || b : b), button = (key, pad) => called(PAD[key] || '', pad);
+export const called = (b, pad) => (pad === 'sony' ? SONY[b] || b : b); const button = (key, pad) => called(PAD[key] || '', pad);
 /** A key cap. It names the gamepad button instead while one is in use: see `labelKeys`. 'Q|LB' gives a button of its own. */
 export function cap(key) { const [text, pad] = key.split('|'), k = el('kbd', 'cap', text); k.dataset.key = text; if (pad != null) k.dataset.pad = pad; return k; }
 export function labelKeys(root, pad) {
