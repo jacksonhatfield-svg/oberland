@@ -55,7 +55,7 @@ Up to sixteen riders share the valley in a room. **Ride together**, on the title
 starts a new one; `?room=eiger-42` in the address joins straight away, and the page offers that link to copy. Riders near you are
 drawn in full, in their own clothes; everyone has a name over their head, a dot on the minimap and a pin on the map, and **Go to** puts you beside them
 doing what they do. The room has one time of day, one weather and one snow line: whoever changes them changes them for everyone.
-The run can be ridden in a room like anything else, in the room's light and snow; its own morning and its lower snow line are for riding alone.
+The run can be ridden in a room like anything else, in the room's light and snow; its own hour and its lower snow line are for riding alone.
 
 It needs the room server in `server/`, which runs on Cloudflare's free plan: `server/README.md` has the steps. The site learns its
 address from `OBERLAND_ROOMS` at build time, and shows nothing about rooms without it. To try it alone, `node tools/company.mjs <server> <room> 6`
