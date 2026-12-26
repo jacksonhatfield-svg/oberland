@@ -95,11 +95,12 @@ game/
   weather.js          snow, fog and wind; daylight.js and lightmaps.js move the light with the clock
   audio.js            sounds, and soundscape.js for the villages, lifts and animals
   ui/                 loading sheet, title, map, minimap, stamp book, shop, result and settings; hud.js is the plates in play
+  run.js, run/        the run that Start begins: its line, moments and hours, what marks the way, cues
   camera.js, input.js, places.js
 tools/                data pipeline (Python) and scripted play-tests (Playwright);
                       tools/accept.mjs checks the handling in plain Node, lines.mjs rides the timed
                       lines (`people` sets the medals), transit.mjs rides every lift and train,
-                      hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma
+                      run.mjs takes riders of several kinds down the run, hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma
 ```
 
 ### Extending it

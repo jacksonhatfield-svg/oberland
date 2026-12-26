@@ -204,7 +204,7 @@ export class SkySystem {
     if (jumped || this._tick++ % 12 === 0) {
       const t = this.terrain, y = t.height(focus.x, focus.z), low = 1 - smoothstep(focus.y - y, 60, 500), head = this._x.copy(focus).setY(focus.y + 1.8), shade = solid && focus.y - y < 40 ? 1 - solid.segment(head, this._y.copy(head).addScaledVector(this.lightDir, 70), 0.1) : 0, open = this.cloud, sun = lerp(t.lit(focus, this.lightDir) * (shade > 0 ? 0.25 : 1), 1, open), snow = t.snowAt(focus.x, focus.z, y);
       const gx = (t.height(focus.x + 4, focus.z) - t.height(focus.x - 4, focus.z)) / 8, gz = (t.height(focus.x, focus.z + 4) - t.height(focus.x, focus.z - 4)) / 8, d = this.lightDir, glare = sun * (1 - open) * smoothstep((d.y - gx * d.x - gz * d.z) / Math.hypot(gx, 1, gz), 0.15, 0.7); // snow only dazzles where it faces the light
-      this._target = lerp(1, lerp(1.7 + 0.9 * this.warm * (1 - snow), 1, sun), low) * lerp(lerp(1, 0.93, low), lerp(0.92 - 0.14 * this.warm, 0.8, glare), snow);
+      this._target = lerp(1, lerp(1.7 + 0.9 * this.warm * (1 - snow), 1, sun), low) * lerp(lerp(1, 0.93, low), lerp(0.92 - 0.14 * this.warm, 0.68, glare), snow);
     }
     this.adapt += (this._target - this.adapt) * (jumped ? 1 : 1 - Math.exp(-dt * 1.3));
     // keep the shadow box around the player, moving in whole texels across the light's own plane so edges do not crawl

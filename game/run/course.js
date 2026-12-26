@@ -2,7 +2,7 @@
 // (tools/run.mjs) all read the same line. Metres, x east and z south; yaw 0 is south and 1.57 east; speeds in m/s.
 import { trace } from '../earth/trace.js';
 
-export const START = { x: 1420, z: 3822, yaw: 1.55, sport: 'ski', speed: 5 }, SNOW = 1450; // the snow lies lower than elsewhere, so that the wall is white to its rim
+export const START = { x: 1420, z: 3822, yaw: 1.55, sport: 'ski', speed: 5 }, SNOW = 1350; // the snow lies lower than elsewhere, so that the wall is white to its rim
 export const LAND = { x: 4430, z: 2425, r: 90 }, RIM = { x: 4006, z: 3967 };
 /** [x, z, the speed a good rider has there]. */
 export const LINE = [

@@ -48,5 +48,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   ok('nobody is thrown against something on the way to the rim', walls.length <= 2, `${walls.length} of ${crowd.length} rides hit something, ${hard.length} came down hard: ${walls.map((f) => `${f.kind} ${f.at[0] | 0},${f.at[2] | 0}`).join('; ')}`);
   ok('every moment is told once, in order, then the finish', beats.join() === BEATS.map((b) => b.id).join() && good.heard[0].what === 'start' && good.heard.at(-1).what === 'finish', good.heard.at(-1).what + ' ' + beats.length);
   ok('the light only ever moves on, and slowly', good.hours.every((h, i) => !i || h >= good.hours[i - 1]) && Math.max(...good.hours.map((h, i) => (i < 360 ? 0 : h - good.hours[i - 360]))) < 0.2, `${good.hours[0]} to ${good.hours.at(-1).toFixed(2)}, at most ${(60 * Math.max(...good.hours.map((h, i) => (i < 360 ? 0 : h - good.hours[i - 360])))).toFixed(0)} minutes in 3 s`);
+  { // away from the line, and standing still: an arrow, then R, then the run ends by itself
+    const told = (move) => { const heard = [], t = new Tracker((what, more) => heard.push({ what, ...more })), p = { pos: { x: START.x, y: 2632, z: START.z }, vel: { length: () => move ? 10 : 0 }, onGround: true, stun: 0 }; let arrow = 0, offer = 0, over = 0; t.start(p); for (let i = 0; i < 120 * 130 && !over; i++) { if (move) p.pos.z -= 10 / 120; t.step(p, 1 / 120, 'ski'); if (t.lost) arrow ||= i / 120; if (t.offer) offer ||= i / 120; if (!t.on) over = i / 120; } return [arrow, offer, over, heard.at(-1).what, heard.at(-1).why]; };
+    const away = told(true), rest = told(false); ok('off the line there is an arrow, then R, then an end', away[0] > 0 && away[1] > away[0] && away[2] > away[1] && away[3] === 'abort' && away[4] === 'elsewhere', away.join(' ')); ok('the same standing still, without the arrow', !rest[0] && rest[1] > 0 && rest[2] > rest[1] && rest[4] === 'rest', rest.join(' '));
+  }
   process.exit(failed ? 1 : 0);
 }
