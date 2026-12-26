@@ -147,7 +147,7 @@ function* shaping(data, layers) {
       const own = (d) => [d.s.cut ?? 3, d.s.fill ?? 3], first = own(some[0]), patch = new Patch(thin ? cell : big, thin ? n : m, x0, z0, x1, z1, some.every((d) => own(d).join() === first.join()) && first); for (const d of some) patch.lay(d, guard(d.s), thin ? null : open, !thin && d.s.run != null ? groom : null); rest(); yield; t0 = performance.now(); patch.settle(H, n, cell);
       if (thin) for (const d of some) { const c = d.s.clear ?? 2; if (c !== false) for (let k = 0; k < d.n; k++) clear(d.x[k], d.z[k], d.half[k] + c + OUT, (dx, dz) => d.half[k] + c - Math.sqrt(dx * dx + dz * dz)); }
     }
-    for (const s of list) if (s.kind === 'trees') rows.push(s); else if (s.kind === 'drift') drift(s); else if (s.kind !== 'strip') (s.line ? trough : feature)(s);
+    for (const s of list) if (s.kind === 'trees') rows.push(s); else if (s.kind === 'open') { const t = trace(s.line, 6, 6), r = s.half; for (let k = 0; k < t.n; k++) clear(t.x[k], t.z[k], r + OUT, (dx, dz) => r - Math.sqrt(dx * dx + dz * dz)); } else if (s.kind === 'drift') drift(s); else if (s.kind !== 'strip') (s.line ? trough : feature)(s);
     rest(); yield; t0 = performance.now();
   }
 
