@@ -52,3 +52,37 @@ export class Air {
   }
   dispose() { this.geometry.dispose(); this.material.dispose(); }
 }
+
+/**
+ * Eyes. Far down a passage, when the beam passes over the right place, two points of light give it back: for a second or two,
+ * at a distance where nothing can be made out, and never again from close to. `site.eyes` lists where: { in, s, u, up }.
+ * Whatever they belong to is not drawn, because there is nothing there.
+ */
+export class Eyes {
+  constructor(cave) {
+    this.spots = (cave.site.eyes || []).map((e, i) => { const pass = cave.by[e.in] || cave.main, p = pass.point(e.s, e.u || 0, e.up ?? 0.5), q = pass.at(e.s); return { pass, at: new THREE.Vector3(p[0], p[1], p[2]), right: new THREE.Vector3(q.R[0], q.R[1], q.R[2]), on: 0, wait: 8 + i * 5, shown: 0, near: e.near ?? 7, far: e.far ?? 34 }; });
+    const n = Math.max(1, this.spots.length) * 2; this.pos = new Float32Array(n * 3); this.lit = new Float32Array(n); this.seed = 7;
+    const g = (this.geometry = new THREE.BufferGeometry()); g.setAttribute('position', (this.aPos = new THREE.BufferAttribute(this.pos, 3))); g.setAttribute('aLit', (this.aLit = new THREE.BufferAttribute(this.lit, 1)));
+    this.material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uPx: { value: 800 }, uOpen: { value: 1 } },
+      vertexShader: 'attribute float aLit; uniform float uPx; varying float vLit; void main() { vLit = aLit; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(0.016 * uPx / max(-mv.z, 0.5), 1.6, 5.0); gl_Position = projectionMatrix * mv; }',
+      // as bright on the screen whatever the eye has opened to: they are seen, not lit
+      fragmentShader: 'uniform float uOpen; varying float vLit; void main() { vec2 q = gl_PointCoord - 0.5; float r = 1.0 - smoothstep(0.0, 0.25, dot(q, q)); gl_FragColor = vec4(vec3(0.5, 0.95, 0.62) * vLit * r * 0.55 / uOpen, 1.0); }',
+    });
+    this.points = new THREE.Points(g, this.material); this.points.frustumCulled = false; this.points.renderOrder = 6; this.dir = new THREE.Vector3(); this.to = new THREE.Vector3();
+  }
+  _rnd() { return ((this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0) / 4294967296); }
+  /** `state`: { dread, lamp (0..1), speed, passage, open (the picture's exposure) }. Returns true in the frame a pair first shows. */
+  update(dt, camera, height, state) {
+    this.material.uniforms.uPx.value = height / (2 * Math.tan(camera.fov * Math.PI / 360)); this.material.uniforms.uOpen.value = Math.max(state.open, 0.05); camera.getWorldDirection(this.dir); let seen = false;
+    this.spots.forEach((e, i) => {
+      const d = this.to.copy(e.at).sub(camera.position).length(), facing = this.to.normalize().dot(this.dir), ok = e.pass === state.passage && d > e.near && d < e.far && state.lamp > 0.8 && state.dread > 0.3;
+      if (e.on > 0) { e.on -= dt; e.shown += dt; if (!ok || d < e.near + 2) e.on = Math.min(e.on, 0.12); } // the nearer one comes, the sooner they are gone
+      else if ((e.wait -= dt) <= 0 && ok && facing > 0.93 && this._rnd() < dt * 0.5 * state.dread) { e.on = 0.9 + this._rnd() * 1.8; e.shown = 0; e.wait = 50 + this._rnd() * 70; seen = true; }
+      const blink = e.on > 0 && Math.abs(e.shown - 0.7) < 0.07 ? 0 : 1, a = e.on > 0 ? Math.min(1, e.shown * 6, e.on * 8) * blink : 0, k = i * 6;
+      for (let j = 0; j < 2; j++) { const o = (j ? 0.034 : -0.034); this.pos[k + j * 3] = e.at.x + e.right.x * o; this.pos[k + j * 3 + 1] = e.at.y; this.pos[k + j * 3 + 2] = e.at.z + e.right.z * o; this.lit[i * 2 + j] = a; }
+    });
+    this.aPos.needsUpdate = true; this.aLit.needsUpdate = true; return seen;
+  }
+  dispose() { this.geometry.dispose(); this.material.dispose(); }
+}

@@ -1,7 +1,7 @@
 // The rock: a skin lofted round each passage from the same sections the body is measured against, pushed outward (never
 // inward) into pockets, ledges and scallops, and a wet limestone surface lit by nothing but the lamp on the helmet.
 import * as THREE from 'three';
-import { radius } from './passage.js';
+import { reach } from './passage.js';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (t) => t * t * (3 - 2 * t), step01 = (a, b, v) => smooth(clamp((v - a) / (b - a), 0, 1));
 
@@ -17,39 +17,75 @@ const fbm = (x, y, z, o = 4) => { let s = 0, a = 0.5; for (let i = 0; i < o; i++
  * How far the rock stands back from the clear section at a point, in metres: always zero or more, so nothing drawn can be
  * nearer than the body was told. Big hollows, then beds of limestone that break back in ledges, then lumps.
  */
-export function relief(x, y, z, size, rough, down) {
-  const s = clamp(size * 0.5, 0.05, 1.3) * rough, k = 1 / clamp(size, 0.35, 2.5);
+export function relief(x, y, z, size, rough, down, mud = 0) {
+  const s = clamp(size * 0.5, 0.05, 1.3) * rough, k = 1 / clamp(size, 0.35, 2.5), floor = step01(0.5, 0.92, down), soft = down * step01(0.2, 0.7, mud);
   const hollow = Math.max(0, fbm(x * 0.9 * k + 11, y * 0.9 * k, z * 0.9 * k + 5, 3) - 0.32) * 2.2;
   // beds dip gently and run true, as limestone does
   const bed = (y + 0.11 * x - 0.06 * z) / (0.16 + 0.32 * clamp(size, 0.3, 2)) + (fbm(x * 0.3, y * 0.2, z * 0.3, 2) - 0.5) * 0.6, f = bed - Math.floor(bed), ledge = step01(0.0, 0.3, f) * (1 - step01(0.45, 1, f)) * (0.35 + 0.65 * noise(x * 0.7, Math.floor(bed) * 3.1, z * 0.7));
   const lump = fbm(x * 4.2 * k, y * 4.2 * k, z * 4.2 * k, 3);
-  return s * hollow * 0.55 + Math.min(s, 0.45) * (ledge * 0.32 * (1 - down * 0.8) + lump * 0.24 * (1 - down * 0.5)); // only the broad hollows grow with the passage: a steep face needs more points than a big room has
+  // only the broad hollows grow with the passage: a steep face needs more points than a big room has. Underfoot the rock keeps
+  // close to the section, since that is the floor the body is carried along.
+  return s * hollow * 0.55 * (1 - 0.93 * floor) + Math.min(s, 0.45) * (ledge * 0.32 * (1 - Math.max(soft * 0.8, floor * 0.9)) + lump * 0.24 * (1 - Math.max(soft * 0.5, floor * 0.6)));
+}
+
+/**
+ * A point on the drawn rock of a passage: at distance `s`, in the direction `th` round the section (0 to the right, a quarter
+ * turn up to the roof, minus a quarter turn down to the floor). The same sum the mesh is made from.
+ */
+export function wallPoint(pass, s, th, out = [0, 0, 0], q = {}) {
+  const a = pass.at(s, q), hh = a.h / 2, ct = Math.cos(th), st = Math.sin(th), cr = Math.cos(a.roll), sr = Math.sin(a.roll), rad = reach(a, ct, st), lx = ct * cr - st * sr, ly = ct * sr + st * cr;
+  const dx = a.R[0] * lx + a.U[0] * ly, dy = a.R[1] * lx + a.U[1] * ly, dz = a.R[2] * lx + a.U[2] * ly, x = a.pos[0] + a.U[0] * hh + dx * rad, y = a.pos[1] + a.U[1] * hh + dy * rad, z = a.pos[2] + a.U[2] * hh + dz * rad;
+  const d = relief(x, y, z, Math.min(a.w, a.h), a.rough, clamp(-st, 0, 1), a.mud);
+  out[0] = x + dx * d; out[1] = y + dy * d; out[2] = z + dz * d; return out;
+}
+/** The drawn floor `u` metres to the right of the thread at `s`: where a thing put down there would rest. */
+export function floorPoint(pass, s, u, out = [0, 0, 0], q = {}) {
+  const a = pass.at(s, q), hw = a.w / 2, x = clamp(u / hw, -0.96, 0.96); let th = -Math.PI / 2 + x * 0.9; // find the direction whose point lies `u` to the side
+  for (let i = 0; i < 6; i++) { const ct = Math.cos(th), st = Math.sin(th), got = ct * reach(a, ct, st); th += clamp((u - got) / Math.max(hw, 0.2), -0.3, 0.3) * 0.9; th = clamp(th, -Math.PI + 0.05, -0.05); }
+  return wallPoint(pass, s, th, out, q);
+}
+
+/**
+ * Whether a point is in the open air of a passage as it is drawn (its section, plus however far the rock stands back there).
+ * Where two passages meet, the rock of each is left out wherever it would hang in the air of the other.
+ */
+function inAir(pass, x, y, z, q) {
+  const s = pass.nearest(x, y, z); if (s <= 0.01 || s >= pass.len - 0.01) return false;
+  const a = pass.at(s, q), hh = a.h / 2, vx = x - (a.pos[0] + a.U[0] * hh), vy = y - (a.pos[1] + a.U[1] * hh), vz = z - (a.pos[2] + a.U[2] * hh);
+  if (Math.abs(vx * a.T[0] + vy * a.T[1] + vz * a.T[2]) > 0.5) return false;
+  const lx = vx * a.R[0] + vy * a.R[1] + vz * a.R[2], ly = vx * a.U[0] + vy * a.U[1] + vz * a.U[2], cr = Math.cos(a.roll), sr = Math.sin(a.roll), ux = lx * cr + ly * sr, uy = -lx * sr + ly * cr, r = Math.hypot(ux, uy) || 1e-6, ct = ux / r, st = uy / r, rad = reach(a, ct, st);
+  if (r > rad + 1.6) return false; if (r < rad - 0.02) return true;
+  const k = rad / r, bx = a.pos[0] + a.U[0] * hh + vx * k, by = a.pos[1] + a.U[1] * hh + vy * k, bz = a.pos[2] + a.U[2] * hh + vz * k;
+  return r < rad + relief(bx, by, bz, Math.min(a.w, a.h), a.rough, clamp(-st, 0, 1), a.mud) - 0.03;
 }
 
 /**
  * Lofts every passage into meshes of a few metres each. Returns { group, triangles }.
  * Per vertex: position, normal, and aRock = (how open to light, mud, wet, half the smaller dimension of the passage there),
- * aDay = how much daylight from the mouth reaches it.
+ * aDay = how much daylight from a mouth reaches it. A passage may ask for more points round it (`around`) than the rest.
  */
-export function buildRock(cave, material, { around = 72 } = {}) {
-  const group = new THREE.Group(); let triangles = 0; const q = {}, day = cave.site.daylight || { s: 0, reach: 5 }, cols = around + 1;
+export function buildRock(cave, material, { around: usual = 72 } = {}) {
+  const group = new THREE.Group(); let triangles = 0; const q = {}, q2 = {}, days = cave.site.daylight || [{ s: 0, reach: 5 }];
   for (const pass of cave.passages) {
+    const around = Math.round(usual * (pass.def.around || 1)), cols = around + 1, mine = days.filter((d) => (d.in || cave.main.id) === pass.id);
+    const others = cave.links.filter((l) => l.from === pass || l.to === pass).map((l) => ({ pass: l.from === pass ? l.to : l.from, at: l.from === pass ? l.s : l.end ? 0 : l.enter, far: (l.end ? 4 : 2.5) + Math.max(l.to.at(l.enter, q2).w, l.to.at(l.enter, q2).h) }));
     // rings closer together where the passage is small, since that is where the rock is a hand's width from the lens
-    const rings = []; for (let s = 0; s < pass.len;) { rings.push(s); const a = pass.at(s, q); s += clamp((a.w + a.h) * 2.6 / around, 0.02, 0.4); } rings.push(pass.len); // as fine along the passage as round it
-    const n = rings.length, pos = new Float32Array(n * cols * 3), rock = new Float32Array(n * cols * 4), light = new Float32Array(n * cols);
+    const rings = []; for (let s = 0; s < pass.len;) { rings.push(s); const a = pass.at(s, q); s += clamp((a.w + a.h) * 2.6 / around, 0.02, 0.6); } rings.push(pass.len); // as fine along the passage as round it
+    const n = rings.length, pos = new Float32Array(n * cols * 3), rock = new Float32Array(n * cols * 4), light = new Float32Array(n * cols), gone = new Uint8Array(n * cols);
     for (let r = 0; r < n; r++) {
-      const s = rings[r], a = pass.at(s, q), hw = a.w / 2, hh = a.h / 2, cr = Math.cos(a.roll), sr = Math.sin(a.roll), size = Math.min(a.w, a.h), deep = clamp(size * 0.5, 0.05, 1.3) * a.rough + 1e-3;
-      const bx = a.pos[0] + a.U[0] * hh, by = a.pos[1] + a.U[1] * hh, bz = a.pos[2] + a.U[2] * hh;
+      const s = rings[r], a = pass.at(s, q), hh = a.h / 2, cr = Math.cos(a.roll), sr = Math.sin(a.roll), size = Math.min(a.w, a.h), near = others.filter((o) => Math.abs(s - o.at) < o.far);
+      const bx = a.pos[0] + a.U[0] * hh, by = a.pos[1] + a.U[1] * hh, bz = a.pos[2] + a.U[2] * hh; let day = 0; for (const d of mine) day = Math.max(day, Math.exp(-Math.abs(s - d.s) / d.reach));
       for (let c = 0; c < cols; c++) {
-        const th = (c % around) / around * TAU, ct = Math.cos(th), st = Math.sin(th), rad = radius(hw, hh, a.n, ct, st), down = clamp(-st, 0, 1);
+        const th = (c % around) / around * TAU, ct = Math.cos(th), st = Math.sin(th), rad = reach(a, ct, st), down = clamp(-st, 0, 1);
         const lx = ct * cr - st * sr, ly = ct * sr + st * cr; // rolled, about the middle of the section
         const dx = a.R[0] * lx + a.U[0] * ly, dy = a.R[1] * lx + a.U[1] * ly, dz = a.R[2] * lx + a.U[2] * ly;
-        const x0 = bx + dx * rad, y0 = by + dy * rad, z0 = bz + dz * rad, d = relief(x0, y0, z0, size, a.rough, down * step01(0.2, 0.7, a.mud)), i = r * cols + c;
+        const x0 = bx + dx * rad, y0 = by + dy * rad, z0 = bz + dz * rad, d = relief(x0, y0, z0, size, a.rough, down, a.mud), i = r * cols + c;
         pos[i * 3] = x0 + dx * d; pos[i * 3 + 1] = y0 + dy * d; pos[i * 3 + 2] = z0 + dz * d;
         // aRock: deep pockets are dark (a dimple is not), then mud, wetness and the size of the passage
         const mud = clamp(a.mud * (step01(-0.15, -0.75, st) * 1.25 + 0.12) + (fbm(x0 * 1.7, y0 * 1.7, z0 * 1.7, 2) - 0.5) * 0.5 * a.mud, 0, 1);
         rock[i * 4] = clamp(1 - d / 0.3, 0.2, 1); rock[i * 4 + 1] = mud; rock[i * 4 + 2] = a.wet; rock[i * 4 + 3] = size / 2;
-        light[i] = Math.exp(-Math.max(0, s - day.s) / day.reach);
+        light[i] = day;
+        for (const o of near) if (inAir(o.pass, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], q2)) { gone[i] = 1; break; }
       }
     }
     // normals for the whole skin at once, so that neither the seam of a ring nor the join between two meshes shows as a crease
@@ -59,6 +95,7 @@ export function buildRock(cave, material, { around = 72 } = {}) {
     const nor = whole.attributes.normal.array;
     for (let r = 0; r < n; r++) { const a = r * cols * 3, b = (r * cols + around) * 3; for (let k = 0; k < 3; k++) nor[a + k] = nor[b + k] = nor[a + k] + nor[b + k]; }
     whole.normalizeNormals(); whole.dispose();
+    for (let k = 0; k < all.length; k += 3) if (gone[all[k]] && gone[all[k + 1]] && gone[all[k + 2]]) all[k + 1] = all[k + 2] = all[k]; // where another passage opens through this one, there is no rock
     const per = Math.max(8, Math.round(n / Math.max(1, pass.len / 6))); // rings to a mesh: about six metres, so what is behind or round the corner is not drawn
     for (let from = 0; from < n - 1; from += per) {
       const to = Math.min(n - 1, from + per), a = from * cols, b = (to + 1) * cols, g = new THREE.BufferGeometry();
@@ -77,16 +114,16 @@ export function buildRock(cave, material, { around = 72 } = {}) {
  * is, and drawn with the same rock. The body walks round them (body.js keeps clear of the same list).
  */
 export function buildBlocks(cave, material) {
-  const list = cave.site.blocks || [], pass = cave.main, q = {}, day = cave.site.daylight || { s: 0, reach: 5 }; if (!list.length) return null;
+  const list = cave.site.blocks || [], q = {}, days = cave.site.daylight || [{ s: 0, reach: 5 }]; if (!list.length) return null;
   // an octahedron split twice: few enough faces that each one shows
   let tri = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], [[-1, 0, 0], [0, -1, 0], [0, 0, 1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, -1, 0], [-1, 0, 0], [0, 0, -1]], [[1, 0, 0], [0, -1, 0], [0, 0, -1]]];
   const mid = (a, b) => { const m = [a[0] + b[0], a[1] + b[1], a[2] + b[2]], l = Math.hypot(...m); return [m[0] / l, m[1] / l, m[2] / l]; };
   for (let k = 0; k < 2; k++) tri = tri.flatMap(([a, b, c]) => { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]; });
   const n = list.length * tri.length * 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), rock = new Float32Array(n * 4), light = new Float32Array(n); let i = 0;
   list.forEach((b, bi) => {
-    const a = pass.at(b.s, q), base = pass.point(b.s, b.u, 0), size = Math.min(a.w, a.h), lit = Math.exp(-Math.max(0, b.s - day.s) / day.reach), turn = bi * 2.4, ct = Math.cos(turn), st = Math.sin(turn);
+    const pass = cave.by[b.in] || cave.main, a = pass.at(b.s, q), base = floorPoint(pass, b.s, b.u), size = Math.min(a.w, a.h), lit = days.reduce((m, d) => ((d.in || cave.main.id) === pass.id ? Math.max(m, Math.exp(-Math.abs(b.s - d.s) / d.reach)) : m), 0), turn = bi * 2.4, ct = Math.cos(turn), st = Math.sin(turn);
     const shape = (d) => { // a squat, lopsided lump, flat underneath
-      const k = b.r * (0.62 + 0.75 * noise(d[0] * 1.3 + bi * 7.1, d[1] * 1.3 + 3.3, d[2] * 1.3)) , x = d[0] * k * 1.25, y = Math.max(d[1], -0.35) * k * 0.8 + b.r * 0.22, z = d[2] * k;
+      const k = b.r * (0.62 + 0.75 * noise(d[0] * 1.3 + bi * 7.1, d[1] * 1.3 + 3.3, d[2] * 1.3)) , x = d[0] * k * 1.25, y = Math.max(d[1], -0.35) * k * 0.8 + b.r * 0.1, z = d[2] * k; // sunk a little into the floor it lies on
       return [base[0] + x * ct - z * st, base[1] + y, base[2] + x * st + z * ct, y / b.r];
     };
     for (const t of tri) {

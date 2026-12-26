@@ -223,7 +223,7 @@ export class Hands {
     // which way the clear section itself faces there: steadier than the lumps on it
     let gx = Math.sign(ct) * Math.pow(Math.abs(ct) * rad / hw, a.n - 1) / hw, gy = Math.sign(st) * Math.pow(Math.abs(st) * rad / hh, a.n - 1) / hh; const gl = -(Math.hypot(gx, gy) || 1); gx /= gl; gy /= gl;
     for (let k = 0; k < 3; k++) { o[k] = a.R[k] * lx + a.U[k] * ly; out[k] = a.pos[k] + a.U[k] * hh + o[k] * rad; this.nrm[k] = a.R[k] * (gx * cr - gy * sr) + a.U[k] * (gx * sr + gy * cr); }
-    const d = relief(out[0], out[1], out[2], Math.min(a.w, a.h), a.rough, clamp(-st, 0, 1) * step01(0.2, 0.7, a.mud));
+    const d = relief(out[0], out[1], out[2], Math.min(a.w, a.h), a.rough, clamp(-st, 0, 1), a.mud);
     this.rad = rad + d; return mad(out, out, o, d);
   }
   /** The angle round the section at `s` of a place on the floor (0) or the roof (1) `c` metres to the right, or on the right (2) or left (3) wall `c` metres up. */
