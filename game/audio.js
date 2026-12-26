@@ -115,7 +115,7 @@ export class GameAudio {
     // --- air: in a ski jump the roar thins out at the top of the arc and builds again on the way down
     const since = (t - (this.lastRoll ?? -9)) / ROLL, over = since < 1 ? Math.sin(Math.PI * since) : 0, round = since < 1 ? 0.7 * this.rollSide * Math.sin(2 * Math.PI * since) : 0; // in a barrel roll the body shades one ear, then the other
     this._set(v.low.p, -round * 0.5, 0.04); this._set(v.mid.p, -round, 0.04);
-    const w = clamp(V / 75), apex = !ground && !flying && !chute ? 0.55 + 0.45 * clamp(Math.abs(player.vel.y) / 9) : 1, air = apex * gust * (1 - 0.25 * (vis.tuck || 0)) * (chute ? 0.7 : 1) * (1 - 0.45 * over);
+    const w = clamp(V / 75), apex = !ground && !flying && !chute ? 0.55 + 0.45 * clamp(Math.abs(player.vel.y) / 9) : 1, air = apex * gust * (1 - 0.25 * (vis.tuck || 0)) * (chute ? 0.7 : 1) * (1 - 0.45 * over) * (1 - (world.hush || 0));
     this._set(v.low.g, 0.56 * Math.pow(w, 1.3) * air); this._set(v.low.f, 130 + V * 5);
     this._set(v.mid.g, 0.48 * Math.pow(w, 1.15) * air); this._set(v.mid.f, 360 + V * 13 * (0.92 + 0.08 * Math.sin(t * 5.1)));
     this._set(v.high.g, 0.05 * Math.pow(clamp((V - 20) / 60), 1.5) * air);

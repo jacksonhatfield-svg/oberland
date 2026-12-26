@@ -1,0 +1,80 @@
+// The run: Start puts you on the Bietenhorn at first sun, and three minutes later you stand on a meadow in Lauterbrunnen. This ties the line and the rules
+// (game/run/) to the game: the light that moves with the rider, what marks the way, a few cues for the camera and the ears, and events for the plates:
+//   run { what: 'start', name, line, height } | { what: 'beat', id, title, n, time } | { what: 'finish', time, drop, best, away } | { what: 'abort', why }
+// and it listens for { what: 'again' }. The valley stays open: who rides somewhere else is shown the way back, and after a while left in peace.
+import * as THREE from 'three';
+import { START, SNOW, LAND, DAY, hourAt } from './run/course.js';
+import { Tracker } from './run/tracker.js';
+import { Marks } from './run/marks.js';
+import { shared } from './lighting.js';
+import { load, save, number } from './settings.js';
+
+const { clamp, smoothstep } = THREE.MathUtils, ease = (rate, dt) => 1 - Math.exp(-rate * dt), still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)');
+const EVERY = 2.5, NAME = 'Bietenhorn', LINE = 'to Lauterbrunnen'; // seconds between two steps of the light: short enough to glide, long enough to prepare
+const timeText = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+export class Run {
+  constructor(game, { scene, world, fx, data }) {
+    this.game = game; this.world = world; this.light = null; this.snow = null; this.starting = false; this.lightT = 0; this.left = 9; this.low = this.high = this.hush = this.wide = 0; this.wake = false;
+    this.track = new Tracker((what, more) => this._say(what, more)); this.marks = new Marks(scene, world.terrain, fx);
+    const on = (type, fn) => game.events.on(type, fn);
+    on('spawn', () => this._spawned()); on('run', (r) => { if (r.what === 'again') this.start(); }); on('restored', () => { this.light = null; });
+    on('chute', () => { if (this.on) this.bells = 5; });
+  }
+  get on() { return this.track.on; }
+  get prompt() {
+    const { track: t } = this, { player: p } = this.game; if (!t.on || p.stun > 0) return null;
+    if (t.offer) return (this._offer ||= { key: 'R', text: 'Back to the line', note: '' });
+    if (t.lost) { const q = t.ahead(); return { text: 'The line', to: { x: q.x, z: q.z } }; }
+    if (t.flown && p.mode !== 'chute' && this.turn) return (this._land ||= { text: 'Lauterbrunnen', to: { x: LAND.x, z: LAND.z } });
+    return null;
+  }
+
+  /** Behind the loading sheet: the first light of the run, ready to be put up in one frame. */
+  prepare() { const { sky } = this.game, now = sky.keep(); sky.setHour(START_HOUR, true); this.light = sky.keep(); sky.recall(now); sky.forget(now); }
+  start() { this.starting = true; this.game.place(START); }
+  /** Every start somewhere comes through here, holding R included. At the start of the run it begins, anywhere else it is over. */
+  _spawned() {
+    const { game, track } = this, p = game.player; if (this.moving) return; const here = this.starting || (track.on || this.done) && Math.hypot(p.pos.x - START.x, p.pos.z - START.z) < 2; this.starting = false; track.stop('left'); this.done = false;
+    if (!here) { this._ground(null); if (this.wake) { this.wake = false; game.setHour(DAY.from); } return; }
+    this._ground(SNOW); this._sun(); this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.lightT = EVERY; track.start(p); this.marks.gather(game.life?.birds);
+  }
+  _sun() { const { sky } = this.game; if (this.light && sky.grey < 0.02) sky.recall(this.light); else this.game.setHour(START_HOUR); }
+  /** The snow lies lower for the run. What the player has set comes back with the next start somewhere else, never while they look. */
+  _ground(line) { const { terrain } = this.world; if (line == null) { if (this.snow != null) terrain.snowLine = shared.uSnowLine.value = this.snow; this.snow = null; return; } this.snow ??= terrain.snowLine; terrain.snowLine = shared.uSnowLine.value = line; }
+
+  _say(what, more) {
+    const out = { type: 'run', what, name: NAME, line: LINE, ...more };
+    if (what === 'finish') { const was = number(load('run.best'), 1, 1e5, null), first = was == null, faster = !first && more.time < was; if (first || faster) save('run.best', more.time.toFixed(2)); out.best = first ? 'First time down' : faster ? `Your fastest, ${timeText(was)} before` : `Your fastest is ${timeText(was)}`; this.done = true; }
+    if (what === 'abort') this.done = more.why !== 'left';
+    this.game.events.emit('run', out);
+  }
+
+  /** R pressed: true if it was taken to go back to the line. */
+  back() { const t = this.track; if (!t.on || !t.offer) return false; this.moving = true; this.game.place(t.back(), true); this.moving = false; return true; }
+
+  step(p, dt) {
+    const t = this.track; if (!t.on) return; t.step(p, dt, this.game.sport.id); if (!t.on) return; this.left += dt; if (!this.gone && t.s > 2900 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
+    if (t.flown) { const to = Math.atan2(LAND.x - p.pos.x, LAND.z - p.pos.z), way = Math.atan2(p.vel.x, p.vel.z), off = Math.abs(Math.atan2(Math.sin(to - way), Math.cos(to - way))); this.turn = p.flyTime > 1.5 && (this.turn ? off > 0.35 : off > 0.9); }
+    if (this.bells > 0 && (this.bells -= dt) <= 0) this.game.events.emit('bells', {});
+  }
+  /** Per frame while riding: the light goes on with the rider, never back, and in steps the sky can prepare ahead of time. */
+  update(dt, p) {
+    const t = this.track, { world } = this; this.marks.update(p, t.on);
+    if (t.on && (this.lightT -= dt) <= 0) { this.lightT = EVERY; const h = Math.min(t.hour, this.game.sky.hour + 0.12); if (h > this.game.sky.hour + 0.004) this.game.setHour(h); }
+    // the air goes quiet at the top of a long jump, for a moment off the wall, and under the canopy
+    const flying = t.on && !p.onGround, top = flying && !t.flown && (p.air ?? 0) > 0.45 ? 0.75 * (1 - smoothstep(Math.abs(p.vel.y), 2, 11)) : 0, out = flying && this.left < 1.6 ? 0.85 * (1 - smoothstep(this.left, 0.7, 1.6)) : 0;
+    this.hush += (Math.max(top, out, flying && p.mode === 'chute' ? 0.45 : 0) - this.hush) * ease(6, dt); world.hush = this.hush;
+  }
+  /** A little on top of the chase camera: further back at the start, lower through the notch, wide and tipped over the edge as the wall falls away. */
+  camera(dt, view, cam) {
+    const t = this.track, { game } = this, much = still?.matches ? 0 : clamp(game.settings.get('shake') / 100, 0.4, 1); if (game.scripted && !t.on) return;
+    this.wide = Math.max(0, this.wide - dt / 2.6); const notch = t.on && !t.flown ? smoothstep(t.s, 2380, 2450) * (1 - smoothstep(t.s, 2640, 2720)) : 0, out = t.on && this.left < 4 ? smoothstep(this.left, 0, 0.7) * (1 - smoothstep(this.left, 1.6, 4)) : 0; this.low += (notch - this.low) * ease(3, dt); this.high += (out - this.high) * ease(5, dt);
+    const w = this.wide * this.wide * (3 - 2 * this.wide); if (much === 0 || w + this.low + this.high < 0.004) return; const T = this.world.terrain, pos = cam.position;
+    if (w > 0.002) { _d.subVectors(pos, view.pos).setY(0).normalize(); pos.addScaledVector(_d, 7 * w * much); pos.y += 2.2 * w * much; } pos.y -= 0.4 * this.low * much;
+    pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6); cam.rotateX(-0.2 * this.high * much); cam.fov += (10 * this.high - 4 * this.low) * much; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+  /** What the clock on the wall should say next, when it runs by itself. In the evening it waits, and the next start somewhere is in the morning. */
+  tick(h) { const next = h + 1 / 60; if (h <= DAY.to && next > DAY.to) { this.wake = true; return h; } return next > 22 ? 5 : next; }
+}
+const _d = new THREE.Vector3(), START_HOUR = hourAt(0);

@@ -80,7 +80,7 @@ export class MapScreen {
     this.nextName.textContent = at ? at.name : ''; this.nextWay.textContent = at ? `${far(way.far)} to the ${way.word}` : 'None. Choose a stamp on the sheet.'; if (at) { this.goal.firstChild.textContent = at.name; this.goal.lastChild.textContent = far(way.far); } this.sheet.invalidate(); this._pins();
   }
   _drop() { this.target = null; this.sign.hidden = true; for (const b of this.pins) b.classList.remove('is'); }
-  _go() { const { place, spot } = this.target, g = this.ui.game; if (place?.line) return g.startLine(place.line.id); if (place && this.target.kind === 'place') g.travel(place.id); else g.travelTo((place || spot).x, (place || spot).z); g.play(); }
+  _go() { const { place, spot } = this.target, g = this.ui.game; if (place?.line) return g.startLine(place.line.id); if (place?.run) g.run.start(); else if (place && this.target.kind === 'place') g.travel(place.id); else g.travelTo((place || spot).x, (place || spot).z); g.play(); }
   /** Keep the buttons on their places. Runs after every redraw of the sheet. */
   _pins() {
     const s = this.sheet, b = s.box; if (!this.m) return;

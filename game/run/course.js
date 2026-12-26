@@ -14,6 +14,17 @@ export const LINE = [
 /** The way through the air after the rim: [x, z, height]. Past Buechenbach's fall, along the wall and out in front of Staubbach. */
 export const FLIGHT = [[4290, 3720, 1480], [4338, 3400, 1285], [4330, 3080, 1160], [4375, 2760, 1040], [4395, 2540, 950], [4380, 2380, 900], [4380, 2000, 800]];
 
+/** Where something happens: `s` metres along the line, or `z` once the rider is in the air. */
+export const BEATS = [
+  { id: 'start', s: 0, title: 'Bietenhorn' }, { id: 'drop-in', s: 240, title: 'First air' }, { id: 'step', s: 480, title: 'The step' }, { id: 'cornice', s: 890, title: 'The cornice' }, { id: 'larches', s: 1120, title: 'Through the larches' },
+  { id: 'shoulder', s: 1670, title: 'Maulerhubel' }, { id: 'bank', s: 2240, title: 'The banked turn' }, { id: 'notch', s: 2440, title: 'The notch' }, { id: 'lane', s: 2680, title: 'The lane' }, { id: 'exit', s: 2925, title: 'Off the wall' },
+  { id: 'buechenbach', z: 3420, title: 'Buechenbach' }, { id: 'staubbach', z: 2640, title: 'Staubbach' },
+];
+/** The hour by the way behind the rider: from the first sun on the summits to a lit valley floor. The way through the air counts as metres too. */
+const HOURS = [[0, 7.75], [890, 8.5], [2440, 9.5], [2980, 9.75], [4600, 10.25]];
+export const DAY = { from: 7.5, to: 18.5, play: 10.5 }; // when the clock runs, evening is followed by the next morning; `play` is where riding without the run begins
+export function hourAt(way) { let i = 1; while (i < HOURS.length - 1 && HOURS[i][0] < way) i++; const [a, h] = HOURS[i - 1], [b, k] = HOURS[i]; return h + (k - h) * Math.max(0, Math.min(1, (way - a) / (b - a))); }
+
 /** Finds a rider on the line: `s` metres along it, `off` metres beside it (positive to the right), `yaw` its direction there. */
 export class Course {
   constructor(line = LINE) { const t = (this.t = trace(line, 12, 8)); this.line = line; this.length = t.length; this.s = this.off = this.yaw = 0; }
