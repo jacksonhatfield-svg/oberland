@@ -2,7 +2,7 @@
 
 **Decisions:** realistic world with game-like movement. Menus based on Swiss maps and yellow hiking signs, with small plates while riding. Everything open from the start; stamps and times are the reward. Target: steady 60 fps on an M3 MacBook Air (16 GB, built-in display) at the default setting.
 
-**Status:** all ten steps are live on `main`, including the opening film and the Bietenhorn start. After them comes `docs/backlog.md`. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
+**Status:** all ten steps are live on `main`, including the opening film and the Bietenhorn start. In progress: **the run** (below). After it comes version 2 in `docs/backlog.md`. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
 
 Working order. Detail for each step is in the phase notes below and in `audit-findings.md` and `physics-design.md`.
 
@@ -16,6 +16,18 @@ Working order. Detail for each step is in the phase notes below and in `audit-fi
 8. Forest, water and villages up close
 9. Living valley: rideable lifts and trains, people, animals, weather, clock, sound
 10. Polish: download size, photo mode, sharing
+
+### The run (in progress)
+
+One three-minute descent made extraordinary, as the opening of the game: from the summit, over the Mürren cliff, past Staubbach and down to the valley floor. What works there is then spread over the rest of the map.
+
+- Terrain worth riding, and light that changes with the drama
+- The run as a film: an automatic 15-second replay that can be saved
+- Real pistes, wide and groomed, with markers and joined to the real chairlifts; the Mürren side first
+- Wingsuit: better arms, and backflips
+- Rider: a better face, hoodies, baggy pants and beanies
+- Supersonic on 7, ski shop on 8
+- Only where the run lands: a flat road, a stream in its bed below Staubbach, and a bridge where they cross
 
 ### Owner's notes for step 10
 

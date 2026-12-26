@@ -19,5 +19,5 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Project notes
 
 - `docs/plan.md`: the approved plan and where it stands.
-- `docs/backlog.md`: feature ideas for after step 10 of the plan. Do not start them before then. New ideas go in that file.
+- `docs/backlog.md`: version 2 and the general backlog. Do not start version 2 before the owner approves its plan (caving may be built on its own branch). New ideas go in that file.
 - `node tools/accept.mjs`: handling checks. Run it after any change to `game/sports/` or `game/input.js`.
