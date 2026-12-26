@@ -16,7 +16,7 @@ const STILL = 2.2, NAME = 'Bietenhorn', LINE = 'To Lauterbrunnen, by way of the 
 export class Run {
   constructor(game, { scene, world, fx, data }) {
     this.game = game; this.world = world; this.light = null; this.snow = null; this.starting = false; this.left = 9; this.low = this.high = this.hush = this.wide = this.hold = 0; this.wake = false;
-    this.fresh = !game.scripted && load('hour') == null && !new URLSearchParams(location.search).has('t'); // a first visit: the title shows the evening, and riding begins in the morning
+    this.fresh = !game.scripted && load('hour') == null && !new URLSearchParams(location.search).has('t'); // a first visit: the title shows the evening, and riding begins at noon
     this.track = new Tracker((what, more) => this._say(what, more)); this.marks = new Marks(scene, world.terrain, fx);
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => this._spawned()); on('run', (r) => { if (r.what === 'again') this.start(); }); on('restored', () => { this.light = null; }); on('together', () => { if (this.shared) this._ground(null); }); on('rewind', () => { this.track.hurt = 99; }); // the crash it takes back never happened

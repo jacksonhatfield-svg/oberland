@@ -549,7 +549,7 @@ const TERRAIN_FRAG = /* glsl */ `
 #endif
     vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x + lean.x, 0.0, sg.y + lean.y));
     // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach; in the sun their far sides turn towards blue
-    float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - (0.7 - 0.2 * day) * lmSun), cool = smoothstep(0.05, -0.30, relief);
+    float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - (0.7 - 0.2 * day) * lmSun), cool = 1.0 - smoothstep(-0.30, 0.05, relief);
     col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15) * mix(vec3(1.0), vec3(0.90, 0.965, 1.04), cool * lmSun * day), snow);
     tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }

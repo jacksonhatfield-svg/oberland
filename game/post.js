@@ -161,7 +161,7 @@ export class Post {
   frame(x, y, w, h) { this.grade.uniforms.get('uFrame').value.set(x, y, w, h); }
 
   setSky(sky) {
-    const u = this.aerial.uniforms, g = this.grade.uniforms, { day, warm } = sky, dusk = warm * day, night = 1 - day, h = sky.shown, noon = day * (1 - warm);
+    const u = this.aerial.uniforms, g = this.grade.uniforms, { day, warm } = sky, dusk = warm * day, night = 1 - day, h = sky.shown, noon = day * (1 - warm) * (1 - sky.cloud);
     u.get('uSun').value.copy(sky.lightDir);
     u.get('uGlow').value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * (day * 0.9 + 0.1));
     u.get('uDensity').value = 0.000020 + 0.000014 * dusk;
