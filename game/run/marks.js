@@ -19,7 +19,7 @@ export class Marks {
     const t = new Track(this.fx.light, 4200); let n = 0;
     for (const [a, b] of TRACKS) for (const who of [0, 1]) for (const ski of [-1, 1]) for (let s = a + who * 9; s < b; s += 2.5) {
       if (n++ > 3300) break; const q = this.course.point(s), swing = who ? 2.6 * Math.sin(s / 19) + 1.4 : -1.6 + 1.2 * Math.sin(s / 31 + 1), turn = Math.atan((who ? 2.6 / 19 * Math.cos(s / 19) : 1.2 / 31 * Math.cos(s / 31 + 1))), yaw = q.yaw - turn, o = swing + ski * 0.17, lx = -Math.cos(q.yaw), lz = Math.sin(q.yaw);
-      const x = q.x + lx * o, z = q.z + lz * o; t.add(this.terrain, x, z, -Math.cos(yaw), Math.sin(yaw), 0.085, s + 2.5 >= b || hop(s) ? 0 : 0.6, 0);
+      const x = q.x + lx * o, z = q.z + lz * o; t.add(this.terrain, x, z, -Math.cos(yaw), Math.sin(yaw), 0.085, s === a + who * 9 || s + 2.5 >= b || hop(s) ? 0 : 0.6, 0); // each line begins and ends without depth, so nothing is drawn from the end of one to the start of the next
     }
     this.group.add(t.mesh); this.lines = t;
   }

@@ -6,11 +6,12 @@ import { snowLight } from './particles.js';
 
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, rnd = () => Math.random() - 0.5;
 const _a = new V(), _b = new V(), _n = new V(), _s = new V(), _v = new V(), _q = new THREE.Quaternion(), UP = new V(0, 1, 0);
+const GAP = 12; // metres between two sections of a track that cannot belong to one stretch
 
 /** Ribbon pressed into the snow, stored as a ring of cross-sections so a long run stays visible without growing. */
 export class Track {
   constructor(uniforms, max = 1500) {
-    this.max = max; this.head = 0; this.count = 0; this.on = false; this.last = new V(); const n = max * 2;
+    this.max = max; this.head = 0; this.count = 0; this.on = false; this.last = new V(); this.prev = { x: 0, z: 0, lx: 1, lz: 0, w: 0, depth: 0 }; const n = max * 2;
     this.pos = new Float32Array(n * 3); this.lat = new Float32Array(n * 3); this.dat = new Float32Array(n * 4); // side, depth, serial number, ploughed snow
     const g = new THREE.BufferGeometry(); this.attrs = [['position', this.pos, 3], ['aLat', this.lat, 3], ['aDat', this.dat, 4]].map(([k, a, s]) => { const b = new THREE.BufferAttribute(a, s).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
     const idx = new Uint16Array(max * 6); for (let i = 0; i < max; i++) { const a = i * 2, b = ((i + 1) % max) * 2; idx.set([a, b, a + 1, a + 1, b, b + 1], i * 6); } g.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -37,16 +38,24 @@ export class Track {
   }
   /** Add a cross-section centred on (x, z); w is the half width. depth 0 ends the current stretch. */
   add(terrain, x, z, lx, lz, w, depth, plough) {
-    const i = this.head, l = Math.hypot(lx, lz) || 1; lx /= l; lz /= l;
-    for (let s = 0; s < 2; s++) { const k = i * 2 + s, e = s ? 1 : -1, px = x + lx * w * e, pz = z + lz * w * e, y = terrain.height(px, pz); this.pos[k * 3] = px; this.pos[k * 3 + 1] = y + 0.022; this.pos[k * 3 + 2] = pz; this.lat[k * 3] = lx; this.lat[k * 3 + 1] = (terrain.height(x + lx, z + lz) - terrain.height(x - lx, z - lz)) / 2; this.lat[k * 3 + 2] = lz; this.dat[k * 4] = e; this.dat[k * 4 + 1] = depth; this.dat[k * 4 + 2] = this.serial; this.dat[k * 4 + 3] = plough; }
-    for (const a of this.attrs) { a.addUpdateRange(i * 2 * a.itemSize, 2 * a.itemSize); a.needsUpdate = true; }
-    this.uHead.value = this.serial++; this.head = (i + 1) % this.max; this.count = Math.min(this.count + 1, this.max); this.mesh.geometry.setDrawRange(0, this.count < this.max ? (this.count - 1) * 6 : Infinity);
+    // two sections far apart are never one stretch: the ribbon between them would lie across the gap as a beam, fading from the deep end to the other
+    const q = this.prev, far = this.count > 0 && Math.hypot(x - q.x, z - q.z) > GAP;
+    if (far && q.depth > 0) this._put(terrain, q.x, q.z, q.lx, q.lz, q.w, 0, 0); if (far && depth > 0) this._put(terrain, x, z, lx, lz, w, 0, 0);
+    this._put(terrain, x, z, lx, lz, w, depth, plough);
   }
+  _put(terrain, x, z, lx, lz, w, depth, plough) {
+    const i = this.head, j = (i + 1) % this.max, l = Math.hypot(lx, lz) || 1; lx /= l; lz /= l; Object.assign(this.prev, { x, z, lx, lz, w, depth });
+    for (let s = 0; s < 2; s++) { const k = i * 2 + s, e = s ? 1 : -1, px = x + lx * w * e, pz = z + lz * w * e, y = terrain.height(px, pz); this.pos[k * 3] = px; this.pos[k * 3 + 1] = y + 0.022; this.pos[k * 3 + 2] = pz; this.lat[k * 3] = lx; this.lat[k * 3 + 1] = (terrain.height(x + lx, z + lz) - terrain.height(x - lx, z - lz)) / 2; this.lat[k * 3 + 2] = lz; this.dat[k * 4] = e; this.dat[k * 4 + 1] = depth; this.dat[k * 4 + 2] = this.serial; this.dat[k * 4 + 3] = plough; }
+    // the ring is closed, so what follows the newest section is the oldest: a copy of the newest without depth is laid there, and the ribbon ends at the ski instead of running back to where it began
+    for (const a of this.attrs) { const n = 2 * a.itemSize; a.array.copyWithin(j * n, i * n, i * n + n); if (a.array === this.dat) this.dat[j * 8 + 1] = this.dat[j * 8 + 5] = 0; if (j) a.addUpdateRange(i * n, 2 * n); else { a.addUpdateRange(i * n, n); a.addUpdateRange(0, n); } a.needsUpdate = true; }
+    this.uHead.value = this.serial++; this.head = j; this.count = Math.min(this.count + 1, this.max); this.mesh.geometry.setDrawRange(0, this.count < this.max ? (this.count - 1) * 6 : Infinity);
+  }
+  /** The stretch ends where it is. */
+  end(terrain) { const q = this.prev; if (this.on && this.count > 0 && q.depth > 0) this._put(terrain, q.x, q.z, q.lx, q.lz, q.w, 0, 0); this.on = false; }
   /** Follow a point on the ski. */
   follow(terrain, p, lx, lz, w, depth, plough) {
-    const d = Math.hypot(p.x - this.last.x, p.z - this.last.z);
-    if (depth <= 0) { if (this.on) { this.add(terrain, this.last.x, this.last.z, lx, lz, w, 0, 0); this.on = false; } return; }
-    if (!this.on || d > 12) { if (this.on) this.add(terrain, this.last.x, this.last.z, lx, lz, w, 0, 0); this.add(terrain, p.x, p.z, lx, lz, w, 0, 0); this.on = true; this.last.copy(p); return; }
+    const d = Math.hypot(p.x - this.last.x, p.z - this.last.z); if (depth <= 0) return this.end(terrain);
+    if (!this.on || d > GAP) { this.end(terrain); this.add(terrain, p.x, p.z, lx, lz, w, 0, 0); this.on = true; this.last.copy(p); return; }
     if (d < 0.4) return; const n = Math.min(12, Math.ceil(d / 0.7)); // long frames at speed still lie on the ground
     for (let i = 1; i <= n; i++) { const t = i / n; this.add(terrain, this.last.x + (p.x - this.last.x) * t, this.last.z + (p.z - this.last.z) * t, lx, lz, w, depth, plough); } this.last.copy(p);
   }
@@ -122,11 +131,11 @@ export class Fx {
   _slide(dt, vis, T, P, rider, slide, touching, speed, moving, snow) {
     const board = vis.pose === 'board', s = rider.s, edge = Math.abs(s.edge), slip = clamp(vis.slip ?? 0, 0, 1), sharp = Math.max(slip, s.brake), load = clamp(vis.load ?? 1, 0.3, 1.5);
     for (let i = 0; i < 2; i++) {
-      const tr = this.tracks[i], sole = rider.sole[i ? 'Right' : 'Left']; if (!slide || (board && i)) { if (tr.on) tr.follow(T, tr.last, 1, 0, 0.05, 0, 0); this.from[i].copy(sole.getWorldPosition(_a)); continue; }
+      const tr = this.tracks[i], sole = rider.sole[i ? 'Right' : 'Left']; if (!slide || (board && i)) { tr.end(T); this.from[i].copy(sole.getWorldPosition(_a)); continue; }
       if (board) _a.setFromMatrixPosition(rider.gear.board.matrixWorld); else sole.getWorldPosition(_a);
       const m = (board ? rider.gear.board : sole).matrixWorld.elements, ax = board ? 0 : 8; _b.set(m[ax], 0, m[ax + 2]); if (_b.lengthSq() < 1e-6) _b.set(0, 0, 1); _b.normalize(); // along the ski
       const travel = Math.hypot(this.vel.x, this.vel.z), cross = travel > 1 ? Math.abs(this.vel.x * _b.z - this.vel.z * _b.x) / travel : 0; // how far across its own line the ski is sliding
-      const skid = cross > 0.1 ? cross - 0.1 : 0, wide = (board ? 0.19 : 0.075) * (1 - 0.35 * Math.min(1, edge * 1.5)) + skid * (board ? 0.5 : 0.55), tail = board ? 0.55 : 0.6; if (this.cut) { tr.on = false; }
+      const skid = cross > 0.1 ? cross - 0.1 : 0, wide = (board ? 0.19 : 0.075) * (1 - 0.35 * Math.min(1, edge * 1.5)) + skid * (board ? 0.5 : 0.55), tail = board ? 0.55 : 0.6; if (this.cut) tr.end(T);
       if (moving) { const dx = travel > 1 ? this.vel.x / travel : _b.x, dz = travel > 1 ? this.vel.z / travel : _b.z; _s.copy(_a).addScaledVector(_b, -tail * (1 - cross)); tr.follow(T, _s, dz, -dx, wide * 1.35, touching ? clamp(0.55 + 0.45 * edge * 1.6, 0, 1) * snow : 0, clamp(skid + edge * 0.5, 0, 0.8)); }
 
       // spray: a sheet thrown to the outside of the turn, thicker as the edge loads up and tears sideways
