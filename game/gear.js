@@ -213,36 +213,46 @@ export function buildGear() {
 
 export const SKI_STAND = 0.044, BOARD_STAND = 0.038, BOARD_STANCE = 0.26, BOARD_ANGLE = [0.3, -0.12], POLE = 1.16, POGO_BAR = 1.06, JET_FOLD = 0.5, CANOPY_Y = 5.6;
 
-/** Fabric between the limbs, rebuilt every frame from joint positions: two arm wings and a leg wing, each a pair of inflated skins with ribs. */
+/**
+ * Fabric between the limbs, rebuilt every frame from joint positions: two arm wings and a leg wing, each a pair of inflated skins with ribs.
+ * An arm wing is sewn to the arm from shoulder to wrist and to the leg from hip to ankle; only the edge between wrist and ankle is free, and that is where it shakes.
+ */
 class Wingsuit {
   constructor(material) {
-    const NU = 12, NV = 8, per = (NU + 1) * (NV + 1), count = per * 6; this.NU = NU; this.NV = NV; this.per = per;
+    const NU = 16, NV = 12, per = (NU + 1) * (NV + 1), count = per * 6; this.NU = NU; this.NV = NV; this.per = per;
     this.pos = new Float32Array(count * 3); this.nor = new Float32Array(count * 3); const col = new Float32Array(count * 4), uv = new Float32Array(count * 2).fill(WHITE[0]), idx = [];
     for (let w = 0; w < 6; w++) { const flip = w % 2 === 1; // even: back skin, odd: belly skin
-      for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const k = w * per + j * (NU + 1) + i, u = i / NU, v = j / NV; const arm = w < 4, stripe = arm ? u + v * 0.35 : Math.abs(u - 0.5) * 2; _c.set(arm ? (stripe > 0.62 && stripe < 0.68 ? BONE : stripe >= 0.68 ? RED : INK) : v > 0.82 ? BONE : v > 0.74 ? RED : INK); col.set([_c.r, _c.g, _c.b, 0.66], k * 4); }
+      for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const k = w * per + j * (NU + 1) + i, u = i / NU, v = j / NV, arm = w < 4, stripe = arm ? u + v * 0.35 : Math.abs(u - 0.5) * 2; // a dark leading edge, a pale chevron and a coloured tip
+        _c.set(arm ? (v < 0.1 ? INK : stripe > 0.62 && stripe < 0.7 ? BONE : stripe >= 0.7 ? RED : INK) : v > 0.82 ? BONE : v > 0.74 ? RED : INK); col.set([_c.r, _c.g, _c.b, 0.62], k * 4); }
       for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = w * per + j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; if (flip) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', (this.pa = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage))); g.setAttribute('normal', (this.na = new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage)));
     g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); this.index = idx;
     this.mesh = new THREE.Mesh(g, material); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
     this.a = new V(); this.b = new V(); this.n = new V(); this.e = new V();
   }
-  /** j: joint positions in the rider's frame. back: unit vector out of the rider's back. */
-  update(j, back, inflate, speed, time) {
-    const { NU, NV, per, pos, a, b } = this, flutter = 0.004 + 0.012 * Math.min(1, speed / 60);
-    for (let w = 0; w < 6; w++) { const arm = w < 4, left = w < 2, skin = w % 2 ? -0.75 : 1;
+  /** j: joint positions in the rider's frame. back: unit vector out of the rider's back. load: 0.5 at rest, more in a turn or near rock. */
+  update(j, back, inflate, speed, time, load = 0.5) {
+    const { NU, NV, per, pos, a, b, n, e } = this, fast = Math.min(1.3, speed / 55), shake = 0.003 + 0.03 * fast * fast * (0.55 + 0.6 * load), run = 26 + 16 * fast; // the waves travel back along the edge, quicker with speed
+    for (let w = 0; w < 6; w++) { const arm = w < 4, left = w < 2, skin = w % 2 ? -0.8 : 1;
       const S = left ? j.LeftArm : j.RightArm, E = left ? j.LeftForeArm : j.RightForeArm, H = left ? j.LeftHand : j.RightHand, T = left ? j.LeftUpLeg : j.RightUpLeg, K = left ? j.LeftLeg : j.RightLeg, F = left ? j.LeftFoot : j.RightFoot, side = left ? 1 : -1;
-      for (let v = 0; v <= NV; v++) { const t = v / NV; for (let u = 0; u <= NU; u++) { const s = u / NU, k = (w * per + v * (NU + 1) + u) * 3; let thick, rib;
-        if (arm) { // leading edge follows the arm, trailing edge runs from the hip to below the knee
-          if (s < 0.5) a.copy(S).lerp(E, s * 2); else a.copy(E).lerp(H, (s - 0.5) * 2 * 0.96);
-          if (s < 0.45) b.copy(T).lerp(K, s / 0.45); else b.copy(K).lerp(F, (s - 0.45) / 0.55 * 0.8); b.x += side * 0.05 * (1 - s);
-          a.lerp(b, t); a.x -= side * 0.05 * Math.sin(Math.PI * t) * s; // the free edge is cut in slightly
-          thick = 0.078 * Math.pow(Math.max(0, Math.sin(Math.PI * (0.05 + 0.95 * t))), 0.55) * (1 - 0.6 * s) + 0.004; rib = Math.abs(Math.sin(s * Math.PI * 4));
-        } else { a.copy(j.LeftUpLeg).lerp(j.LeftFoot, t * 0.97); b.copy(j.RightUpLeg).lerp(j.RightFoot, t * 0.97); a.lerp(b, s); a.y -= 0.05 * Math.sin(Math.PI * s) * (1 - t) - 0.06 * Math.sin(Math.PI * s) * t; thick = 0.07 * Math.pow(Math.max(0, Math.sin(Math.PI * s)), 0.5) * (1 - 0.65 * t) + 0.004; rib = Math.abs(Math.sin(s * Math.PI * 4)); }
-        const h = skin * inflate * thick * (0.62 + 0.38 * rib) + flutter * t * t * Math.sin(time * 46 - t * 7 + s * 9 + w) * (arm ? s : 1);
-        pos[k] = a.x + back.x * h; pos[k + 1] = a.y + back.y * h; pos[k + 2] = a.z + back.z * h;
+      const slack = arm ? Math.min(0.7, Math.max(0, 1.12 - H.distanceTo(F)) * inflate) : Math.min(0.5, Math.max(0, 0.62 - j.LeftFoot.distanceTo(j.RightFoot))) * inflate, wild = shake * (1 + 2.2 * slack); // an arm swept back leaves cloth over, which bellies out and flaps
+      for (let v = 0; v <= NV; v++) { const t = v / NV, belly = Math.sin(Math.PI * t); for (let u = 0; u <= NU; u++) { const s = u / NU, k = (w * per + v * (NU + 1) + u) * 3; let thick, wave;
+        if (arm) {
+          if (s < 0.5) a.copy(S).lerp(E, s * 2); else a.copy(E).lerp(H, (s - 0.5) * 2.1); // a little past the wrist, into the palm
+          if (s < 0.48) b.copy(T).lerp(K, s / 0.48); else b.copy(K).lerp(F, (s - 0.48) / 0.52 * 0.93); b.x += side * 0.05 * (1 - s);
+          n.subVectors(a, b); const chord = n.length() || 1; n.divideScalar(chord); a.addScaledVector(n, 0.05 * inflate); // the leading edge is padded and lies in front of the arm, so the sleeve is inside the wing
+          e.copy(a).lerp(b, t); e.addScaledVector(n, (0.05 + 0.06 * slack) * belly * s * s * s); e.x -= side * (0.07 + 0.1 * slack) * belly * s * s; // the free edge is cut in
+          const nose = Math.sqrt(Math.min(1, t / 0.14)), limb = 0.062 - 0.026 * s; thick = nose * (limb * (1 - t) + (0.085 - 0.035 * s) * t + (0.052 * (1 - 0.45 * s) + 0.06 * slack) * belly) * (0.86 + 0.14 * Math.abs(Math.cos(s * Math.PI * 5)));
+          wave = s * s * (0.12 + 0.88 * s) * Math.pow(belly, 0.8) * (Math.sin(time * run - t * 9 + w * 1.7) + 0.45 * Math.sin(time * run * 1.73 - t * 17 + s * 5 + w)) + 0.12 * belly * Math.sin(time * run * 0.8 - s * 6 - t * 8 + w);
+        } else {
+          a.copy(j.LeftUpLeg).lerp(j.LeftFoot, t * 0.95); b.copy(j.RightUpLeg).lerp(j.RightFoot, t * 0.95); e.copy(a).lerp(b, s); const c = Math.sin(Math.PI * s); e.y += 0.07 * c * t * t - 0.03 * c * (1 - t);
+          thick = 0.085 - 0.032 * t + (0.03 + 0.07 * slack) * c * (1 - 0.8 * t) * (0.8 + 0.2 * Math.abs(Math.cos(s * Math.PI * 4))); thick *= 1 - 0.75 * t * t * c;
+          wave = t * t * t * c * (Math.sin(time * run + s * 7) + 0.45 * Math.sin(time * run * 1.61 - s * 13));
+        }
+        const h = skin * inflate * thick + wild * inflate * wave; pos[k] = e.x + back.x * h; pos[k + 1] = e.y + back.y * h; pos[k + 2] = e.z + back.z * h;
       } }
     }
-    const { nor, index, n, e } = this; nor.fill(0);
+    const { nor, index } = this; nor.fill(0);
     for (let i = 0; i < index.length; i += 3) { const x = index[i] * 3, y = index[i + 1] * 3, z = index[i + 2] * 3; e.set(pos[y] - pos[x], pos[y + 1] - pos[x + 1], pos[y + 2] - pos[x + 2]); n.set(pos[z] - pos[x], pos[z + 1] - pos[x + 1], pos[z + 2] - pos[x + 2]); e.cross(n);
       nor[x] += e.x; nor[x + 1] += e.y; nor[x + 2] += e.z; nor[y] += e.x; nor[y + 1] += e.y; nor[y + 2] += e.z; nor[z] += e.x; nor[z + 1] += e.y; nor[z + 2] += e.z; }
     for (let i = 0; i < nor.length; i += 3) { const l = Math.hypot(nor[i], nor[i + 1], nor[i + 2]) || 1; nor[i] /= l; nor[i + 1] /= l; nor[i + 2] /= l; }
