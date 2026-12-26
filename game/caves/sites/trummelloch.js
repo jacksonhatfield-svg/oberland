@@ -158,6 +158,16 @@ export default {
     { in: 'halle', s: 27.5, u: -9.2, r: 2.1 }, { in: 'halle', s: 31, u: -6.8, r: 1.8 }, { in: 'halle', s: 33, u: 4.6, r: 1.5 }, { in: 'halle', s: 34.5, u: -2.4, r: 1.0 }, { in: 'halle', s: 33.6, u: 8.4, r: 1.6 }, { in: 'halle', s: 41.2, u: 2.2, r: 1.0 }, { in: 'halle', s: 42, u: -1.6, r: 0.8 },
     { in: 'gruft', s: 6.6, u: 0.8, r: 0.4 }, { in: 'gruft', s: 8.2, u: -0.7, r: 0.5 },
   ],
+  // what has been left behind, by whoever and whatever came before
+  props: [
+    { kind: 'cairn', s: 25.3, u: -1.15 },
+    { kind: 'lamp', in: 'latt', s: 9.7, u: 0.35, yaw: 0.6 }, { kind: 'candle', in: 'latt', s: 10.1, wall: 'right', up: 0.4 }, { kind: 'mark', in: 'latt', s: 9.9, wall: 'left', up: 0.62, text: '1912  H.G.' }, { kind: 'boot', in: 'latt', s: 9.2, u: -0.4, yaw: 2.2 },
+    { kind: 'bones', s: 37.6, u: 0.75, seed: 2 }, { kind: 'rope', s: 39.7, wall: 'left', up: 1.6 },
+    { kind: 'skeleton', in: 'gruft', s: 7.2, u: -0.5, yaw: 0.9, seed: 1 }, { kind: 'skull', in: 'gruft', s: 7.9, u: 0.6, yaw: 2.4 }, { kind: 'skull', in: 'gruft', s: 6.9, u: 0.95, yaw: -0.7, seed: 6 }, { kind: 'bones', in: 'gruft', s: 7.6, u: 0.1, seed: 3 }, { kind: 'bones', in: 'gruft', s: 8.4, u: -0.7, seed: 4 }, { kind: 'bones', in: 'gruft', s: 6.6, u: -0.8, seed: 7 },
+    { kind: 'bones', in: 'halle', s: 12.4, u: 2.6, seed: 11 }, { kind: 'skull', in: 'halle', s: 20.5, u: -3.2, yaw: 1.3 }, { kind: 'cairn', in: 'halle', s: 29.2, u: 9.6 }, { kind: 'cairn', in: 'halle', s: 37.4, u: -6.3 },
+    { kind: 'candle', in: 'tor', s: 6.6, wall: 'left', up: 0.5 }, { kind: 'candle', in: 'tor', s: 11.2, wall: 'right', up: 0.4 }, { kind: 'door', in: 'tor', s: 15.9 },
+    { kind: 'rope', in: 'chemi', s: 6.6, wall: 'right', up: 1.3 },
+  ],
   // what little day finds its way down the fall from the gorge above
   beams: [{ top: [41.5, 14.5, 88.2], foot: [41.3, -12.6, 88.0], r0: 0.8, r1: 2.6, col: [0.35, 0.55, 0.9], power: 0.12 }],
   // where the beam is sometimes given back from the dark: the far end of the rift, the bone pit, up the chimney, across the hall

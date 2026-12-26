@@ -55,7 +55,7 @@ export class CaveSound {
   constructor(audio) {
     this.a = audio; this.ctx = null; this.out = null; this.on = false; this.k = 0; this.idle = 0; this.h = 0; this.beat = 0; this.pair = 0; this.L = 0; this.foot = 1;
     this.live = new Set(); this._ended = e => this.live.delete(e.target); this.bank = new Map(); this.asked = null; this.left = 0; this.was = new Map();
-    this.dir = 0; this.span = 0; this.rest = 0; this.len = [0, 0]; this.age = [99, 99]; this.cur = null; this.mute = 0; // the breath in hand
+    this.dir = 0; this.span = 9; this.rest = 0; this.len = [0, 0]; this.age = [99, 99]; this.cur = null; this.mute = 0; // the breath in hand
     this.seed = 0x2f6e2b1; this.wait = 14 + 16 * this._rnd(); this.kind = ''; this.held = 0; this.due = 2; this.once = false; this.spare = 0; this.wh = null; this.look = NaN; // what answers, and when
     this.rnd = () => this._rnd();
   }
@@ -121,18 +121,18 @@ export class CaveSound {
     });
 
     // --- the air of the place, and in a hall the drops falling all round it
-    const tone = gain(0, out), wash = gain(0, air); this.tone = tone.gain; this.wash = wash.gain; this.pend.push(['tone', tone], ['hall', wash]);
+    const tone = gain(0, out), wash = gain(0, air); this.tone = tone.gain; this.wash = wash.gain; this.pend.push(['tone', tone], ['hall', wash], ['hall', wash, 0.87]);
   }
 
-  /** A loop out of the bank, started somewhere in its turn. */
-  _loop(name, to) {
-    const s = this.ctx.createBufferSource(), turn = LOOPS[name]; s.buffer = this.bank.get(`${name}-loop`); s.loop = true; s.loopStart = EDGE / 2; s.loopEnd = EDGE / 2 + turn;
+  /** A loop out of the bank, started somewhere in its turn. Two readings of one tape at different speeds never line up the same way twice: what would come round, does not. */
+  _loop(name, to, rate = 1) {
+    const s = this.ctx.createBufferSource(), turn = LOOPS[name]; s.buffer = this.bank.get(`${name}-loop`); s.loop = true; s.loopStart = EDGE / 2; s.loopEnd = EDGE / 2 + turn; s.playbackRate.value = rate;
     s.connect(to); s.start(0, EDGE / 2 + Math.random() * turn * 0.98); this.src.push(s); return s;
   }
   /** A water voice is given its recording when it is first needed, and a different one if what it stands for changes. */
   _pour(v, kind) {
     if (!this.bank.has(`${kind}-loop`)) return; for (const s of v.tape) { try { s.stop(); } catch { /* never started */ } s.disconnect(); }
-    v.tape = kind === 'fall' ? [this._loop(kind, v.body), this._loop(kind, v.band)] : [this._loop(kind, v.body)]; v.kind = kind;
+    v.tape = kind === 'fall' ? [this._loop(kind, v.body), this._loop(kind, v.band)] : [this._loop(kind, v.body), this._loop(kind, v.body, 0.87)]; v.kind = kind;
   }
 
   /** Our own params glide like the shared ones, but are remembered here so that nothing of ours outlives us in the game's map. */
@@ -153,7 +153,7 @@ export class CaveSound {
     if (depth <= 0 && this.k <= 0) { if (this.on && (this.idle += dt) > 1.5) { this.out.disconnect(); this.on = false; } return; } // outside and already faded: unplugged, the voices cost nothing
     if (!this.on) { this.out.connect(a.master); this.on = true; } this.idle = 0; this.k = depth;
     if (depth > 0 && this.asked !== this.ctx) this._load();
-    if (this.pend.length) this.pend = this.pend.filter(([name, to]) => !(this.bank.has(`${name}-loop`) && this._loop(name, to)));
+    if (this.pend.length) this.pend = this.pend.filter(([name, to, rate]) => !(this.bank.has(`${name}-loop`) && this._loop(name, to, rate)));
     // the valley goes first: a body's length of rock is enough to lose it. Written every frame, as leaving is often chosen while sound is asleep;
     // the last step back is a whole one, or the game's own smoothing would call it too small to make and leave the valley a hair short
     const shut = depth < 0.02 ? 1 : (1 - depth) * (1 - depth); a._set(a.world.gain, shut, 0.3); a._set(a.send.gain, shut, 0.2); this._set(this.out.gain, depth * (2 - depth), 0.25);
@@ -165,7 +165,8 @@ export class CaveSound {
     if (hold) { this._hush(now); this.dir = 0; } else if (way) this.rest = 0; else if (this.dir && (this.rest += dt) > 0.3) this.dir = 0; // stopped part-way: whichever way it starts again is a new breath
     if (way && way !== this.dir && !hold) {
       if (this.dir) { const k = this.dir > 0 ? 0 : 1; this.len[k] = clamp(this.span, 0.3, 3.4); this.age[k] = 0; } // how long the half just ended took: a good guess at the next of its kind
-      const soon = this.span < 0.18; this.dir = way; this.span = this.rest = 0; if (awake && now >= this.mute && !soon) this._breathe(now, way > 0, flow, heart, clamp(0.7 * effort + 0.9 * panic), panic, tight, wedged);
+      // turned again almost at once: the breath caught, and there is no time to take another
+      const soon = this.span < 0.18; this.dir = way; this.span = this.rest = 0; if (soon) this._hush(now); else if (awake && now >= this.mute) this._breathe(now, way > 0, flow, heart, clamp(0.7 * effort + 0.9 * panic), panic, tight, wedged);
     }
     this._set(this.cold, 0.25 * clamp(+s.cold || 0), 0.3);
 
@@ -185,8 +186,8 @@ export class CaveSound {
       const v = this.w[i], src = water[i], g = src ? clamp(+src.gain || 0) : 0;
       if (g <= 0) { if (v.live) { v.live = false; this._set(v.g, 0, 0.3); this._set(v.drum, 0, 0.3); } continue; }
       const kind = src.kind === 'stream' || (!src.kind && i) ? 'stream' : 'fall', fall = kind === 'fall'; if (v.kind !== kind) this._pour(v, kind);
-      const open = clamp(+src.open || 0), f = 85 * 2 ** (6.9 * open ** 1.25), level = g * (fall ? 0.42 - 0.22 * open : 0.22); v.live = true;
-      this._set(v.f1, f, 0.3); this._set(v.f2, f * 1.4, 0.3); this._set(v.lvl, fall ? 0.8 + 1.1 * open : 1.6, 0.3); this._set(v.sub, fall ? 1 - 0.75 * open : 0, 0.3); this._set(v.felt, fall ? 3.2 * (1 - open) ** 3 : 0, 0.3);
+      const open = clamp(+src.open || 0), f = 85 * 2 ** (6.9 * open ** 1.25), level = g * (fall ? 0.42 - 0.22 * open : 0.35); v.live = true;
+      this._set(v.f1, f, 0.3); this._set(v.f2, f * 1.4, 0.3); this._set(v.lvl, fall ? 0.68 + 0.9 * open : 1.15, 0.3); this._set(v.sub, fall ? 0.85 - 0.64 * open : 0, 0.3); this._set(v.felt, fall ? 2.7 * (1 - open) ** 3 : 0, 0.3);
       this._set(v.g, level, 0.25); this._set(v.drum, fall ? level * (0.12 + 0.5 * (1 - open) ** 1.5) : 0, 0.25); this._set(v.p, clamp(+src.pan || 0, -1, 1) * (0.2 + 0.7 * open), 0.2); // a rumble in the rock has no direction
     }
 
@@ -195,7 +196,7 @@ export class CaveSound {
     const x = clamp((this.L + 2.2) / 2.46) * Math.PI / 2, y = clamp((this.L - 1.2) / 3.1) * Math.PI / 2, far = Math.cos(y);
     this._room(w[TIGHT], Math.cos(x)); this._room(w[PASS], Math.sin(x) * far); this._room(w[HALL], Math.sin(y));
     // the place itself: more of it the bigger it is and the further in, and less of it while the breath is held
-    this._set(this.tone, (0.02 + 0.07 * clamp((this.L + 1) / 4.3)) * (1 + 0.5 * dread) * (1 - 0.6 * this.h), 0.5); this._set(this.wash, 0.14 * Math.sin(y), 0.6);
+    this._set(this.tone, (0.02 + 0.07 * clamp((this.L + 1) / 4.3)) * (1 + 0.5 * dread) * (1 - 0.6 * this.h), 0.5); this._set(this.wash, 0.1 * Math.sin(y), 0.6);
 
     // --- what answers. A whisper is gone the moment the listener moves or turns towards it
     const wh = this.wh; if (wh && (speed > 0.06 || Math.abs(Math.sin((this.look - wh.yaw) / 2)) > 0.05 || now > wh.end)) { wh.cut.setTargetAtTime(0, now, 0.03); try { wh.s.stop(now + 0.25); } catch { /* already over */ } this.wh = null; }
@@ -223,11 +224,11 @@ export class CaveSound {
   _breathe(now, inn, flow, heart, hard, panic, tight, wedged) {
     const k = inn ? 0 : 1, pace = (inn ? 0.42 : 0.58) * (4.4 - 2.9 * heart), seen = this.age[k] < 7 && Math.abs(Math.log(this.len[k] / pace)) < 0.4, want = seen ? 0.6 * this.len[k] + 0.4 * pace : pace; // a half that was cut short says nothing about the next
     let b = want > (inn ? 1.3 : 1.7) ? 0 : want > (inn ? 0.78 : 1.02) ? 1 : 2; if (hard > 0.55 || Math.abs(flow) > 0.8) b = Math.max(b, 1); if (panic > 0.6) b = 2; if (tight > 0.5) b = Math.min(2, b + 1);
-    const kind = `breath-${inn ? 'in' : 'out'}-${MOOD[b]}`, prev = this.was.get(kind); let best = '', score = 99;
-    for (let i = 1; i <= TAKES[kind]; i++) { const name = `${kind}-${i}`, buf = this.bank.get(name); if (!buf) continue; const sc = Math.abs(Math.log(buf.duration / want)) + 0.35 * Math.random() + (name === prev ? 50 : 0); if (sc < score) { score = sc; best = name; } } // never the same take twice running, unless it is the only one here yet
-    this._hush(now); if (!best) return; this.was.set(kind, best);
+    const kind = `breath-${inn ? 'in' : 'out'}-${MOOD[b]}`, prev = this.was.get(kind), older = this.was.get(`${kind}+`); let best = '', score = 99;
+    for (let i = 1; i <= TAKES[kind]; i++) { const name = `${kind}-${i}`, buf = this.bank.get(name); if (!buf) continue; const sc = Math.abs(Math.log(buf.duration / want)) + 0.6 * Math.random() + (name === prev ? 50 : name === older ? 0.3 : 0); if (sc < score) { score = sc; best = name; } } // never the same take twice running, unless it is the only one here yet; and not readily the one before that
+    this._hush(now); if (!best) return; this.was.set(`${kind}+`, prev); this.was.set(kind, best);
     const len = this.bank.get(best).duration, rate = clamp(len / want, 0.92, 1.1), fit = Math.min(len / rate, want * (inn ? 1 - 0.3 * tight : 1.06));
-    this.cur = this._play(best, [0.15, 0.2, 0.27][b] * (0.8 + 0.45 * hard) * (inn ? 0.85 : 1) * (1 - 0.45 * tight) * rand(0.85, 1.1), { rate, to: this.lungs, dur: fit, fin: 0.03, fout: Math.min(0.25, fit * 0.3), cut: true });
+    this.cur = this._play(best, [0.245, 0.31, 0.38][b] * (0.8 + 0.45 * hard) * (inn ? 0.85 : 1) * (1 - 0.45 * tight) * rand(0.85, 1.1), { rate, to: this.lungs, dur: fit, fin: 0.03, fout: Math.min(0.25, fit * 0.3), cut: true });
     if (inn && wedged && Math.random() < 0.6) this._shot('creak', 0.1, { to: this.close, rate: rand(0.8, 1) }); // wedged, every breath in leans the suit on the rock
   }
   /** Lub, then a lighter dub, and the gap between them closes as the pulse rises. */
@@ -241,7 +242,7 @@ export class CaveSound {
   _count(source) { this.live.add(source); source.addEventListener('ended', this._ended); this.a._count(source); }
   /**
    * One take out of the bank, or nothing if it has not arrived. `dur` ends it early behind a fade `fout` long, `fin` fades it in, `lp` dulls it;
-   * with `cut` it can be let go at any moment afterwards (the handle's `cut` is the gain to close).
+   * with `cut` it can be let go at any moment afterwards (the handle's `cut` is the gain to close, its `end` when it would stop by itself).
    */
   _play(name, peak, { rate = 1, pan = 0, delay = 0, to = this.room, rev = 0, lp = 0, fin = 0, fout = 0.03, dur = 0, cut = false } = {}) {
     const buf = this.bank.get(name); if (!buf || this.live.size >= SHOTS || !(peak > 0)) return null;
@@ -250,7 +251,7 @@ export class CaveSound {
     if (fin > 0) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + fin); } else g.gain.setValueAtTime(peak, t);
     if (early) { g.gain.setValueAtTime(peak, t + Math.max(fin, end - fout)); g.gain.linearRampToValueAtTime(0, t + end); }
     node = node.connect(g); let stop = null; if (cut) { stop = ctx.createGain(); node = node.connect(stop); }
-    this._wire(node, to, pan, rev); s.start(t); if (early) s.stop(t + end + 0.02); this._count(s); return { s, cut: stop && stop.gain };
+    this._wire(node, to, pan, rev); s.start(t); if (early) s.stop(t + end + 0.02); this._count(s); return { s, cut: stop && stop.gain, end: t + end };
   }
   /** Any take of a kind but the one played last. */
   _shot(kind, peak, opt, rnd = Math.random) { const n = TAKES[kind]; let i = 1 + Math.floor(rnd() * n); if (n > 1 && i === this.was.get(kind)) i = i % n + 1; this.was.set(kind, i); return this._play(`${kind}-${i}`, peak, opt); }
@@ -266,16 +267,16 @@ export class CaveSound {
   /** Something a long way off: all of it goes down the far bus, so it is dull, faint and mostly tail. Slowed, a stone is a bigger stone further away. */
   _far(kind, pan = 0) {
     const to = this.far, r = this.rnd;
-    if (kind === 'stone') this._shot('stone', 0.7, { to, pan, rate: 0.7 + 0.25 * r() }, r);
-    else if (kind === 'knock') { const n = r() < 0.6 ? 2 : 3, gap = 0.9 + 0.5 * r(), rate = 0.72 + 0.2 * r(), take = 1 + Math.floor(r() * TAKES.tap); for (let i = 0; i < n; i++) this._play(`tap-${take}`, 0.7 * (1 - 0.12 * i), { to, pan, rate, delay: i * gap * (1 + 0.08 * r()) }); } // two or three, and slowly
-    else if (kind === 'moan') this._shot('moan', 0.45, { to, pan, rate: 0.8 + 0.2 * r() }, r);
-    else if (kind === 'hum') this._play('hum-1', 0.2, { to, pan, rate: 0.94 + 0.08 * r(), lp: 1100, fin: 0.3 });
-    else if (kind === 'breath') this._shot('breath-far', 0.34, { to, pan, rate: 0.88 + 0.1 * r(), fin: 0.3 }, r);
+    if (kind === 'stone') this._shot('stone', 0.34, { to, pan, rate: 0.7 + 0.25 * r() }, r);
+    else if (kind === 'knock') { const n = r() < 0.6 ? 2 : 3, gap = 0.9 + 0.5 * r(), rate = 0.72 + 0.2 * r(), take = 1 + Math.floor(r() * TAKES.tap); for (let i = 0; i < n; i++) this._play(`tap-${take}`, 0.2 * (1 - 0.12 * i), { to, pan, rate, delay: i * gap * (1 + 0.08 * r()) }); } // two or three, and slowly
+    else if (kind === 'moan') this._shot('moan', 0.1, { to, pan, rate: 0.8 + 0.2 * r() }, r);
+    else if (kind === 'hum') this._play('hum-1', 0.06, { to, pan, rate: 0.94 + 0.08 * r(), lp: 1100, fin: 0.3 });
+    else if (kind === 'breath') this._shot('breath-far', 0.07, { to, pan, rate: 0.88 + 0.1 * r(), fin: 0.3 }, r);
   }
   /** A whisper, already smeared past words on the tape: to one side, or all but centred and duller for behind. Dry, so that when it is cut nothing of it is left hanging. */
   _whisper(pan = 0, dist = 8) {
-    if (this.wh) return; const h = this._shot('whisper', 0.3 / (1 + Math.max(0, dist) / 10), { to: this.out, pan, rate: 0.9 + 0.1 * this._rnd(), lp: Math.abs(pan) < 0.25 ? 900 : 2200, fin: 0.4, cut: true }, this.rnd);
-    if (h) this.wh = { cut: h.cut, s: h.s, yaw: this.look, end: this.ctx.currentTime + 8 };
+    if (this.wh) return; const h = this._shot('whisper', 0.26 / (1 + Math.max(0, dist) / 10), { to: this.out, pan, rate: 0.9 + 0.1 * this._rnd(), lp: Math.abs(pan) < 0.25 ? 900 : 2200, fin: 0.4, cut: true }, this.rnd);
+    if (h) this.wh = { cut: h.cut, s: h.s, yaw: this.look, end: h.end };
   }
 
   /**
@@ -295,13 +296,13 @@ export class CaveSound {
     } else if (name === 'knock') { // plastic on rock: the room answers the crack, and the same blow arrives dull through the skull
       const at = rand(-0.2, 0.2), rate = rand(0.92, 1.08); if (this._shot('helmet', 0.3 * k, { to: clear, pan: at, rate, rev: 0.5 })) this._play(`helmet-${this.was.get('helmet')}`, 0.4 * k, { to: close, rate, lp: 380 });
     } else if (name === 'bump') { this._play('slap-1', 0.4 * k, { pan, rate: rand(0.7, 0.85), lp: 900 }); this._shot('cloth', 0.25 * k, { pan, rate: rand(1.1, 1.3), dur: 0.35, fout: 0.2, delay: 0.02 }); } // a shoulder or an elbow: cloth takes the blow, then drags
-    else if (name === 'gasp') { this._hush(now); this.dir = 1; this.span = this.rest = 0; this._shot('breath-gasp', 0.38, { to: this.lungs }); } // the body takes the breath it was refused, and that is this breath in
+    else if (name === 'gasp') { this._hush(now); this.dir = 1; this.span = this.rest = 0; this._shot('breath-gasp', 0.55, { to: this.lungs }); } // the body takes the breath it was refused, and that is this breath in
     else if (name === 'wedge') { this._shot('creak', 0.45, { to: close }); this._shot('creak', 0.25, { to: close, rate: 0.85, delay: rand(0.35, 0.5) }); this._shot('cloth', 0.2, { rate: 0.9 }); } // the silence that follows is `wedged` in update()
     else if (name === 'free') { // a slither, and the first whole breath out: for a moment it stands in for the lungs, and whatever they do after that takes it over
       this._shot('drag', 0.35, { rate: 0.9 }); this._shot('cloth', 0.25, { delay: 0.1 }); this._hush(now); this.mute = now + 1.3; this.cur = this._shot('breath-sigh', 0.3, { to: this.lungs, delay: 0.2, fin: 0.05, cut: true });
     } else if (name === 'drip') { // far drops are mostly room; a pool rings as its bubble closes, bare rock only ticks
       const dist = Math.max(0, +d.dist || 4), near = 1 / (1 + dist / 4), rev = Math.min(3, dist / 4);
-      this._shot(d.pool ? 'drip-pool' : 'drip-rock', (d.pool ? 0.5 : 0.6) * near, { to: clear, pan, rev, rate: rand(0.85, 1.2) });
+      this._shot(d.pool ? 'drip-pool' : 'drip-rock', (d.pool ? 0.38 : 0.45) * near, { to: clear, pan, rev, rate: rand(0.85, 1.2) });
     } else if (name === 'lamp') { this._play('lamp-1', 0.3, { to: close }); if (d.on) this._play('lamp-2', 0.2, { to: close, delay: 0.05 }); } // the switch on the helmet, and its second click as it comes on
     else if (name === 'enter' || name === 'leave') { this.h = 0; this._shot('cloth', 0.22); } // the kit shifts as the body folds or unfolds
     else if (name === 'shift') this._shot('cloth', 0.16, { rate: rand(0.95, 1.15) });

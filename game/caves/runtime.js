@@ -26,7 +26,7 @@ export class Session {
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x000000);
     this.lamp = lampUniforms(); this.surface = bakeSurface(renderer, this.game.qualityName === 'low' ? 512 : 1024);
     this.material = rockMaterial(this.surface.texture, shared.uFbm, this.lamp, def.look);
-    const rock = buildRock(this.cave, this.material, { around: this.game.qualityName === 'low' ? 56 : 80 }); this.scene.add(rock.group); this.triangles = rock.triangles;
+    const around = this.game.qualityName === 'low' ? 56 : 80, rock = buildRock(this.cave, this.material, { around }); this.scene.add(rock.group); this.triangles = rock.triangles;
     const blocks = buildBlocks(this.cave, this.material); if (blocks) this.scene.add(blocks);
     // the ways out: nothing of the valley is drawn from in here, only the glare of the day at each mouth
     this.days = (def.daylight || [{ s: 0, reach: 5 }]).map((d) => {
@@ -35,7 +35,7 @@ export class Session {
       return { pass, s: d.s, reach: d.reach, at: new THREE.Vector3(q.pos[0], q.pos[1] + (d.up ?? 1.4), q.pos[2]), mesh: day, sky: d.card === false };
     });
     this.material.uniforms.uDayCol.value.setRGB(3.0, 3.35, 3.7);
-    this.props = buildProps(this.cave, this.lamp, def.look); if (this.props) this.scene.add(this.props.group);
+    this.props = buildProps(this.cave, this.lamp, { ...def.look, around }); if (this.props) this.scene.add(this.props.group);
     this.water = buildWater(this.cave, this.lamp, def.look); if (this.water) this.scene.add(this.water.group);
     this.hands = new Hands(this.lamp, def.look); this.scene.add(this.hands.group);
     this.air = new Air(this.lamp, def.look); this.scene.add(this.air.points); this.eyes = new Eyes(this.cave); this.scene.add(this.eyes.points); this.beams = buildBeams(def); if (this.beams) this.scene.add(this.beams);
@@ -88,7 +88,7 @@ export class Session {
     post.aerial.uniforms.get('uExposure').value = this.expo * (this.fade ?? 1);
     this.hands.exposure = this.expo; this.hands.update(dt, c, camera);
     if (running) this._air(dt, c);
-    this.props?.update(dt, { lamp: this.glow, dread: this.dread, camera }); this.water?.update(dt, this.t, camera, c);
+    this.props?.update(dt, { lamp: this.glow, dread: this.dread, camera, expo: this.expo }); this.water?.update(dt, this.t, camera, c);
     this.air.update(running ? dt : 0, camera, renderer.domElement.height);
     if (this.eyes.update(running ? dt : 0, camera, renderer.domElement.height, { dread: this.dread, lamp: this.glow, passage: c.passage, open: this.expo }) && c.breath === 'tidal') c.phase = 0; // the breath catches
     if (this.beams) { this.beams.material.uniforms.uOpen.value = Math.max(this.expo, 0.05); this.beams.material.uniforms.uTime.value = this.t; }
@@ -112,15 +112,15 @@ export class Session {
     if (near) this.material.uniforms.uDayPos.value.copy(near.at); this.day = day; this.hands.dayAt = near?.at; this.hands.day = day;
     const deep = c.passage.def.deep, metres = deep ? deep[0] + (deep[1] - deep[0]) * (c.s / c.passage.len) : c.s;
     s.depth = clamp(1 - (near?.sky ? day * 0.5 : day * 1.6), 0, 1); this.dread += (clamp((metres - 14) / 95, 0, 1) * (1 - day) + (1 - this.glow) * 0.4 - this.dread) * ease(0.4, dt); s.dread = clamp(this.dread, 0, 1);
-    s.lamp = this.lampOn; s.water = this.waters; this._waters(c);
+    s.lamp = this.lampOn; s.yaw = c.yaw; s.water = this.waters; this._waters(c);
   }
   /** The water that can be heard from here: the fall, long before it is seen, and the canal underfoot. */
   _waters(c) {
     const w = this.waters, fall = this.def.falls?.[0]; w.length = 0; if (!fall) return;
     const cam = this.kit.camera.position, dx = fall.foot[0] - cam.x, dz = fall.foot[2] - cam.z, d = Math.hypot(dx, dz, fall.foot[1] - cam.y), inHall = c.passage.id === (this.def.fallIn || 'halle');
     // through rock the fall is a drumming felt more than heard; it opens out only in the hall itself
-    w.push({ gain: clamp(22 / (d + 14), 0, 1) * (inHall ? 1 : 0.75), open: inHall ? clamp(1.25 - d / 60, 0.55, 1) : clamp(0.42 - d / 120, 0.02, 0.4), pan: clamp((dx * this.dir.z - dz * this.dir.x) / Math.max(d, 1), -1, 1) * -1 });
-    if (c.water > 0.05) w.push({ gain: 0.25 + 0.5 * clamp(Math.abs(c.vel) * 2, 0, 1), open: 1, pan: 0 });
+    w.push({ gain: clamp(22 / (d + 14), 0, 1) * (inHall ? 1 : 0.75), open: inHall ? clamp(1.25 - d / 60, 0.55, 1) : clamp(0.42 - d / 120, 0.02, 0.4), kind: 'fall', pan: clamp((dx * this.dir.z - dz * this.dir.x) / Math.max(d, 1), -1, 1) * -1 });
+    if (c.water > 0.05) w.push({ gain: 0.25 + 0.5 * clamp(Math.abs(c.vel) * 2, 0, 1), open: 1, pan: 0, kind: 'stream' });
   }
 
   /** Breath that shows in the beam, and the drops that fall whether anyone is there to hear them. */
