@@ -105,7 +105,7 @@ export class Together {
       }
     }
     for (const p of this.list) {
-      if (!p.track.at(now, p.s)) continue; const s = p.s, w = p.who, v = w.vis, q = s.s; p.seen = true; p.quiet = p.track.quiet(now); p.away = !!(s.flags & AWAY); p.riding = RIDING[s.riding];
+      if (!p.track.at(now, p.s)) continue; const s = p.s, w = p.who, v = w.vis, q = s.s; p.seen = true; p.away = !!(s.flags & AWAY); p.quiet = !p.away && p.track.quiet(now); p.riding = RIDING[s.riding];
       w.pos.set(s.x, s.y, s.z); w.vel.set(s.vx, s.vy, s.vz); w.quat.set(s.qx, s.qy, s.qz, s.qw); w.yaw = s.yaw; w.onGround = !!(s.flags & GROUND); w.sport = SPORT[s.sport];
       v.pose = POSE[s.pose]; v.gear = GEAR[s.gear]; v.anchor = s.flags & HIPS ? 'hips' : 'feet'; v.switch = !!(s.flags & SWITCH); v.params.crouch = q[S.crouch]; v.params.lean = q[S.lean]; v.params.spread = q[S.spread];
       v.edge = q[S.edge]; v.load = q[S.load]; v.slip = q[S.slip]; v.airTime = q[S.airTime]; v.predictedAir = q[S.airTime] + (q[S.left] > 12.7 ? 30 : q[S.left]); v.grab = q[S.grab]; v.brake = q[S.brake]; v.tuck = q[S.tuck]; v.boost = q[S.boost]; v.prox = q[S.prox]; v.pivot = q[S.pivot]; v.sole = q[S.sole]; v.squash = q[S.squash] || 1;

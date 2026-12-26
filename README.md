@@ -57,7 +57,8 @@ drawn in full, in their own clothes; everyone has a name over their head, a dot 
 doing what they do. The room has one time of day, one weather and one snow line: whoever changes them changes them for everyone.
 
 It needs the room server in `server/`, which runs on Cloudflare's free plan: `server/README.md` has the steps. The site learns its
-address from `OBERLAND_ROOMS` at build time, and shows nothing about rooms without it.
+address from `OBERLAND_ROOMS` at build time, and shows nothing about rooms without it. To try it alone, `node tools/company.mjs <server> <room> 6`
+sends six scripted riders down the timed lines in that room.
 
 URL parameters for sharing a moment: `?spawn=murren-edge&sport=wingsuit&t=17.5&q=high`. `?stats=1` shows frame rate, draw
 calls, triangles and render resolution. `?auto=1` skips the title for scripted runs. The game remembers where you were.
@@ -114,7 +115,8 @@ tools/                data pipeline (Python) and scripted play-tests (Playwright
                       tools/accept.mjs checks the handling in plain Node, lines.mjs rides the timed
                       lines (`people` sets the medals), transit.mjs rides every lift and train,
                       hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma;
-                      rooms.mjs checks the room server and the format, together.cjs puts two browsers in a room
+                      rooms.mjs checks the room server and the format, together.cjs puts two browsers in a room,
+                      company.mjs fills a room with scripted riders on the timed lines
 ```
 
 ### Extending it

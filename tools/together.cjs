@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   let failed = 0; const check = (name, ok, detail = '') => { console.log(`${ok ? 'pass' : 'FAIL'}  ${name}${detail ? `  [${detail}]` : ''}`); if (!ok) failed++; };
   const open = async (name, more = '') => {
-    const context = await browser.newContext({ viewport: { width: +(process.env.W || 800), height: +(process.env.H || 450) } }); await context.addInitScript((n) => { try { localStorage.setItem('oberland.name', n); } catch { /* no storage */ } }, name);
+    const context = await browser.newContext({ viewport: { width: +(process.env.W || 800), height: +(process.env.H || 450) } }); await context.addInitScript(([n, outfit]) => { try { localStorage.setItem('oberland.name', n); if (outfit) localStorage.setItem('oberland.outfit', outfit); } catch { /* no storage */ } }, [name, name === 'Anna' ? JSON.stringify({ jacket: 'glacier', trousers: 'sand', helmet: 'yellow' }) : '']);
     const page = await context.newPage(); page.on('pageerror', (e) => { console.log(`[${name} pageerror]`, e.message.slice(0, 500)); failed++; }); page.on('console', (m) => { if (m.type() === 'error') console.log(`[${name} error]`, m.text().slice(0, 300)); });
     await page.goto(`http://localhost:3000/?auto=1&q=${quality}&spawn=above-murren&sport=ski&rooms=${encodeURIComponent(rooms)}&room=${room}${more}`, { waitUntil: 'load' }); await page.waitForFunction('window.__ready === true', null, { timeout: 900000 }); return page;
   };
@@ -18,10 +18,11 @@ const { chromium } = require('playwright');
   // Ben stands eight metres down the slope from Anna and turns to look at her
   await a.evaluate('(() => { const g = __game; g.paused = true; })()');
   const at = await a.evaluate('(() => { const p = __game.player.pos; return [p.x, p.y, p.z, __game.player.yaw]; })()');
-  await b.evaluate(`(() => { const g = __game, [x, y, z, yaw] = ${JSON.stringify(at)}; g.paused = true; g.placeAt({ x: x + Math.sin(yaw) * 8, z: z + Math.cos(yaw) * 8, yaw: yaw + Math.PI, sport: 'walk' }); g.chase.yaw = yaw + Math.PI; g.chase.pitch = 0.1; })()`);
+  await b.evaluate(`(() => { const g = __game, [x, y, z, yaw] = ${JSON.stringify(at)}; g.paused = true; g.placeAt({ x: x + Math.sin(yaw) * 8, z: z + Math.cos(yaw) * 8, yaw: yaw + Math.PI, sport: 'walk' }); g.chase.yaw = yaw + Math.PI; g.chase.pitch = 0.1; g.chase.snap(g.view); })()`);
   check('Ben sees Anna where she is', await until(b, `(() => { const p = __game.together.list[0]; return p.seen && Math.hypot(p.who.pos.x - ${at[0]}, p.who.pos.z - ${at[2]}) < 0.5; })()`), JSON.stringify(await b.evaluate('(() => { const p = __game.together.list[0]; return [p.seen, +p.who.pos.x.toFixed(1), +p.who.pos.z.toFixed(1), p.who.vis.pose, p.who.vis.gear]; })()')));
   await b.waitForTimeout(2500);
   check('as a full rider, on skis', await b.evaluate('(() => { const p = __game.together.list[0]; return !!p.model && p.model.rider.root.visible && p.who.vis.gear === "ski" && p.model.rider.gear.skiL.visible; })()'));
+  check('in the clothes she chose', await b.evaluate('(() => { const p = __game.together.list[0], w = p.model.wardrobe.worn; return p.colour === 0x4f9ab8 && w.jacket === "glacier" && w.trousers === "sand" && w.helmet === "yellow" && __game.village.wardrobe.worn.jacket === "signal"; })()'), await b.evaluate('__game.together.list[0].look'));
   await b.screenshot({ path: `${out}/together-near.png` });
   // Anna skis off; Ben watches her go
   const before = await b.evaluate('__game.together.list[0].who.pos.clone()');

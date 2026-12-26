@@ -54,8 +54,8 @@ export class Wardrobe {
   progress(item) { if (!item.need) return null; const { stamps, lines } = this.game.explore || {}, { what, n } = item.need, have = what === 'stamps' ? (stamps || []).filter((s) => s.got).length : (lines || []).filter((l) => l.medal).length; return { have, n, what, open: have >= n }; }
   wear(part, id) { if (this.worn[part] === id) return; this.worn[part] = id; this.trying = null; save('outfit', JSON.stringify(this.worn)); this.apply(); this.game.events.emit('outfit', { id: `${part}/${id}` }); }
 
-  /** Change into another whole outfit: for a guest, whose clothes arrive from elsewhere. Ids that do not exist are left as they were. */
-  dress(worn) { for (const p of PARTS) if (p.items.some((i) => i.id === worn[p.id])) this.worn[p.id] = worn[p.id]; for (const k in PAIRS) if (PAIRS[k].some((q) => q.id === worn[k])) this.worn[k] = worn[k]; this.apply(); }
+  /** Change into another whole outfit: for a guest, whose clothes arrive from elsewhere. Whatever is missing or unknown is the piece the rider was made in. */
+  dress(worn) { for (const p of PARTS) this.worn[p.id] = p.items.some((i) => i.id === worn[p.id]) ? worn[p.id] : p.items[0].id; for (const k in PAIRS) this.worn[k] = PAIRS[k].some((q) => q.id === worn[k]) ? worn[k] : PAIRS[k][0].id; this.apply(); }
 
   /** Repaint whatever has changed. */
   apply() {

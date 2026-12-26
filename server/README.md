@@ -68,7 +68,8 @@ npm run dev                         # ws://127.0.0.1:8787
 ```
 
 Then open the game with `?rooms=ws://127.0.0.1:8787&room=test`. `node tools/rooms.mjs` in the repository root starts a server of its
-own and checks it; `node tools/together.cjs` puts two browsers in one room.
+own and checks it; `node tools/together.cjs` puts two browsers in one room; `node tools/company.mjs ws://127.0.0.1:8787 test 6`
+fills a room with scripted riders.
 
 ## What riders send
 
