@@ -62,7 +62,7 @@ export class Run {
       this.hold = inp && (Math.abs(inp.moveX) + Math.abs(inp.moveY) > 0.2 || inp.boost || inp.jump || inp.brake) ? 0 : this.hold - dt; const go = this.hold > 0 ? 0 : START.speed;
       p.pos.x = START.x; p.pos.z = START.z; p.pos.y = this.world.terrain.height(START.x, START.z); p.onGround = true; p.vel.set(Math.sin(START.yaw) * go, 0, Math.cos(START.yaw) * go); p.yaw = START.yaw; return;
     }
-    if (t.on) t.step(p, dt, this.game.sport.id); this.world.suitAt = t.suitAt(p); this.world.glideAt = t.glideAt(p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > 2900 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
+    if (t.on) t.step(p, dt, this.game.sport.id); this.world.suitAt = t.suitAt(p); this.world.glideAt = t.glideAt(p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > 2870 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
     if (t.flown) { const to = Math.atan2(LAND.x - p.pos.x, LAND.z - p.pos.z), way = Math.atan2(p.vel.x, p.vel.z), off = Math.abs(Math.atan2(Math.sin(to - way), Math.cos(to - way))); this.turn = p.flyTime > 1.5 && (this.turn ? off > 0.35 : off > 0.9); }
     if (this.bells > 0 && (this.bells -= dt) <= 0) this.game.events.emit('bells', {});
   }
