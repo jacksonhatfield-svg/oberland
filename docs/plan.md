@@ -2,7 +2,7 @@
 
 **Decisions:** realistic world with game-like movement. Menus based on Swiss maps and yellow hiking signs, with small plates while riding. Everything open from the start; stamps and times are the reward. Target: steady 60 fps on an M3 MacBook Air (16 GB, built-in display) at the default setting.
 
-**Status:** all ten steps are live on `main`, including the opening film and the Bietenhorn start. After them comes `docs/backlog.md`. Riding together (rooms of up to sixteen, on a Cloudflare room server in `server/`) was added after step 10 at the owner's request; it is checked with `node tools/rooms.mjs` and `node tools/together.cjs`, and waits for the server to be put online. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
+**Status:** all ten steps are live on `main`, including the opening film and the Bietenhorn start. After them comes `docs/backlog.md`. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
 
 Working order. Detail for each step is in the phase notes below and in `audit-findings.md` and `physics-design.md`.
 
@@ -46,6 +46,31 @@ What was built for them:
 Limits kept against steps 1 to 9 at Medium, in twelve usual views: at most 25 more draw calls and 30% more triangles. Measured: 18 and 25%.
 
 ---
+
+### Riding together: ready to merge
+
+**Branch `claude/kind-goldberg-rie2gz`, ready to merge into `main` as of 26 December 2026.** Rooms of up to sixteen riders in one valley, asked for by the owner after step 10. How it works is in `README.md`; putting the server online is in `server/README.md`.
+
+- **Safe to merge before the server is online.** Without `OBERLAND_ROOMS` at build time nothing about rooms is shown.
+- **Passed on the code being merged:** `accept`, `lines`, `transit`, `hero` and `rooms` (`node tools/<name>.mjs`), and `node tools/together.cjs` with two browsers and a local room server.
+- **Not yet checked:** the server on Cloudflare itself, and the frame rate on real hardware with friends close by. A friend drawn in full costs 18 draw calls and a distant one 2, measured at medium, where at most three are drawn in full.
+- **Left for the owner:** deploy `server/` to Cloudflare, then set `OBERLAND_ROOMS` in Vercel and redeploy.
+
+For whoever merges after this, places where other branches are likely to meet it:
+
+- `game/main.js`: the code that stands the rider on the snow (`drawRider`) moved to `game/stand.js`, which other riders use too. Change it there.
+- `game/net/wire.js`: a new sport, pose or gear name goes at the end of its list there, or friends are seen without it. Raise `VERSION` when a field changes meaning.
+- `game/village/wardrobe.js`: new pieces of clothing need nothing more. A whole new kind (a new entry in `PARTS`) shifts the order in which outfits are sent, so raise `VERSION` for that as well.
+- `game/character.js`: `twin()` makes the other riders from the same model. After changing the model or its materials, run `together.cjs`.
+- `game/ui/screens.js`: the title and pause posts have a new arm, Ride together.
+
+Left out of this version, roughly in order of worth:
+
+- Lifts and trains on the room's clock. Until then a friend on a train is seen moving along the line without it
+- Races on the timed lines, with a countdown from the room and everyone's time at the end
+- Tracks, spray and the Supersonic cape for other riders
+- A checkpoint that follows a friend
+- Leaderboards across rooms, which need accounts and the server checking times, because riders report their own positions
 
 # Phase notes from the audit
 
