@@ -6,8 +6,9 @@ import { buildShaders } from '../shaders.js';
 import { STEP } from '../clock.js';
 import { openCave } from './passage.js';
 import { Caver } from './body.js';
-import { buildRock, bakeSurface, rockMaterial, lampUniforms } from './rock.js';
+import { buildRock, buildBlocks, bakeSurface, rockMaterial, lampUniforms } from './rock.js';
 import { Air } from './air.js';
+import { Hands } from './hands.js';
 import { lensPass } from './lens.js';
 
 const clamp = THREE.MathUtils.clamp, ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -24,10 +25,12 @@ export class Session {
     this.lamp = lampUniforms(); this.surface = bakeSurface(renderer, this.game.qualityName === 'low' ? 512 : 1024);
     this.material = rockMaterial(this.surface.texture, shared.uFbm, this.lamp, def.look);
     const rock = buildRock(this.cave, this.material, { around: this.game.qualityName === 'low' ? 56 : 80 }); this.scene.add(rock.group); this.triangles = rock.triangles;
+    const blocks = buildBlocks(this.cave, this.material); if (blocks) this.scene.add(blocks);
     // the way out: nothing of the valley is drawn from in here, only the glare of the day
     const first = this.cave.main.at(0), day = (this.day = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(30, 34, 38) })));
     day.position.set(first.pos[0] - first.T[0] * 0.6, first.pos[1] + 1.2, first.pos[2] - first.T[2] * 0.6); day.lookAt(first.pos[0] + first.T[0], first.pos[1] + 1.2, first.pos[2] + first.T[2]); this.scene.add(day);
     this.material.uniforms.uDayPos.value.set(first.pos[0], first.pos[1] + 1.4, first.pos[2]); this.material.uniforms.uDayCol.value.setRGB(0.5, 0.56, 0.62);
+    this.hands = new Hands(this.lamp, def.look); this.scene.add(this.hands.group);
     this.air = new Air(this.lamp, def.look); this.scene.add(this.air.points); this.lens = lensPass(post, camera, shared.uFbm.value);
     this.drips = (def.drips || []).map((d) => ({ ...d, t: d.every * 0.5 }));
     try { const { CaveSound } = await import('./sound.js'); this.sound = new CaveSound(this.game.audio); } catch (err) { console.warn('cave sound did not start', err); }
@@ -55,7 +58,7 @@ export class Session {
         const inp = g.input.nextStep(); c.step(inp, STEP); this.acc -= STEP;
         if (inp.pressed.has('suit')) { this.lampOn = !this.lampOn; this.sound?.event('lamp', { on: this.lampOn }); } // F: the only light there is
       }
-      for (const [name, d] of c.events) this.sound?.event(name, d); c.events.length = 0;
+      for (const [name, d] of c.events) { this.sound?.event(name, d); this.hands.event(name, d); } c.events.length = 0;
       this.t += dt; this._hint(dt); hud.update(dt);
       const s = c.sense(this.sense); s.depth = clamp((c.s - (this.def.mouth?.s ?? 1)) / 5, 0, 1); s.lamp = this.lampOn; s.water = this.water || (this.water = []); this.sound?.update(dt, s);
       if (c.out) { g.caves.leave(); return; }
@@ -68,9 +71,10 @@ export class Session {
     this.lamp.uLampDir.value.set(clamp(this.lag.x * 2.2, -0.3, 0.3), -0.05 + clamp(-this.lag.y * 2.2, -0.3, 0.3) + 0.012 * Math.sin(c.lungs * 3.1), -1).normalize();
     // the eye opens up in a big dark place and closes down with the rock in its face, though never all the way
     // the eye opens in a big dark place, where the beam must carry to the far wall, and closes with rock in its face, where the spill is plenty
-    const size = Math.min(this.sense.size ?? 0.5, Math.max(e.clear * 2.2, 0.1)), want = clamp(1.45 * Math.pow(Math.max(size, 0.1) / 0.39, size > 0.39 ? 2.6 : 1.7), 0.26, 400);
+    const size = Math.min(this.sense.size ?? 0.5, Math.max(e.clear * 2.2, 0.1)), want = clamp(1.45 * Math.pow(Math.max(size, 0.1) / 0.39, size > 0.39 ? 2.25 : 1.7), 0.26, 400);
     this.expo += (want - this.expo) * ease(want > this.expo ? 0.9 : 2.6, dt || 1);
     post.aerial.uniforms.get('uExposure').value = this.expo * (this.fade ?? 1);
+    this.hands.exposure = this.expo; this.hands.update(dt, c, camera);
     if (running) this._air(dt, c);
     this.air.update(running ? dt : 0, camera, renderer.domElement.height);
     this.lens.set('uAspect', camera.aspect); this.beat = ((this.beat || 0) + dt * (58 + 67 * c.heart) / 60) % 1; const pulse = Math.pow(Math.max(0, Math.sin(this.beat * Math.PI * 2)), 6) * clamp(c.heart * 1.6 - 0.35, 0, 1); // the edges of sight close in with every beat once the heart is going
@@ -118,7 +122,7 @@ export class Session {
 
   dispose() {
     this.leave(); this.sound?.dispose();
-    this.scene.traverse((o) => { o.geometry?.dispose(); }); this.material.dispose(); this.day.material.dispose(); this.surface.dispose(); this.air.dispose();
+    this.scene.traverse((o) => { o.geometry?.dispose(); }); this.material.dispose(); this.day.material.dispose(); this.surface.dispose(); this.air.dispose(); this.hands.dispose();
     this.scene = this.cave = this.caver = null;
   }
 }

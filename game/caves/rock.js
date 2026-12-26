@@ -17,7 +17,7 @@ const fbm = (x, y, z, o = 4) => { let s = 0, a = 0.5; for (let i = 0; i < o; i++
  * How far the rock stands back from the clear section at a point, in metres: always zero or more, so nothing drawn can be
  * nearer than the body was told. Big hollows, then beds of limestone that break back in ledges, then lumps.
  */
-function relief(x, y, z, size, rough, down) {
+export function relief(x, y, z, size, rough, down) {
   const s = clamp(size * 0.5, 0.05, 1.3) * rough, k = 1 / clamp(size, 0.35, 2.5);
   const hollow = Math.max(0, fbm(x * 0.9 * k + 11, y * 0.9 * k, z * 0.9 * k + 5, 3) - 0.32) * 2.2;
   // beds dip gently and run true, as limestone does
@@ -70,6 +70,33 @@ export function buildRock(cave, material, { around = 72 } = {}) {
     }
   }
   return { group, triangles };
+}
+
+/**
+ * Fallen blocks on the floor of the rooms: `site.blocks` is a list of { s, u, r } along the first passage. Angular, as breakdown
+ * is, and drawn with the same rock. The body walks round them (body.js keeps clear of the same list).
+ */
+export function buildBlocks(cave, material) {
+  const list = cave.site.blocks || [], pass = cave.main, q = {}, day = cave.site.daylight || { s: 0, reach: 5 }; if (!list.length) return null;
+  // an octahedron split twice: few enough faces that each one shows
+  let tri = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], [[-1, 0, 0], [0, -1, 0], [0, 0, 1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, -1, 0], [-1, 0, 0], [0, 0, -1]], [[1, 0, 0], [0, -1, 0], [0, 0, -1]]];
+  const mid = (a, b) => { const m = [a[0] + b[0], a[1] + b[1], a[2] + b[2]], l = Math.hypot(...m); return [m[0] / l, m[1] / l, m[2] / l]; };
+  for (let k = 0; k < 2; k++) tri = tri.flatMap(([a, b, c]) => { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]; });
+  const n = list.length * tri.length * 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), rock = new Float32Array(n * 4), light = new Float32Array(n); let i = 0;
+  list.forEach((b, bi) => {
+    const a = pass.at(b.s, q), base = pass.point(b.s, b.u, 0), size = Math.min(a.w, a.h), lit = Math.exp(-Math.max(0, b.s - day.s) / day.reach), turn = bi * 2.4, ct = Math.cos(turn), st = Math.sin(turn);
+    const shape = (d) => { // a squat, lopsided lump, flat underneath
+      const k = b.r * (0.62 + 0.75 * noise(d[0] * 1.3 + bi * 7.1, d[1] * 1.3 + 3.3, d[2] * 1.3)) , x = d[0] * k * 1.25, y = Math.max(d[1], -0.35) * k * 0.8 + b.r * 0.22, z = d[2] * k;
+      return [base[0] + x * ct - z * st, base[1] + y, base[2] + x * st + z * ct, y / b.r];
+    };
+    for (const t of tri) {
+      const p = t.map(shape), ux = p[1][0] - p[0][0], uy = p[1][1] - p[0][1], uz = p[1][2] - p[0][2], vx = p[2][0] - p[0][0], vy = p[2][1] - p[0][1], vz = p[2][2] - p[0][2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      for (const v of p) { pos.set([v[0], v[1], v[2]], i * 3); nor.set([nx, ny, nz], i * 3); rock.set([clamp(0.35 + v[3] * 1.2, 0.3, 1), clamp(0.55 - v[3] * 1.4, 0, 0.6) * a.mud * 2, a.wet, size / 2], i * 4); light[i++] = lit; }
+    }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aRock', new THREE.BufferAttribute(rock, 4)); g.setAttribute('aDay', new THREE.BufferAttribute(light, 1)); g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, material); mesh.matrixAutoUpdate = false; return mesh;
 }
 
 // --- the surface, baked once on the graphics card: scalloped, pitted, cracked limestone that repeats without a seam
@@ -167,8 +194,8 @@ const FRAG = /* glsl */ `
     g = mix(g, g * 0.3, mud); n = normalize(n - (g - n * dot(g, n)) * 2.4);
     vec3 N = normalize((viewMatrix * vec4(n, 0.0)).xyz), V = normalize(-vView), l;
     float power = lamp(vView, l), nl = dot(N, l), dif = max(nl * 0.85 + 0.15, 0.0), nh = max(dot(N, normalize(l + V)), 0.0), nv = max(dot(N, V), 0.0);
-    float spec = ggx(nh, rough) * (0.04 + 0.2 * pow(1.0 - nv, 5.0)) * max(nl, 0.0) * mix(0.4, 1.5, wet) * mix(1.0, 0.45, mud); // brighter than water alone would give: the film on cave rock is what a lamp shows first
-    spec += wet * pow(nh, 1400.0) * 14.0 * step(0.8, c.x + b.x * 0.25) * max(nl, 0.0); // beads of water catching the lamp
+    float spec = ggx(nh, rough) * (0.04 + 0.2 * pow(1.0 - nv, 5.0)) * max(nl, 0.0) * mix(0.3, 1.1, wet) * mix(1.0, 0.45, mud) / (1.0 + 0.12 * dot(vView, vView)); // brighter up close than water alone would give: the film on cave rock is what a lamp shows first
+    spec += wet * pow(nh, 1400.0) * 14.0 * step(0.8, c.x + b.x * 0.25) * max(nl, 0.0) / (1.0 + 0.5 * dot(vView, vView)); // beads of water catching the lamp
     float cavity = mix(0.3, 1.0, open) * mix(0.72, 1.0, smoothstep(0.05, 0.35, b.x));
     vec3 col = uLampCol * power * (albedo * dif / 3.14159 * cavity + spec);
     // what the lit rock throws back onto the rest of a small space: a glow that a big chamber never returns

@@ -5,6 +5,8 @@ export default {
   id: 'trummelloch', name: 'Trümmelloch',
   start: { s: 2.6 }, mouth: { s: 1.3 },
   look: { rock: [0.5, 0.46, 0.39], mud: [0.26, 0.17, 0.09], wet: 0.8, mist: 0.02, cold: 1 },
+  // fallen blocks: distance along the passage, metres right of the thread, and size
+  blocks: [{ s: 24.4, u: -1.25, r: 0.55 }, { s: 25.6, u: 1.2, r: 0.7 }, { s: 26.9, u: -1.0, r: 0.4 }, { s: 27.6, u: 1.0, r: 0.34 }, { s: 23.9, u: 1.4, r: 0.3 }, { s: 37.3, u: -0.8, r: 0.5 }, { s: 38.6, u: 0.75, r: 0.42 }, { s: 39.4, u: -0.2, r: 0.3 }],
   drips: [{ s: 22.4, u: 0.9, every: 2.3 }, { s: 24.1, u: -1.1, every: 3.7 }, { s: 23.2, u: -0.2, every: 6.1 }, { s: 34.6, u: 0.6, every: 4.4 }],
   passages: [{
     id: 'main',

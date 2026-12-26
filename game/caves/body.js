@@ -168,6 +168,10 @@ export class Caver {
     }
     const now = this.fit(this.s, this.posture, this.side, this.lungs), room = Math.max(0, (Math.min(now.w, pass.at(this.s, this.q).w) - now.W) / 2);
     this.u = clamp(this.u + du * p.speed * 0.8 * grip * dt, -room, room);
+    for (const b of this.cave.site.blocks || []) { // fallen blocks are walked round: the body slides off to whichever side it is already on
+      const ds2 = b.s - this.s, reach = b.r + 0.32; if (Math.abs(ds2) >= reach) continue;
+      const half = Math.sqrt(reach * reach - ds2 * ds2), off = this.u - b.u; if (Math.abs(off) < half) this.u = clamp(b.u + (off >= 0 ? half : -half), -room, room);
+    }
     this.c = now.c; this.tight = now.chest || now.c < 0.05 ? clamp(1 - now.c / 0.05, 0, 1) : 0; this.by = now.by;
     this.effort += ((Math.abs(this.vel) / p.speed) * p.work + (held && pushing ? 0.5 : 0) - this.effort) * ease(0.5, dt);
     this.out = this.s < (this.cave.site.mouth?.s ?? 0.8) && this.vel < 0;

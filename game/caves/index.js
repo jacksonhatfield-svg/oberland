@@ -53,6 +53,10 @@ export class Caves {
   /** Once per physics step in the valley, after everything else that listens for E: the prompt at a mouth, and going in. */
   step(player, inp) {
     const g = this.game; if (this.busy || this.session) return;
+    if (this.start === undefined) { // ?cave=<id> starts at that mouth, for trying one out
+      const id = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('cave'), to = (this.start = this.sites.find((s) => s.id === id) || null);
+      if (to) { g.setSport('walk'); g.travelTo(to.x, to.z, undefined, to.yaw); return; }
+    }
     if ((this.lookT -= 1) < 0) { this.lookT = 120; this._dress(player); }
     if (g.sport?.id !== 'walk' || !player.onGround) return;
     let near = null; for (const s of this.sites) if (Math.hypot(player.pos.x - s.x, player.pos.z - s.z) < s.reach) near = s;
