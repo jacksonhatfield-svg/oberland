@@ -78,7 +78,7 @@ const PAINT = {
     if (q.hood > 0.98) { dye(2, 1); return; }
     folds(p, q, 0.006);
     if (body) { const yoke = front ? 0.545 + 0.02 * Math.abs(X) / 0.2 : 0.285 - 0.015 * Math.abs(X) / 0.2, d = (front ? yoke - v : v - yoke) * M; sewn(d, X, 0.0008); if (!front) dye(3, line(d + 0.012, 0.0065)); // a pale line across the shoulders
-      const flank = Math.abs(X) - 0.205 + 0.05 * step(0.05, 0.3, Math.abs(v - (front ? 0.76 : 0.04)) * M); dye(2, step(-0.001, 0.001, flank) * step(0.05, 0.047, d)); if (d < 0.045) sewn(flank, Y, 0.0008); } // and dark sides, which draw the waist in
+      const flank = Math.abs(X) - 0.222 + 0.05 * step(0.05, 0.3, Math.abs(v - (front ? 0.76 : 0.04)) * M); dye(2, step(-0.001, 0.001, flank) * step(0.05, 0.047, d)); if (d < 0.045) sewn(flank, Y, 0.0008); } // and dark sides, which draw the waist in
     if (front) {
       const flap = 0.024 - Math.abs(X - 0.006); if (v > 0.47) { sewn(flap, Y, 0.0022, 0.3); zipper(X - 0.006, Y, 0.004); }
       for (const s of [1, -1]) { const d = seg(X, Y, s * 0.1, 0.665 * M, s * 0.165, 0.735 * M), r = seg(X, Y, s * 0.108, 0.673 * M, s * 0.158, 0.727 * M); sewn(0.012 - d, Y * 1.4, 0.0016); if (r < 0.007) zipper(r, Y * 1.4); }

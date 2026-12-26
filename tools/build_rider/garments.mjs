@@ -22,7 +22,7 @@ function tailor(m) {
     const a = armness(W[i / 3]), y = P[i + 1];
     if (a > 0.02) { const { t, m: c } = place(P[i], y, P[i + 2], true), q = [P[i] - c.x, y - c.y, P[i + 2] - c.z], rad = Math.hypot(...q), cap = curve(SLEEVES, t), k = mix(1, (1 + (rad / cap) ** 4) ** -0.25, step(0.02, 0.7, a)); P[i] = c.x + q[0] * k; P[i + 1] = c.y + q[1] * k; P[i + 2] = c.z + q[2] * k; }
     const pad = step(0.09, 0.19, Math.abs(P[i])) * step(0.3, 0.2, Math.abs(P[i])) * step(1.33, 1.43, P[i + 1]); P[i + 1] += 0.02 * pad; P[i] += Math.sign(P[i]) * 0.014 * pad; // square shoulders
-    const b = 1 - step(0, 0.5, a), waist = step(1.3, 1.06, y) * b, hip = step(1.0, 0.88, y) * b; P[i] *= 1 - 0.13 * waist + 0.05 * hip; P[i + 2] = (P[i + 2] - 0.004) * (1 - 0.13 * waist + 0.03 * hip) + 0.004;
+    const b = 1 - step(0, 0.5, a), waist = step(1.3, 1.06, y) * b, hip = step(1.0, 0.88, y) * b; P[i] *= 1 - 0.06 * waist + 0.03 * hip; P[i + 2] = (P[i + 2] - 0.004) * (1 - 0.13 * waist + 0.03 * hip) + 0.004;
   }
   return m;
 }
