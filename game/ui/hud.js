@@ -95,7 +95,7 @@ export class Hud {
     if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go at the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
     if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0 && this.ofRun.on !== 'done') return ['Space', 'Jump off an edge'];
-    if (explore?.lesson && !(explore.lesson.to && (this.keysT > 0 || run?.on))) return explore.lesson; // the way somewhere can wait until the keys have been read
+    if (explore?.lesson && this.ofRun.on !== 'done' && !(explore.lesson.to && (this.keysT > 0 || run?.on))) return explore.lesson; // the way somewhere can wait until the keys have been read
     return this.freeT > 1.5 && this.keysT <= 0 ? ['Click', 'Look around'] : null;
   }
   _say(want, dt) {
