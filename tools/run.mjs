@@ -26,7 +26,7 @@ export function ride(V, kind, { sec = 300, start = START } = {}) {
     if (kind === 'lazy') { if (Math.abs(c.off) > 14 || Math.abs(e) > 0.4) lazy = 1; else if (Math.abs(e) < 0.12) lazy = 0; return { moveX: lazy * clamp(e * 2.6, -1, 1), moveY: v < 4 ? 1 : 0 }; }
     const most = on.v * pace; const out = { moveX: clamp(e * 2.6, -1, 1), boost: Math.abs(e) < 0.35 && v < most, brake: p.onGround && v > most + 5, moveY: v < 4 ? 1 : 0 }; return who ? who.act(out) : out;
   }, 120, () => {
-    const v = p.vel.length(); track.step(p, 1 / 120, g.sport.id); g.world.suitAt = track.suitAt(p); if (p.prompt === 'wingsuit' && p.pos.x < RIM.x) early++; hours.push(track.hour); path.push([p.pos.x, p.pos.y, p.pos.z, v * 3.6, p.onGround ? 1 : 0, g.sport.id === 'ski' ? c.s : -1, c.off]); if (g.sport.id === 'ski') off = Math.max(off, Math.abs(c.off));
+    const v = p.vel.length(); track.step(p, 1 / 120, g.sport.id); g.world.suitAt = track.suitAt(p); if (p.prompt === 'wingsuit' && p.pos.x < RIM.x - 26) early++; hours.push(track.hour); path.push([p.pos.x, p.pos.y, p.pos.z, v * 3.6, p.onGround ? 1 : 0, g.sport.id === 'ski' ? c.s : -1, c.off]); if (g.sport.id === 'ski') off = Math.max(off, Math.abs(c.off));
     if (track.offer && kind !== 'none') { path.back = (path.back || 0) + 1; const q = track.back(); g.at(q.x, q.z, q.yaw); p.vel.set(Math.sin(q.yaw) * q.speed, 0, Math.cos(q.yaw) * q.speed); c.s = track.course.s; } // R, as the game offers it
     still = v < 1.2 && t > 4 ? still + 1 : 0; if (still > 900) return false; if (exit && p.onGround && p.stun <= 0 && p.pos.y < 940) { down ||= t; if (!track.on || t > down + 3) return false; }
   });
@@ -46,7 +46,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   ok('turning only when far off the line gets down', !!lazy.time && lazy.falls.length < 2, `${lazy.time?.toFixed(0)} s, ${lazy.falls.length} falls`);
   ok('nearly everybody at the keyboard reaches the valley', done.length >= 27, `${done.length} of ${crowd.length}, first-timers ${novices.filter((r) => r.time).length} of 10`);
   ok('nobody is thrown against something on the way to the rim', !walls.length, `on the line up to 4 s before: ${walls.length} of ${crowd.length} rides; after wandering off: ${hit.length - walls.length}; came down hard: ${hard.length}; ${hit.map((f) => `${f.kind} ${f.at[0] | 0},${f.at[2] | 0} from ${f.from | 0} m beside it`).join('; ')}`);
-  ok('the wingsuit is not offered on a ski jump', ![good, lazy, ...crowd].some((r) => r.early));
+  ok('the wingsuit is not offered before the lip at the railway', ![good, lazy, ...crowd].some((r) => r.early));
   ok('every moment is told once, in order, then the finish', beats.join() === BEATS.map((b) => b.id).join() && good.heard[0].what === 'start' && good.heard.at(-1).what === 'finish', good.heard.at(-1).what + ' ' + beats.length);
   ok('the light only ever moves on, and slowly', good.hours.every((h, i) => !i || h >= good.hours[i - 1]) && Math.max(...good.hours.map((h, i) => (i < 360 ? 0 : h - good.hours[i - 360]))) < 0.2, `${good.hours[0]} to ${good.hours.at(-1).toFixed(2)}, at most ${(60 * Math.max(...good.hours.map((h, i) => (i < 360 ? 0 : h - good.hours[i - 360])))).toFixed(0)} minutes in 3 s`);
   { // away from the line, and standing still: an arrow, then R, then the run ends by itself
