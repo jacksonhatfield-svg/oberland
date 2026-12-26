@@ -41,6 +41,17 @@ export class MapScreen {
     for (const s of g.transit?.stations || []) if (Number.isFinite(s.x + s.z)) more.push(this._pin(s, 'station', `${s.name}, ${s.kind}`)); for (const s of x.stamps) more.push(this._pin(s, 'stamp', `${s.name}, stamp`)); for (const l of x.lines) more.push(this._pin(Object.assign({ line: l, name: l.name, y: l.y }, l.start), 'line', `${l.name}, timed line`)); for (const s of g.village?.spots || []) if (Number.isFinite(s.x + s.z)) more.push(this._pin(s, 'spot', s.name));
     this.field.prepend(...more); this.pins.push(...more);
   }
+  /** Everyone riding along has a pin of their own, in the colour of their jacket. They move while the map is open, so this runs every frame. */
+  _riders() {
+    const t = this.ui.game.together, list = t?.on ? t.list : [], have = (this.riders ||= new Map()); let changed = false;
+    for (const [p, pin] of have) if (!list.includes(p)) { if (this.target?.place === pin.place) this._drop(); pin.remove(); this.pins.splice(this.pins.indexOf(pin), 1); have.delete(p); changed = true; }
+    for (const p of list) {
+      let pin = have.get(p); if (!pin) { pin = this._pin({ x: 0, z: 0, name: p.name, rider: p }, 'rider', `${p.name}, riding with you`); have.set(p, pin); this.field.append(pin); this.pins.push(pin); changed = true; }
+      const at = pin.place, w = p.who.pos; at.name = p.name; pin.hidden = !p.seen; if (pin._colour !== p.colour) { pin._colour = p.colour; pin.firstChild.style.background = `#${p.colour.toString(16).padStart(6, '0')}`; }
+      if (p.seen && (Math.abs(at.x - w.x) > 0.5 || Math.abs(at.z - w.z) > 0.5)) { at.x = w.x; at.z = w.z; at.alt = w.y; changed = true; }
+    }
+    if (changed) this._pins();
+  }
   /** Open on one of the stamps. */
   point(s) { this._choose(s, null, 'stamp'); this.sheet.look(s.x, s.z, Math.max(this.sheet.s, 0.26)); (this.go.hidden ? this.mark : this.go).focus({ preventScroll: true }); }
   layout(m) {
@@ -50,7 +61,7 @@ export class MapScreen {
   /** Draw the usual opening view ahead of time, so the map opens finished. */
   warm() { if (!this.sheet.visible) this.sheet.warm(); }
   show() {
-    const g = this.ui.game, { run } = this.ui, now = run.summary(), ride = now.distance > 60 ? now : run.last, p = g.player.pos, inPlay = this.ui.from !== 'title'; this.opened = true; this._more(); this.sheet.marks = this.pins.filter((b) => b.kind !== 'station').map((b) => b.place); for (const b of this.pins) if (b.kind === 'stamp') b.classList.toggle('got', !!b.place.got);
+    const g = this.ui.game, { run } = this.ui, now = run.summary(), ride = now.distance > 60 ? now : run.last, p = g.player.pos, inPlay = this.ui.from !== 'title'; this.opened = true; this._more(); this._riders(); this.sheet.marks = this.pins.filter((b) => b.kind !== 'station' && b.kind !== 'rider').map((b) => b.place); for (const b of this.pins) if (b.kind === 'stamp') b.classList.toggle('got', !!b.place.got);
     this.sheet.route = ride ? { points: ride.line, width: 4 } : null; this.sheet.me = inPlay ? { x: p.x, z: p.z, yaw: g.player.yaw } : null; this._next(); this.sheet.lettering = null; this._lines(ride); this._drop(); this.sheet.show(true); this._poll();
     return this.back;
   }
@@ -61,7 +72,7 @@ export class MapScreen {
   }
   _choose(place, spot, kind = 'place') {
     const t = this.ui.game.terrain, at = place || spot; this.target = { place, spot }; this.name.set(place ? place.name : spotName(at.x, at.z), place?.alt || t.height(at.x, at.z)); this.target.kind = kind;
-    const { line } = at, there = kind === 'stamp' && !at.got; this.go.hidden = there; this._marked(); this.go.label.textContent = line ? 'Ride it' : 'Go here'; this.go.note.textContent = nameOf(line ? line.sport : (kind === 'place' && place?.sport) || this.ui.game.sport.id); const hint = there || kind !== 'stamp' ? line ? (line.best ? `Your best is ${minutes(line.best)}${line.on ? ` on ${pairById(line.on).name}` : ''}` : `Drops ${metres(line.drop)}`) : '' : 'Stamped'; this.hint.textContent = hint; this.hint.hidden = !hint;
+    const { line } = at, there = kind === 'stamp' && !at.got; this.go.hidden = there; this._marked(); if (at.rider) this.mark.hidden = true; this.go.label.textContent = line ? 'Ride it' : at.rider ? 'Go to them' : 'Go here'; this.go.note.textContent = nameOf(line ? line.sport : (kind === 'place' && place?.sport) || this.ui.game.sport.id); const hint = there || kind !== 'stamp' ? line ? (line.best ? `Your best is ${minutes(line.best)}${line.on ? ` on ${pairById(line.on).name}` : ''}` : `Drops ${metres(line.drop)}`) : '' : 'Stamped'; this.hint.textContent = hint; this.hint.hidden = !hint;
     for (const b of this.pins) b.classList.toggle('is', b.place === place); this.sign.hidden = false; this.sign.classList.toggle('spot', !place); this.sign.style.animation = 'none'; void this.sign.offsetWidth; this.sign.style.animation = ''; this._pins(); this._into(at);
   }
   /** Move the sheet only as far as it takes to have the chosen spot and its sign in full view. */
@@ -80,7 +91,7 @@ export class MapScreen {
     this.nextName.textContent = at ? at.name : ''; this.nextWay.textContent = at ? `${far(way.far)} to the ${way.word}` : 'None. Choose a stamp on the sheet.'; if (at) { this.goal.firstChild.textContent = at.name; this.goal.lastChild.textContent = far(way.far); } this.sheet.invalidate(); this._pins();
   }
   _drop() { this.target = null; this.sign.hidden = true; for (const b of this.pins) b.classList.remove('is'); }
-  _go() { const { place, spot } = this.target, g = this.ui.game; if (place?.line) return g.startLine(place.line.id); if (place?.run) g.run.start(); else if (place && this.target.kind === 'place') g.travel(place.id); else g.travelTo((place || spot).x, (place || spot).z); g.play(); }
+  _go() { const { place, spot } = this.target, g = this.ui.game; if (place?.rider) { if (g.together.goTo(place.rider)) g.play(); return; } if (place?.line) return g.startLine(place.line.id); if (place?.run) g.run.start(); else if (place && this.target.kind === 'place') g.travel(place.id); else g.travelTo((place || spot).x, (place || spot).z); g.play(); }
   /** Keep the buttons on their places. Runs after every redraw of the sheet. */
   _pins() {
     const s = this.sheet, b = s.box; if (!this.m) return;
@@ -110,6 +121,6 @@ export class MapScreen {
   key(e) { if (e.key === '+' || e.key === '=') this.sheet.zoom(1.6); else if (e.key === '-') this.sheet.zoom(1 / 1.6); }
   /** The right stick moves the sheet and the triggers zoom it. */
   _poll() {
-    this.pad = requestAnimationFrame((t) => { const p = navigator.getGamepads?.().find((q) => q?.connected && q.mapping === 'standard'); if (p) { const dt = Math.min(0.05, (t - (this.padT || t)) / 1000), [x, y] = [p.axes[2], p.axes[3]].map((v) => (Math.abs(v) < 0.15 ? 0 : v)), z = p.buttons[7].value - p.buttons[6].value; if (x || y) this.sheet.drag(-x * 900 * dt, -y * 900 * dt); if (Math.abs(z) > 0.1) this.sheet.zoom(Math.exp(z * 1.6 * dt)); } this.padT = t; this._poll(); });
+    this.pad = requestAnimationFrame((t) => { this._riders(); const p = navigator.getGamepads?.().find((q) => q?.connected && q.mapping === 'standard'); if (p) { const dt = Math.min(0.05, (t - (this.padT || t)) / 1000), [x, y] = [p.axes[2], p.axes[3]].map((v) => (Math.abs(v) < 0.15 ? 0 : v)), z = p.buttons[7].value - p.buttons[6].value; if (x || y) this.sheet.drag(-x * 900 * dt, -y * 900 * dt); if (Math.abs(z) > 0.1) this.sheet.zoom(Math.exp(z * 1.6 * dt)); } this.padT = t; this._poll(); });
   }
 }

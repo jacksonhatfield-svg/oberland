@@ -31,12 +31,15 @@ export const STYLES = {
 };
 
 const PAIRS = { ski: SKIS, deck: BOARDS };
+/** The parts of an outfit in the order riders tell each other about them. Only ever add to the end. */
+export const WORN = [...PARTS.map((p) => p.id), ...Object.keys(PAIRS)];
 
 export class Wardrobe {
-  constructor(game, rider) {
-    this.game = game; this.rider = rider; this.atlas = rider.gear.atlas; const c = this.atlas.image; this.sheets = document.createElement('canvas'); this.sheets.width = c.width; this.sheets.height = c.height; this.sheets.getContext('2d').drawImage(c, 0, 0);
-    let saved = {}; try { saved = JSON.parse(load('outfit')) || {}; } catch { /* first visit */ } if (saved.jacket === 'signal' && saved.trousers === 'ink' && saved.helmet === 'bone' && !saved.chosen) for (const k of ['jacket', 'trousers', 'helmet']) delete saved[k]; // what everybody used to start in, never picked by hand
-    this.worn = {}; this.drawn = {}; this.tops = new Map(); this.trying = null; for (const p of PARTS) this.worn[p.id] = p.items.some((i) => i.id === saved[p.id]) ? saved[p.id] : p.first || p.items[0].id; this.worn.chosen = !!saved.chosen; for (const k in PAIRS) this.worn[k] = PAIRS[k].some((p) => p.id === saved[k]) ? saved[k] : PAIRS[k][0].id; this.apply();
+  /** `guest` is another rider's outfit, { jacket: id, … }: worn as given, never saved, and nothing about the player's own skis changes. */
+  constructor(game, rider, guest = null) {
+    this.game = game; this.rider = rider; this.guest = !!guest; this.atlas = rider.gear.atlas; const c = this.atlas.image; this.sheets = document.createElement('canvas'); this.sheets.width = c.width; this.sheets.height = c.height; this.sheets.getContext('2d').drawImage(c, 0, 0);
+    let saved = guest || {}; if (!guest) { try { saved = JSON.parse(load('outfit')) || {}; } catch { /* first visit */ } if (saved.jacket === 'signal' && saved.trousers === 'ink' && saved.helmet === 'bone' && !saved.chosen) for (const k of ['jacket', 'trousers', 'helmet']) delete saved[k]; } // what everybody used to start in, never picked by hand
+    this.worn = {}; this.drawn = {}; this.tops = new Map(); this.trying = null; this.worn.chosen = !!saved.chosen; this._put(saved);
   }
   /** The pair of skis ('ski') or the board ('deck') the rider has. */
   pair(kind) { return pairById(this.worn[kind]); }
@@ -45,13 +48,18 @@ export class Wardrobe {
   /** The artwork a pair was made with, or null while it is on its way. */
   top(id) {
     const have = this.tops.get(id); if (have !== undefined) return have; this.tops.set(id, null); const img = new Image(); img.decoding = 'async';
-    img.onload = () => { this.tops.set(id, img); this.drawn.skis = null; this.apply(); this.game.events.emit('top', { id }); }; img.onerror = () => setTimeout(() => this.tops.delete(id), 4000); // asked for again the next time it is wanted
+    img.onload = () => { this.tops.set(id, img); this.drawn.skis = null; this.apply(); if (!this.guest) this.game.events.emit('top', { id }); }; img.onerror = () => setTimeout(() => this.tops.delete(id), 4000); // asked for again the next time it is wanted
     img.src = assetUrl(`/art/top-${id}.webp`); return null;
   }
   item(part) { const p = PARTS.find((q) => q.id === part); return p.items.find((i) => i.id === this.worn[part]); }
   /** How far along a special piece is: null when it is free, else { have, n, what, open }. */
   progress(item) { if (!item.need) return null; const { stamps, lines } = this.game.explore || {}, { what, n } = item.need, have = what === 'stamps' ? (stamps || []).filter((s) => s.got).length : (lines || []).filter((l) => l.medal).length; return { have, n, what, open: have >= n }; }
   wear(part, id) { if (this.worn[part] === id) return; this.worn[part] = id; if (part === 'jacket' || part === 'trousers' || part === 'helmet') this.worn.chosen = true; this.trying = null; save('outfit', JSON.stringify(this.worn)); this.apply(); this.game.events.emit('outfit', { id: `${part}/${id}` }); }
+
+  /** Change into another whole outfit: for a guest, whose clothes arrive from elsewhere. */
+  dress(worn) { this._put(worn); }
+  /** Whatever is missing or unknown is what a new rider starts in. */
+  _put(worn) { for (const p of PARTS) this.worn[p.id] = p.items.some((i) => i.id === worn[p.id]) ? worn[p.id] : p.first || p.items[0].id; for (const k in PAIRS) this.worn[k] = PAIRS[k].some((q) => q.id === worn[k]) ? worn[k] : PAIRS[k][0].id; this.apply(); }
 
   /** Repaint whatever has changed. */
   apply() {
@@ -60,7 +68,7 @@ export class Wardrobe {
     if (body || flying) { const { jacket: j, trousers: l, helmet: h } = now, tone = _c.set(h.colours[0]).multiplyScalar(0.3).getHex(); this.rider.dress.wear({ top: j.cut || 'shell', legs: l.cut || 'straight', hat: h.cut || 'helmet' }, { top: [j.colours[0], j.colours[1], j.colours[2] ?? BONE], legs: l.colours, hat: [h.colours[0], h.colours[1] ?? tone, h.colours[2] ?? BONE], suit: now.suit.colours }); }
     if (body) recolour(gear.pack, now.jacket.cut ? [now.helmet.cut ? now.helmet.colours[0] : now.jacket.colours[1], 0x24272b, BONE] : [now.jacket.colours[0], now.jacket.colours[1], BONE]);
     if (sheets) {
-      this.game.world.pair = { ski: this.worn.ski, board: this.worn.deck }; gear.use(now.ski.id, now.deck.id); const g = this.atlas.image.getContext('2d'); g.drawImage(this.sheets, 0, 0); g.imageSmoothingQuality = 'high';
+      if (!this.guest) this.game.world.pair = { ski: this.worn.ski, board: this.worn.deck }; gear.use(now.ski.id, now.deck.id); const g = this.atlas.image.getContext('2d'); g.drawImage(this.sheets, 0, 0); g.imageSmoothingQuality = 'high';
       for (const [item, pair, y, h] of [[now.skis, now.ski, 0, 96], [now.board, now.deck, 96, 160]]) { if (item.style) { g.save(); g.beginPath(); g.rect(0, y, 1016, h); g.clip(); STYLES[item.style](g, 0, y, 1016, h, item.colours); g.restore(); } else { const top = this.top(pair.id); if (top) g.drawImage(top, 0, y, 1016, h); } }
       this.atlas.needsUpdate = true; const hue = (item, pair) => (item.style ? item.colours[2] : pair.paint); for (const o of [gear.skiL, gear.skiR, gear.bootL, gear.bootR, gear.poleL, gear.poleR]) recolour(o, [hue(now.skis, now.ski), INK, BONE]); recolour(gear.board, [hue(now.board, now.deck), INK, BONE]);
     }

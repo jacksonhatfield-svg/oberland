@@ -5,6 +5,7 @@ import { patchLit } from './lighting.js';
 
 const V = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = (rate, dt) => 1 - Math.exp(-rate * dt), step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const SETS = ['top', 'legs', 'hat'];
+let cloths = null; // the weave is the same on every rider in a room, so it is made once
 
 /** One tile of each cloth, as slope (red, green) and shade (blue): jersey, rib, ripstop, canvas, plain, skin, leather. The order is the one the model was built with. */
 function weave(N = 128) {
@@ -40,7 +41,7 @@ function material(src, dyes, tiles, extra, hair) {
 export class Dress {
   /** `nodes`: the model's meshes by name. */
   constructor(nodes, small, rest, extra, lens) {
-    this.small = small; this.home = {}; for (const n in small) this.home[n] = small[n].position.clone(); this.dyes = Array.from({ length: 9 }, () => new THREE.Color(0.2, 0.2, 0.2)); const tiles = weave(), { rider, hair, goggles } = nodes; this.mesh = rider; this.hair = hair;
+    this.small = small; this.home = {}; for (const n in small) this.home[n] = small[n].position.clone(); this.dyes = Array.from({ length: 9 }, () => new THREE.Color(0.2, 0.2, 0.2)); const tiles = (cloths ||= weave()), { rider, hair, goggles } = nodes; this.mesh = rider; this.hair = hair;
     const src = rider.material; for (const t of [src.map, src.normalMap]) t.anisotropy = 4; rider.material = goggles.material = material(src, this.dyes, tiles, extra, false); hair.material = material(src, this.dyes, tiles, extra, true); nodes.lens.material = lens;
     this.whole = [rider, goggles].map((o) => { const g = o.geometry, all = g.index.array.slice(); g.index.setUsage(THREE.DynamicDrawUsage); return { g, all, parts: o.userData.parts }; });
     // the goggles turn about the back of the head, where the strap stays put

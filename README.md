@@ -49,6 +49,18 @@ to hold 60 fps. Low, Medium and High can be switched while playing, in Settings.
 The labels in the game change to the gamepad's own, Xbox or PlayStation, as soon as one is used. Phones and tablets are shown a page
 that sends the link to a computer (`game/ui/computer.js`), before any of the game is fetched.
 
+## Riding together
+
+Up to sixteen riders share the valley in a room. **Ride together**, on the title post and in the pause menu, joins one by name or
+starts a new one; `?room=eiger-42` in the address joins straight away, and the page offers that link to copy. Riders near you are
+drawn in full, in their own clothes; everyone has a name over their head, a dot on the minimap and a pin on the map, and **Go to** puts you beside them
+doing what they do. The room has one time of day, one weather and one snow line: whoever changes them changes them for everyone.
+The run can be ridden in a room like anything else, in the room's light and snow; its own morning and its lower snow line are for riding alone.
+
+It needs the room server in `server/`, which runs on Cloudflare's free plan: `server/README.md` has the steps. The site learns its
+address from `OBERLAND_ROOMS` at build time, and shows nothing about rooms without it. To try it alone, `node tools/company.mjs <server> <room> 6`
+sends six scripted riders down the timed lines in that room.
+
 URL parameters for sharing a moment: `?spawn=murren-edge&sport=wingsuit&t=17.5&q=high`. `?stats=1` shows frame rate, draw
 calls, triangles and render resolution. `?auto=1` skips the title for scripted runs. The game remembers where you were.
 
@@ -96,15 +108,21 @@ game/
   pairs.js            the five pairs of skis and three boards in the shops
   life.js             people, skiers, animals, birds and flyers (life/), all from one pose table
   explore.js          stamps, checkpoints, timed lines with a ghost, The Descent (explore/)
+  together.js         riding together: sends your rider, keeps the others, one valley for the room (net/: the format, the line to
+                      the room, the smoothing between messages, the riders and their name tags)
+  stand.js            puts a rider model where its player is: yours and everyone else's
   weather.js          snow, fog and wind; daylight.js and lightmaps.js move the light with the clock
   audio.js            sounds, and soundscape.js for the villages, lifts and animals
   ui/                 loading sheet, title, map, minimap, stamp book, shop, result and settings; hud.js is the plates in play
   run.js, run/        the run that Start begins: its line, moments and hours, what marks the way, cues
   camera.js, input.js, places.js
+server/               the room server: a Cloudflare Worker with one Durable Object per room
 tools/                data pipeline (Python) and scripted play-tests (Playwright);
                       tools/accept.mjs checks the handling in plain Node, lines.mjs rides the timed
                       lines (`people` sets the medals), transit.mjs rides every lift and train, earth.mjs looks for steps in the ground,
-                      run.mjs takes riders of several kinds down the run, hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma
+                      run.mjs takes riders of several kinds down the run, hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma;
+                      rooms.mjs checks the room server and the format, together.cjs puts two browsers in a room,
+                      company.mjs fills a room with scripted riders on the timed lines
 ```
 
 ### Extending it
@@ -118,8 +136,9 @@ tools/                data pipeline (Python) and scripted play-tests (Playwright
   `player.vis` (pose, gear) for the character.
 - **Achievements, scoring, missions**: subscribe to `game.events` (`trick`, `land`, `crash`, `bounce`, `chute`,
   `sport`, or `*` for everything). Nothing in the sports knows about the HUD.
-- **Multiplayer**: a player is `{ pos, vel, quat, yaw, vis }` plus a sport id, all plain data, and `Character`
-  renders any such state, so remote players are extra `Character` instances fed from the network.
+- **Riding together**: a player is `{ pos, vel, quat, yaw, vis }` plus a sport id, all plain data. `net/wire.js` packs it into 64
+  bytes; a new pose, gear or sport goes at the end of its lists there, and a field that changes meaning raises `VERSION`. Other riders
+  are `twin()`s of the rider model fed from the network. Nobody's physics depends on anybody else's.
 - **Another valley**: change the centre in `tools/common.py` and re-run the bake.
 
 ### Rebuilding the world data
@@ -159,3 +178,6 @@ companies that run the real lifts and trains.
 - Checked with scripted runs and software-rendered pictures. Sound and gamepads have had little testing on real hardware.
 - Buildings collide as oriented boxes, so steep roofs are walkable flat tops.
 - Keyboard, mouse and gamepad only: no touch controls.
+- Riding together: each rider reports their own position, so nothing stops a modified game from lying about it. Lifts and trains run
+  on each rider's own timetable, so a friend on a train is seen moving along the line without it. Other riders leave no tracks or
+  spray and wear no cape. Checked with two software-rendered browsers and a local room server; not yet on Cloudflare or on real hardware.

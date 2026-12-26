@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // The name must stay the same as the Worker's name in the Cloudflare dashboard, or builds from GitHub fail.
+  "name": "oberland-rooms",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // SQLite-backed, the only kind of Durable Object the free plan allows.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "vars": {
+    // Riders in one room.
+    "MAX_RIDERS": "16",
+    // Sites that may use these rooms, separated by commas; * stands for anything. Empty: any site.
+    // For example: "https://oberland.vercel.app,https://oberland-*.vercel.app,http://localhost:3000"
+    "ALLOWED_ORIGINS": ""
+  },
+  "observability": { "enabled": true }
+}

@@ -40,15 +40,18 @@ export function person(practice, seed) {
   };
 }
 
+/** What the hands do this step on the way down a line: the input for `g.step`, or null once the run is over. tools/company.mjs rides with it in real time. */
+export function steer(g, run, line, { most, who } = {}) {
+  if (run.done) return null; const p = g.p, s = line.start, i = run.next, gate = line.gates[i], after = line.gates[i + 1], v = p.vel.length(), id = g.sport.id, far = Math.hypot(gate[0] - p.pos.x, gate[1] - p.pos.z), near = after ? clamp(1 - far / (v * (id === 'wingsuit' ? 1.6 : 1.1) + 1), 0, 1) * 0.45 : 0;
+  let want = Math.atan2(gate[0] - p.pos.x, gate[1] - p.pos.z); if (near > 0) want += wrap(Math.atan2(after[0] - p.pos.x, after[1] - p.pos.z) - want) * near;
+  if (who) want += who.aim(); const out = id === 'wingsuit' ? HANDS.wing(p, v, want, { gate, goalY: run.y[i], land: gate[3] == null, agl: g.world.agl, exit: i ? null : s.yaw }) : id === 'pogo' ? HANDS.pogo(p, v, want) : HANDS.slide(p, v, want, { most: (most ?? line.pace) * (who?.nerve ?? 1), jump: gate[3] != null }); return who ? who.act(out) : out;
+}
+
 /** Ride a line once. Returns the run, what happened on the way, and the path as [x, z, y, km/h, sport]. */
 export function ride(V, line, { most, who } = {}) {
   const g = V.G(), p = g.p, s = line.start, run = new LineRun(line, (x, z) => V.terrain.height(x, z)), splits = [], path = []; let stuck = 0;
   g.at(s.x, s.z, s.yaw); g.set(line.sport);
-  g.run(line.limit || 240, () => {
-    if (run.done) return null; const i = run.next, gate = line.gates[i], after = line.gates[i + 1], v = p.vel.length(), id = g.sport.id, far = Math.hypot(gate[0] - p.pos.x, gate[1] - p.pos.z), near = after ? clamp(1 - far / (v * (id === 'wingsuit' ? 1.6 : 1.1) + 1), 0, 1) * 0.45 : 0;
-    let want = Math.atan2(gate[0] - p.pos.x, gate[1] - p.pos.z); if (near > 0) want += wrap(Math.atan2(after[0] - p.pos.x, after[1] - p.pos.z) - want) * near;
-    if (who) want += who.aim(); const out = id === 'wingsuit' ? HANDS.wing(p, v, want, { gate, goalY: run.y[i], land: gate[3] == null, agl: g.world.agl, exit: i ? null : s.yaw }) : id === 'pogo' ? HANDS.pogo(p, v, want) : HANDS.slide(p, v, want, { most: (most ?? line.pace) * (who?.nerve ?? 1), jump: gate[3] != null }); return who ? who.act(out) : out;
-  }, 120, () => {
+  g.run(line.limit || 240, () => steer(g, run, line, { most, who }), 120, () => {
     const what = run.step(p.pos, 1 / 120, p.onGround); if (what && what !== 'start') splits.push([+run.time.toFixed(1), Math.round(p.vel.length() * 3.6), what]);
     stuck = p.vel.length() < 1.5 && run.going ? stuck + 1 : 0; path.push([p.pos.x, p.pos.z, p.pos.y, p.vel.length() * 3.6, g.sport.id]); if (stuck > 1200) return false;
   });

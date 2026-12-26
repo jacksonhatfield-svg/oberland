@@ -60,6 +60,38 @@ Limits kept against steps 1 to 9 at Medium, in twelve usual views: at most 25 mo
 
 ---
 
+### Riding together: on `main`
+
+**Merged into `main` on 26 December 2026.** Rooms of up to sixteen riders in one valley, asked for by the owner after step 10. How it works is in `README.md`; putting the server online is in `server/README.md`.
+
+- **Harmless until the server is online.** Without `OBERLAND_ROOMS` at build time nothing about rooms is shown.
+- **Passed on the code that was merged:** `accept`, `lines`, `transit`, `hero` and `rooms` (`node tools/<name>.mjs`), and `node tools/together.cjs` with two browsers and a local room server.
+- **Not yet checked:** the server on Cloudflare itself, and the frame rate on real hardware with friends close by. A friend drawn in full costs 18 draw calls and a distant one 2, measured at medium, where at most three are drawn in full.
+- **Left for the owner:** deploy `server/` to Cloudflare, then set `OBERLAND_ROOMS` in Vercel and redeploy.
+
+For whoever merges next, places where other branches are likely to meet it:
+
+- `game/main.js`: the code that stands the rider on the snow (`drawRider`) moved to `game/stand.js`, which other riders use too. Change it there.
+- `game/net/wire.js`: a new sport, pose or gear name goes at the end of its list there, or friends are seen without it. A new field goes behind the last byte, where a game that does not know it yet leaves it unread. Raise `VERSION` when a field changes meaning.
+- `game/village/wardrobe.js`: new pieces of clothing need nothing more. A whole new kind (a new entry in `PARTS`) shifts the order in which outfits are sent, so raise `VERSION` for that as well.
+- `game/character.js`: `twin()` makes the other riders from the same model. Each has a triangle list of its own, because `dress.js` rewrites it to draw only what is worn. After changing the model or its materials, run `together.cjs`.
+- `game/run.js`: whatever moves the clock or the snow line by itself asks `together.shares` first, and leaves both alone while it is true.
+- `game/ui/screens.js`: the title and pause posts have a new arm, Ride together.
+
+Joined with the run on the branch `w4-together`, 26 December 2026:
+
+- A friend is seen in the new hoodies, baggy trousers and beanies, in the new wingsuit, and folded the right way in its flips and rolls. A state grew from 61 to 64 bytes for that; `VERSION` stays 1, since either game reads the other's.
+- The room server needs no new deployment: it passes on up to 160 bytes unread.
+- In a room the run keeps the room's hour, weather and snow line. Joining in the middle of it gives them back. A room begun during the run gets the snow line the player had set, and the hour they see.
+
+Left out of this version, roughly in order of worth:
+
+- Lifts and trains on the room's clock. Until then a friend on a train is seen moving along the line without it
+- Races on the timed lines, with a countdown from the room and everyone's time at the end
+- Tracks, spray and the Supersonic cape for other riders
+- A checkpoint that follows a friend
+- Leaderboards across rooms, which need accounts and the server checking times, because riders report their own positions
+
 # Phase notes from the audit
 
 # Oberland: proposal for approval

@@ -2,6 +2,7 @@
 // Every bone of the model has an identity rest rotation (see tools/build_rider.mjs), so a bone's rotation is simply how far it has turned from standing.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { patchLit } from './lighting.js';
 import { assetUrl } from './data.js';
 import { buildGear, BOARD_STAND } from './gear.js';
@@ -23,7 +24,17 @@ function aim(out, dir, pole) {
   _z.normalize(); _x.crossVectors(_y, _z); return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 }
 
-export async function loadCharacter() { return new Character(await new GLTFLoader().loadAsync(assetUrl('/models/rider.glb'))); }
+/** The same corners and a list of triangles of its own: which garments are drawn is decided by rewriting that list (dress.js). */
+function own(from) { const g = new THREE.BufferGeometry(); for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); g.setIndex(from.index.clone()); g.boundingSphere = from.boundingSphere; g.boundingBox = from.boundingBox; return g; }
+const copyOf = (scene) => { const c = cloneSkinned(scene); c.traverse((o) => { if (o.isMesh) o.geometry = own(o.geometry); }); return c; };
+
+/** The rider, with an untouched copy of the model put by for anyone who joins: see `twin`. */
+export async function loadCharacter() { const gltf = await new GLTFLoader().loadAsync(assetUrl('/models/rider.glb')), scene = copyOf(gltf.scene), rider = new Character(gltf); rider.spare = { scene, animations: gltf.animations }; return rider; }
+/**
+ * Another rider of the same make, for somebody else to be. It shares the model's corners and pictures and builds everything that can differ from one
+ * rider to the next: bones, gear, the dyes, and which garments are drawn. `link.rider` stays the player's own.
+ */
+export function twin(rider) { const mine = link.rider, other = new Character({ scene: copyOf(rider.spare.scene), animations: rider.spare.animations }); link.rider = mine; return other; }
 
 export class Character {
   constructor(gltf) {

@@ -8,7 +8,10 @@ const EVERY = 0.2, BYTES = 11, MOST = 1500, GRAIN = 12; // seconds between sampl
 const POSES = [
   { pose: 'ski', gear: 'ski', params: { crouch: 0.55 }, speed: 18 }, { pose: 'board', gear: 'board', params: { crouch: 0.55 }, speed: 18 }, { pose: 'wing', gear: 'wing', anchor: 'hips', params: { spread: 1 }, speed: 45, airTime: 9, predictedAir: 20 },
   { pose: 'chute', gear: 'chute', anchor: 'feet', params: {}, speed: 9, airTime: 9, predictedAir: 20 }, { pose: 'pogo', gear: 'pogo', params: { crouch: 0.4 }, speed: 8 }, { pose: null, gear: null, params: {}, speed: 0 },
+  { pose: 'superman', gear: 'cape', anchor: 'hips', params: {}, speed: 45, airTime: 9, boost: 0.5 }, // for a friend flying far off: see net/riders.js
 ];
+/** Which of the figures stands for a pose. */
+export const figureFor = (pose) => { const k = pose === 'heroFly' ? 6 : POSES.findIndex((s) => s.pose === (pose || null)); return k < 0 ? 5 : k; };
 const _a = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 /** One run as bytes: three positions of 1/12 m from the start (metres of height included), the turn as four signed bytes, and the pose. */
@@ -37,7 +40,7 @@ function cast(rider, vis) {
   root.traverseVisible((o) => {
     if (!o.isMesh || !o.geometry.index || [].concat(o.material)[0].isShaderMaterial) return; const g = o.geometry, n = g.attributes.position.count, p = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).applyMatrix4(inv); p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z; }
-    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.setIndex(Array.from(g.index.array)); parts.push(out);
+    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.setIndex(Array.from(g.index.array.subarray(0, Math.min(g.index.count, g.drawRange.count)))); parts.push(out); // only the garments that are worn
   });
   const all = mergeGeometries(parts); all.computeVertexNormals(); const N = all.attributes.normal; for (let i = 0; i < N.count; i++) if (!(N.getX(i) ** 2 + N.getY(i) ** 2 + N.getZ(i) ** 2 > 0.5)) N.setXYZ(i, 0, 1, 0); all.computeBoundingSphere(); return all; // corners without an area have no normal of their own
 }

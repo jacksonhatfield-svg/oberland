@@ -10,6 +10,7 @@ import { Journal } from './journal.js';
 import { Shop } from './shop.js';
 import { Settings } from './settings.js';
 import { MapScreen } from './map.js';
+import { TogetherScreen } from './together.js';
 import { SheetStore } from './sheet/store.js';
 import { collectNames } from './sheet/names.js';
 import { measure } from './layout.js';
@@ -22,7 +23,7 @@ export class Ui {
   constructor(host, game) {
     this.game = game; this.settings = game.settings = new Prefs(game); this.store = new SheetStore(); this.loading = Loading.on(host); this.muted = false; this.from = 'title'; this.sub = null; this.screen = null;
     this.root = el('div', 'ui'); this.root.dataset.state = 'loading'; host.insertBefore(this.root, this.loading.root); this.run = new Run(game); this.hud = new Hud(this.root, game);
-    this.screens = { title: new Title(this), paused: new Pause(this), map: new MapScreen(this), sports: new Sports(this), settings: new Settings(this), keys: new Keys(this), credits: new Credits(this), stamps: new Journal(this), result: new Result(this), shop: new Shop(this) };
+    this.screens = { title: new Title(this), paused: new Pause(this), map: new MapScreen(this), sports: new Sports(this), settings: new Settings(this), keys: new Keys(this), credits: new Credits(this), stamps: new Journal(this), result: new Result(this), shop: new Shop(this), together: new TogetherScreen(this) };
     for (const s of Object.values(this.screens)) { s.root.hidden = true; this.root.append(s.root); }
     this.root.append(photoTips()); this.message = el('div', 'screen message paper'); this.message.setAttribute('role', 'alertdialog'); this.message.hidden = true; this.root.append(this.message);
     game.events.on('line', (r) => setTimeout(() => { if (r.id === 'descent' && this.hud.ofRun.ends) return; game.pause(); this.screens.result.set(r); this.open('result'); })); // after the physics step that finished it
@@ -89,7 +90,7 @@ export class Ui {
   /** Name every key, everywhere, the way it is called on what is in the player's hands: false for keys, or the kind of gamepad. */
   label(pad) { this.root.classList.toggle('pad', !!pad); labelKeys(this.root, pad); }
   _key(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.root.classList.contains('pad')) this.label(false); if (e.code === 'KeyJ' && !e.repeat) return this._book(); if (!this.screen) return; this.screen.key?.(e);
+    if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.root.classList.contains('pad')) this.label(false); const typing = e.target instanceof HTMLInputElement && e.target.type === 'text'; if (e.code === 'KeyJ' && !e.repeat && !typing) return this._book(); if (!this.screen) return; this.screen.key?.(e);
     if (ARROWS[e.key]) this._arrow(e); else if (this.sub === 'sports') this.screens.sports.arms.find((a) => a.key === e.key)?.click(); else if (this.sub === 'result' && e.code === 'KeyR') this.screens.result.again.click();
   }
   /** J opens the stamp book from anywhere, and closes it again: straight back to the ride if that is where it was opened. */

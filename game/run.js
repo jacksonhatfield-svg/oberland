@@ -2,6 +2,7 @@
 // (game/run/) to the game: the light that moves with the rider, what marks the way, a few cues for the camera and the ears, and events for the plates:
 //   run { what: 'start', name, line, height } | { what: 'beat', id, title, n, time } | { what: 'finish', time, drop, away, fastest } | { what: 'abort', why }
 // and it listens for { what: 'again' }. The valley stays open: who rides somewhere else is shown the way back, and after a while left in peace.
+// In a room (together.js) the run is the same ride in the room's light, weather and snow: it changes none of them, for the rider or for anybody else.
 import * as THREE from 'three';
 import { START, SNOW, LAND, RIM, DAY, hourAt } from './run/course.js';
 import { Tracker } from './run/tracker.js';
@@ -18,10 +19,12 @@ export class Run {
     this.fresh = !game.scripted && load('hour') == null && !new URLSearchParams(location.search).has('t'); // a first visit: the title shows the evening, and riding begins in the morning
     this.track = new Tracker((what, more) => this._say(what, more)); this.marks = new Marks(scene, world.terrain, fx);
     const on = (type, fn) => game.events.on(type, fn);
-    on('spawn', () => this._spawned()); on('run', (r) => { if (r.what === 'again') this.start(); }); on('restored', () => { this.light = null; });
+    on('spawn', () => this._spawned()); on('run', (r) => { if (r.what === 'again') this.start(); }); on('restored', () => { this.light = null; }); on('together', () => { if (this.shared) this._ground(null); }); // the room's own snow line follows at once
     on('chute', () => { if (this.on) this.bells = 5; });
   }
   get on() { return this.track.on; }
+  /** The hour and the snow line are a room's, not this rider's to move. */
+  get shared() { return !!this.game.together?.shares; }
   get prompt() {
     const { track: t } = this, { player: p } = this.game; if (!t.on || p.stun > 0) return null;
     if (t.offer) return (this._offer ||= { key: 'R', text: 'Back to the line', note: '' });
@@ -36,8 +39,8 @@ export class Run {
   /** Every start somewhere comes through here, holding R included. At the start of the run it begins, anywhere else it is over. */
   _spawned() {
     const { game, track } = this, p = game.player; if (this.moving) return; const here = this.starting || (track.on || this.done) && Math.hypot(p.pos.x - START.x, p.pos.z - START.z) < 2; this.starting = false; track.stop('left'); this.done = false;
-    if (!here) { this._ground(null); if (this.wake) game.setHour(DAY.from); else if (this.fresh && game.state !== 'loading') game.setHour(DAY.play); else return; this.wake = this.fresh = false; return; }
-    this._ground(SNOW); this._sun(); this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.lightT = EVERY; this.world.flow.value = 0; track.start(p); game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
+    if (!here) { this._ground(null); if (this.shared) { /* the room has its own time */ } else if (this.wake) game.setHour(DAY.from); else if (this.fresh && game.state !== 'loading') game.setHour(DAY.play); else return; this.wake = this.fresh = false; return; }
+    if (!this.shared) { this._ground(SNOW); this._sun(); } this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.lightT = EVERY; this.world.flow.value = 0; track.start(p); game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
   }
   _sun() { const { sky } = this.game; if (this.light && sky.grey < 0.02) sky.recall(this.light); else this.game.setHour(START_HOUR); }
   /** The snow lies lower for the run. What the player has set comes back with the next start somewhere else, never while they look. */
@@ -61,7 +64,7 @@ export class Run {
   /** Per frame while riding: the light goes on with the rider, never back, and in steps the sky can prepare ahead of time. */
   update(dt, p) {
     const t = this.track, { world } = this; this.marks.update(p, t.on);
-    if (t.on && (this.lightT -= dt) <= 0) { this.lightT = EVERY; const h = Math.min(t.hour, this.game.sky.hour + 0.12); if (h > this.game.sky.hour + 0.004) this.game.setHour(h); }
+    if (t.on && !this.shared && (this.lightT -= dt) <= 0) { this.lightT = EVERY; const h = Math.min(t.hour, this.game.sky.hour + 0.12); if (h > this.game.sky.hour + 0.004) this.game.setHour(h); }
     // the air goes quiet at the top of a long jump, for a moment off the wall, and under the canopy
     const flying = t.on && !p.onGround, top = flying && !t.flown && (p.air ?? 0) > 0.45 ? 0.75 * (1 - smoothstep(Math.abs(p.vel.y), 2, 11)) : 0, out = flying && this.left < 1.6 ? 0.85 * (1 - smoothstep(this.left, 0.7, 1.6)) : 0;
     this.hush += (Math.max(top, out, flying && p.mode === 'chute' ? 0.45 : 0) - this.hush) * ease(6, dt); world.hush = this.hush;

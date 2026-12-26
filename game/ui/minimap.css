@@ -10,3 +10,4 @@
 .mini-plate b { display: block; font-size: max(13px, calc(15px * var(--r))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mini-plate > div { display: flex; justify-content: space-between; } .climb { display: flex; align-items: center; gap: 0.25em; } .climb i { font-style: normal; } .mini-arrow { width: 0.8em; height: 0.8em; fill: var(--ink); } .mini-arrow.down { transform: scaleY(-1); }
 .small .minimap { --r: 0.66; } .small .ride .mini-plate { height: auto; padding-bottom: 3px; }
 @media (prefers-reduced-motion: reduce) { .mini-goal .second { transition: none; } }
+.mini-coin .mini-rider { left: 82px; top: 82px; width: 12px; height: 12px; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px var(--ink); will-change: transform; }
