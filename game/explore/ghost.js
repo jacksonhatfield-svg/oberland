@@ -8,7 +8,10 @@ const EVERY = 0.2, BYTES = 11, MOST = 1500, GRAIN = 12; // seconds between sampl
 const POSES = [
   { pose: 'ski', gear: 'ski', params: { crouch: 0.55 }, speed: 18 }, { pose: 'board', gear: 'board', params: { crouch: 0.55 }, speed: 18 }, { pose: 'wing', gear: 'wing', anchor: 'hips', params: { spread: 1 }, speed: 45, airTime: 9, predictedAir: 20 },
   { pose: 'chute', gear: 'chute', anchor: 'feet', params: {}, speed: 9, airTime: 9, predictedAir: 20 }, { pose: 'pogo', gear: 'pogo', params: { crouch: 0.4 }, speed: 8 }, { pose: null, gear: null, params: {}, speed: 0 },
+  { pose: 'superman', gear: 'cape', anchor: 'hips', params: {}, speed: 45, airTime: 9, boost: 0.5 }, // for a friend flying far off: see net/riders.js
 ];
+/** Which of the figures stands for a pose. */
+export const figureFor = (pose) => { const k = pose === 'heroFly' ? 6 : POSES.findIndex((s) => s.pose === (pose || null)); return k < 0 ? 5 : k; };
 const _a = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 /** One run as bytes: three positions of 1/12 m from the start (metres of height included), the turn as four signed bytes, and the pose. */

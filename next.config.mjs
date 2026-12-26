@@ -17,6 +17,7 @@ const nextConfig = {
   reactStrictMode: false,
   images: { unoptimized: true },
   devIndicators: false,
-  env: { OBERLAND_ASSETS: assetManifest() },
+  // OBERLAND_ROOMS is the address of the room server in server/, such as wss://oberland-rooms.example.workers.dev. Without it nothing about riding together is shown.
+  env: { OBERLAND_ASSETS: assetManifest(), OBERLAND_ROOMS: process.env.OBERLAND_ROOMS || '' },
 };
 export default nextConfig;

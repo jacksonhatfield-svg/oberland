@@ -24,7 +24,8 @@ export const snapshot = () => ({ t: 0, flags: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0,
 /** Read a player `{ pos, vel, quat, yaw, onGround, sport, vis }` into the snapshot `o`. `riding` is the kind of vehicle or seat, `away` a rider in a menu. */
 export function gather(p, t, riding, away, o) {
   const v = p.vis || {}, q = v.params || {}, s = o.s, a = v.anim, air = v.airTime || 0;
-  o.t = t >>> 0; o.x = p.pos.x; o.y = p.pos.y; o.z = p.pos.z; o.vx = p.vel.x; o.vy = p.vel.y; o.vz = p.vel.z; o.qx = p.quat.x; o.qy = p.quat.y; o.qz = p.quat.z; o.qw = p.quat.w; o.yaw = p.yaw;
+  o.t = t >>> 0; o.x = p.pos.x; o.y = p.pos.y; o.z = p.pos.z; o.vx = away ? 0 : p.vel.x; o.vy = away ? 0 : p.vel.y; o.vz = away ? 0 : p.vel.z; // a paused rider hangs where they are, whatever speed they keep for later
+  o.qx = p.quat.x; o.qy = p.quat.y; o.qz = p.quat.z; o.qw = p.quat.w; o.yaw = p.yaw;
   o.sport = index(SPORT, p.sport); o.pose = index(POSE, v.pose); o.gear = index(GEAR, v.gear); o.riding = index(RIDING, riding);
   o.flags = (p.onGround ? GROUND : 0) | (v.switch ? SWITCH : 0) | (v.anchor === 'hips' ? HIPS : 0) | (v.crash || v.pose === 'tumble' ? CRASH : 0) | (away ? AWAY : 0) | (a ? GAIT : 0);
   s[S.crouch] = q.crouch ?? 0.3; s[S.lean] = q.lean ?? 0; s[S.spread] = q.spread ?? 1;
