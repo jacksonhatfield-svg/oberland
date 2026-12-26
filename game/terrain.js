@@ -538,19 +538,19 @@ const TERRAIN_FRAG = /* glsl */ `
   snow = max(snow, onRun);
 #endif
   if (snow > 0.004) {
-    float fine = 1.0 - smoothstep(25.0, 130.0, dist), wide = 1.0 - smoothstep(350.0, 1500.0, dist); vec2 sg = vec2(0.0); float sc = 0.5;
+    float fine = 1.0 - smoothstep(25.0, 130.0, dist), wide = 1.0 - smoothstep(350.0, 1500.0, dist); vec2 sg = vec2(0.0); float sc = 0.5, day = 1.0 - uNight; // by moonlight the snow stays as smooth as it was
     if (wide > 0.0) { vec2 w1 = mat2(0.86, -0.51, 0.51, 0.86) * vWPos.xz, a = mat2(0.86, -0.51, 0.51, 0.86) * px.xz, b = mat2(0.86, -0.51, 0.51, 0.86) * py.xz;
-      vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * 0.80 * wide; sc = mix(0.5, s1.b, wide);
-      if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * 0.62 * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine);
-        float crust = 1.0 - smoothstep(9.0, 34.0, dist); if (crust > 0.0) { vec4 s3 = textureGrad(tSnowD, w1 / 1.7 + 0.7, a / 1.7, b / 1.7); sg += (s3.rg * 2.0 - 1.0) * 0.50 * crust * smoothstep(0.30, 0.65, nB.g); sc = mix(sc, s3.b, 0.3 * crust); } } // the crust at one's feet: hand-high ripples, in patches
+      vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * mix(0.62, 0.80, day) * wide; sc = mix(0.5, s1.b, wide);
+      if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * mix(0.42, 0.62, day) * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine);
+        float crust = (1.0 - smoothstep(12.0, 40.0, dist)) * day; if (crust > 0.0) { vec4 s3 = textureGrad(tSnowD, w1 / 1.7 + 0.7, a / 1.7, b / 1.7); sg += (s3.rg * 2.0 - 1.0) * 0.75 * crust * smoothstep(0.25, 0.55, nB.g); sc = mix(sc, s3.b, 0.3 * crust); } } // the crust at one's feet: hand-high ripples, in patches
       sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
 #ifndef FAR_TERRAIN
     vec3 comb = vec3(0.0); if (onRun > 0.01) { sg *= 1.0 - 0.8 * onRun; lean *= 1.0 - onRun; sc = mix(sc, 0.56, 0.75 * onRun); if (dist < 1200.0) comb = groomAt(vWPos.xz, dist, pix, worn, nB) * onRun * (1.0 - smoothstep(500.0, 1200.0, dist)); sg += comb.xy; sc += comb.z; }
 #endif
     vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x + lean.x, 0.0, sg.y + lean.y));
     // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach; in the sun their far sides turn towards blue
-    float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - 0.5 * lmSun), cool = smoothstep(0.05, -0.30, relief);
-    col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15) * mix(vec3(1.0), vec3(0.90, 0.965, 1.04), cool * lmSun), snow);
+    float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - (0.7 - 0.2 * day) * lmSun), cool = smoothstep(0.05, -0.30, relief);
+    col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15) * mix(vec3(1.0), vec3(0.90, 0.965, 1.04), cool * lmSun * day), snow);
     tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }
   tSnow = snow; tLeaf = 0.0;
