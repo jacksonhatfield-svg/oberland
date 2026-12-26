@@ -1,5 +1,5 @@
 // Follows a rider down the run and says what has happened. No drawing and no sound, so tools/run.mjs can play it in Node.
-import { BEATS, Course, LAND, RIM, START, hourAt } from './course.js';
+import { BEATS, Course, LAND, RIM, START, SUIT, hourAt } from './course.js';
 
 const WIDE = [[2200, 120], [Infinity, 60]]; // how far beside the line still counts as on it, by metres along it
 const LOST = 4, OFFER = 15, GIVE_UP = 55, REST = 12, LEAVE = 90, LONGEST = 1200; // seconds: off the line until an arrow shows the way, until R offers it, until the run ends by itself; standing still until R offers it, until it ends
@@ -32,6 +32,8 @@ export class Tracker {
   }
   /** Where R puts back a rider who has left the line or come to rest: the last place on it, with some way on. */
   back() { const q = this.course.point(Math.max(0, this.good - 15)); this.course.s = this.good; this.out = this.idle = 0; this.offer = this.lost = false; return { x: q.x, z: q.z, yaw: q.yaw, sport: START.sport, speed: Math.min(14, q.v * 0.5) }; }
+  /** Seconds of fall ahead before the wingsuit is offered, or nothing for what is usual: before the railway only a real cliff counts. */
+  suitAt(p) { return this.on && !this.flown && !this.lost && p.pos.x < RIM.x + 14 ? SUIT : undefined; }
   /** The nearest place on the line further down, to point at. */
   ahead() { return this.course.point(Math.max(this.s, this.course.s) + 60); }
 }

@@ -11,6 +11,9 @@ export const LINE = [
   [3100, 4313, 28], [3200, 4318, 28], [3300, 4316, 29], [3400, 4308, 31], [3470, 4292, 30], [3520, 4262, 28], [3548, 4210, 27], [3560, 4150, 27], [3580, 4092, 28], [3612, 4045, 28], [3660, 4014, 28], [3720, 4000, 28], [3790, 3996, 30], [3850, 3990, 32], [3920, 3980, 35], [3980, 3969, 40], [4060, 3955, 42],
 ];
 
+/** On the line, seconds of fall ahead before the wingsuit is offered: its jumps have 2 to 5, the wall has 9. Elsewhere 2.2 are enough. */
+export const SUIT = 6;
+
 /** The way through the air after the rim: [x, z, height]. Past Buechenbach's fall, along the wall and out in front of Staubbach. */
 export const FLIGHT = [[4290, 3720, 1480], [4338, 3400, 1285], [4330, 3080, 1160], [4375, 2760, 1040], [4395, 2540, 950], [4380, 2380, 900], [4380, 2000, 800]];
 

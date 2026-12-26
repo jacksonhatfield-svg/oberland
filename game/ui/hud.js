@@ -127,7 +127,7 @@ export class Hud {
   }
   /** The clock of a timed line, or how far The Descent has come. */
   _line(x, dt) {
-    const run = x?.run; this.timing = !!run; const fall = !run && x?.descent; flag(this.downCell, 'gone', !fall); if (fall) { this.down.set(fall.drop); const f = Math.round(fall.progress * 200) / 200; if (f !== this._down) { this._down = f; this.downBar.style.transform = `scaleX(${f})`; } }
+    const run = x?.run; this.timing = !!run; const fall = !run && !this.game.run?.on && x?.descent; flag(this.downCell, 'gone', !fall); if (fall) { this.down.set(fall.drop); const f = Math.round(fall.progress * 200) / 200; if (f !== this._down) { this._down = f; this.downBar.style.transform = `scaleX(${f})`; } }
     if (!run) { this.gapT = 0; flag(this.gap, 'on', false); return; } const t = Math.floor(run.time * 10 + 1e-6); this.min.set(Math.floor(t / 600)); this.sec.set(Math.floor(t / 10) % 60); this.tenth.set(t % 10); if (run.next !== this._next) { this._next = run.next; put(this.gate, `Gate ${run.next + 1} of ${x.active.gates.length}`); } if ((this.gapT -= dt) <= 0) flag(this.gap, 'on', false);
     const gate = x.active.gates[run.next]; if (gate) this._point(this.aim, gate[0], gate[1]); // where the next gate is, seen from the camera
   }

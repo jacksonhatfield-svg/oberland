@@ -161,7 +161,7 @@ function makeSlide(cfg) {
     p.drawY = pos.y; normalOf(g, p.normal);
     p.yaw = lerpAngle(p.yaw, Math.hypot(vel.x, vel.z) > 1 ? Math.atan2(vel.x, vel.z) : p.yaw, damp(4, dt));
     p.lean *= 1 - damp(4, dt); p.leanV = 0; p.force *= 1 - damp(14, dt); p.slip *= 1 - damp(14, dt); p.stop *= 1 - damp(9, dt); p.stopYaw *= 1 - damp(9, dt); world.carve = 0;
-    if (p.air > 0.3 && p.landIn > 2.2) { p.prompt = 'wingsuit'; if (opens(inp)) p.ask = 'wingsuit'; }
+    if (p.air > 0.3 && p.landIn > (world.suitAt ?? 2.2)) { p.prompt = 'wingsuit'; if (opens(inp)) p.ask = 'wingsuit'; }
   }
 
   function land(p, world) {
