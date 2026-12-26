@@ -2,7 +2,7 @@
 
 **Decisions:** realistic world with game-like movement. Menus based on Swiss maps and yellow hiking signs, with small plates while riding. Everything open from the start; stamps and times are the reward. Target: steady 60 fps on an M3 MacBook Air (16 GB, built-in display) at the default setting.
 
-**Status:** steps 1 to 9 are live on `main`. Step 10 (smaller download, new loading sheet, photo mode, and the owner's notes below) is built and checked in software, and has yet to be played on real hardware. After it comes `docs/backlog.md`. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
+**Status:** all ten steps are live on `main`, including the opening film and the Bietenhorn start. After them comes `docs/backlog.md`. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
 
 Working order. Detail for each step is in the phase notes below and in `audit-findings.md` and `physics-design.md`.
 
