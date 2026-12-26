@@ -14,6 +14,11 @@ export const LINE = [
 /** On the line, seconds of fall ahead before the wingsuit is offered: its jumps have 2 to 5, the wall has 9. Elsewhere 2.2 are enough. */
 export const SUIT = 6;
 
+/** Where the suit glides by itself on the run: in front of Staubbach, some 140 m above the grass, from where the canopy reaches the meadow. Pulled from PULL on. */
+export const GLIDE = { x: 4385, y: 975, z: 2640 }, PULL = 2690;
+/** Where a rider who has fallen on the way through the air stands again: metres along the line, with enough way on for the railway. */
+export const EDGE = { s: 2790, speed: 27 };
+
 /** The way through the air after the rim: [x, z, height]. Past Buechenbach's fall, along the wall and out in front of Staubbach. */
 export const FLIGHT = [[4290, 3720, 1480], [4338, 3400, 1285], [4330, 3080, 1160], [4375, 2760, 1040], [4395, 2540, 950], [4380, 2380, 900], [4380, 2000, 800]];
 

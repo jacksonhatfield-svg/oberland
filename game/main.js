@@ -313,7 +313,7 @@ async function run(host, params, game, data, need) {
     player.vis.sole = undefined; player.vis.squash = 1; world.carve = 0; sinceSpawn += dt;
     town.step(player, dt);
     if (!transit.step(player, inp, dt) && !village.step(player, inp, dt)) { game.sport.update(player, inp, dt, world); afterStep(player, world, dt); }
-    explore.step(player, dt, inp); tour.step(player, dt);
+    explore.step(player, dt, inp); tour.step(player, dt, inp);
     if (wanted) { const id = wanted; wanted = null; game.setSport(id); }
     if (keepInside(world, player) && edgeT <= 0) { edgeT = 4; hud.toast('Edge of the map'); }
   };
@@ -382,7 +382,7 @@ async function run(host, params, game, data, need) {
   // --- first scene
   applyHour(number(params.get('t') ?? load('hour'), DAWN, DUSK, PLACES[0].hour));
   const saved = !params.has('spawn') && !game.scripted && loadPosition(terrain.size, SPORTS.map((s) => s.id));
-  if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn'));
+  if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`, true); } else game.travel(params.get('spawn'));
   if (!game.scripted) tour.prepare();
   if (SPORTS.some((s) => s.id === params.get('sport'))) game.setSport(params.get('sport'));
   views.enterTitle(view.pos, sky.sunDir); views.title(0); await built(0.02, 'Letting the light in', 'light');

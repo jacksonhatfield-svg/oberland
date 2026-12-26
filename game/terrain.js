@@ -476,6 +476,7 @@ const TERRAIN_FRAG = /* glsl */ `
     road = mix(road, inside, crisp);
     float v = f.x + (nB.r - 0.5) * 0.12, h = smoothstep(0.02, 0.17, v) * smoothstep(0.42, 0.29, v), rise = (smoothstep(0.42, 0.29, v + 0.03) * smoothstep(0.02, 0.17, v + 0.03) - h) / 0.03; bank = h * white * crisp; lean = f.yz * rise * white * crisp * 0.9;
   }
+  wet *= 1.0 - white; // under deep snow no stream shows
   col = mix(col, paved, road * 0.95); col = mix(col, vec3(0.15, 0.135, 0.12) * (0.3 + 1.6 * peb), rail);
   col = mix(col, vec3(0.13, 0.13, 0.125) * (0.35 + 1.2 * peb), wet * 0.85);
   tN = unit(mix(tN, nW, road * (1.0 - track) * 0.85)); tRough = mix(tRough, 0.55, wet * 0.7);

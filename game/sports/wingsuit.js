@@ -91,7 +91,8 @@ function fly(p, inp, dt, world) {
   // the wing can only hold a path its speed supports: slow down and the nose drops to where gravity balances the drag
   const hold = -Math.max(Math.asin(clamp((drag / G) * 1.04, 0, 0.94)), 1.45 * (1 - V / 30)), able = clamp((V - 28) / 12, 0, 1);
   const rest = NEUTRAL + clamp((V - V_NEUTRAL) * 0.025, -0.75, 0.25) - 0.4 * (1 - settled); // hands off, the suit settles at its best speed; fresh off an edge it dives to find it
-  let aim = dive ? rest + (DIVE - rest) * dive : rest + (CLIMB - rest) * flare; aim = Math.min(aim, hold + (aim - hold) * able * able * (3 - 2 * able));
+  let easy = rest; if (world.glideAt != null) easy = Math.min(clamp(world.glideAt, -0.6, NEUTRAL), rest); // on the run the way down is laid for a suit left alone
+  let aim = dive ? rest + (DIVE - rest) * dive : easy + (CLIMB - easy) * flare; aim = Math.min(aim, hold + (aim - hold) * able * able * (3 - 2 * able));
   const air = 0.05 * V * V, drop = (-G * Math.cos(path)) / V, pull = clamp((aim - path) * 2.4, drop - Math.min(12, air * 0.4) / V, drop + Math.min(46, air) / V), bend = drop + (pull - drop) * open * f + (busy && p.turnT < 0.32 ? Math.sin((Math.PI * p.turnT) / 0.32) * (p.trick === -1 ? 0.95 : 0.5) : 0); path = clamp(path + bend * dt, -1.5, 1.2);
   const turn = (Math.min(1.1, 17 / V) * Math.sin(p.roll)) / Math.sin(ROLL) * open * f; p.yaw -= turn * dt;
   V = Math.max(2, V + (-G * Math.sin(path) - drag * (0.35 + 0.65 * open * f) - K_OVER * V * V * (1 - f) + (boost ? 8 : 0)) * dt); // folded and broadside to the air for half of the turn

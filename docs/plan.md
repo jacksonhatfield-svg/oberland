@@ -28,7 +28,7 @@ One three-minute descent made extraordinary, as the opening of the game: from th
 - Supersonic on 7, ski shop on 8
 - Only where the run lands: a flat road, a stream in its bed below Staubbach, and a bridge where they cross
 
-A first playable version of all of this is built. It leaves the wall at Winteregg, 1.2 km north of Mürren: from the village cliff a wingsuit does not reach Staubbach. The owner still has to agree to that. `node tools/run.mjs` rides it.
+A first playable version of all of this is built. It leaves the wall at Winteregg, 1.2 km north of Mürren: from the village cliff a wingsuit does not reach Staubbach. The owner still has to agree to that. On the way down the suit glides to Staubbach by itself, so that steering is enough to reach the meadow; a fall down the wall is not a finish, and R goes back to the edge. `node tools/run.mjs` rides it.
 
 ### Owner's notes for step 10
 
