@@ -1,5 +1,5 @@
 // Proof that shaping the ground leaves no steps, moves nothing under a house, a rail or the river, and is quick: node tools/earth.mjs
-import { openWorld } from './world.mjs'; import { groundworks } from '../game/transit/track.js'; import { shapeEarth, trace } from '../game/earth.js';
+import { openWorld } from './world.mjs'; import { groundworks } from '../game/transit/track.js'; import { shapeEarth } from '../game/earth.js'; import { trace } from '../game/earth/trace.js';
 
 let failed = 0; const ok = (name, pass, info = '') => { if (!pass) failed++; console.log(`${pass ? '  ok  ' : ' FAIL '} ${name}   ${info}`); };
 const data = openWorld(), { n, cell } = data.meta, h = data.heights; groundworks(data); const was = h.slice(), height = (f, x, z) => { const u = x / cell - 0.5, v = z / cell - 0.5, i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * n + i; return (f[o] * (1 - a) + f[o + 1] * a) * (1 - b) + (f[o + n] * (1 - a) + f[o + n + 1] * a) * b; };
