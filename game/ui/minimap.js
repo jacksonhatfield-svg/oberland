@@ -24,10 +24,10 @@ export class Minimap {
   }
   settings() { const s = this.game.settings; this.mode = s.get('minimap'); this.plates = s.get('plates'); this.unit = 0; }
   _flip() { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.plate.animate([{ transform: 'perspective(700px) rotateX(-62deg)' }, { transform: 'perspective(700px) rotateX(9deg)', offset: 0.7 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
-  _take(bitmap, m) { this.asked = false; this.ctx.transferFromImageBitmap(bitmap); const a = this.at; a.x = m.x0 + SQUARE / m.S / 2; a.z = m.z0 + SQUARE / m.S / 2; a.S = m.S; a.span = m.span; a.px = m.px; a.snow = m.snow; this.drawn = true; }
+  _take(bitmap, m) { this.asked = false; this.ctx.transferFromImageBitmap(bitmap); const a = this.at; a.x = m.x0 + SQUARE / m.S / 2; a.z = m.z0 + SQUARE / m.S / 2; a.S = m.S; a.span = m.span; a.px = m.px; a.snow = m.snow; a.race = m.race; this.drawn = true; }
   /** Have the ground drawn again if you have come far enough across it, or the scale, the snow line or the size of the window has changed. */
   _draw(x, z, px) {
-    if (this.asked) return; const { at, game } = this, c = SCALES[this.scale], { store } = game.hud, S = (SHEET * px) / c.span; if (this.drawn && at.span === c.span && at.px === px && at.snow === store.snow && Math.hypot(x - at.x, z - at.z) < c.span * REDRAW) return;
+    if (this.asked) return; const { at, game } = this, c = SCALES[this.scale], { store } = game.hud, S = (SHEET * px) / c.span; if (this.drawn && at.span === c.span && at.px === px && at.snow === store.snow && at.race === store.race && Math.hypot(x - at.x, z - at.z) < c.span * REDRAW) return;
     const h = SQUARE / S / 2; this.asked = store.part({ S, px, minor: c.minor, plain: c.plain, span: c.span, x0: x - h, z0: z - h }, this._take);
   }
   /** A dot in the colour of their jacket for everyone riding along; at the rim, and smaller, for those beyond it. */

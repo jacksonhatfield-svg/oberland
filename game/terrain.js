@@ -158,10 +158,11 @@ export class Terrain {
     this.lods = this._lods(LOD_CELLS, CHUNK, this.chunksPerSide ** 2, mat); this.lods.seen = new Uint8Array(this.chunksPerSide ** 2);
   }
 
-  /** Where the pistes are, for the shader: metres in from the edge, and across from the middle. */
+  /** Where the pistes are, for the shader: metres in from the edge, across from the middle, and in from the edge of the run. */
   _groomTexture() {
-    const t0 = performance.now(), g = this.groom, n = g?.n || 1, d = new Uint16Array(n * n * 2), to = THREE.DataUtils.toHalfFloat, none = to(-8), { edge, side, run, out } = g || {};
-    const on = []; for (let i = 0; i < n * n; i++) if (g && edge[i] > 0) on.push(i); else d[i * 2] = none;
+    const t0 = performance.now(), g = this.groom, n = g?.n || 1, d = new Uint16Array(n * n * 4), to = THREE.DataUtils.toHalfFloat, none = to(-8), { edge, side, run, out, race } = g || {};
+    const on = []; for (let i = 0; i < n * n; i++) { d[i * 4 + 2] = none; if (g && edge[i] > 0) on.push(i); else d[i * 4] = none; }
+    if (race) for (let j = 0, o = 0; j < race.h; j++) for (let i = 0; i < race.w; i++, o++) d[((j + race.j0) * n + i + race.i0) * 4 + 2] = to(race.f[o]);
     const inner = Int32Array.from(on.filter((i) => i > n && i < n * n - n - 1)), next = new Float32Array(inner.length), was = new Float32Array(g ? n * n : 0), clear = new Float32Array(was.length), swap = (into) => { for (let k = 0; k < inner.length; k++) into[inner[k]] = next[k]; }; for (const i of on) { was[i] = side[i]; clear[i] = 1; }
     const joined = new Uint8Array(inner.length), ways = [1, n, n + 1, n - 1]; for (let k = 0; k < inner.length; k++) for (let w = 0; w < 4; w++) { const i = inner[k], a = i + ways[w], b = i - ways[w]; if (run[a] === run[i] && run[b] === run[i] && Math.abs(was[a] - was[i]) < 6 && Math.abs(was[b] - was[i]) < 6) joined[k] |= 1 << w; }
     for (let pass = 0; pass < 10; pass++) { // the line is made of short pieces: evened out, or the ridges would show each joint
@@ -170,9 +171,9 @@ export class Terrain {
     // where two runs meet the ridges would cross, so they thin out before that: past 2 m in from the edge, what is stored is how clear the snow is of such a seam
     const around = [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1]; for (const i of inner) if (around.some((o) => edge[i + o] > 0 && (run[i + o] !== run[i] || Math.abs(was[i + o] - was[i]) > 6))) clear[i] = 0;
     for (let pass = 0; pass < 2; pass++) { for (let k = 0; k < inner.length; k++) { const i = inner[k]; let v = clear[i]; for (const o of around) if (edge[i + o] > 0) v = Math.min(v, clear[i + o] + 0.5); next[k] = v; } swap(clear); }
-    for (const i of on) { d[i * 2] = to(Math.min(edge[i] - out, 2 + 3 * clear[i])); d[i * 2 + 1] = to(was[i]); }
+    for (const i of on) { d[i * 4] = to(Math.min(edge[i] - out, 2 + 3 * clear[i])); d[i * 4 + 1] = to(was[i]); }
     this.groomMs = performance.now() - t0;
-    const t = new THREE.DataTexture(d, n, n, THREE.RGFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+    const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
 
   _surface(key, uniforms, vertexPars, chunk, lightmap) {
@@ -554,6 +555,10 @@ const TERRAIN_FRAG = /* glsl */ `
   }
   tSnow = snow; tLeaf = 0.0;
 #ifndef FAR_TERRAIN
+  { // the edges of the run, sprayed on the snow in blue: 1.3 m broad, and never thinner than a pixel and a half, so that they still lead the eye from far away and from the air
+    float e = texture2D(tGroom, uv).b; if (e > -7.0) { float half_ = max(0.65, pix * 0.8), mist = 0.10 + 0.22 * (1.0 - smoothstep(10.0, 90.0, dist)), a = 1.0 - smoothstep(half_ - mist, half_ + mist, abs(e - 1.4));
+      a *= (0.80 + 0.35 * worn) * min(1.0, 0.55 + 0.45 * (0.65 / half_)); col = mix(col, vec3(0.010, 0.085, 0.50) * (0.8 + 0.5 * nB.r), clamp(a, 0.0, 0.94) * snow); tSnow *= 1.0 - 0.8 * a; }
+  }
   tLeaf = green * (1.0 - snow) * (1.0 - rock) * (1.0 - road) * (1.0 - wet) * (1.0 - forest0);
 #endif
   lmSky = max(lmSky, 0.7 * (1.0 - smoothstep(0.35, 0.7, nW.y))) * max(ao, 0.6); // the baked value belongs to the foot of a wall; its face sees half the sky

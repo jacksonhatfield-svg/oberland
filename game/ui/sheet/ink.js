@@ -6,6 +6,7 @@ export const SQUARE = 512;
 export const PAPER = [250, 248, 241];
 const GROUND = '#B0743C', ICE = '#468CBE', WATER = '#267FC7', INK = '#111111', ROCK = '#4E4A4D', RAIL = '#D8232A', FOREST = [196, 219, 170];
 const PISTE = ['#1c4fd6', '#d8232a', '#26282c']; // blue, red and black runs
+const RACE = '#0a3cff'; // the run, while it is on
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t;
 /** A repeatable random number for a cell, so the hatching is the same whichever square it is drawn in. */
 const rand = (x, y, k) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(k, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -104,7 +105,7 @@ function along(p, gap, visit) {
 /** Draw square (tx, ty) at S device pixels per metre. `px` is device pixels per CSS pixel. */
 export function drawSquare(ctx, world, q) { const span = SQUARE / q.S; drawPart(ctx, world, { ...q, x0: q.tx * span, z0: q.ty * span }); }
 /** The same for any square of ground with its corner at (x0, z0). `plain` leaves things out, for a sheet the size of a coin: 1 paths, light rock and thin contours, 2 houses as well. */
-export function drawPart(ctx, world, { S, px, minor, snow, x0, z0, plain = 0 }) {
+export function drawPart(ctx, world, { S, px, minor, snow, x0, z0, plain = 0, race = false }) {
   const N = SQUARE;
   const s = S / px, span = N / S, x1 = x0 + span, z1 = z0 + span, g = sample(world, x0, z0, span, Math.max(20 / s, 24), S);
   ctx.putImageData(base(g, world.size, N, x0, z0, S, snow), 0, 0);
@@ -119,6 +120,11 @@ export function drawPart(ctx, world, { S, px, minor, snow, x0, z0, plain = 0 }) 
   stroke(world.streams, WATER, mix(0.7, 1, near)); stroke(world.rivers, `rgb(${PAPER})`, river + 1.6); stroke(world.rivers, WATER, river);
   const lakes = new Path2D(); for (const v of world.lakes) if (seen(v)) { trail(lakes, v.p); lakes.closePath(); } ctx.fillStyle = WATER; ctx.fill(lakes);
   world.pistes.forEach((list, grade) => { stroke(list, `rgb(${PAPER})`, mix(3.4, 6.2, near), 0.85); stroke(list, PISTE[grade], mix(1.9, 3.4, near), 0.95); });
+  if (race) { // the run while it is on: one strong line, a ring where it starts and a flag where it leaves the wall
+    stroke(world.race, `rgb(${PAPER})`, 9); stroke(world.race, RACE, 6); const { p } = world.race[0], end = p.length - 2, u = (i) => [(p[i] - x0) * S, (p[i + 1] - z0) * S], [a, b] = u(0), [c, d] = u(end), r = 6.5 * px;
+    ctx.lineWidth = 3 * px; ctx.strokeStyle = RACE; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.fillRect(c - r * 1.25, d - r * 1.25, r * 2.5, r * 2.5); ctx.fillStyle = INK; for (let q = 0; q < 9; q += 2) ctx.fillRect(c - r + (q % 3) * r * 0.667, d - r + (q / 3 | 0) * r * 0.667, r * 0.667, r * 0.667);
+  }
   if (!plain) stroke(world.tracks, INK, mix(0.45, 0.7, near), 0.8); stroke(world.roads, INK, mix(1.2, 1.7, near));
 
   const houses = new Path2D();
