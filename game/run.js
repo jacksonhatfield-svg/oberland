@@ -3,7 +3,7 @@
 //   run { what: 'start', name, line, height } | { what: 'beat', id, title, n, time } | { what: 'finish', time, drop, away, fastest } | { what: 'abort', why }
 // and it listens for { what: 'again' }. The valley stays open: who rides somewhere else is shown the way back, and after a while left in peace.
 import * as THREE from 'three';
-import { START, SNOW, LAND, DAY, hourAt } from './run/course.js';
+import { START, SNOW, LAND, RIM, DAY, hourAt } from './run/course.js';
 import { Tracker } from './run/tracker.js';
 import { Marks } from './run/marks.js';
 import { shared } from './lighting.js';
@@ -37,7 +37,7 @@ export class Run {
   _spawned() {
     const { game, track } = this, p = game.player; if (this.moving) return; const here = this.starting || (track.on || this.done) && Math.hypot(p.pos.x - START.x, p.pos.z - START.z) < 2; this.starting = false; track.stop('left'); this.done = false;
     if (!here) { this._ground(null); if (this.wake) game.setHour(DAY.from); else if (this.fresh && game.state !== 'loading') game.setHour(DAY.play); else return; this.wake = this.fresh = false; return; }
-    this._ground(SNOW); this._sun(); this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.lightT = EVERY; track.start(p); this.marks.gather(game.life?.birds);
+    this._ground(SNOW); this._sun(); this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.lightT = EVERY; track.start(p); game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
   }
   _sun() { const { sky } = this.game; if (this.light && sky.grey < 0.02) sky.recall(this.light); else this.game.setHour(START_HOUR); }
   /** The snow lies lower for the run. What the player has set comes back with the next start somewhere else, never while they look. */

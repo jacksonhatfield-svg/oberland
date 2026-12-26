@@ -26,6 +26,7 @@ export class Ui {
     for (const s of Object.values(this.screens)) { s.root.hidden = true; this.root.append(s.root); }
     this.root.append(photoTips()); this.message = el('div', 'screen message paper'); this.message.setAttribute('role', 'alertdialog'); this.message.hidden = true; this.root.append(this.message);
     game.events.on('line', (r) => setTimeout(() => { if (r.id === 'descent' && this.hud.ofRun.ends) return; game.pause(); this.screens.result.set(r); this.open('result'); })); // after the physics step that finished it
+    game.events.on('run', (r) => { if (this.greet && (r.what === 'finish' || r.what === 'abort')) this._greet(); });
     this.off = []; const on = (t, ev, fn) => { t.addEventListener(ev, fn); this.off.push(() => t.removeEventListener(ev, fn)); };
     on(window, 'resize', () => this.layout()); on(window, 'keydown', (e) => this._key(e));
     this.layout(); Promise.all(FONTS.map((f) => document.fonts.load(f))).then(() => { for (const s of Object.values(this.screens)) if (s.sheet) { s.sheet.lettering = null; s.sheet.invalidate(); } });
@@ -47,9 +48,11 @@ export class Ui {
   setState(state) {
     const was = this.root.dataset.state; if (state === 'map') { this.from = was; this.game.explore?.lessons.learn('map'); } this.root.dataset.state = state; this.hud.root.inert = true; this.sub = null; document.activeElement?.blur?.();
     if (state === 'title' && was === 'intro') setTimeout(() => this.screens.map.warm(), 1200);
-    if (state === 'playing') { this.loading.finish(true); if (!this.greeted) { this.greeted = true; this.hud.switchT = 4; } } // the first time out, show what the number keys do
+    if (state === 'playing') { this.loading.finish(true); if (!this.greeted) { if (this.game.run?.on) this.greet = true; else this._greet(); } }
     this._put(this.screens[state] || null, state === 'playing' && (was === 'title' || was === 'map' || was === 'loading'));
   }
+  /** The first time out, show what the number keys do; after the run, if that comes first, which has enough on the screen as it is. */
+  _greet() { this.greeted = true; this.greet = false; this.hud.switchT = 5; }
   /** Swap screens. Leaving a sheet for the valley pulls it up and away; everything else is a cut, with the arms swinging in. */
   _put(next, pull) {
     const last = this.screen; if (last === next) return; this.screen = next;

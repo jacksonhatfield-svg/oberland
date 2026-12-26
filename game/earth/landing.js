@@ -18,6 +18,7 @@ export default function shapes({ ground, features }) {
   // even out the hollows and humps one would trip over at the end of a flare; it still falls gently to the road
   out.push({ kind: 'strip', line: [[4362, 2438], [4398, 2432], [4434, 2426]], half: 17, level: 0.6, smooth: 30, cut: 1.2, fill: 1.2, shoulder: 16, ends: 16, clear: 4 });
   out.push({ kind: 'strip', line: [[MEADOW.x + 6, MEADOW.z + 3], MEADOW.fall], half: 13, cut: 0, fill: 0, clear: 0 }); // moves nothing: the trees make way for the view of the fall
+  out.push({ kind: 'strip', line: [[4422, 2296], [4418, 2200], [4398, 2125], [4352, 2068]], half: 26, cut: 0, fill: 0, clear: 0 }); // nor does this: whoever opens the canopy late comes down here, on open grass
   for (const r of roads) for (const p of pieces(r)) out.push({ kind: 'strip', ...p, bank: 0, shoulder: 1, cut: 4, fill: 5, over: 'all', ends: 3, clear: r.foot ? 1 : 1.5 });
   for (const w of streams) {
     if (w.pool) { const { x, z, r, y } = w.pool; out.push({ kind: 'strip', line: [[x - 1.6, z - 3], [x + 1.6, z + 2]], y: [y - 1, y - 1], bank: 0, round: 0, half: r - 4.6, shoulder: 3, cut: 4, fill: 3, clear: 5 }); }
