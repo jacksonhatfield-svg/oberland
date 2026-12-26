@@ -16,6 +16,7 @@ import { Water } from './water.js';
 import { plant } from './hedges.js';
 import { addCrossings, clearBridge } from './crossings.js';
 import { loadCharacter } from './character.js';
+import { stand } from './stand.js';
 import { Input, blankStep } from './input.js';
 import { FixedClock, STEP } from './clock.js';
 import { AdaptiveResolution, displayPeriod } from './resolution.js';
@@ -43,6 +44,7 @@ import { Life, loadLife } from './life.js';
 import { loadArt } from './art.js';
 import { Weather } from './weather.js';
 import { Intro } from './intro.js';
+import { Together } from './together.js';
 
 // `ratio` is in canvas pixels per CSS pixel. A MacBook's own panel is 2, so medium starts at about 40% of its pixels.
 const QUALITY = {
@@ -151,7 +153,7 @@ async function run(host, params, game, data, need) {
   audio.setVolume(game.settings.get('volume') / 100); events.on('setting', (s) => { if (s.name === 'volume') audio.setVolume(s.value / 100); });
 
   // --- game state: loading → title → playing ⇄ paused / map / photo
-  let frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', stoppedAt = 0, clockT = 0, rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, photoFrom = 'title', wanted = null, pace = 1;
+  let together = null, frozen = false, spawn = null, sinceSpawn = 0, menuFrom = 'title', stoppedAt = 0, clockT = 0, rHeld = -1, timeDir = 0, timeWait = 0, wantHour = null, mapStale = 0, lost = false, edgeT = 0, photoFrom = 'title', wanted = null, pace = 1;
   Object.defineProperty(game, 'paused', { get: () => frozen || game.state !== 'playing', set: (v) => { frozen = !!v; } }); // scripts freeze the physics with game.paused = true
   const go = (state) => {
     const from = game.state; if (from === state || lost) return;
@@ -160,7 +162,7 @@ async function run(host, params, game, data, need) {
     game.state = state; input.enabled = state === 'playing'; input.releaseAll(); if (input.enabled) menuFrom = 'playing';
     if (state !== 'playing') input.unlock();
     audio.setActive(state === 'playing'); resolution.hold(1.5); hud.setState(state);
-    if (from === 'playing') { persist(); stoppedAt = performance.now(); }
+    if (from === 'playing') { persist(); stoppedAt = performance.now(); together?.flush(); }
     if (state === 'title') views.enterTitle(view.pos, sky.sunDir);
   };
   game.play = () => {
@@ -193,7 +195,7 @@ async function run(host, params, game, data, need) {
     else if (name === 'photo') { if (state === 'photo') { if (photoFrom === 'playing') game.play(); else go(photoFrom); } else if (state !== 'map') { if (state === 'title') menuFrom = 'title'; go('photo'); } }
     else if (name === 'mute') game.toggleMute();
     else if (name === 'shop') game.toShop();
-    else if (name === 'time') { const h = (wantHour ?? sky.hour) + 1.5; game.setHour(h > DUSK ? 6 : h); hud.toast(clockText(wantHour)); }
+    else if (name === 'time') { const h = (wantHour ?? sky.hour) + 1.5; game.setHour(h > DUSK ? 6 : h); hud.toast(clockText(wantHour)); events.emit('setting', { name: 'hour', value: wantHour }); }
     else if (name === 'sportNext' || name === 'sportPrev') game.setSport(SPORTS[(SPORTS.indexOf(game.sport) + (name === 'sportNext' ? 1 : SPORTS.length - 1)) % SPORTS.length].id);
     else if (name.startsWith('sport')) { const s = SPORTS.find((q) => q.key === name.slice(5)); if (s) game.setSport(s.id); }
   };
@@ -209,7 +211,7 @@ async function run(host, params, game, data, need) {
   };
   game.setQuality = (name) => {
     if (!QUALITY[name]) return; game.qualityName = name; quality = QUALITY[name]; save('quality', name);
-    for (const s of [sky, trees, post, transit, town, village, life, weather]) s.setQuality(quality);
+    for (const s of [sky, trees, post, transit, town, village, life, weather, together]) s.setQuality(quality);
     resolution.setLimits(quality.ratio, window.devicePixelRatio || 1); applySize();
   };
 
@@ -239,6 +241,8 @@ async function run(host, params, game, data, need) {
   game.travelTo = (x, z, alt, yaw = player.yaw) => place({ x: clamp(x, 60, terrain.size - 60), z: clamp(z, 60, terrain.size - 60), yaw, sport: game.sport.id, alt });
   /** On foot, on the step of the ski shop in Mürren, turned so that the terrace of the bar is in the picture as well. */
   game.toShop = () => { const s = game.village.spots.find((q) => q.id === 'shop'), c = Math.cos(s.yaw), n = Math.sin(s.yaw); place({ x: s.x + (n + c) * 1.2, z: s.z + (c - n) * 1.2, yaw: s.yaw + Math.PI + 0.95, sport: 'walk' }); hud.atShop(); };
+  /** Start at a spot given in full, as `place` takes it: beside another rider, say. Kept inside the map. */
+  game.placeAt = (s) => place({ ...s, x: clamp(s.x, 60, terrain.size - 60), z: clamp(s.z, 60, terrain.size - 60), sport: sportById(s.sport).id });
   game.respawn = () => place(spawn);
   const goBack = () => {
     const ago = sinceSpawn > 0.6 && rewind(player, world, Math.min(3, sinceSpawn - 0.1)); // never further back than the start of this run
@@ -311,24 +315,10 @@ async function run(host, params, game, data, need) {
   const liveStep = (dt) => step(input.nextStep(), dt);
 
   // --- frame loop
-  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), pivot = new THREE.Vector3(), snow = new THREE.Vector3(), noLook = { lookX: 0, lookY: 0, wheel: 0 }, hints = {};
+  const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), riderEase = {}, noLook = { lookX: 0, lookY: 0, wheel: 0 }, hints = {};
   const adaptive = !game.scripted, stats = params.has('stats') ? new Stats(host, () => [['Resolution', `${canvas.width} × ${canvas.height}`], ['Of the display', `${Math.round(resolution.ratio / (window.devicePixelRatio || 1) * 100)}% each way (${resolution.ratio.toFixed(2)})`], ['Quality', game.qualityName], ['Last picture', `${drawn.calls} draws, ${(drawn.triangles / 1e6).toFixed(2)}M triangles`], ['Shaders', String(renderer.info.programs.length)]]) : null, drawn = { calls: 0, triangles: 0 };
-  let raf = 0, last = performance.now(), frame = 0, time = 0, pivotY = 0, saveT = 10, rest = 0, warm = false;
-  const drawRider = (dt, who = view, place = world) => {
-    const v = who.vis, r = character.root; v.time = time; v.speed = who.vel.length(); v.eyes = pov.active === 'first';
-    r.position.copy(who.pos); r.quaternion.copy(who.quat); v.snow = null;
-    if (who.onGround && !place.onRoof && (v.pose === 'ski' || v.pose === 'board')) { // lay the skis along the drawn snow, bridging a dip as long as they are
-      const { x, z } = who.pos, s = Math.sin(who.yaw), c = Math.cos(who.yaw), a = terrain.height(x + s * 0.8, z + c * 0.8), b = terrain.height(x - s * 0.8, z - c * 0.8), along = (a - b) / 1.6, across = (terrain.height(x + c * 0.4, z - s * 0.4) - terrain.height(x - c * 0.4, z + s * 0.4)) / 0.8;
-      v.snow = snow.set(-along * s - across * c, 1, -along * c + across * s).normalize(); r.position.y += clamp((a + b) / 2 - terrain.height(x, z), 0, 0.2) * 0.8;
-    }
-    if (v.pose === 'board' && who.onGround) r.position.y += Math.abs(Math.sin(v.edge || 0)) * 0.13; // a tilted board stands on its edge, not on its middle
-    // these poses hang from the hips: near the ground, lift them by whatever the body needs under it
-    if (v.anchor === 'hips' && v.pose) r.position.y += v.pose === 'tumble' ? 0.9 : Math.max(0, (v.pose === 'hover' ? 0.9 : 0.35) - Math.max(0, place.agl));
-    // flips and spins turn around the body, not the feet; eased, so taking off or landing on a slope never jolts it sideways
-    pivotY += ((v.pivot || 0) - pivotY) * (1 - Math.exp(-14 * dt));
-    if (pivotY > 0.005) { r.position.y += pivotY; r.position.sub(pivot.set(0, pivotY, 0).applyQuaternion(who.quat)); }
-    character.update(dt, v);
-  };
+  let raf = 0, last = performance.now(), frame = 0, time = 0, saveT = 10, rest = 0, warm = false;
+  const drawRider = (dt, who = view, place = world) => stand(character, who, place, terrain, time, dt, pov.active === 'first', riderEase);
   const followCamera = (dt, look) => {
     const cam = game.sport.camera, v = player.vel, hs = Math.hypot(v.x, v.z), auto = cam.follow && hs > 4;
     for (const k in hints) hints[k] = undefined;
@@ -349,8 +339,8 @@ async function run(host, params, game, data, need) {
 
     if (resized) { resized = false; const dpr = window.devicePixelRatio || 1; if (Math.min(quality.ratio.max, dpr) !== resolution.max) resolution.setLimits(quality.ratio, dpr); applySize(); }
     else if (running && adaptive && resolution.sample(raw)) applySize();
-    if (running && game.settings.get('clock') && (clockT -= dt) <= 0) { clockT = 5; const h = sky.hour + 1 / 60; game.setHour(h > DUSK ? DAWN : h); }
-    if (timeDir && (timeWait -= dt) <= 0) { timeWait = 0.12; game.setHour(clamp((wantHour ?? sky.hour) + timeDir * 0.15, DAWN, DUSK)); hud.toast(clockText(wantHour)); }
+    if (running && game.settings.get('clock') && !together.on && (clockT -= dt) <= 0) { clockT = 5; const h = sky.hour + 1 / 60; game.setHour(h > DUSK ? DAWN : h); }
+    if (timeDir && (timeWait -= dt) <= 0) { timeWait = 0.12; game.setHour(clamp((wantHour ?? sky.hour) + timeDir * 0.15, DAWN, DUSK)); hud.toast(clockText(wantHour)); events.emit('setting', { name: 'hour', value: wantHour }); }
     if (wantHour != null) { applyHour(wantHour); wantHour = null; }
     if (mapStale > 0 && (mapStale -= dt) <= 0) { hud.buildMapImage(data, terrain); }
     if (rHeld >= 0) { rHeld += dt; if (rHeld >= HOLD_TO_RESPAWN) { rHeld = -1; game.respawn(); } }
@@ -366,7 +356,7 @@ async function run(host, params, game, data, need) {
     drawRider(still ? 0 : dt, who, place);
     if (intro.on) intro.shoot(); else if (state === 'playing') followCamera(dt, running ? look : noLook); else if (state === 'title') { shared.uRush.value.z = 0; views.title(dt); } else if (state === 'photo') { photoScreen.update(dt); photo.update(dt, look); }
 
-    shared.uTime.value = time; camera.updateMatrixWorld();
+    shared.uTime.value = time; camera.updateMatrixWorld(); together.update(dt, time, running, !intro.on && state !== 'loading' && state !== 'title');
     frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     terrain.update(camera); trees.update(camera.position, frustum, who.pos, dt); lifts.update(time); transit.update(worldDt, time, view, camera); town.update(time, sky.hour, camera); village.update(worldDt, time, view, camera); life.update(worldDt, time, who, camera); weather.update(worldDt, time, view, camera);
     particles.update(worldDt, sky); fx.update(worldDt, who, place, sky, camera); hero.update(worldDt, who); sky.update(worldDt, who.pos, time, world.collision);
@@ -390,6 +380,8 @@ async function run(host, params, game, data, need) {
   if (saved) { place(saved); hud.setContinue(nearestPlace(saved.x, saved.z)?.name || `${Math.round(player.pos.y).toLocaleString('en-GB')} m up`); } else game.travel(params.get('spawn'));
   if (SPORTS.some((s) => s.id === params.get('sport'))) game.setSport(params.get('sport'));
   views.enterTitle(view.pos, sky.sunDir); views.title(0); await built(0.02, 'Letting the light in', 'light');
+
+  together = game.together = new Together(game, { scene, character, terrain, camera, canvas, params, dawn: DAWN, dusk: DUSK }); // after the first scene: a room is told the hour it is here
 
   /** Step the physics without rendering, for scripted play-tests. `held` is a set of controls, plus camYaw and camPitch. */
   game.sim = (seconds, held = {}, press = [], release = []) => {
@@ -423,7 +415,7 @@ async function run(host, params, game, data, need) {
 
   return {
     dispose() {
-      gone = true; cancelAnimationFrame(raf); clearTimeout(rescue); offs.forEach((f) => f()); input.dispose(); audio.dispose(); hud.dispose(); stats?.dispose(); fx.dispose(); hero.dispose(); renderer.dispose(); canvas.remove(); delete window.__game;
+      gone = true; cancelAnimationFrame(raf); clearTimeout(rescue); offs.forEach((f) => f()); input.dispose(); audio.dispose(); hud.dispose(); together.dispose(); stats?.dispose(); fx.dispose(); hero.dispose(); renderer.dispose(); canvas.remove(); delete window.__game;
     },
   };
 }

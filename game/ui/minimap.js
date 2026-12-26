@@ -30,6 +30,15 @@ export class Minimap {
     if (this.asked) return; const { at, game } = this, c = SCALES[this.scale], { store } = game.hud, S = (SHEET * px) / c.span; if (this.drawn && at.span === c.span && at.px === px && at.snow === store.snow && Math.hypot(x - at.x, z - at.z) < c.span * REDRAW) return;
     const h = SQUARE / S / 2; this.asked = store.part({ S, px, minor: c.minor, plain: c.plain, span: c.span, x0: x - h, z0: z - h }, this._take);
   }
+  /** A dot in the colour of their jacket for everyone riding along; at the rim, and smaller, for those beyond it. */
+  _riders(list, pos, heading, k) {
+    const dots = (this.dots ||= []), n = list ? list.length : 0; while (dots.length < n) { const d = el('i', 'mini-rider'); this.you.before(d); dots.push(d); }
+    for (let i = 0; i < dots.length; i++) {
+      const d = dots[i], p = i < n ? list[i] : null, on = !!p && p.seen; flag(d, 'gone', !on); if (!on) continue;
+      const dx = p.who.pos.x - pos.x, dz = p.who.pos.z - pos.z, a = Math.atan2(dx, -dz) - heading, r = Math.hypot(dx, dz) * k, out = r > SHEET - 5, at = out ? SHEET + 4 : r;
+      d.style.transform = `translate(${(Math.sin(a) * at).toFixed(1)}px, ${(-Math.cos(a) * at).toFixed(1)}px)${out ? ' scale(0.7)' : ''}`; if (d._colour !== p.colour) { d._colour = p.colour; d.style.background = `#${p.colour.toString(16).padStart(6, '0')}`; }
+    }
+  }
   update(dt) {
     const g = this.game, x = g.explore, { riding } = g.world, seated = riding?.kind === 'seat', on = this.plates && !seated && !x.run, coin = on && this.mode !== 'off', c = x.checkpoint.at; flag(this.root, 'on', on); flag(this.coin, 'gone', !coin); flag(this.plate, 'gone', !c); flag(this.root, 'to', !!c); if (!on) return;
     const { pos } = g.view, p = g.player; if (!this.unit) { this.unit = this.root.offsetWidth / 176; this.px = Math.max(1, Math.min(SQUARE / (SHEET * 2 * (1 + REDRAW) * 1.04), this.unit * Math.min(2, window.devicePixelRatio || 1))); }
@@ -46,6 +55,7 @@ export class Minimap {
     const turn = Math.round(-heading * 400) / 400; if (turn !== this.turned) { this.turned = turn; this.ring.style.transform = `rotate(${turn}rad)`; this.north.style.transform = `translate(${(Math.sin(turn) * 82).toFixed(2)}px, ${(-Math.cos(turn) * 82).toFixed(2)}px)`; }
     const face = Math.round(you * 100) / 100; if (face !== this.face) { this.face = face; this.you.style.transform = `rotate(${face}rad)`; } // it points up unless you ride one way and look another
     const night = Math.max(0, Math.min(1, shared.uNight.value)), glow = Math.round(night * 20) / 20; if (glow !== this.glow) { this.glow = glow; this.lamp.style.opacity = glow; }
+    this._riders(g.together?.list, pos, heading, k);
     const show = !!c && !c.over; flag(this.goal, 'gone', !show); flag(this.way, 'gone', !show); flag(this.goal, 'reached', !!x.checkpoint.done); if (!show) { flag(this.beyond, 'gone', true); return; }
     const a = Math.atan2(dx, -dz) - heading, r = away * k, out = r > SHEET - 9, end = out ? SHEET + 4 : r; flag(this.beyond, 'gone', !out); flag(this.goal, 'gone', out);
     if (out) this.beyond.style.transform = `rotate(${a.toFixed(3)}rad) translateY(-81px)`; else this.goal.style.transform = `translate(${(Math.sin(a) * r).toFixed(1)}px, ${(-Math.cos(a) * r).toFixed(1)}px)`;

@@ -2,6 +2,7 @@
 // Every bone of the model has an identity rest rotation (see tools/build_rider.mjs), so a bone's rotation is simply how far it has turned from standing.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { patchLit } from './lighting.js';
 import { assetUrl } from './data.js';
 import { buildGear, BOARD_STAND } from './gear.js';
@@ -22,7 +23,19 @@ function aim(out, dir, pole) {
   _z.normalize(); _x.crossVectors(_y, _z); return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 }
 
-export async function loadCharacter() { return new Character(await new GLTFLoader().loadAsync(assetUrl('/models/rider.glb'))); }
+/** The rider, with an untouched copy of the model put by for anyone who joins: see `twin`. */
+export async function loadCharacter() { const gltf = await new GLTFLoader().loadAsync(assetUrl('/models/rider.glb')), spare = cloneSkinned(gltf.scene), rider = new Character(gltf); rider.spare = { scene: spare, animations: gltf.animations }; return rider; }
+/**
+ * Another rider of the same make, for somebody else to be. It shares the model's mesh and builds everything that can differ from one rider to the
+ * next: bones, gear, the picture its clothes are dyed in, and how much of the helmet is drawn. `link.rider` stays the player's own.
+ */
+export function twin(rider) {
+  const mine = link.rider, scene = cloneSkinned(rider.spare.scene);
+  scene.traverse((o) => { if (!o.isSkinnedMesh) return; const from = o.geometry, g = new THREE.BufferGeometry(); for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); g.setIndex(from.index); g.boundingSphere = from.boundingSphere; g.boundingBox = from.boundingBox; o.geometry = g; });
+  const other = new Character({ scene, animations: rider.spare.animations }); link.rider = mine;
+  const map = other.skin.material.map, own = map.clone(); own.source = new THREE.Source(map.image); own.needsUpdate = true; other.skin.material.map = own;
+  return other;
+}
 
 export class Character {
   constructor(gltf) {
