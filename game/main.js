@@ -38,6 +38,7 @@ import { Explore } from './explore.js';
 import { Transit } from './transit.js';
 import { Town } from './town/town.js';
 import { prepareGround } from './earth.js';
+import { Pistes } from './pistes.js';
 import { Village } from './village.js';
 import { Life, loadLife } from './life.js';
 import { loadArt } from './art.js';
@@ -104,7 +105,7 @@ async function run(host, params, game, data, need) {
   await built(0.05, 'Raising the houses');
   const buildings = new Buildings(data, terrain); scene.add(buildings.group); for (const _ of buildings.raise(data)) await nextTask();
   await built(0.18, 'Stringing the cables');
-  const lifts = new Lifts(data, terrain); scene.add(lifts.group);
+  const lifts = new Lifts(data, terrain); scene.add(lifts.group, new Pistes(data, terrain).group);
   const town = (game.town = new Town(scene, terrain, buildings, lifts));
   await built(0.04, 'Filling the rivers');
   const water = (game.water = new Water(data, terrain)); scene.add(water.group);

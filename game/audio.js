@@ -124,7 +124,7 @@ export class GameAudio {
     this._set(v.canopy.g, chute ? 0.3 * (0.7 + 0.3 * Math.sin(t * 8.3) * Math.sin(t * 3.1)) : 0, 0.05);
 
     // --- snow or grass under the base and the edges
-    const edge = Math.abs(vis.edge ?? 0), slip = clamp(vis.slip ?? world.carve ?? 0), load = clamp(vis.load ?? 0.8, 0, 1.5), run = sliding ? clamp(V / 16) : 0;
+    const edge = Math.abs(vis.edge ?? 0), slip = clamp(vis.slip ?? world.carve ?? 0), load = clamp(vis.load ?? 0.8, 0, 1.5), run = sliding ? clamp(V / 16) * (1 - 0.3 * (world.groomed || 0)) : 0; // a groomed run is smooth and quiet
     this._set(v.glide.g, run * (0.2 + 0.1 * clamp(V / 40)) * (0.7 + 0.3 * load), 0.05); this._set(v.glide.f, (snow > 0.4 ? 620 : 380) + V * 16);
     this._set(v.hiss.g, run * clamp(slip * 0.95 + edge * 0.35) * (0.45 + 0.5 * load) * (snow > 0.4 ? 0.2 : 0.09), 0.035); this._set(v.hiss.f, (snow > 0.4 ? 1500 : 900) + V * 26 + slip * 500, 0.05);
     this._set(v.grind.g, run * edge * load * 0.38, 0.05); this._set(v.grind.f, 300 + V * 7);
