@@ -5,13 +5,13 @@ import { soften, trace } from './earth/trace.js';
 
 const line = (s) => s.split(' ').map((p) => p.split(',').map(Number)); // x,z in metres
 /**
- * `half`: half the width of the tarmac. `walk`: pavement, on the left hand (-1) or the right (1) along the line, from and to which metre of it, and how wide. `lamps`: every so many metres
- * along the pavement. `zebra`: crossings, metres along. `foot`: a path of gravel. `joins`: roads that run into this one, as [from, to, half]: they are painted together, and the kerb is let down for them.
+ * `half`: half the width of the tarmac. `walks`: pavements, each on the left hand (-1) or the right (1) along the line, from and to which metre of it, and how wide. `lamps`: every so many
+ * metres along them. `zebra`: crossings, metres along. `foot`: a path of gravel. `joins`: roads that run into this one, as [from, to, half]: they are painted together, and the kerb is let down for them.
  */
 export const ROADS = [
-  { id: 'dorf', half: 2.6, line: line('4415,2207 4418.5,2221 4431.4,2248.5 4441,2270.5 4446.6,2287.5 4450.9,2305 4454.3,2317 4458.2,2329 4462.6,2344 4465,2357 4466.6,2372 4468,2385 4469.8,2394 4472.6,2404 4477,2415 4479.9,2424 4481.6,2433 4481.6,2442 4480,2450 4478,2459 4477.2,2468 4478.4,2476 4482.8,2485 4493.9,2499.4 4508,2518.8 4522,2538.4 4536.5,2557.7 4547.5,2579.2 4557.7,2601 4566.4,2623.4 4571.8,2646.8 4574.4,2664.7 4578,2682.4 4584.6,2705.6 4594,2733 4603,2759'),
-    walk: { side: -1, from: 92, to: 296, wide: 1.6 }, lamps: 27, zebra: [202],
-    joins: [[[4446.6, 2287.5], [4461, 2283.6], 1.9], [[4471, 2399.6], [4482, 2397.6], 1.9], [[4481.5, 2482.4], [4461, 2485], 1.8], [[4483, 2485], [4500, 2484.6], 1.8], [[4481.5, 2482.4], [4494, 2489.5], 2.1], [[4422, 2229], [4411, 2224], 1.4]] },
+  { id: 'dorf', half: 2.6, line: line('4415,2207 4418.5,2221 4431.4,2248.5 4441,2270.5 4446.6,2287.5 4450.6,2305 4452.6,2314 4454.6,2322 4456.9,2330 4461.2,2342 4464.6,2357 4466.6,2372 4468,2385 4469.8,2394 4472.6,2404 4477.9,2415 4481.2,2424 4482.4,2433 4481.8,2442 4480,2450 4478,2459 4477.2,2468 4478.4,2476 4482.8,2485 4493.9,2499.4 4508,2518.8 4522,2538.4 4536.5,2557.7 4547.5,2579.2 4557.7,2601 4566.4,2623.4 4571.8,2646.8 4574.4,2664.7 4578,2682.4 4584.6,2705.6 4594,2733 4603,2759'),
+    walks: [{ side: 1, from: 92, to: 208, wide: 1.6 }, { side: -1, from: 189, to: 296, wide: 1.6 }], lamps: 26, zebra: [206],
+    joins: [[[4449, 2294.6], [4462, 2291], 1.9], [[4471, 2399.6], [4482, 2397.6], 1.9], [[4481.5, 2482.4], [4461, 2485], 1.8], [[4483, 2485], [4500, 2484.6], 1.8], [[4481.5, 2482.4], [4494, 2489.5], 2.1], [[4418.4, 2220], [4409, 2218], 1.2]] },
   { id: 'hang', half: 1.9, line: line('4471,2399.6 4478.4,2398.6 4484.5,2397.7 4490.6,2397 4496.7,2396.8 4502.8,2397.2 4508.7,2398.4 4514.3,2400.4 4519.7,2403.1 4525.1,2406.1 4530.9,2408.2 4536.8,2410'), joins: [] },
   { id: 'ufer', half: 0.95, foot: true, line: line('4606.4,2352 4608.6,2358 4612,2368 4615.5,2379 4619,2390 4622.5,2401'), joins: [] },
 ];
@@ -19,8 +19,8 @@ export const ROADS = [
  * `water`: half the width of the water, `wide`: from bank to bank, `deep`: how far the bed lies below the ground. `mouth`: the height of the water it runs into. `pool`: where a fall comes down.
  */
 export const STREAMS = [
-  { id: 'staubbach', name: 'Staubbach', water: 1.35, wide: 6.6, deep: 0.55, mouth: 786.75, pool: { x: 4282, z: 2362, r: 6.2, y: 827.05 },
-    line: line('4284,2366 4287,2370.4 4292,2373 4297,2376 4302,2378.8 4307,2381.6 4312,2384.6 4318,2387 4324,2388.6 4330,2389.4 4336,2389.3 4342,2388.8 4348,2388.7 4354,2389 4360,2390 4366,2392 4371,2393.8 4377,2395.3 4383,2396.2 4389,2397 4394,2396.8 4400,2394.8 4404,2391.4 4409,2387.8 4414,2385.2 4420,2383.6 4426,2383 4432,2383.2 4438,2384.2 4443,2385.8 4449,2388 4455,2390 4460,2391 4466,2391.2 4472,2390.8 4478,2390 4484,2388.8 4490,2388 4496,2388 4502,2389 4508,2390.4 4513,2391.8 4519,2392.8 4525,2393.2 4537,2393.2 4549,2392.8 4555,2391.8 4561,2390.2 4567,2388.2 4578,2384 4589,2379 4594,2375.4 4598,2371 4602,2366.6 4605.6,2362 4610,2357 4615,2352.8 4619.5,2350') },
+  { id: 'staubbach', name: 'Staubbach', water: 1.35, wide: 6.6, deep: 0.55, mouth: 786.75, pool: { x: 4282.6, z: 2363.6, r: 6, y: 826.6 },
+    line: line('4285.4,2367.4 4288,2370.6 4292,2373 4297,2376 4302,2378.8 4307,2381.6 4312,2384.6 4318,2387 4324,2388.6 4330,2389.4 4336,2389.3 4342,2388.8 4348,2388.7 4354,2389 4360,2390 4366,2392 4371,2393.8 4377,2395.3 4383,2396.2 4389,2397 4394,2396.8 4400,2394.8 4404,2391.4 4409,2387.8 4414,2385.2 4420,2383.6 4426,2383 4432,2383.2 4438,2384.2 4443,2385.8 4449,2388 4455,2390 4460,2391 4466,2391.2 4472,2390.8 4478,2390 4484,2388.8 4490,2388 4496,2388 4502,2389 4508,2390.4 4513,2391.8 4519,2392.8 4525,2393.2 4537,2393.2 4549,2392.8 4555,2391.8 4561,2390.2 4567,2388.2 4578,2384 4589,2379 4594,2375.4 4598,2371 4602,2366.6 4605.6,2362 4610,2357 4615,2352.8 4619.5,2350') },
 ];
 
 /** Where the lines cross: metres along each, and the sine of the angle between them. */
@@ -55,11 +55,18 @@ export function lay(ground, obbs = [], roads = ROADS, streams = STREAMS) {
     for (let k = 0; k < t.n; k++) if (over[k]) { let e = k; while (e < t.n - 1 && over[e]) e++; const a = Math.max(0, k - 1); for (let i = k; i < e; i++) y[i] = y[a] + (y[e] - y[a]) * (i - a) / (e - a); k = e; }
     way.y = soften(y, (r.foot ? 6 : 16) / t.gap);
     // how far the ground may be levelled to either side (left, then right): the road, its pavement and a little more, but less where a wall stands close
-    const near = obbs.filter((o) => o[4] > 0.1 && way.x.some((x, k) => Math.hypot(o[0] - x, o[1] - way.z[k]) < 30)), wide = r.foot ? 1.5 : r.half + 0.7;
-    way.out = [-1, 1].map((side) => Float64Array.from(way.x, (x, k) => {
-      const nx = -way.tz[k] * side, nz = way.tx[k] * side, s = k * way.gap; let e = r.walk && r.walk.side === side && s > r.walk.from - 4 && s < r.walk.to + 4 ? wide + r.walk.wide : wide;
-      for (; e > 0.2; e -= 0.2) { const px = x + nx * e, pz = way.z[k] + nz * e; if (toWall(near, px, pz) > 3.5 + Math.max(1, 3.6 * Math.abs(way.y[k] - ground(px, pz)))) break; } return e;
-    }));
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let k = 0; k < t.n; k++) { x0 = Math.min(x0, t.x[k]); x1 = Math.max(x1, t.x[k]); z0 = Math.min(z0, t.z[k]); z1 = Math.max(z1, t.z[k]); }
+    const near = obbs.filter((o) => o[4] > 0.1 && o[0] > x0 - 40 && o[0] < x1 + 40 && o[1] > z0 - 40 && o[1] < z1 + 40), wide = r.foot ? 1.2 : r.half + 0.7; way.out = [new Float64Array(t.n), new Float64Array(t.n)];
+    for (let k = 0; k < t.n; k++) {
+      const x = t.x[k], z = t.z[k], s = k * t.gap, by = near.filter((o) => Math.hypot(o[0] - x, o[1] - z) < Math.hypot(o[4], o[5]) + 18);
+      for (const side of [-1, 1]) {
+        const nx = -t.tz[k] * side, nz = t.tx[k] * side; const walk = r.walks?.find((w) => w.side === side && s > w.from - 4 && s < w.to + 4); let e = walk ? wide + walk.wide : wide;
+        if (by.length) for (; e > 0.2; e -= 0.2) { const px = x + nx * e, pz = z + nz * e; if (toWall(by, px, pz) > 4.2 + Math.max(1, 3.6 * Math.abs(way.y[k] - ground(px, pz)))) break; } way.out[side > 0 ? 1 : 0][k] = e;
+      }
+    }
+    // where a wall kept the ground as it was, the road goes over it rather than under
+    const lift = Float64Array.from(t.x, (x, k) => { let m = 0; for (const [i, side] of [[0, -1], [1, 1]]) for (const f of [0.55, 1]) { const o = r.half * f * side; if (!over[k] && way.out[i][k] < r.half * f) m = Math.max(m, ground(x - t.tz[k] * o, t.z[k] + t.tx[k] * o) + 0.03 - way.y[k]); } return m; });
+    const most = lift.map((_, k) => { let m = 0; for (let i = Math.max(0, k - 4); i <= Math.min(t.n - 1, k + 4); i++) m = Math.max(m, lift[i]); return m; }), soft = soften(most, 8 / t.gap); for (let k = 0; k < t.n; k++) way.y[k] += soft[k];
     return way;
   });
   for (const w of laid.streams) {

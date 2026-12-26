@@ -1,5 +1,6 @@
-// The bridges over the Lütschine: where a road or a path meets the river, a deck from bank to bank that can be ridden on.
+// The bridges: where a road or a path meets the Lütschine, and wherever a road of game/ways.js crosses one of its streams, a deck from bank to bank that can be ridden on.
 import { Kit, PAINT, STEEL, TIMBER, STONE, SLATS } from './kit.js';
+import { along, laid } from './ways.js';
 
 // [x, z, direction of the road in degrees, half the width of the water, half the width of the deck, kind], measured on the 2 m masks of roads and river
 const STONE_ARCH = 0, CONCRETE = 1, BEAM = 2, FOOT = 3, COVERED = 4, LIST = [
@@ -25,24 +26,35 @@ function span(T, x, z, c, s, half) {
   return [-1, 1].map((d, i) => { let e = 0.5; while (e < 9 && h(d * (half + e)) < high[i] - 0.12) e += 0.25; return [d * (half + e), h(d * (half + e)) + LIFT]; });
 }
 
+/** Bridges that follow from the lines of game/ways.js, as entries like those of LIST with the two ends of the deck added: they lie at the height of the road. */
+function overStreams() {
+  return laid.bridges.map((m) => {
+    const { road, stream } = m, t = (stream.wide / 2 + (road.foot ? 0.9 : 1.2)) / m.sin, walks = (road.walks || []).filter((w) => m.s > w.from - 2 && m.s < w.to + 2), y = [-t, t].map((d) => along(road, m.s + d).y + (road.foot ? 0.1 : 0)), wide = road.half + Math.max(0.1, ...walks.map((w) => w.wide + 0.1));
+    return [m.x, m.z, Math.atan2(m.tz, m.tx) * 180 / Math.PI, t, wide, road.foot ? FOOT : STONE_ARCH, [[-t, y[0]], [t, y[1]]], !road.foot];
+  });
+}
+
 /** { parts for one batch, solids for the collision grids, plots to keep free of grass }. */
 export function crossings(T) {
   const parts = [], floors = [], walls = [], plots = [];
-  for (const [x, z, deg, half, w, kind] of LIST) {
-    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), [[t0, y0], [t1, y1]] = span(T, x, z, c, s, half), L = t1 - t0, k = new Kit(), y = (t) => y0 + (y1 - y0) * (t - t0) / L, P = (t, r, u = 0) => [x + c * t - s * r, y(t) + u, z + s * t + c * r];
+  for (const [x, z, deg, half, w, kind, own, level] of [...LIST, ...overStreams()]) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), [[t0, y0], [t1, y1]] = own || span(T, x, z, c, s, half), L = t1 - t0, k = new Kit(), y = (t) => y0 + (y1 - y0) * (t - t0) / L, P = (t, r, u = 0) => [x + c * t - s * r, y(t) + u, z + s * t + c * r];
     const face = (pts, nx, ny, nz) => { const [p, q, r] = pts, ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2]; k.quad(...((uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz < 0 ? pts.reverse() : pts)); };
     const slab = (r0, r1, lo, hi, a0 = t0, a1 = t1) => { face([P(a0, r0, hi), P(a1, r0, hi), P(a1, r1, hi), P(a0, r1, hi)], 0, 1, 0); face([P(a0, r0, lo), P(a1, r0, lo), P(a1, r1, lo), P(a0, r1, lo)], 0, -1, 0); for (const [r, d] of [[r0, -1], [r1, 1]]) face([P(a0, r, lo), P(a1, r, lo), P(a1, r, hi), P(a0, r, hi)], -s * d, 0, c * d); for (const [t, d] of [[a0, -1], [a1, 1]]) face([P(t, r0, lo), P(t, r1, lo), P(t, r1, hi), P(t, r0, hi)], c * d, 0, s * d); };
     const posts = (step, fn) => { const n = Math.max(2, Math.round((L - 0.5) / step)); for (let i = 0; i <= n; i++) fn(t0 + 0.25 + (L - 0.5) * i / n, i, n); };
     const road = [PAINT, 0x46443f, { rough: 1, snow: false }], concrete = [STONE, 0xa09c93, { rough: 0.9 }], wood = [TIMBER, 0x5f574c, { rough: 0.95 }];
     // the banks are held by a wall on either side, set well into the ground, and the road comes down to the meadow behind it
-    const ends = [[t0, -1], [t1, 1]].map(([t, d]) => { const o = t + d * RAMP, g = (r) => { const p = P(o, r); return [p[0], T.height(p[0], p[2]) - 0.04, p[2]]; }, ramp = [P(t, -w), P(t, w), g(w), g(-w)]; k.mat(...(kind >= FOOT ? [PAINT, 0x6d655a, { rough: 1, snow: false }] : road)); face(ramp.slice(), 0, 1, 0); for (const r of [-w, w]) { const e = g(r), q = P(t, r); k.mat(...concrete); face([q, e, [e[0], e[1] - 1, e[2]], [q[0], q[1] - 1, q[2]]], r * -s, 0, r * c); } return ramp; });
+    const ends = level ? [[t0 - 5, t0], [t1, t1 + 5]].map(([a, b]) => [P(a, -w), P(b, -w), P(b, w), P(a, w)]) /* the road itself runs on */ : [[t0, -1], [t1, 1]].map(([t, d]) => { const o = t + d * RAMP, g = (r) => { const p = P(o, r); return [p[0], T.height(p[0], p[2]) - 0.04, p[2]]; }, ramp = [P(t, -w), P(t, w), g(w), g(-w)]; k.mat(...(kind >= FOOT ? [PAINT, 0x6d655a, { rough: 1, snow: false }] : road)); face(ramp.slice(), 0, 1, 0); for (const r of [-w, w]) { const e = g(r), q = P(t, r); k.mat(...concrete); face([q, e, [e[0], e[1] - 1, e[2]], [q[0], q[1] - 1, q[2]]], r * -s, 0, r * c); } return ramp; });
     k.mat(...concrete); const arch = kind === STONE_ARCH; if (arch) k.mat(STONE, 0x8d8575, { rough: 0.95 });
-    for (const [t, d] of [[t0, 1], [t1, -1]]) slab(-w - 0.15, w + 0.15, -3.6, -0.25, Math.min(t, t + d * 0.7), Math.max(t, t + d * 0.7));
+    for (const [t, d] of [[t0, 1], [t1, -1]]) { const back = level ? -1.6 * d : 0; slab(-w - (level ? 0.28 : 0.15), w + (level ? 0.28 : 0.15), -3.6, -0.25, Math.min(t + back, t + d * 0.7), Math.max(t + back, t + d * 0.7)); }
     if (arch) { // a flat stone vault with solid parapets
       const n = 12, u = (i) => { const q = i / n * 2 - 1; return -0.55 - 1.75 * (1 - Math.sqrt(1 - q * q * 0.96)); }, at = (i) => t0 + 0.6 + (L - 1.2) * i / n;
       for (let i = 0; i < n; i++) { for (const d of [-1, 1]) face([P(at(i), d * (w + 0.3), u(i)), P(at(i + 1), d * (w + 0.3), u(i + 1)), P(at(i + 1), d * (w + 0.3)), P(at(i), d * (w + 0.3))], -s * d, 0, c * d); face([P(at(i), -w - 0.3, u(i)), P(at(i + 1), -w - 0.3, u(i + 1)), P(at(i + 1), w + 0.3, u(i + 1)), P(at(i), w + 0.3, u(i))], 0, -1, 0); }
+      if (level) for (let i = 0; i < n; i++) for (const d of [-1, 1]) { // a ring of cut stones round the arch, the one at the crown a little prouder
+        const e = d * (w + (i === n / 2 - 1 || i === n / 2 ? 0.4 : 0.35)), a = at(i) + 0.012, b = at(i + 1) - 0.012, up = i === n / 2 - 1 || i === n / 2 ? 0.46 : 0.38; k.mat(STONE, [0xa39b8a, 0x948b7a, 0xada594][i * 7 % 3], { rough: 0.95 });
+        face([P(a, e, u(i)), P(b, e, u(i + 1)), P(b, e, u(i + 1) + up), P(a, e, u(i) + up)], -s * d, 0, c * d); face([P(a, e, u(i)), P(b, e, u(i + 1)), P(b, d * w, u(i + 1)), P(a, d * w, u(i))], 0, -1, 0); face([P(a, e, u(i) + up), P(b, e, u(i + 1) + up), P(b, d * (w + 0.29), u(i + 1) + up), P(a, d * (w + 0.29), u(i) + up)], 0, 1, 0); }
       for (const d of [-1, 1]) { k.mat(STONE, 0x8d8575, { rough: 0.95 }); const r = [d * w, d * (w + 0.3)].sort((p, q) => p - q); slab(r[0], r[1], -0.05, 0.82, t0 - 1, t1 + 1); k.mat(...concrete); slab(r[0] - 0.05, r[1] + 0.05, 0.82, 0.95, t0 - 1.05, t1 + 1.05); }
-      k.mat(...road); slab(-w, w, -0.3, 0);
+      k.mat(...road); slab(-w, w, -0.3, level ? -0.05 : 0);
     } else if (kind >= FOOT) { // two spruce logs, planks across, and a hand rail on both sides
       k.mat(...wood); for (const d of [-0.6, 0.6]) k.beam(P(t0 - 0.3, d * w, -0.24), P(t1 + 0.3, d * w, -0.24), 0.26, 0.34);
       const n = Math.round(L / 0.24); for (let i = 0; i < n; i++) { const t = t0 + L * i / n; k.mat(TIMBER, [0x6f675b, 0x625a4e, 0x7a7265][i * 7 % 3], { rough: 0.95 }); slab(-w - 0.06, w + 0.06, -0.07, (i * 5 % 3) * 0.006 - 0.006, t, t + L / n - 0.022); }

@@ -5,6 +5,7 @@ import { Kit, kitMaterial, ROCK } from './kit.js';
 import { batch } from './horizon.js';
 import { ORDER } from './terrain.js';
 import { crossings } from './crossings.js';
+import { laid, nearWay } from './ways.js';
 
 const G = 9.81, VT = 34; // gravity, and the terminal speed of a falling curtain of water
 const MIN_FALL = 25, BIG_FALLS = 24;
@@ -31,6 +32,7 @@ export class Water {
     this.outlines = data.features.water.filter((w) => w.poly && (w.c === 'river' || w.c === 'stream')).map((w) => ({ p: w.p, box: new THREE.Box2().setFromPoints(w.p.map(([x, z]) => new THREE.Vector2(x, z))) }));
     const ribbon = [], rocks = [], veil = [];
     for (const w of data.features.water) if (!w.poly) this._stream(w, ribbon, rocks, veil);
+    for (const w of laid.streams) this._brook(w, ribbon, rocks);
     this.falls.sort((a, b) => b.drop - a.drop); this.falls = this.falls.slice(0, BIG_FALLS);
     for (const f of this.falls) if (f.drop > 60) for (let i = 0; i < 16; i++) { // what the water has brought down with it
       const a = rand() * 6.283, d = 2.5 + rand() * (5 + f.wide * 4), x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (terrain.inside(x, z, 4)) rocks.push([x, terrain.height(x, z), z, 0.3 + rand() ** 3 * 1.8]);
@@ -83,17 +85,45 @@ export class Water {
       i = e;
     }
     // walk down the line, a row of points every few metres of water
-    let rows = [], tau = rand() * 50, since = 99, prev = null, foot = -1e4; const step = 3.5;
+    const own = laid.streams.find((s) => s.name === w.n); let rows = [], tau = rand() * 50, since = 99, prev = null, foot = -1e4; const step = 3.5;
     const flush = () => { if (rows.length > 2) this._ribbon(rows, river, ribbon, rocks); rows = []; prev = null; since = 99; };
     for (let i = 0; i < n; i++) {
       if (gap[i]) { flush(); foot = i; continue; }
-      const q = raw[i]; if (prev) since = Math.hypot(q.x - prev.x, q.z - prev.z, q.y - prev.y);
+      const q = raw[i]; if (own && nearWay([own], q.x, q.z, 7).way) break; // from here on it has a bed if (prev) since = Math.hypot(q.x - prev.x, q.z - prev.z, q.y - prev.y);
       if (since < step && i < n - 1) continue;
       const a = raw[Math.max(0, i - 3)], b = raw[Math.min(n - 1, i + 3)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, bank = this._banks(q.x, q.z, nx, nz);
       const slope = Math.max(0, a.y - b.y) / l; if (prev) tau += since / Math.min(8, 0.9 + 7 * Math.sqrt(slope));
       rows.push({ x: q.x, z: q.z, y: q.y, nx, nz, l: bank ? bank[0] : half, r: bank ? bank[1] : half, tau, foam: Math.min(1, smooth(slope, river ? 0.012 : 0.12, river ? 0.10 : 0.9) + Math.exp((foot - i) / 14)) }); prev = q;
     }
     flush();
+  }
+
+  /** A stream with a bed of its own (game/ways.js): level water between its banks, from the pool under its fall to the river, white where it drops and round every stone. */
+  _brook(w, out, rocks) {
+    const T = this.terrain, rows = [], { pool } = w, DEPTH = 0.3;
+    if (pool) { const dx = w.x[0] - pool.x, dz = w.z[0] - pool.z, l = Math.hypot(dx, dz) || 1, tx = dx / l, tz = dz / l; for (let t = -pool.r + 0.4; t < Math.min(l, pool.r - 0.8); t += 0.8) { const c = Math.sqrt(pool.r * pool.r - t * t); rows.push({ x: pool.x + tx * t, z: pool.z + tz * t, tx, tz, y: pool.y, half: c + 0.5, foam: 0.75 - 0.09 * (t + pool.r), pool: true }); } }
+    let low = pool ? pool.y : Infinity; for (let k = 0; k < w.n; k++) {
+      const x = w.x[k], z = w.z[k], tx = w.tx[k], tz = w.tz[k]; let g = 1e9; for (const o of [-0.8, 0, 0.8]) g = Math.min(g, T.height(x - tz * o, z + tx * o)); low = Math.min(low, g + DEPTH); const a = Math.max(0, k - 2), b = Math.min(w.n - 1, k + 2), drop = Math.max(0, (w.y[a] - w.y[b]) / ((b - a) * w.gap));
+      if (pool && Math.hypot(x - pool.x, z - pool.z) < pool.r - 0.6) continue; rows.push({ x, z, tx, tz, y: Math.max(low, w.mouth ? w.mouth + 0.02 : -1e9), half: w.water + 0.35, foam: Math.min(1, 0.1 + smooth(drop, 0.03, 0.34) * (0.45 + 0.5 * Math.abs(Math.sin(k * 0.83 + Math.sin(k * 0.31) * 2)))) }); // it drops from step to step
+    }
+    for (let i = 1, m = rows.length; i < m; i++) { // where the pool runs over its lip the sheet narrows over a few metres, and never climbs
+      rows[i].y = Math.min(rows[i].y, rows[i - 1].y); rows[i].half = Math.min(rows[i].half, rows[i - 1].half + 1.6); }
+    // the sheet ends where the ground comes up through it, found on either side and evened out along the bank
+    for (const [key, side] of [['l', -1], ['r', 1]]) { const reach = rows.map((r) => { const most = r.pool ? r.half + 1.5 : 2.6; let o = 0.3; while (o < most && T.height(r.x - r.tz * o * side, r.z + r.tx * o * side) < r.y - 0.02) o += 0.1; return o; }); rows.forEach((r, i) => { const a = reach[Math.max(0, i - 1)], b = reach[Math.min(rows.length - 1, i + 1)]; r[key] = (a + 2 * reach[i] + b) / 4 + 0.12; }); }
+    const cols = [-2, -1, -0.6, -0.2, 0.2, 0.6, 1, 2], nc = cols.length, foam = rows.map((r) => cols.map(() => r.foam)), BANK = 1.5, v = new THREE.Vector3(); let tau = 0;
+    rows.forEach((r, i) => { if (r.pool) return;
+      for (const side of [-1, 1]) for (let q = 0; q < 2; q++) if (rand() < 0.62) { const o = side * ((side < 0 ? r.l : r.r) - 0.2 + rand() ** 1.5 * 1.3), x = r.x - r.tz * o + (rand() - 0.5) * 1.6, z = r.z + r.tx * o + (rand() - 0.5) * 1.6, s = 0.1 + rand() ** 3 * 0.5; rocks.push([x, T.height(x, z) + s * 0.1, z, s]); } // stones that hold the banks
+      if (rand() < 0.4 && i > 2 && i < rows.length - 4) { const c = 2 + (rand() * 4 | 0), o = cols[c] * Math.min(r.l, r.r), s = 0.2 + rand() ** 2 * 0.4; rocks.push([r.x - r.tz * o, r.y - s * 0.2, r.z + r.tx * o, s]); for (let k = 0; k < 3; k++) foam[i + k][c] = Math.min(1.3, foam[i + k][c] + 0.7 - k * 0.2); } });
+    if (pool) for (let i = 0; i < 22; i++) { const a = rand() * 6.283, d = pool.r + (rand() - 0.35) * 1.6, x = pool.x + Math.cos(a) * d, z = pool.z + Math.sin(a) * d; if (Math.hypot(x - w.x[2], z - w.z[2]) > 2.6) { const s = 0.25 + rand() ** 2 * 0.8; rocks.push([x, Math.max(T.height(x, z), pool.y - 0.3), z, s]); } }
+    for (let from = 0; from < rows.length - 1; from += PIECE) {
+      const pos = [], nrm = [], flow = [], deep = [], idx = [], to = Math.min(rows.length - 1, from + PIECE);
+      for (let i = from; i <= to; i++) {
+        const r = rows[i], q = rows[Math.max(0, i - 1)], l = Math.hypot(r.x - q.x, r.y - q.y, r.z - q.z); if (i > from) tau += l / (r.pool ? 0.7 : Math.min(4.5, 1 + 6 * Math.sqrt(Math.max(0, q.y - r.y) / Math.max(0.5, l)))); const e = rows[Math.min(rows.length - 1, i + 1)], fall = Math.hypot(e.x - q.x, e.z - q.z) || 1, down = (q.y - e.y) / fall;
+        cols.forEach((u, c) => { const half = u < 0 ? r.l : r.r, o = Math.abs(u) > 1 ? Math.sign(u) * (half + BANK) : u * half, x = r.x - r.tz * o, z = r.z + r.tx * o, g = T.height(x, z), k = Math.abs(u) > 1 ? 1 + BANK / half : 1; pos.push(x, Math.abs(u) > 1 ? g + 0.05 : Math.max(r.y, g + 0.03), z); v.set(r.tx * down, 1, r.tz * down).normalize(); nrm.push(v.x, v.y, v.z); deep.push(r.y - g); flow.push(Math.abs(u) > 1 ? Math.sign(u) * k : u, tau, -half, foam[i][c]);
+          if (i > from && c) { const b = pos.length / 3 - 1; idx.push(b - nc - 1, b - nc, b - 1, b - nc, b, b - 1); } });
+      }
+      out.push({ geo: geometry({ position: [pos, 3], normal: [nrm, 3], aFlow: [flow, 4], aDeep: [deep, 1] }, idx), range: 1200 });
+    }
   }
 
   _ribbon(rows, river, out, rocks) {
@@ -164,16 +194,16 @@ export class Water {
       key: 'water', vertexPars: `attribute vec4 aFlow; attribute float aDeep; varying vec4 vFlow; varying float vDepth;\n${PULL}`, vertex: 'vFlow = aFlow; vDepth = aDeep; transformed = pullToCam( transformed, 0.02 );',
       fragmentPars: 'varying vec4 vFlow; varying float vDepth; float wWhite; float wRough; vec2 wTilt;',
       fragmentColor: /* glsl */ `
-        { // the texture moves with travel time, so patterns stretch where the river runs fast and bunch up where it slows
-          float hw = max( vFlow.z, 0.3 ), big = smoothstep( 1.9, 3.2, hw ), fine = mix( 2.6, 1.0, big ), x = vFlow.x * hw * fine, q = ( vFlow.y - uTime ) * fine, rush = clamp( vFlow.w, 0.0, 1.3 );
+        { // the texture moves with travel time, so patterns stretch where the river runs fast and bunch up where it slows; a half-width below nothing marks a brook in a bed of its own
+          float brook = step( vFlow.z, 0.0 ), hw = max( abs( vFlow.z ), 0.3 ), big = max( brook, smoothstep( 1.9, 3.2, hw ) ), fine = mix( mix( 2.6, 1.0, big ), 2.0, brook ), x = vFlow.x * hw * fine, q = ( vFlow.y - uTime ) * fine, rush = clamp( vFlow.w, 0.0, 1.3 );
           float a = texture2D( uNoise, vec2( x * 0.35, q * 0.4 ) / 256.0 ).r; vec2 pb = vec2( x * mix( 2.1, 3.0, big ) + a * 3.0, q * mix( 2.2, 1.2, big ) + a * 2.0 ) / 256.0; float b = texture2D( uNoise, pb ).g;
           float c = texture2D( uFbm, vec2( x * 3.2 + b * 1.5, q * 2.8 - a ) / 64.0 ).r, still = texture2D( uNoise, vWPos.xz * 0.45 * fine / 256.0 ).b; // waves that stand behind stones on the bed
           wTilt = vec2( texture2D( uNoise, pb + vec2( 0.0035, 0.0 ) ).g - b, texture2D( uNoise, pb + vec2( 0.0, 0.0035 ) ).g - b );
           // foam: fine lace, gathered into patches by the slow noise and by whatever stands in the current
           float edge = 1.0 - abs( vFlow.x ), patchy = clamp( rush * 0.95 + ( a * 0.6 + still * 0.4 - mix( 0.62, 0.54, big ) ) * 1.5, 0.0, 1.0 );
           wWhite = patchy * smoothstep( 0.62 - 0.34 * patchy, 1.0 - 0.25 * patchy, b * 0.55 + c * 0.45 + 0.06 );
-          float in_ = edge * hw - max( 0.10 - vDepth, 0.0 ) * 9.0 + ( still - 0.5 ) * 1.0, wet = smoothstep( 0.0, 0.22, in_ ), deep = smoothstep( 0.1, 2.4, in_ ); // metres in from the water's edge, less where a bar of gravel rises
-          wWhite = clamp( wWhite * mix( 1.0, wet, big ) + big * 0.55 * smoothstep( 0.45, 0.10, abs( in_ - 0.15 ) ) * step( 0.52, c ), 0.0, 1.0 );
+          float in_ = edge * hw - max( mix( 0.10, 0.04, brook ) - vDepth, 0.0 ) * 9.0 + ( still - 0.5 ) * mix( 1.0, 0.45, brook ), wet = smoothstep( 0.0, mix( 0.22, 0.12, brook ), in_ ), deep = mix( smoothstep( 0.1, 2.4, in_ ), smoothstep( 0.25, 1.6, vDepth ) * 0.8, brook ); // metres in from the water's edge, less where a bar of gravel rises
+          wWhite = clamp( wWhite * mix( 1.0, wet, big ) + big * mix( 0.55, 0.16, brook ) * smoothstep( 0.45, 0.10, abs( in_ - 0.15 ) ) * step( 0.52, c ), 0.0, 1.0 );
           vec3 milky = mix( vec3( 0.085, 0.140, 0.135 ), vec3( 0.17, 0.245, 0.235 ), a * 0.6 + 0.4 * c ), clear = vec3( 0.055, 0.075, 0.07 ) * ( 0.7 + 0.6 * b );
           wRough = mix( 0.1, 0.75, wWhite );
           if ( big > 0.5 ) { // cobbles on the bank and on the bed, which the cold water shows for a stride or two; ice along the edge in winter
@@ -181,7 +211,7 @@ export class Water {
             vec3 bed = mix( vec3( 0.040, 0.039, 0.036 ), vec3( 0.170, 0.163, 0.150 ), smoothstep( 0.25, 0.75, pebble ) ) * ( 0.75 + 0.5 * vnoise( floor( vWPos.xz * 3.1 ) ) );
             float damp = smoothstep( -1.0, 0.0, in_ ), cold = smoothstep( uSnowLine - 420.0, uSnowLine - 60.0, vWPos.y );
             vec3 water = mix( bed * vec3( 0.42, 0.62, 0.60 ), milky, deep ), ground = bed * mix( 1.0, 0.5, damp );
-            float ice = cold * smoothstep( 1.5, 0.9, in_ + ( pebble - 0.5 ) * 1.6 ), shore = smoothstep( -${SHORE.toFixed(1)}, -${(SHORE * 0.45).toFixed(2)}, in_ + ( pebble - 0.6 ) * 2.2 );
+            float ice = cold * smoothstep( 1.5, 0.9, in_ + ( pebble - 0.5 ) * 1.6 ), shore = mix( smoothstep( -${SHORE.toFixed(1)}, -${(SHORE * 0.45).toFixed(2)}, in_ + ( pebble - 0.6 ) * 2.2 ), smoothstep( -2.4, -0.9, in_ + ( pebble - 0.6 ) * 1.6 ) * step( abs( vFlow.x ) * hw, hw + 1.45 ), brook );
             diffuseColor.rgb = mix( mix( ground, water, wet ), vec3( 0.80, 0.85, 0.88 ), wWhite ); diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.52, 0.66, 0.70 ), vec3( 0.86, 0.89, 0.93 ), smoothstep( 1.0, 0.0, in_ ) ), ice );
             wRough = mix( mix( 0.95 - 0.45 * damp, mix( 0.17, 0.7, wWhite ), wet ), 0.45, ice ); wTilt *= wet * ( 1.0 - ice );
             diffuseColor.a = shore * mix( mix( 0.92, 0.95, wet ), 1.0, ice );
@@ -202,7 +232,7 @@ export class Water {
     for (let o = 0; o < rocks.length; o += 90) {
       const k = new Kit(), v = new THREE.Vector3(); k.mat(ROCK, 0x6f6c66, { rough: 0.85 });
       for (const [x, y, z, s] of rocks.slice(o, o + 90)) {
-        const ball = balls[s > 0.4 ? 1 : 0], f = rand() * 40, sx = s * (0.8 + rand() * 0.6), sy = s * 0.75; k.at(x, y, z, rand() * 6);
+        const ball = balls[s > 0.26 ? 1 : 0], f = rand() * 40, sx = s * (0.8 + rand() * 0.6), sy = s * 0.75; k.at(x, y, z, rand() * 6);
         for (let i = 0; i < ball.count; i++) { v.fromBufferAttribute(ball, i); const d = 1 + 0.16 * Math.sin(v.x * 3.1 + f) + 0.13 * Math.sin(v.y * 4.3 + f * 1.7) + 0.12 * Math.sin(v.z * 3.7 - f); const nx = v.x / sx, ny = v.y / sy, nz = v.z / s, l = Math.hypot(nx, ny, nz); k.i.push(k._vert(v.x * d * sx, v.y * d * sy, v.z * d * s, nx / l, ny / l, nz / l)); }
       }
       parts.push({ geo: k.build(), range: 600 });
