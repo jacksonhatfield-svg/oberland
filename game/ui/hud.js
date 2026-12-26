@@ -73,7 +73,7 @@ export class Hud {
   sport(id, playing) {
     const s = SPORTS.find((q) => q.id === id); this.id = id; this.keysT = 0; this.rock.reset(); this.lipT = 0; if (!s) return;
     flag(this.flowCell, 'gone', !FLOW.has(id)); flag(this.aglCell, 'gone', !FLYING.has(id) || id === 'supersonic'); flag(this.soundCell, 'gone', id !== 'supersonic');
-    for (const a of this.arms) flag(a, 'is', a.sport === id); flag(this.speedCell, 'wide', id === 'supersonic'); if (playing) this.switchT = 1.2;
+    for (const a of this.arms) flag(a, 'is', a.sport === id); flag(this.speedCell, 'wide', id === 'supersonic'); if (playing && !(this.game.run?.on && id === 'wingsuit')) this.switchT = 1.2;
     if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], id === 'supersonic' ? 7 : 5.5); // on a cliff edge the only thing to know is how to jump
   }
   /** Key 8 is on the same post as the sports. */
