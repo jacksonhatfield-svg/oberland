@@ -2,16 +2,15 @@
 // the picture. Both arms are one mesh of rings built here, bent in the shader by a handful of bones, and lit by the same lamp
 // as the rock. Palms are put on the rock by the sections and the relief the rock itself was lofted from, so they meet what is drawn.
 import * as THREE from 'three';
-import { radius } from './passage.js';
-import { LAMP_GLSL, relief } from './rock.js';
+import { LAMP_GLSL, wallPoint } from './rock.js';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, smooth = (t) => t * t * (3 - 2 * t);
 const step01 = (a, b, v) => smooth(clamp((v - a) / (b - a), 0, 1)), wrap = (a) => a - TAU * Math.round(a / TAU), frac = (v) => v - Math.floor(v);
 
 // --- the arm, in metres, laid out straight along +z with the wrist at the origin, the back of the hand up (+y) and the
 // thumb of a right hand towards +x. The left arm is the same mesh seen in a mirror, which its bones provide.
-const L1 = 0.29, L2 = 0.265, PALM = 0.021, HEEL = 0.055, N = 18; // shoulder to elbow, elbow to wrist; half the palm's thickness; wrist to the middle of the palm; bones to an arm
-const UPPER = 0, FORE = 1, HAND = 2; // then three bones to each finger, the thumb last
+const L1 = 0.29, L2 = 0.265, PALM = 0.021, HEEL = 0.055, N = 19; // shoulder to elbow, elbow to wrist; half the palm's thickness; wrist to the middle of the palm; bones to an arm
+const UPPER = 0, FORE = 1, HAND = 2, BACK = 18; // then three bones to each finger, the thumb last; and what the sleeve runs back into behind the shoulder
 // where each finger leaves the palm, the lengths of its three bones, its radius, and which way it splays
 const FINGERS = [
   [0.0345, -0.002, 0.094, 0.043, 0.026, 0.025, 0.0125, 0.17],
@@ -21,7 +20,8 @@ const FINGERS = [
   [0.027, -0.004, 0.018, 0.04, 0.033, 0.03, 0.0142, 0],
 ];
 const THUMB_ROLL = -1.15;
-const STROKE = { stand: 0.72, stoop: 0.62, crawl: 0.44, flat: 0.36 }; // how far the body goes on one stroke: body.js keeps these to itself too
+// how far the body goes on one stroke, and the width in which it turns with the eyes instead of lying along the passage: body.js keeps these to itself
+const STROKE = { stand: 0.72, stoop: 0.62, crawl: 0.44, flat: 0.36, climb: 0.5 }, TURN = { stoop: 0.6, crawl: 1.0, flat: 1.5 };
 
 function buildArms() {
   const P = [], S = [], M = [], I = [];
@@ -67,12 +67,12 @@ function buildArms() {
   const girth = [[-L1 - L2 - 0.5, 0.064], [-L1 - L2, 0.06], [-0.4, 0.055], [-L2, 0.049], [-0.18, 0.045], [-0.115, 0.0425], [-0.08, 0.0395], [-0.058, 0.0368], [-0.02, 0.0368]];
   const thick = (z) => { let i = 1; while (i < girth.length - 1 && girth[i][0] < z) i++; const a = girth[i - 1], b = girth[i]; return lerp(a[1], b[1], clamp((z - a[0]) / (b[0] - a[0]), 0, 1)); };
   prev = -1;
-  for (let z = -L1 - L2 - 0.5; z < -0.0215;) { // on past the shoulder too, so that its end is never in the picture
+  for (let z = -L1 - L2 - 0.49; z < -0.0215;) { // on past the shoulder too, and back behind the head, so that its end is never in the picture
     const fold = (0.035 + 0.05 * Math.exp(-(((z + L2) / 0.07) ** 2)) + 0.04 * step01(-0.17, -0.1, z)) * step01(-0.05, -0.066, z), r = thick(z), up = z < -0.11, cuff = step01(-0.064, -0.054, z);
-    const at = ring(20, 0, 0, z, r, r * 0.9, 2, up ? UPPER : HAND, FORE, up ? step01(-L2 + 0.05, -L2 - 0.05, z) : wrist(z), 1, 0.26 + 0.14 * Math.exp(-(((z + L2) / 0.09) ** 2)), 1 - 0.68 * cuff, 0,
+    const back = z < -L1 - L2 + 0.04, at = ring(20, 0, 0, z, r, r * 0.9, 2, back ? BACK : up ? UPPER : HAND, back ? UPPER : FORE, back ? step01(-L1 - L2 + 0.04, -L1 - L2 - 0.06, z) : up ? step01(-L2 + 0.05, -L2 - 0.05, z) : wrist(z), 1, 0.26 + 0.07 * Math.exp(-(((z + L2) / 0.09) ** 2)), 1 - 0.68 * cuff, 0,
       (th) => 1 + fold * (0.6 * Math.sin(z * 95 + 1.7 * Math.sin(th + z * 9)) + 0.45 * Math.sin(z * 150 + 2.3 * Math.sin(2 * th + 1 + z * 5)) + 0.35 * Math.sin(3 * th + z * 40)));
-    if (prev >= 0) band(prev, at, 20); else cap(at, 20, 0, 0, z - 0.02, UPPER, 1, 0.4, 1, true);
-    prev = at; z += z < -L1 - L2 - 0.02 ? 0.1 : z < -L2 - 0.07 ? 0.024 : 0.0115;
+    if (prev >= 0) band(prev, at, 20); else cap(at, 20, 0, 0, z - 0.02, BACK, 1, 0.4, 1, true);
+    prev = at; z += z < -L1 - L2 - 0.09 ? 0.1 : z < -L2 - 0.07 ? 0.024 : 0.0115;
   }
   for (const [z, r, ao] of [[-0.0175, 0.0352, 0.3], [-0.021, 0.032, 0.12]]) { const at = ring(20, 0, 0, z, r, r * 0.9, 2, HAND, FORE, wrist(z), 1, 0.3, ao); band(prev, at, 20); prev = at; } // the band's edge, turned in against the glove
 
@@ -118,7 +118,7 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   precision highp float;
-  uniform sampler2D uGrain; uniform vec3 uGlove, uSuit, uMud, uDayCol, uDayAt; uniform float uWet, uRoom, uDay, uEye;
+  uniform sampler2D uGrain; uniform vec3 uGlove, uSuit, uMud, uDayCol, uDayAt; uniform float uWet, uRoom, uDay, uEye; uniform vec2 uGain;
   varying vec3 vView, vNormal, vObj, vObjN; varying vec4 vMat; varying float vCrease;
   ${LAMP_GLSL}
   // the grain laid on from three sides of the arm as it was built, so it stays put on the cloth however the arm bends
@@ -156,15 +156,16 @@ const FRAG = /* glsl */ `
     N = normalize(abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
     vec3 V = normalize(-vView), l; float ao = vMat.z;
     float power = lamp(vView, l), nl = dot(N, l), dif = max(nl * 0.9 + 0.1, 0.0), nh = max(dot(N, normalize(l + V)), 0.0), nv = max(dot(N, V), 0.0);
-    float fres = 0.04 + 0.96 * pow(1.0 - nv, 5.0), spec = ggx(nh, rough) * mix(0.018, 0.04, wet) * (0.5 + fres * 6.0) * max(nl, 0.0);
+    float fres = 0.04 + 0.96 * pow(1.0 - nv, 5.0), spec = ggx(nh, rough) * mix(0.018, 0.04, wet) * (0.5 + fres * 2.5) * max(nl, 0.0);
     vec3 col = uLampCol * power * (albedo * dif / 3.14159 + spec) * ao;
     // what the lit rock a hand's width away throws back onto them, and daylight as far as it reaches
     float d = length(vView);
-    col += uLampCol * uLampOn * albedo * ao * uRoom * 0.12 * (0.6 + 0.4 * nv);
+    col += uLampCol * uLampOn * albedo * ao * uRoom * 0.4 * (0.6 + 0.4 * nv);
     col += uDayCol * uDay * albedo * ao * (0.25 + 0.75 * max(dot(N, normalize(uDayAt - vView)), 0.0));
     col *= exp(-d * uMist * 1.5);
-    // this near the lamp, and with the eye opened wide for a big dark room, an arm would burn out: it is shown as the eye would have it in a small place, and its brightest eased down
-    col *= min(1.0, 1.6 / uEye); float peak = max(col.r, max(col.g, col.b)) * uEye, over = max(peak - 0.6, 0.0); col *= (min(peak, 0.6) + over / (1.0 + over / 0.6)) / max(peak, 1e-4);
+    // this near the lamp, and with the eye opened wide for a big dark room, an arm in the beam would burn out: each arm is turned
+    // down by as much as keeps it in range (and no more, or one hanging in the dark would go black), and its brightest eased down
+    col *= mix(uGain.x, uGain.y, vMat.w); float peak = max(col.r, max(col.g, col.b)) * uEye, over = max(peak - 0.6, 0.0); col *= (min(peak, 0.6) + over / (1.0 + over / 0.6)) / max(peak, 1e-4);
     gl_FragColor = vec4(col, 1.0);
   }`;
 
@@ -180,183 +181,274 @@ const square = (o, a) => mad(o, o, a, -dot(o, a)); // takes out of `o` what lies
 const rotX = (Y, Z, a) => { const c = Math.cos(a), s = Math.sin(a); for (let k = 0; k < 3; k++) { const y = Y[k], z = Z[k]; Y[k] = y * c + z * s; Z[k] = z * c - y * s; } };
 const rotY = (X, Z, a) => { const c = Math.cos(a), s = Math.sin(a); for (let k = 0; k < 3; k++) { const x = X[k], z = Z[k]; X[k] = x * c - z * s; Z[k] = x * s + z * c; } };
 const rotZ = (X, Y, a) => { const c = Math.cos(a), s = Math.sin(a); for (let k = 0; k < 3; k++) { const x = X[k], y = Y[k]; X[k] = x * c + y * s; Y[k] = y * c - x * s; } };
-const UP = [0, 1, 0], DAY = { s: 0, reach: 5 };
+const UP = [0, 1, 0];
 
 // what a hand keeps from frame to frame: where the wrist is and how it moves, which way the fingers and the back of the hand
-// point, the shoulder and the way the elbow is held, how the fingers are bent, and where on the rock it last took hold
-const hand = (side) => ({ side, p: V(), v: V(), f: [0, 0, 1], n: [0, 1, 0], sh: V(), pole: [0, 0, -1], cur: new Float32Array(12), tgt: new Float32Array(12), tp: V(), was: V(), vt: V(), mode0: -2, tf: [0, 0, 1], tn: [0, 1, 0], tsh: V(), tpole: [0, 0, -1],
-  cp: V(), cn: [0, 1, 0], from: V(), reach: 0.95, touch: false, dig: 0, carry: 1, w: 12, mode: -1, planted: false, anchor: 0, at: 0, lat: 0, fromS: 0 });
+// point, the shoulder and the way the elbow is held, how the fingers are bent, the hold it has on the rock (`aS`, `aC`) and,
+// when it is on its way to another (`fly`: 1 in step with the stroke, 2 in its own time), where from and where to
+const hand = (side, i) => ({ side, i, p: V(), v: V(), f: [0, 0, 1], n: [0, 1, 0], sh: V(), pole: [0, 0, -1], cur: new Float32Array(12), tgt: new Float32Array(12), tp: V(), was: V(), vt: V(), mode0: -2, tf: [0, 0, 1], tn: [0, 1, 0], tsh: V(), tpole: [0, 0, -1],
+  cp: V(), cn: [0, 1, 0], from: V(), rel: false, touch: false, dig: 0, carry: 1, w: 13, gain: 1, mode: -1, kind: -1, planted: false, fixed: false, aS: 0, aC: 0, fly: 0, time: 0.34, k: 0, k0: 0, lS: 0, lC: 0, fS: 0, fC: 0 });
 
 export class Hands {
-  /** `lamp`: the uniforms every lit thing in the cave shares. `look`: { glove, suit, mud, wet, day }, colours linear. */
+  /**
+   * `lamp`: the uniforms every lit thing in the cave shares. `look`: { glove, suit, mud, wet, day }, colours linear.
+   * Three things may be set from outside before each update: `exposure` (how far the picture's eye has opened), and for
+   * daylight `day` (0 to 1, how much reaches the caver) and `dayAt` (a Vector3, where it comes from).
+   */
   constructor(lamp, look = {}) {
     this.bones = new Float32Array(N * 2 * 16); for (let i = 0; i < N * 2; i++) this.bones[i * 16] = this.bones[i * 16 + 5] = this.bones[i * 16 + 10] = this.bones[i * 16 + 15] = 1;
     this.grain = grainTexture();
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
-        ...lamp, uBones: { value: this.bones }, uGrain: { value: this.grain }, uWet: { value: look.wet ?? 0.75 }, uRoom: { value: 0.5 }, uDay: { value: 0 }, uEye: { value: 1 }, uDayAt: { value: new THREE.Vector3() },
+        ...lamp, uBones: { value: this.bones }, uGrain: { value: this.grain }, uWet: { value: look.wet ?? 0.75 }, uRoom: { value: 0.5 }, uDay: { value: 0 }, uEye: { value: 1 }, uGain: { value: new THREE.Vector2(1, 1) }, uDayAt: { value: new THREE.Vector3() },
         uGlove: { value: new THREE.Color().setRGB(...(look.glove || [0.018, 0.085, 0.27])) }, uSuit: { value: new THREE.Color().setRGB(...(look.suit || [0.3, 0.026, 0.018])) },
-        uMud: { value: new THREE.Color().setRGB(...(look.mud || [0.16, 0.115, 0.075])) }, uDayCol: { value: new THREE.Color().setRGB(...(look.day || [0.5, 0.56, 0.62])) },
+        uMud: { value: new THREE.Color().setRGB(...(look.mud || [0.16, 0.115, 0.075])) }, uDayCol: { value: new THREE.Color().setRGB(...(look.day || [3.0, 3.35, 3.7])) },
       },
     });
     this.mesh = new THREE.Mesh(buildArms(), this.material); this.mesh.frustumCulled = false; this.mesh.visible = false; // bones put it anywhere, so nothing can say it is out of sight
     this.group = new THREE.Group(); this.group.add(this.mesh);
-    this.hands = [hand(1), hand(-1)]; this.live = false; this.pass = null; this.s = 0; this.t = 0; this.way = 1; this.fwd = true; this.moving = 0; this.scr = 0; this.knock = 0; this.knockHand = 1; this.bump = 0; this.bumpHand = 1; this.ease = 0; this.eye = 1; this.exposure = null; this.tightOn = false; this.pressHand = 1;
-    this.q = {}; this.q2 = {}; this.E = V(); this.bv = V(); this.F = V(); this.R = V(); this.U = V(); this.BF = V(); this.BR = V(); this.BU = V(); this.out = V(); this.nrm = V();
+    this.hands = [hand(1, 0), hand(-1, 1)]; this.live = false; this.pass = null; this.s = 0; this.t = 0; this.way = 1; this.fwd = true; this.g = 1; this.turn = 0; this.cph = 1; this.sph = 0; this.moving = 0; this.wade = 0; this.scr = 0;
+    this.knock = 0; this.knockHand = 1; this.bump = 0; this.bumpHand = 1; this.ease = 0; this.eye = 1; this.exposure = null; this.day = 0; this.dayAt = null; this.tightOn = false; this.pressHand = 1; this.ss = 0; this.sc = 0; this.xb = 0; this.fz = 0.6; this.rad = 1;
+    this.q = {}; this.q2 = {}; this.g2 = {}; this.E = V(); this.bv = V(); this.F = V(); this.R = V(); this.U = V(); this.BF = V(); this.BR = V(); this.BU = V(); this.mid = V(); this.G = V();
     this.A = V(); this.B = V(); this.C = V(); this.D = V(); this.W = V(); this.Sh = V(); this.El = V(); this.hx = V(); this.hn = V(); this.hf = V(); this.X = V(); this.Y = V(); this.Z = V(); this.O = V();
     this.fr = [V(), V(), V(), V(), V(), V(), V(), V(), V()]; this.og = [V(), V(), V()];
   }
 
   /** What happened to the caver this frame, as the body tells it. */
   event(name, d = {}) {
-    if (name === 'knock') { this.knock = 0.7; this.knockHand = this.caver ? -(this.caver.hand < 0 ? -1 : 1) : 1; }
+    if (name === 'knock') { this.knock = 0.9; this.knockHand = this.caver ? -(this.caver.hand < 0 ? -1 : 1) : 1; }
     else if (name === 'bump') { this.bump = 0.5; this.bumpHand = d.pan ? Math.sign(d.pan) : this.caver?.hand < 0 ? -1 : 1; }
     else if (name === 'free') this.ease = 1.2;
-    else if (name === 'stroke') { for (const h of this.hands) if (h.side === d.hand && h.touch) mad(h.v, h.v, h.cn, -0.1); } // the palm that has just come down takes the weight, and gives a little
+    else if (name === 'stroke') { for (let i = 0; i < 2; i++) { const h = this.hands[i]; if (h.side === d.hand && h.kind === 0 && h.touch) mad(h.v, h.v, h.cn, -0.07); } } // the palm that has just come down takes the weight, and gives a little
   }
 
-  /** A point of the drawn rock: the section at `s`, towards the angle `th` round its middle. Leaves how far out it is in `this.rad`. */
-  _surf(s, th, out) {
-    const a = this.pass.at(s, this.q2), hw = a.w / 2, hh = a.h / 2, cr = Math.cos(a.roll), sr = Math.sin(a.roll), ct = Math.cos(th), st = Math.sin(th);
-    const rad = radius(hw, hh, a.n, ct, st), lx = ct * cr - st * sr, ly = ct * sr + st * cr, o = this.out;
-    // which way the clear section itself faces there: steadier than the lumps on it
-    let gx = Math.sign(ct) * Math.pow(Math.abs(ct) * rad / hw, a.n - 1) / hw, gy = Math.sign(st) * Math.pow(Math.abs(st) * rad / hh, a.n - 1) / hh; const gl = -(Math.hypot(gx, gy) || 1); gx /= gl; gy /= gl;
-    for (let k = 0; k < 3; k++) { o[k] = a.R[k] * lx + a.U[k] * ly; out[k] = a.pos[k] + a.U[k] * hh + o[k] * rad; this.nrm[k] = a.R[k] * (gx * cr - gy * sr) + a.U[k] * (gx * sr + gy * cr); }
-    const d = relief(out[0], out[1], out[2], Math.min(a.w, a.h), a.rough, clamp(-st, 0, 1), a.mud);
-    this.rad = rad + d; return mad(out, out, o, d);
+  /** The drawn rock at `s`, towards the angle `th` round the section. Leaves the middle of that section in `this.mid` and how far out the rock is in `this.rad`. */
+  _rock(s, th, out) {
+    wallPoint(this.pass, s, th, out, this.q2); const a = this.q2, m = this.mid;
+    for (let k = 0; k < 3; k++) m[k] = a.pos[k] + a.U[k] * a.h / 2;
+    this.rad = Math.hypot(out[0] - m[0], out[1] - m[1], out[2] - m[2]); return out;
   }
-  /** The angle round the section at `s` of a place on the floor (0) or the roof (1) `c` metres to the right, or on the right (2) or left (3) wall `c` metres up. */
-  _angle(s, kind, c) {
-    const a = this.pass.at(s, this.q2), hw = a.w / 2, hh = a.h / 2;
-    if (kind < 2) { const x = clamp(c, -0.8 * hw, 0.8 * hw), y = hh * Math.pow(1 - Math.pow(Math.abs(x) / hw, a.n), 1 / a.n); return Math.atan2(kind ? y : -y, x); }
-    const y = clamp(c - hh, -0.85 * hh, 0.85 * hh), x = hw * Math.pow(1 - Math.pow(Math.abs(y) / hh, a.n), 1 / a.n); return Math.atan2(y, kind === 2 ? x : -x);
+  /**
+   * Finds the rock at `s` on the floor (kind 0) or the roof (1) `c` metres to the right of the thread, or on the right (2) or left (3)
+   * wall `c` metres above the floor line: the point goes into `out`, and its angle round the section is returned.
+   */
+  _find(s, kind, c, out) {
+    const a = this.pass.at(s, this.q2), hw = a.w / 2, hh = a.h / 2, cr = Math.cos(a.roll), sr = Math.sin(a.roll), flat = kind < 2;
+    c = flat ? clamp(c, -0.82 * hw, 0.82 * hw) : clamp(c - hh, -0.85 * hh, 0.85 * hh);
+    let th = flat ? Math.atan2(kind ? hh : -hh, c) : Math.atan2(c, kind === 2 ? hw : -hw);
+    for (let i = 0; ; i++) { // the rock is not where the plain section would have it, so look, and turn towards what was asked for
+      this._rock(s, th, out); if (i === 2) return th;
+      let x = 0, y = 0; const m = this.mid, q = this.q2; for (let k = 0; k < 3; k++) { const d = out[k] - m[k]; x += d * (q.R[k] * cr + q.U[k] * sr); y += d * (q.U[k] * cr - q.R[k] * sr); }
+      th += flat ? clamp((c - x) / (Math.abs(y) > 0.03 ? -y : kind ? -0.03 : 0.03), -0.4, 0.4) : clamp((c - y) / (Math.abs(x) > 0.03 ? x : kind === 2 ? 0.03 : -0.03), -0.4, 0.4);
+    }
+  }
+  /** The rock a palm would lie on at `s`: the point into `h.cp`, and which way it faces into `h.cn`, taken across a hand's breadth and not from every lump. */
+  _touch(h, s, cc, kind) {
+    const P = h.cp, A = this.A, B = this.B, C = this.C, n = h.cn, th = kind === 4 ? cc : this._find(s, kind, cc, P); if (kind === 4) this._rock(s, th, P);
+    const m = this.mid, arc = clamp(0.08 / Math.max(this.rad, 0.05), 0.02, 0.6); unit(set(C, m[0] - P[0], m[1] - P[1], m[2] - P[2]), UP); // towards the middle of the passage: the side the hand is on
+    this._rock(s + 0.09, th, A); this._rock(s - 0.09, th, B); mad(A, A, B, -1); this._rock(s, th + arc, B); mad(B, B, P, -1);
+    unit(cross(n, A, B), C); if (dot(n, C) < 0) set(n, -n[0], -n[1], -n[2]);
   }
   // a place in the body's own frame: x to its right, y up, z ahead
   _put(o, x, y, z) { const R = this.BR, U = this.BU, F = this.BF; return set(o, R[0] * x + U[0] * y + F[0] * z, R[1] * x + U[1] * y + F[1] * z, R[2] * x + U[2] * y + F[2] * z); }
   _fingers(t, mcp, pip, spread, yaw, pitch, curl) { for (let i = 0; i < 4; i++) { t[i] = mcp + 0.03 * i; t[4 + i] = pip + 0.05 * i; } t[8] = spread; t[9] = yaw; t[10] = pitch; t[11] = curl; }
 
+  /**
+   * Where on the rock a hold `zb` metres ahead of the body is, left in `this.ss` (distance along the passage) and `this.sc`: for the
+   * floor and the roof `xb` metres to the body's right, as metres right of the thread; for a wall `xb` above the floor line; for
+   * a climb (kind 4) `zb` above the eye and `xb` round to the side on the wall the body faces, as an angle round the section.
+   */
+  _spot(c, kind, zb, xb) {
+    if (kind < 2) { this.ss = c.s + this.g * (zb * this.cph + xb * this.sph); this.sc = c.u + this.face * (xb * this.cph - zb * this.sph); if (!kind) this._clear(c); return; }
+    if (kind < 4) { this.ss = c.s + this.g * zb; this.sc = xb; return; }
+    const D = this._put(this.D, xb, zb, this.fz), T = this.q.T, s = this.ss = c.s + dot(D, T), a = this.pass.at(s, this.q2), cr = Math.cos(a.roll), sr = Math.sin(a.roll);
+    let x = 0, y = 0; for (let k = 0; k < 3; k++) { const d = this.E[k] + D[k] - a.pos[k] - a.U[k] * a.h / 2; x += d * (a.R[k] * cr + a.U[k] * sr); y += d * (a.U[k] * cr - a.R[k] * sr); }
+    this.sc = Math.atan2(y, x);
+  }
+  /** A hold on the floor is never taken inside a fallen block: it is moved out to the block's edge. */
+  _clear(c) {
+    const list = c.cave?.site?.blocks; if (!list || this.pass !== c.cave.main) return;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i], r = b.r * 1.25 + 0.07; let ds = this.ss - b.s, du = this.sc - b.u; if (ds * ds + du * du >= r * r) continue;
+      if (Math.abs(ds) + Math.abs(du) < 0.02) { ds = c.s - b.s; du = c.u - b.u; } const l = Math.hypot(ds, du) || 1; this.ss = b.s + ds / l * r; this.sc = b.u + du / l * r;
+    }
+  }
+  /** How far ahead of the body a hold is, the other way about; for the floor and the roof, how far to its right goes into `this.xb`. */
+  _along(c, kind, s, cc) { const al = (s - c.s) * this.g; if (kind > 1) return al; const lat = (cc - c.u) * this.face; this.xb = lat * this.cph + al * this.sph; return al * this.cph - lat * this.sph; }
+  /** Sends a hand off to the hold just found, in its own time, from wherever it is, `far` metres away. `rel`: it was going along with the body, and sets out as part of it. */
+  _send(h, rel, far) { h.time = clamp(0.26 + 0.45 * far, 0.3, 0.55); h.lS = this.ss; h.lC = this.sc; h.fly = 2; h.k = 0; h.planted = h.fixed = false; h.rel = rel; for (let k = 0; k < 3; k++) { h.from[k] = h.p[k] - (rel ? this.E[k] : 0); h.was[k] = h.p[k]; h.v[k] = 0; } }
+
   /** Once a frame, after the camera has been put at the eye. */
   update(dt, c, camera) {
     if (!c?.passage) return;
     dt = clamp(dt || 0, 0, 0.1); this.caver = c;
-    const pass = c.passage, q = pass.at(c.s, this.q), face = c.face < 0 ? -1 : 1, cr = Math.cos(q.roll), sr = Math.sin(q.roll), E = this.E, F = this.F, R = this.R, U = this.U, low = c.posture === 'crawl' || c.posture === 'flat';
+    const pass = c.passage, post = c.posture, q = pass.at(c.s, this.q), face = c.face < 0 ? -1 : 1, cr = Math.cos(q.roll), sr = Math.sin(q.roll), E = this.E, F = this.F, R = this.R, U = this.U;
+    const low = post === 'crawl' || post === 'flat', climb = post === 'climb';
     const snap = !this.live || pass !== this.pass || Math.abs(c.s - this.s) > 0.8; // put somewhere else altogether: nothing to carry over
     this.pass = pass; this.s = c.s; this.live = true; this.face = face; this.t += dt; this.mesh.visible = true;
     for (let k = 0; k < 3; k++) { F[k] = q.T[k] * face; R[k] = (q.R[k] * cr + q.U[k] * sr) * face; U[k] = q.U[k] * cr - q.R[k] * sr; }
     const cp = camera.position, bv = this.bv;
     if (snap || dt < 1e-4) set(bv, 0, 0, 0); else set(bv, clamp((cp.x - E[0]) / dt, -12, 12), clamp((cp.y - E[1]) / dt, -12, 12), clamp((cp.z - E[2]) / dt, -12, 12));
     set(E, cp.x, cp.y, cp.z);
-    // what the shoulders hang from: standing, it turns with the eyes; in a tube or sideways in a rift it lies along the passage
-    const BF = this.BF, BR = this.BR, BU = this.BU;
-    if (!low && !c.side) { let yaw = c.yaw; if (c.posture === 'stoop') yaw = c.axis + clamp(wrap(c.yaw - c.axis), -0.7, 0.7); set(BF, Math.sin(yaw), 0, Math.cos(yaw)); set(BR, -BF[2], 0, BF[0]); set(BU, 0, 1, 0); }
-    else { set(BF, F[0], F[1], F[2]); set(BR, R[0], R[1], R[2]); set(BU, U[0], U[1], U[2]); }
+    // Which way the trunk lies. The arms belong to it, not to the head: in a tube it lies along the passage whatever the eyes do,
+    // and where there is room to turn it comes round after them, late, so a glance aside slides the hands across the picture.
+    const axis = Math.atan2(F[0], F[2]), free = post === 'stand' || climb || (!c.side && pass.gauge(c.s - face * 0.75, c.s + face * 0.06, this.g2).w >= (TURN[post] ?? 9)), aim = free ? c.yaw : axis; // in a shaft the climber turns to whichever wall is looked at
+    if (snap) this.turn = aim; else { this.turn += wrap(aim - this.turn) * (1 - Math.exp(-(free ? 3.5 : 6) * dt)); const off = wrap(c.yaw - this.turn); if (free && Math.abs(off) > 0.8) this.turn = c.yaw - Math.sign(off) * 0.8; }
+    const BF = this.BF, BR = this.BR, BU = this.BU, phi = low ? wrap(this.turn - axis) : 0, cph = (this.cph = Math.cos(phi)), sph = (this.sph = Math.sin(phi));
+    if (low || (c.side && !climb)) for (let k = 0; k < 3; k++) { BF[k] = F[k] * cph - R[k] * sph; BR[k] = R[k] * cph + F[k] * sph; BU[k] = U[k]; } // lying or wedged sideways: with the passage
+    else { set(BF, Math.sin(this.turn), 0, Math.cos(this.turn)); set(BR, -BF[2], 0, BF[0]); set(BU, 0, 1, 0); } // on its feet, or hanging in a shaft: upright
     if (Math.abs(c.vel) > 0.02) this.way = Math.sign(c.vel);
-    this.fwd = this.way * face >= 0; this.moving += (clamp(Math.abs(c.vel) * 6, 0, 1) - this.moving) * (1 - Math.exp(-8 * dt));
+    this.g = climb ? (q.T[1] < 0 ? -1 : 1) : face; this.fwd = this.way * this.g >= 0; // holds are counted ahead of the head, or in a shaft upwards
+    this.moving += (clamp(Math.abs(c.vel) * 6, 0, 1) - this.moving) * (1 - Math.exp(-8 * dt));
+    this.wade = snap ? 0 : this.wade + ((!low && !climb && c.water > 0.5 ? 1 : 0) - this.wade) * (1 - Math.exp(-3 * dt));
     this.scr += ((c.wedged ? 1 : 0) - this.scr) * (1 - Math.exp(-(c.wedged ? 9 : 4) * dt));
     this.knock = Math.max(0, this.knock - dt); this.bump = Math.max(0, this.bump - dt); this.ease = Math.max(0, this.ease - dt);
     const tight = c.tight > 0.3 || (this.tightOn && c.tight > 0.15); if (tight && !this.tightOn) this.pressHand = c.hand < 0 ? -1 : 1; this.tightOn = tight;
-    for (let i = 0; i < 2; i++) { const h = this.hands[i]; this._aim(h, c, q, snap); this._follow(h, dt, snap); this._pose(h, c); }
+    for (let i = 0; i < 2; i++) { const h = this.hands[i]; this._aim(h, c, q, dt, snap); this._follow(h, dt, snap); this._pose(h, c); }
 
-    const u = this.material.uniforms, size = Math.min(q.w, q.h) / 2, day = c.cave?.site?.daylight || DAY, m = camera.matrixWorld.elements;
+    const u = this.material.uniforms, size = Math.min(q.w, q.h) / 2, m = camera.matrixWorld.elements, sun = this.dayAt;
     // how far the eye has opened: told from outside if `exposure` is kept set, otherwise reckoned the way the picture's own is,
     // from the size of the place and the nearest rock
     const room = Math.min(0.5 * Math.sqrt(q.w * q.h), Math.max(2.2 * Math.min(q.h - c.eyeH, q.w / 2 - Math.abs(c.u), c.eyeH), 0.1)), eye = clamp(1.45 * Math.pow(Math.max(room, 0.1) / 0.39, room > 0.39 ? 2.25 : 1.7), 0.26, 400);
     this.eye = snap ? eye : this.eye + (eye - this.eye) * (1 - Math.exp(-(eye > this.eye ? 0.9 : 2.6) * dt)); u.uEye.value = this.exposure ?? this.eye;
-    u.uRoom.value = 0.012 / (size * size + 0.012); u.uDay.value = Math.exp(-Math.max(0, c.s - day.s) / day.reach);
-    const first = (c.cave?.main || pass).at(0, this.q2), x = first.pos[0] - cp.x, y = first.pos[1] + 1.4 - cp.y, z = first.pos[2] - cp.z;
-    u.uDayAt.value.set(m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z, m[8] * x + m[9] * y + m[10] * z); // into the camera's own space, where the lamp is
+    u.uRoom.value = 0.012 / (size * size + 0.012);
+    // how brightly the lamp falls on each hand, near enough: from that, how far each arm must be turned down for the eye as it is
+    const lp = u.uLampPos.value, ld = u.uLampDir.value, open = u.uEye.value;
+    for (let i = 0; i < 2; i++) {
+      const h = this.hands[i]; let most = 0;
+      for (let j = 0; j < 2; j++) {
+        const x = h.p[0] + h.f[0] * 0.12 * j - cp.x, y = h.p[1] + h.f[1] * 0.12 * j - cp.y, z = h.p[2] + h.f[2] * 0.12 * j - cp.z, tx = lp.x - (m[0] * x + m[1] * y + m[2] * z), ty = lp.y - (m[4] * x + m[5] * y + m[6] * z), tz = lp.z - (m[8] * x + m[9] * y + m[10] * z);
+        const d2 = tx * tx + ty * ty + tz * tz, d = Math.sqrt(d2) || 1, a = Math.acos(clamp(-(tx * ld.x + ty * ld.y + tz * ld.z) / d, -1, 1)), beam = Math.exp(-a * a / 0.02) * 0.8 + Math.exp(-a * a / 0.22) * 0.5 + step01(1.4, 0.2, a) * u.uSpill.value;
+        most = Math.max(most, beam / (d2 + 0.012));
+      }
+      const lit = u.uLampOn.value * (most * 0.25 + u.uRoom.value * 0.2) + u.uDay.value * 0.3, gain = Math.min(1, 0.6 / Math.max(lit * open, 1e-3)); // about what the brightest of it sends back
+      h.gain = snap ? gain : h.gain + (gain - h.gain) * (1 - Math.exp(-5 * dt)); if (i) u.uGain.value.y = h.gain; else u.uGain.value.x = h.gain;
+    }
+    // daylight, where the cave lets any in: how much (`day`) and from where (`dayAt`, in the cave's own space) are set from outside each frame
+    u.uDay.value = sun ? clamp(this.day || 0, 0, 1) : 0;
+    if (sun) { const x = sun.x - cp.x, y = sun.y - cp.y, z = sun.z - cp.z; u.uDayAt.value.set(m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z, m[8] * x + m[9] * y + m[10] * z); } // into the camera's own space, where the lamp is
   }
 
   /** Decides where this hand wants to be, and how held, for the posture the body is in. */
-  _aim(h, c, q, snap) {
-    const side = h.side, post = c.posture, face = this.face, lead = side === (c.hand < 0 ? -1 : 1), t = h.tgt, E = this.E, F = this.F, U = this.U, stoop = post === 'stoop';
-    h.reach = 0.95;
-    let mode = 0, kind = -1, coord = 0, far = 0.4, hold = 1, cyc = 1, shift = 0, every = false, held = false, lift = 0.05, toe = 0, rise = 0;
+  _aim(h, c, q, dt, snap) {
+    const side = h.side, post = c.posture, face = this.face, lead = side === (c.hand < 0 ? -1 : 1), t = h.tgt, E = this.E, stoop = post === 'stoop', low = post === 'crawl' || post === 'flat';
+    const L = STROKE[post] || 0.5, st = clamp(c.stroke || 0, 0, 1), round = (st + (lead ? 0 : 1)) / 2; // a hand that takes turns with the other has a round of two strokes
+    // `kind`: what it holds: -1 nothing, 0 the floor, 1 the roof, 2 and 3 the right and left wall, 4 the rock a climber faces.
+    // `zf`: how far ahead the hold is taken, which a real arm must reach from a real shoulder; `x0`: how far to the side, or how high.
+    // `Lc`: how far the body goes in one round of this hand, `ph` how far through the round it is, `pl` the part of it spent on the rock.
+    let mode = 0, kind = -1, zf = 0.4, x0 = 0, Lc = L, ph = st, pl = 0.6, lift = 0.04, toe = 0, rise = 0, held = false;
     if (post === 'flat' && c.side) {
       // on the right side in a slot: the lower arm straight out ahead along its floor, feeling the way; the upper hand on the wall by the face
-      if (side > 0) { mode = 1; kind = 0; coord = c.u + face * 0.015; far = 0.5; hold = 0.3; every = true; lift = 0.03; this._put(h.tsh, 0.02, -0.15, -0.15); this._put(h.tpole, 0.3, -1, 0.1); h.reach = 0.995; }
+      if (side > 0) { mode = 1; kind = 0; x0 = 0.015; zf = 0.5; pl = 0.3; lift = 0.02; this._put(h.tsh, 0.02, -0.15, -0.15); this._put(h.tpole, 0.3, -1, 0.1); }
       else {
-        mode = 2; far = 0.31; hold = 0.3; shift = 0.5; every = true; lift = 0.03; this._put(h.tsh, -0.05, 0.02, -0.3); this._put(h.tpole, 0.1, -1, -0.3);
-        if (q.w / 2 + face * c.u < 0.36) { kind = face > 0 ? 3 : 2; coord = c.eyeH; rise = 0.25; } else { mode = 9; kind = 0; coord = c.u - face * 0.13; } // where the slot has opened out, the wall is too far: the floor will do
+        mode = 2; zf = 0.34; pl = 0.3; ph = frac(st + 0.5); lift = 0.03; this._put(h.tsh, -0.05, 0.02, -0.3); this._put(h.tpole, 0.1, -1, -0.3);
+        if (q.w / 2 + face * c.u < 0.36) { kind = face > 0 ? 3 : 2; x0 = c.eyeH; rise = 0.25; } else { mode = 9; kind = 0; x0 = -0.13; zf = 0.26; } // where the slot has opened out the wall is too far: the floor will do
       }
-    } else if (post === 'flat') { mode = 3; kind = 0; coord = c.u + face * side * 0.17; far = 0.5; lift = 0.022; this._put(h.tsh, side * 0.2, -0.045, -0.2); this._put(h.tpole, side, 0.15, -0.25); }
-    else if (post === 'crawl') { mode = 4; kind = 0; coord = c.u + face * side * 0.15; far = 0.7 - 0.2 * step01(0.15, 0.7, -c.pitch); lift = 0.07; toe = 0.2; this._put(h.tsh, side * 0.19, -0.14, -0.1); this._put(h.tpole, side * 0.8, 0.3, -1); h.reach = 0.91; }
-    else {
+    } else if (post === 'flat') { mode = 3; kind = 0; x0 = side * 0.17; zf = 0.43; Lc = 2 * L; ph = round; pl = 0.56; lift = 0.02; this._put(h.tsh, side * 0.2, -0.06, -0.2); this._put(h.tpole, side, 0.15, -0.25); }
+    else if (post === 'crawl') { mode = 4; kind = 0; x0 = side * 0.16; zf = 0.44; Lc = 2 * L; ph = round; pl = 0.56; lift = 0.06; toe = 0.15; this._put(h.tsh, side * 0.19, -0.16, -0.12); this._put(h.tpole, side, 0.1, -0.7); }
+    else if (post === 'climb') {
+      // in a shaft: reach up, take hold, and the body comes up past the hand; looking down, the holds are taken lower and out to the side
+      const down = step01(0.45, 0.85, -c.pitch);
+      mode = 10; kind = 4; zf = lerp(0.3, 0.02, down); x0 = side * lerp(0.2, 0.45, down); this.fz = lerp(0.6, 0.3, down); Lc = 2 * L; ph = round; lift = 0.05; rise = Math.PI / 2; this._put(h.tsh, side * 0.19, -0.22, -0.1); this._put(h.tpole, side * 0.7, -1, -0.2);
+    } else {
       this._put(h.tsh, side * 0.19, -0.23, -0.2); this._put(h.tpole, side * 0.4, -0.1, -1);
-      const reach = q.w / 2 - side * face * c.u < 0.5; // is the wall on this hand's side near enough to lean on
+      const near = q.w / 2 - side * face * c.u < 0.5, roof = side === this.pressHand && q.h - c.eyeH < 0.5; // is the wall on this hand's side, or the roof, near enough to lean on
       if (c.side) {
         // sideways in a rift: chest to the wall on the left, the right shoulder leading, its hand flat on the rock ahead
-        if (side > 0) { mode = 5; kind = face > 0 ? 3 : 2; coord = c.eyeH - 0.14; far = 0.5; hold = 0.6; cyc = 2; every = true; lift = 0.04; rise = 0.5; this._put(h.tsh, 0.1, -0.28, -0.12); this._put(h.tpole, 0.5, -1, -0.3); }
+        if (side > 0) { mode = 5; kind = face > 0 ? 3 : 2; x0 = c.eyeH - 0.14; zf = 0.42; Lc = L / 2; ph = frac(st * 2); rise = 0.5; this._put(h.tsh, 0.1, -0.28, -0.12); this._put(h.tpole, 0.5, -1, -0.3); }
         else this._put(h.tsh, -0.03, -0.22, -0.25);
-      } else if (this.tightOn && side === this.pressHand) {
-        // held close: a hand goes up to whatever is holding, the roof or the nearer wall
-        if (c.by === 'h' && q.h - c.eyeH < 0.5) { mode = 6; kind = 1; coord = c.u + face * side * 0.1; far = 0.33; held = true; lift = 0; this._put(h.tsh, side * 0.19, -0.2, -0.05); this._put(h.tpole, side * 0.6, -1, -0.3); }
-        else if (reach) { mode = 7; kind = face * side > 0 ? 2 : 3; coord = c.eyeH - 0.2; far = 0.42; hold = 0.6; cyc = 2; every = true; lift = 0.04; rise = 1.15; this._put(h.tpole, side * 0.3, -1, -0.4); }
-      } else if (this.bump > 0 && side === this.bumpHand && reach) { mode = 7; kind = face * side > 0 ? 2 : 3; coord = c.eyeH - 0.2; far = 0.3; held = true; lift = 0; rise = 1.15; this._put(h.tpole, side * 0.3, -1, -0.4); }
+      } else if (roof && ((this.tightOn && c.by === 'h') || (this.wade > 0.5 && q.h - c.water < 0.45))) {
+        // held close under a roof, or wading with little air above the water: a hand goes up to the rock overhead
+        mode = 6; kind = 1; x0 = side * 0.1; zf = 0.33; Lc = L / 2; ph = frac(st * 2); lift = 0.03; this._put(h.tsh, side * 0.19, -0.2, -0.05); this._put(h.tpole, side * 0.6, -1, -0.3);
+      } else if (this.tightOn && side === this.pressHand && near) { mode = 7; kind = face * side > 0 ? 2 : 3; x0 = c.eyeH - 0.2; zf = 0.4; Lc = L / 2; ph = frac(st * 2); rise = 1.15; this._put(h.tpole, side * 0.3, -1, -0.4); }
+      else if (this.bump > 0 && side === this.bumpHand && near) { mode = 11; kind = face * side > 0 ? 2 : 3; x0 = c.eyeH - 0.2; zf = 0.3; held = true; lift = 0; rise = 1.15; this._put(h.tpole, side * 0.3, -1, -0.4); }
     }
-    // the helmet has met the roof: the free hand goes up and pats it, twice
-    if (this.knock > 0 && side === this.knockHand && q.h - c.eyeH < 0.55) {
-      mode = 8; kind = 1; coord = c.u + face * side * 0.07; far = post === 'crawl' || post === 'flat' ? 0.45 : 0.36; held = true; rise = 0; toe = 0.15; every = false;
-      lift = 0.03 * (0.5 + 0.5 * Math.cos((0.7 - this.knock) * TAU / 0.24)) + 0.1 * step01(0.12, 0, this.knock);
+    // the helmet has met the roof: the free hand goes up and feels for it
+    if (this.knock > 0 && side === this.knockHand && post !== 'climb' && q.h - c.eyeH < 0.55) {
+      mode = 8; kind = 1; x0 = side * 0.07; zf = low ? 0.45 : 0.36; held = true; rise = 0; toe = 0.15;
+      lift = 0.04 * step01(0.5, 0.36, this.knock); // up to it, then on it
       this._put(h.tpole, side * 0.6, -1, -0.3);
     }
     mad(h.tsh, h.tsh, this.BU, 0.006 * (c.lungs - 0.5)); // the chest lifts the shoulders as it fills
 
     if (kind < 0) {
-      // nothing to hold: the arm hangs, below the picture unless one looks down, and swings a little with the walk
-      const sw = 0.05 * side * Math.cos(Math.PI * (c.stroke + (c.hand > 0 ? 0 : 1))) * this.moving;
-      this._put(h.tp, side * 0.23, (stoop ? -0.42 : -0.58) + 0.004 * (c.lungs - 0.5), (stoop ? 0.2 : 0.04) + sw); mad(h.tp, h.tp, E, 1);
-      unit(this._put(h.tf, -side * 0.08, stoop ? -0.75 : -0.95, stoop ? 0.65 : 0.3), UP); this._put(h.tn, side, 0.1, 0.25);
-      h.touch = false; h.planted = false; h.carry = 1; h.w = 10; h.dig = 0; h.at = c.s; h.mode = mode;
-      this._fingers(t, 0.35, 0.55, 0.1, 0.5, 0.4, 0.3);
+      // nothing to hold: the arm hangs, below the picture unless one looks down, and swings a little with the walk. In deep
+      // water the hands are carried clear of it instead, at the chest or as high as the water makes them.
+      const w = this.wade, sw = side * Math.cos(Math.PI * (st + (c.hand > 0 ? 0 : 1))) * this.moving, wet = clamp((c.water || 0) - c.eyeH + 0.13, -0.4, -0.05);
+      if (c.side) this._put(h.tp, side * 0.04, stoop ? -0.4 : -0.55, -0.32); // sideways in a rift there is no room beside the body: the arm that trails hangs behind it
+      else this._put(h.tp, side * lerp(0.23, 0.17, w), lerp(stoop ? -0.42 : -0.58, wet, w) + 0.004 * (c.lungs - 0.5), lerp((stoop ? 0.2 : 0.04) + 0.05 * sw, 0.27 + 0.015 * sw, w));
+      mad(h.tp, h.tp, E, 1);
+      unit(this._put(h.tf, -side * lerp(0.08, 0.3, w), lerp(stoop ? -0.75 : -0.95, 0.3, w), lerp(stoop ? 0.65 : 0.3, 1, w)), UP); this._put(h.tn, side * lerp(1, 0.5, w), lerp(0.1, 1, w), lerp(0.25, -0.25, w));
+      if (w > 0.01) { this._put(this.A, side * 0.9, -0.7, -0.3); for (let k = 0; k < 3; k++) h.tpole[k] += (this.A[k] - h.tpole[k]) * w; }
+      h.touch = h.planted = h.fixed = false; h.fly = 0; h.carry = 1; h.dig = 0; h.mode = mode; h.kind = -1; h.w = 8;
+      this._fingers(t, lerp(0.35, 0.2, w), lerp(0.55, 0.35, w), 0.1 + 0.2 * w, 0.5, 0.4, 0.3);
       return;
     }
 
-    // where along the passage the palm takes hold: it stays there while the body moves past, then lifts and swings to the next
-    // place, which is worked out ahead from how much of the stroke is left, so that it does not shift while the hand is on its way
-    const L = (STROKE[post] || 0.5) / cyc, fresh = h.mode !== mode; let sH, up = lift, planted = false, swing = 1;
-    if (held) sH = c.s + face * far;
+    // --- taking hold. A hand is put down and stays where it is put while the body moves past it; then it lifts, swings and comes
+    // down at the next place, which is worked out from how much of its round is left, so that it does not shift on the way.
+    const fwd = this.fwd, sgn = fwd ? 1 : -1, back = zf - pl * Lc, start = fwd ? zf : back, fresh = h.mode !== mode || h.kind !== kind, other = this.hands[1 - h.i];
+    let swing = 1, up = 0, sS, sC; h.mode = mode; h.kind = kind; h.w = 13;
+    if (held) {
+      // a hand that goes to the rock and stays by the body: it is brought there unhurriedly, not flung
+      this._spot(c, kind, zf, x0); sS = h.aS = this.ss; sC = h.aC = this.sc; up = lift; h.planted = h.fixed = false; h.fly = 0;
+      if (fresh) { h.k = 0; h.rel = true; for (let k = 0; k < 3; k++) { h.from[k] = h.p[k] - E[k]; h.was[k] = h.p[k]; h.v[k] = 0; } }
+      if (h.k < 1) { const k = (h.k = Math.min(1, h.k + dt / 0.5)); swing = k * k * k * (10 - 15 * k + 6 * k * k); }
+    }
     else {
-      const ph = every ? frac(c.stroke * cyc + shift) : clamp(c.stroke, 0, 1), on = every || lead, near = far - hold * L, down = c.s + face * (this.fwd ? far : near);
-      planted = on && ph < hold;
-      if (fresh || snap) { h.anchor = c.s + face * (this.fwd ? far - ph * L : near + ph * L); h.lat = coord; set(h.from, h.p[0], h.p[1], h.p[2]); h.fromS = c.s + face * clamp(dot(mad(this.A, h.p, E, -1), F), near - L, far + L); }
-      else if (planted && !h.planted) { h.anchor = Math.abs(h.at - down) < 0.1 ? h.at : down; h.lat = coord; } else if (!planted && h.planted) { set(h.from, h.was[0], h.was[1], h.was[2]); h.fromS = h.at; }
-      if (planted) { sH = h.anchor = c.s + face * clamp((h.anchor - c.s) * face, near - 0.05, far + 0.05); coord = h.lat; up = 0; }
-      else {
-        swing = on ? smooth(clamp((ph - hold) / Math.max(1e-3, 1 - hold), 0, 1)) : hold >= 1 ? step01(0.06, 0.94, ph) : 1;
-        sH = down + (!on && hold >= 1 ? this.way * (1 - ph) * L : 0); up = lift * Math.sin(Math.PI * swing) * this.moving;
-        if (snap && swing < 1) { sH = h.fromS = c.s + face * (this.fwd ? near : far) - (hold >= 1 ? this.way * ph * L : 0); swing = 1; up = 0; } // put down afresh: it starts from where it would have lifted
+      const due = ph < pl, now = start - sgn * Math.min(ph, pl) * Lc; // is it on the rock at this point of its round, and where would that have brought it
+      if (snap) { this._spot(c, kind, due ? now : fwd ? back : zf, x0); h.aS = this.ss; h.aC = this.sc; h.planted = true; h.fixed = false; h.fly = 0; }
+      else if (fresh || !(h.planted || h.fly)) { const rel = !h.planted && h.fly !== 1; this._spot(c, kind, due ? now : (fwd ? back : zf) + sgn * Math.abs(c.vel) * 0.37, x0); this._send(h, rel, 0.25); } // a new way of holding: go to where this hand would be by now
+      else if (h.fly === 2) { h.k += dt / h.time; if (h.k >= 1) { h.fly = 0; h.planted = true; h.aS = h.lS; h.aC = h.lC; } }
+      else if (h.fly === 1) {
+        if (due) { h.fly = 0; h.planted = true; h.aS = h.lS; h.aC = h.lC; } // its round is done: down, where it was heading
+        else {
+          const raw = (ph - pl) / (1 - pl); this._spot(c, kind, start + sgn * (1 - ph) * Lc, x0);
+          if (Math.hypot(this.ss - h.lS, (this.sc - h.lC) * (kind === 4 ? 0.35 : 1)) > 0.06) {
+            // the place has moved under it (the body turned, or went into reverse, or a block is in the way): make for the new one from here
+            const T = this.q.T, D = Math.abs(this.ss - c.s - (h.p[0] - E[0]) * T[0] - (h.p[1] - E[1]) * T[1] - (h.p[2] - E[2]) * T[2]);
+            if (D > 3 * (1 - ph) * Lc) this._send(h, false, D); else { h.k0 = Math.min(raw, 0.95); h.rel = false; for (let k = 0; k < 3; k++) { h.from[k] = h.was[k] = h.p[k]; h.v[k] = 0; } }
+          }
+          if (h.fly === 1) { h.lS = this.ss; h.lC = this.sc; h.k = clamp((raw - h.k0) / (1 - h.k0), 0, 1); }
+        }
+      } else if (!due) {
+        // time to go: lift, and make for where the body will have got to when this round is done. With too little of the round
+        // left to get there in step (the body stopped and started again), it goes in its own time instead of being whipped across.
+        this._spot(c, kind, start + sgn * (1 - ph) * Lc, x0); const D = Math.hypot(this.ss - h.aS, kind < 2 ? this.sc - h.aC : 0);
+        if (D > 3 * (1 - ph) * Lc) this._send(h, false, D);
+        else if (D > 0.08) { h.fly = 1; h.planted = h.fixed = false; h.rel = false; h.k0 = Math.min((ph - pl) / (1 - pl), 0.95); h.k = 0; set(h.from, h.was[0], h.was[1], h.was[2]); h.fS = h.aS; h.fC = h.aC; h.lS = this.ss; h.lC = this.sc; }
+      } else {
+        // on the rock. If the body has left it out of reach (it backed away, or turned), the hand is not dragged: it steps
+        const zb = this._along(c, kind, h.aS, h.aC);
+        if ((zb < back - 0.07 || zb > zf + 0.04 || (kind < 2 && Math.abs(this.xb - x0) > 0.2)) && !(other.fly === 2 && other.k < 0.7)) { this._spot(c, kind, clamp(now + sgn * Math.abs(c.vel) * 0.17, back, zf), x0); this._send(h, false, Math.abs(this.ss - h.aS)); }
       }
+      if (h.planted) { sS = h.aS; sC = h.aC; }
+      else { const k = h.k; sS = h.lS; sC = h.lC; swing = h.fly === 1 ? smooth(k) : k * k * k * (10 - 15 * k + 6 * k * k); up = lift * Math.sin(Math.PI * k) * (h.fly === 1 ? this.moving : 1); } // it lifts before it gathers way, and sets down as it loses it
     }
-    h.planted = planted; h.at = sH; h.mode = mode;
-    const tip = mode === 1 && !planted ? 0.3 : 0;
 
-    // the rock there, and how it lies: the palm's own patch, a point a finger's length on, and one to the side
-    const th = this._angle(sH, kind, coord), P = this._surf(sH, th, h.cp), A = this.A, B = this.B, C = this.C, n = h.cn, f = h.tf;
-    set(C, this.nrm[0], this.nrm[1], this.nrm[2]);
-    this._surf(sH + face * 0.09, th, A); this._surf(sH, th + clamp(0.06 / this.rad, 0.02, 0.5), B);
-    mad(A, A, P, -1); mad(B, B, P, -1); unit(cross(n, A, B), C); if (dot(n, C) < 0) set(n, -n[0], -n[1], -n[2]);
-    unit(mad(n, n, C, 0.8), C); // half the lie of the lumps under the palm, half that of the passage wall: a hand bridges what is smaller than it
-    // fingers the way the body is going, turned in a little or up the wall, and laid along the rock
-    const cr = Math.cos(rise), sr = Math.sin(rise), ct = Math.cos(toe), st = Math.sin(toe) * side, sink = planted ? 0.003 : 0;
-    for (let k = 0; k < 3; k++) f[k] = (F[k] * ct - this.R[k] * st) * cr + U[k] * sr;
-    unit(square(f, n), F); set(h.tn, n[0], n[1], n[2]);
-    for (let k = 0; k < 3; k++) { const on = P[k] + n[k] * (PALM - sink) - f[k] * HEEL; if (snap) h.from[k] = on; h.tp[k] = (swing < 1 ? lerp(h.from[k], on, swing) : on) + n[k] * up; }
-    if (swing < 1 && this.moving < 0.98) {
-      // between holds the hand goes straight; but if the body stops with a hand in mid-stride, it settles on the rock under it
-      const sI = lerp(h.fromS, sH, swing), G = this._surf(sI, this._angle(sI, kind, coord), B);
-      let d = 0; for (let k = 0; k < 3; k++) d += (G[k] - (h.tp[k] - n[k] * (PALM + up) + f[k] * HEEL)) * n[k];
-      mad(h.tp, h.tp, n, d * (1 - this.moving));
+    if (!h.fixed) {
+      // the rock there, and the hand on it: fingers the way the body lies, turned in a little or up the wall, and laid along the rock
+      this._touch(h, sS, sC, kind);
+      const P = h.cp, n = h.cn, f = h.tf, A = this.A, cr = Math.cos(rise), sr = Math.sin(rise), ct = Math.cos(toe), sn = Math.sin(toe) * side, sink = h.planted ? 0.003 : 0, tip = mode === 1 && !h.planted ? 0.3 * Math.sin(Math.PI * h.k) : 0;
+      for (let k = 0; k < 3; k++) f[k] = (this.BF[k] * ct - this.BR[k] * sn) * cr + this.BU[k] * sr;
+      unit(square(f, n), this.BF); set(h.tn, n[0], n[1], n[2]);
+      for (let k = 0; k < 3; k++) { const on = P[k] + n[k] * (PALM - sink) - f[k] * HEEL; h.tp[k] = (swing < 1 ? lerp(h.from[k] + (h.rel ? E[k] : 0), on, swing) : on) + n[k] * up; }
+      if (h.fly === 1 && !kind && swing < 1 && this.moving < 0.98) {
+        // between holds the hand goes straight; but if the body stops with a hand in mid-stride, it settles on the floor under it
+        const G = this.G; this._find(lerp(h.fS, sS, swing), 0, lerp(h.fC, sC, swing), G);
+        let d = 0; for (let k = 0; k < 3; k++) d += (G[k] - (h.tp[k] - n[k] * (PALM + up) + f[k] * HEEL)) * n[k];
+        mad(h.tp, h.tp, n, d * (1 - this.moving));
+      }
+      if (tip) { const c2 = Math.cos(tip), s2 = Math.sin(tip); for (let k = 0; k < 3; k++) { const a = f[k], b = n[k]; f[k] = a * c2 + b * s2; h.tn[k] = b * c2 - a * s2; } } // fingers lifted off the rock as it feels forward, the heel of the hand still on it
+      if (!h.planted) { mad(A, h.tp, E, -1); mad(A, A, h.tsh, -1); const span = Math.hypot(A[0], A[1], A[2]); if (span > 0.56) mad(h.tp, h.tp, A, ((0.56 + 0.06 * Math.tanh((span - 0.56) / 0.06)) / span - 1) * (held ? 1 : Math.min(1, h.k * 4))); } // no further than the arm is long, once it is off the rock
+      h.fixed = h.planted;
     }
-    if (tip) { const c2 = Math.cos(tip), s2 = Math.sin(tip); for (let k = 0; k < 3; k++) { const a = f[k], b = n[k]; f[k] = a * c2 + b * s2; h.tn[k] = b * c2 - a * s2; } } // fingers lifted off the rock, the heel of the hand still on it
-    mad(A, h.tp, E, -1); mad(A, A, h.tsh, -1); const span = Math.hypot(A[0], A[1], A[2]);
-    if (span > 0.85) { mad(h.tp, h.tp, A, (0.85 + 0.1 * Math.tanh((span - 0.85) / 0.1)) / span - 1); if (span > 1.05) { planted = false; up = 0.05; } } // out of reach, however the shoulder gives: the hand stops short
-    const air = up > 0.006 || swing < 0.8; h.touch = swing > 0.8; h.carry = planted ? 0 : 1; h.w = planted ? 14 : 12; h.dig = 0;
-    if (mode === 1) { if (planted) { this._fingers(t, 0.06, 0.22, 0.5, 0.8, 0.05, 0.15); h.dig = 0.004; } else this._fingers(t, 0.1 + 0.07 * Math.sin(this.t * 1.9), 0.26 + 0.1 * Math.sin(this.t * 2.6 + 1), 0.45, 0.75, 0.1, 0.2); }
-    else if (mode === 2) { if (planted) this._fingers(t, -0.05, 0.7, 0.4, 0.7, 0.2, 0.4); else this._fingers(t, 0.1, 0.25, 0.5, 0.8, 0.1, 0.15); }
-    else if (mode === 3) { if (planted) { this._fingers(t, -0.1, 0.7, 0.6, 0.8, 0.1, 0.35); h.dig = 0.006; } else if (air) this._fingers(t, 0.05, 0.2, 0.7, 0.85, 0.08, 0.1); else this._fingers(t, 0.04, 0.14, 0.75, 0.85, 0.04, 0.1); }
-    else if (mode === 4) { if (air) this._fingers(t, 0.3, 0.45, 0.25, 0.6, 0.35, 0.25); else this._fingers(t, 0.05, 0.1, 0.9, 0.9, 0.03, 0.1); }
+    const air = !h.planted && (up > 0.006 || swing < 0.8), stir = this.moving; h.touch = h.planted || swing > 0.8; h.carry = h.planted ? 0 : 1; h.dig = 0;
+    if (mode === 1) { if (h.planted) { this._fingers(t, 0.06, 0.22, 0.5, 0.8, 0.05, 0.15); h.dig = 0.004; } else this._fingers(t, 0.1 + 0.07 * stir * Math.sin(this.t * 1.9), 0.26 + 0.1 * stir * Math.sin(this.t * 2.6 + 1), 0.45, 0.75, 0.1, 0.2); }
+    else if (mode === 2 || mode === 10) { if (h.planted) { this._fingers(t, -0.05, 0.7, 0.4, 0.7, 0.2, 0.4); h.dig = mode === 10 ? 0.004 : 0; } else this._fingers(t, 0.1, 0.25, 0.5, 0.8, 0.1, 0.15); }
+    else if (mode === 3) { if (h.planted) { this._fingers(t, -0.1, 0.7, 0.6, 0.8, 0.1, 0.35); h.dig = 0.006; } else if (air) this._fingers(t, 0.05, 0.2, 0.7, 0.85, 0.08, 0.1); else this._fingers(t, 0.04, 0.14, 0.75, 0.85, 0.04, 0.1); }
+    else if (mode === 4) { if (air) this._fingers(t, 0.25, 0.4, 0.3, 0.65, 0.3, 0.22); else this._fingers(t, 0.05, 0.1, 0.9, 0.9, 0.03, 0.1); }
     else if (air) this._fingers(t, 0.15, 0.3, 0.4, 0.7, 0.2, 0.2); else this._fingers(t, 0, 0.08, 0.7, 0.85, 0.05, 0.1);
     if (this.ease > 0) this._fingers(t, 0.2, 0.32, 0.3, 0.6, 0.25, 0.2); // let go, and the hands slacken
   }
@@ -366,7 +458,7 @@ export class Hands {
     const p = h.p, v = h.v, tp = h.tp, cur = h.cur, tgt = h.tgt;
     const was = h.was, step = Math.hypot(tp[0] - was[0], tp[1] - was[1], tp[2] - was[2]), same = !snap && h.mode === h.mode0 && step < 0.12 && dt > 1e-4; h.mode0 = h.mode;
     if (snap) { for (let k = 0; k < 3; k++) { p[k] = was[k] = tp[k]; v[k] = h.vt[k] = 0; h.f[k] = h.tf[k]; h.n[k] = h.tn[k]; h.sh[k] = h.tsh[k]; h.pole[k] = h.tpole[k]; } cur.set(tgt); return; }
-    const w = h.w, e = Math.exp(-w * dt), kq = 1 - Math.exp(-12 * dt), ks = 1 - Math.exp(-7 * dt), kf = 1 - Math.exp(-14 * dt);
+    const w = h.w, e = Math.exp(-w * dt), kq = 1 - Math.exp(-11 * dt), ks = 1 - Math.exp(-7 * dt), kf = 1 - Math.exp(-12 * dt);
     for (let k = 0; k < 3; k++) {
       // While what the hand is after moves evenly the hand moves with it exactly, so it comes down where and when it should and
       // then stays put. When its aim changes altogether it keeps the speed it had, is carried along with the body (or, on the
@@ -406,32 +498,39 @@ export class Hands {
     for (let j = 0, z = g[2]; j < 3; j++) { this._bone(at + j, fr[j * 3], fr[j * 3 + 1], fr[j * 3 + 2], og[j], g[0], g[1], z, mir); z += g[3 + j]; }
   }
 
+  /** Moves the elbow so that the arm between `a` and `b` passes no nearer the lens than its own thickness and the front of the picture need. */
+  _off(a, b, El) {
+    const C = this.C, D = this.D; mad(C, b, a, -1); mad(D, this.E, a, -1); const t = clamp(dot(D, C) / (dot(C, C) || 1), 0, 1); mad(D, D, C, -t); const clear = Math.hypot(D[0], D[1], D[2]), part = a === El ? 1 - t : t; // how much of the elbow's move reaches the nearest point
+    if (clear < 0.1 && part > 0.15) { unit(D, this.BU); mad(El, El, D, -(0.1 - clear) / part); }
+  }
+
   /** Finds the elbow for where the wrist has got to, and writes every bone of the arm. */
   _pose(h, c) {
-    const mir = h.side, at = mir > 0 ? 0 : N, W = this.W, S = this.Sh, El = this.El, hx = this.hx, hn = this.hn, hf = this.hf, A = this.A, B = this.B, C = this.C, D = this.D, cur = h.cur, t = this.t;
+    const mir = h.side, at = mir > 0 ? 0 : N, W = this.W, S = this.Sh, El = this.El, hx = this.hx, hn = this.hn, hf = this.hf, A = this.A, B = this.B, C = this.C, D = this.D, E = this.E, cur = h.cur, t = this.t;
     set(hf, h.f[0], h.f[1], h.f[2]); unit(hf, h.tf); set(hn, h.n[0], h.n[1], h.n[2]); unit(square(hn, hf), h.tn); if (Math.abs(dot(hn, hf)) > 0.01) unit(square(hn, hf), UP); cross(hx, hn, hf);
     // wedged, the hand that leads scrabbles for a hold; the other keeps still
     const scr = this.scr * (mir === (c.hand < 0 ? -1 : 1) ? 1 : 0), beat = scr * (0.6 + 0.4 * Math.sin(t * 2.3));
     for (let k = 0; k < 3; k++) W[k] = h.p[k] + hf[k] * 0.011 * beat * Math.sin(t * 21) + hx[k] * 0.006 * beat * Math.sin(t * 16.3 + 1);
-    // the shoulder gives when the hand is further than the arm is long, and the elbow is held out the way the posture has it
-    mad(S, this.E, h.sh, 1); mad(A, W, S, -1); let len = Math.hypot(A[0], A[1], A[2]); unit(A, this.BF);
-    const most = (L1 + L2) * h.reach, least = 0.12; if (len > most || len < least) { len = clamp(len, least, most); mad(S, W, A, -len); }
+    // the shoulder gives a little when the hand is at the arm's full length, and the elbow is held out the way the posture has it
+    mad(S, E, h.sh, 1); mad(A, W, S, -1); let len = Math.hypot(A[0], A[1], A[2]); unit(A, this.BF);
+    const most = (L1 + L2) * 0.985, least = 0.12; if (len > most || len < least) { len = clamp(len, least, most); mad(S, W, A, -len); }
     const along = (L1 * L1 - L2 * L2 + len * len) / (2 * len), out = Math.sqrt(Math.max(0, L1 * L1 - along * along));
     set(B, h.pole[0], h.pole[1], h.pole[2]); unit(square(B, A), this.BU); if (Math.abs(dot(B, A)) > 0.01) unit(square(B, A), this.BU);
     for (let k = 0; k < 3; k++) El[k] = S[k] + A[k] * along + B[k] * out;
-    // the elbow stays inside the passage, and off the lens
-    const q = this.pass.at(c.s + this.face * ((El[0] - this.E[0]) * this.F[0] + (El[1] - this.E[1]) * this.F[1] + (El[2] - this.E[2]) * this.F[2]), this.q2), hw = Math.max(0.01, q.w / 2 - 0.055), hh = Math.max(0.01, q.h / 2 - 0.055), cr = Math.cos(q.roll), sr = Math.sin(q.roll);
+    // the elbow stays out of the rock as it is drawn
+    const T = this.q.T, sE = c.s + (El[0] - E[0]) * T[0] + (El[1] - E[1]) * T[1] + (El[2] - E[2]) * T[2], q = this.pass.at(sE, this.q2), cr = Math.cos(q.roll), sr = Math.sin(q.roll);
     let x = 0, y = 0; for (let k = 0; k < 3; k++) { const d = El[k] - q.pos[k] - q.U[k] * q.h / 2; x += d * (q.R[k] * cr + q.U[k] * sr); y += d * (q.U[k] * cr - q.R[k] * sr); }
-    const fit = Math.pow(Math.pow(Math.abs(x) / hw, q.n) + Math.pow(Math.abs(y) / hh, q.n), 1 / q.n);
-    if (fit > 1) { const dx = x / fit - x, dy = y / fit - y; for (let k = 0; k < 3; k++) El[k] += (q.R[k] * cr + q.U[k] * sr) * dx + (q.U[k] * cr - q.R[k] * sr) * dy; }
-    mad(C, El, this.E, -1); const near = Math.hypot(C[0], C[1], C[2]); if (near < 0.14) { unit(C, B); mad(El, this.E, C, 0.14); }
-    // nor may the forearm pass so near the lens that it is cut open by the front of the picture
-    mad(C, W, El, -1); mad(D, this.E, El, -1); const along2 = clamp(dot(D, C) / (dot(C, C) || 1), 0, 0.85); mad(D, D, C, -along2); const clear = Math.hypot(D[0], D[1], D[2]);
-    if (clear < 0.095) { unit(D, B); mad(El, El, D, -(0.095 - clear) / (1 - along2)); }
+    const r = Math.hypot(x, y);
+    if (r > 0.02) { this._rock(sE, Math.atan2(y, x), this.G); const room = Math.max(this.rad - 0.055, 0.01); if (r > room) { const k = room / r - 1; for (let j = 0; j < 3; j++) El[j] += ((q.R[j] * cr + q.U[j] * sr) * x + (q.U[j] * cr - q.R[j] * sr) * y) * k; } }
+    // nor may the arm pass so near the lens that it is cut open by the front of the picture
+    mad(C, El, E, -1); if (Math.hypot(C[0], C[1], C[2]) < 0.14) { unit(C, B); mad(El, E, C, 0.14); }
+    this._off(El, W, El); this._off(S, El, El);
     // forearm from the elbow to the wrist, turned with the hand; upper arm from wherever that leaves the shoulder
     mad(C, W, El, -1); unit(C, A); mad(El, W, C, -L2);
     set(D, hx[0], hx[1], hx[2]); unit(square(D, C), B); cross(B, C, D); this._bone(at + FORE, D, B, C, El, 0, 0, -L2, mir);
     mad(A, El, S, -1); unit(A, C); mad(S, El, A, -L1); unit(square(D, A), hx); cross(B, A, D); this._bone(at + UPPER, D, B, A, S, 0, 0, -L1 - L2, mir);
+    // and behind the shoulder the sleeve runs back and in, to where the trunk would be, out of the picture
+    unit(this._put(C, mir * 0.3, 0.3, 1), this.BF); unit(square(D, C), hx); cross(B, C, D); this._bone(at + BACK, D, B, C, S, 0, 0, -L1 - L2, mir);
     this._bone(at + HAND, hx, hn, hf, W, 0, 0, 0, mir);
     for (let i = 0; i < 4; i++) {
       const pip = cur[4 + i] + scr * 0.4 * Math.sin(t * 44 + i * 2.4 + 1);
