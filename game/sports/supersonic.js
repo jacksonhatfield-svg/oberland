@@ -192,7 +192,7 @@ function show(p, dt, world) {
 }
 
 export const supersonic = {
-  id: 'supersonic', name: 'Supersonic', key: '8',
+  id: 'supersonic', name: 'Supersonic', key: '7',
   hint: 'Space tap to lift off · hold Space or Shift, let go to launch · W fly · Shift supersonic · S stop · Q/E roll · C down',
   camera: { dist: 7, height: 1.1, fov: 62, fovKick: 0.02 },
   enter(p, world) {

@@ -2,7 +2,7 @@
 
 An open-world extreme-sports sandbox set in the Lauterbrunnen valley, at 1:1 scale, running in the browser.
 Ski, snowboard, wingsuit (with a parachute to land), fly, go supersonic, or bounce through the valley on a
-ridiculous pogo stick. Switch sport at any moment with keys 1 to 6 and 8.
+ridiculous pogo stick. Switch sport at any moment with keys 1 to 7.
 
 The world is 8.2 × 8.2 km around Lauterbrunnen, Mürren, Wengen, Gimmelwald and Stechelberg, built from Swiss
 open survey data: 2 m terrain, 3,988 buildings with their real roof shapes, 444,000 trees placed where the
@@ -34,9 +34,8 @@ to hold 60 fps. Low, Medium and High can be switched while playing, in Settings.
 | Open the wingsuit in a long fall | F | B |
 | Down when flying | C | B |
 | Rewind 3 seconds; hold to start the run again | R | View |
-| On foot, ski, snowboard, wingsuit, fly, pogo | 1 to 6 | LB, RB or d-pad left, right |
-| The ski shop | 7 | Menu, then Change sport |
-| Supersonic | 8 | LB, RB or d-pad left, right |
+| On foot, ski, snowboard, wingsuit, fly, pogo, supersonic | 1 to 7 | LB, RB or d-pad left, right |
+| The ski shop | 8 | Menu, then Change sport |
 | Through your own eyes; hold for a glance | P | d-pad up |
 | Look back at yourself; hold for a glance | K | d-pad down |
 | Photo: look round, save the picture, leave | O, Enter, O | press the right stick, A, B |

@@ -50,7 +50,7 @@ What was built for them:
 - Valley floor: fields, hedges, roads and bridges (`game/meadow.js`, `game/hedges.js`, `game/crossings.js`)
 - Checkpoints: chosen in the stamp book or on the map, shown on the minimap and by a signpost where they stand
 - The beer: a band that plays at every hour, candles and lamps, guests, and a closer camera
-- Supersonic on key 8, beside the jet wing on key 5
+- Supersonic on key 7, beside the jet wing on key 5
 - Five pairs of skis and three boards that ride differently, chosen in a new shop
 - First person keeps clear of the rider's own shoulders and never looks straight down his back
 - The first visit downloads 16 MB instead of 25, behind a map sheet that draws itself as the data arrives

@@ -14,7 +14,7 @@ const PLATES = 3, STAMP_FOR = 3.4; // plates at once, and seconds a new stamp st
 const TIMES = 2; // how often each set of keys is shown before it is taken as known
 
 /** The arms of the post beside the ride, in the order of their keys: one for each sport, and the ski shop. */
-export const onPost = (make, shop) => [...SPORTS.map((s) => [s.key, make(s)]), ['7', shop]].sort((a, b) => a[0] - b[0]).map(([, a]) => a);
+export const onPost = (make, shop) => [...SPORTS.map((s) => [s.key, make(s)]), ['8', shop]].sort((a, b) => a[0] - b[0]).map(([, a]) => a);
 
 export class Hud {
   constructor(host, game) {
@@ -31,7 +31,7 @@ export class Hud {
     this.promptKey = el('span', 'caps'); this.promptAim = el('i', 'aim'); this.promptText = el('b'); this.promptNote = el('span', 'note'); this.hold = el('i', 'hold'); this.prompt = el('div', 'arm prompt', el('i', 'tip face'), this.hold, el('span', 'on', this.promptKey, this.promptAim, this.promptText, this.promptNote));
     this.keys = el('div', 'plate keys-plate'); this.trickName = el('b'); this.trickPoints = el('span'); this.trickTimes = el('b'); this.trickTotal = el('span'); this.trickMult = el('div', 'times', this.trickTimes, this.trickTotal);
     this.trick = el('div', 'plate trick', el('div', 'did', this.trickName, this.trickPoints), this.trickMult); this.toastEl = el('div', 'plate toast'); this.toastEl.setAttribute('role', 'status'); this.fps = el('div', 'plate fps');
-    this.arms = onPost((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.sport = s.id; return a; }, (this.shop = arm('Ski shop', () => {}, { key: '7', icon: 'shop', size: 's', left: true }))); this.switch = post(...this.arms); this.switch.classList.add('switch');
+    this.arms = onPost((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.sport = s.id; return a; }, (this.shop = arm('Ski shop', () => {}, { key: '8', icon: 'shop', size: 's', left: true }))); this.switch = post(...this.arms); this.switch.classList.add('switch');
     this.nook = el('div', 'nook'); // the corner for a small map
     this.root = el('div', 'ride', this.place, this.clock, this.stamp, this.trick, this.toastEl, el('div', 'low', this.main, this.seat, el('div', 'say', this.prompt, this.keys)), this.switch, this.nook, this.fps); this.root.inert = true;
     this.rock = new RockLine(this.root, game); host.append(this.root);
@@ -74,7 +74,7 @@ export class Hud {
     for (const a of this.arms) flag(a, 'is', a.sport === id); flag(this.speedCell, 'wide', id === 'supersonic'); if (playing) this.switchT = 1.2;
     if (id !== 'wingsuit' || this.game.player.mode !== 'ground') this._teach(id, RIDE_KEYS[id], id === 'supersonic' ? 7 : 5.5); // on a cliff edge the only thing to know is how to jump
   }
-  /** Key 7 is on the same post as the sports. */
+  /** Key 8 is on the same post as the sports. */
   atShop() { for (const a of this.arms) flag(a, 'is', a === this.shop); this.switchT = 2.2; }
   _teach(id, keys, seconds) {
     if (!keys || (this.known[id] || 0) >= TIMES || ((id === 'ski' || id === 'board') && this.game.explore?.lessons.basics === false && !this.game.scripted)) return; // the first runs are taught one thing at a time instead

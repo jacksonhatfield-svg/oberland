@@ -58,7 +58,7 @@ export class Pause {
 export class Sports {
   constructor(ui) {
     this.ui = ui; this.plate = namePlate(); const make = (name, key, icon, press) => { const a = arm(name, () => { press(); ui.game.play(); }, { key, icon, left: true }); a.key = key; a.dataset.sport = icon; return a; };
-    this.arms = onPost((s) => make(s.name, s.key, s.id, () => ui.game.setSport(s.id)), make('Ski shop', '7', 'shop', () => ui.game.toShop()));
+    this.arms = onPost((s) => make(s.name, s.key, s.id, () => ui.game.setSport(s.id)), make('Ski shop', '8', 'shop', () => ui.game.toShop()));
     this.root = el('section', 'screen sports', post(this.plate, ...this.arms), el('div', 'corner', arm('Back', () => ui.back(), { key: 'Esc|B', left: true }))); this.root.setAttribute('aria-label', 'Change sport');
   }
   layout() {}
@@ -66,11 +66,10 @@ export class Sports {
   hide() {}
 }
 
-const sonic = SPORTS.some((s) => s.key === '8'), sportsTo = SPORTS.filter((s) => s.key < '7').length;
 const KEYS = [
   ['Everywhere', [['W A S D', 'Steer and lean'], ['Mouse', 'Look around, scroll to zoom'], ['Space', 'Jump, hold for more'], ['Shift', 'Run, tuck, boost'], ['E', 'Lifts, seats, shops, start posts'], ['R', 'Rewind, hold to start again'], ['M', 'Map'], ['J', 'Stamps']]],
   ['In the air', [['W S', 'Flip'], ['A D', 'Spin'], ['E', 'Grab'], ['F', 'Open the wingsuit'], ['Space', 'Open the parachute'], ['Q', 'Drift on a snowboard, brake'], ['Q E', 'Barrel roll when you fly'], ['C', 'Down when you fly']]],
-  ['Any time', [[`1 – ${sportsTo}`, 'Change sport'], ['7', 'Ski shop'], ...(sonic ? [['8', 'Supersonic']] : []), ['P', 'Through your own eyes'], ['K', 'Look back at yourself'], ['O', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off'], ['Esc', 'Pause']]],
+  ['Any time', [[`1 – ${SPORTS.length}`, 'Change sport'], ['8', 'Ski shop'], ['P', 'Through your own eyes'], ['K', 'Look back at yourself'], ['O', 'Photo'], ['T', 'Later in the day'], ['N', 'Sound on or off'], ['Esc', 'Pause']]],
 ];
 /** The same page while a gamepad is in use, by the names of its keys; `labelKeys` turns them into buttons. */
 const PAD = [

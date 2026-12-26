@@ -9,7 +9,7 @@ const CONTROL_KEYS = {
 };
 const COMMAND_KEYS = {
   Escape: 'pause', KeyM: 'map', KeyR: 'reset', KeyT: 'time', KeyN: 'mute', KeyO: 'photo', KeyP: 'viewFirst', KeyK: 'viewSecond', BracketLeft: 'timeBack', BracketRight: 'timeFwd',
-  Digit1: 'sport1', Digit2: 'sport2', Digit3: 'sport3', Digit4: 'sport4', Digit5: 'sport5', Digit6: 'sport6', Digit7: 'shop', Digit8: 'sport8',
+  Digit1: 'sport1', Digit2: 'sport2', Digit3: 'sport3', Digit4: 'sport4', Digit5: 'sport5', Digit6: 'sport6', Digit7: 'sport7', Digit8: 'shop',
 };
 const MENU_KEYS = new Set(['Escape', 'KeyM', 'KeyN', 'KeyO']); // the only keys the game listens to while a menu is open
 const PAD_CONTROLS = { 0: 'jump', 1: 'sink', 2: 'action' };
