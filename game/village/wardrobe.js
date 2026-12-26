@@ -29,12 +29,15 @@ export const STYLES = {
   edelweiss(g, x, y, w, h, [a, b, c]) { g.fillStyle = hex(a); g.fillRect(x, y, w, h); for (let i = 0; i < 9; i++) { const X = x + (i + 0.5) / 9 * w, Y = y + h * (i % 2 ? 0.66 : 0.36), r = h * (i % 2 ? 0.26 : 0.34); g.fillStyle = hex(b); for (let q = 0; q < 14; q++) { const an = q / 14 * 6.283 + i, R = q % 2 ? r * 0.66 : r; g.save(); g.translate(X, Y); g.rotate(an); g.beginPath(); g.ellipse(R * 0.55, 0, R * 0.5, r * 0.13, 0, 0, 7); g.fill(); g.restore(); } g.fillStyle = hex(c); for (let q = 0; q < 6; q++) { g.beginPath(); g.arc(X + Math.cos(q * 1.05) * r * 0.16, Y + Math.sin(q * 1.05) * r * 0.16, r * 0.09, 0, 7); g.fill(); } } },
 };
 
-const PAIRS = { ski: SKIS, deck: BOARDS };
+const PAIRS = { ski: SKIS, deck: BOARDS }, MADE = new WeakMap();
+/** The parts of an outfit in the order riders tell each other about them. Only ever add to the end. */
+export const WORN = [...PARTS.map((p) => p.id), ...Object.keys(PAIRS)];
 
 export class Wardrobe {
-  constructor(game, rider) {
-    this.game = game; this.rider = rider; this.map = rider.skin.material.map; this.first = this.map.image; this.atlas = rider.gear.atlas; const c = this.atlas.image; this.sheets = document.createElement('canvas'); this.sheets.width = c.width; this.sheets.height = c.height; this.sheets.getContext('2d').drawImage(c, 0, 0);
-    let saved = {}; try { saved = JSON.parse(load('outfit')) || {}; } catch { /* first visit */ } this.worn = {}; this.drawn = {}; this.tops = new Map(); this.trying = null; for (const p of PARTS) this.worn[p.id] = p.items.some((i) => i.id === saved[p.id]) ? saved[p.id] : p.items[0].id; for (const k in PAIRS) this.worn[k] = PAIRS[k].some((p) => p.id === saved[k]) ? saved[k] : PAIRS[k][0].id; this.apply();
+  /** `guest` is another rider's outfit, { jacket: id, … }: worn as given, never saved, and nothing about the player's own skis changes. */
+  constructor(game, rider, guest = null) {
+    this.game = game; this.rider = rider; this.guest = !!guest; this.map = rider.skin.material.map; this.first = this.map.image; this.atlas = rider.gear.atlas; const c = this.atlas.image; this.sheets = document.createElement('canvas'); this.sheets.width = c.width; this.sheets.height = c.height; this.sheets.getContext('2d').drawImage(c, 0, 0);
+    let saved = guest || {}; if (!guest) try { saved = JSON.parse(load('outfit')) || {}; } catch { /* first visit */ } this.worn = {}; this.drawn = {}; this.tops = new Map(); this.trying = null; for (const p of PARTS) this.worn[p.id] = p.items.some((i) => i.id === saved[p.id]) ? saved[p.id] : p.items[0].id; for (const k in PAIRS) this.worn[k] = PAIRS[k].some((p) => p.id === saved[k]) ? saved[k] : PAIRS[k][0].id; this.apply();
   }
   /** The pair of skis ('ski') or the board ('deck') the rider has. */
   pair(kind) { return pairById(this.worn[kind]); }
@@ -43,13 +46,16 @@ export class Wardrobe {
   /** The artwork a pair was made with, or null while it is on its way. */
   top(id) {
     const have = this.tops.get(id); if (have !== undefined) return have; this.tops.set(id, null); const img = new Image(); img.decoding = 'async';
-    img.onload = () => { this.tops.set(id, img); this.drawn.skis = null; this.apply(); this.game.events.emit('top', { id }); }; img.onerror = () => setTimeout(() => this.tops.delete(id), 4000); // asked for again the next time it is wanted
+    img.onload = () => { this.tops.set(id, img); this.drawn.skis = null; this.apply(); if (!this.guest) this.game.events.emit('top', { id }); }; img.onerror = () => setTimeout(() => this.tops.delete(id), 4000); // asked for again the next time it is wanted
     img.src = assetUrl(`/art/top-${id}.webp`); return null;
   }
   item(part) { const p = PARTS.find((q) => q.id === part); return p.items.find((i) => i.id === this.worn[part]); }
   /** How far along a special piece is: null when it is free, else { have, n, what, open }. */
   progress(item) { if (!item.need) return null; const { stamps, lines } = this.game.explore || {}, { what, n } = item.need, have = what === 'stamps' ? (stamps || []).filter((s) => s.got).length : (lines || []).filter((l) => l.medal).length; return { have, n, what, open: have >= n }; }
   wear(part, id) { if (this.worn[part] === id) return; this.worn[part] = id; this.trying = null; save('outfit', JSON.stringify(this.worn)); this.apply(); this.game.events.emit('outfit', { id: `${part}/${id}` }); }
+
+  /** Change into another whole outfit: for a guest, whose clothes arrive from elsewhere. Whatever is missing or unknown is the piece the rider was made in. */
+  dress(worn) { for (const p of PARTS) this.worn[p.id] = p.items.some((i) => i.id === worn[p.id]) ? worn[p.id] : p.items[0].id; for (const k in PAIRS) this.worn[k] = PAIRS[k].some((q) => q.id === worn[k]) ? worn[k] : PAIRS[k][0].id; this.apply(); }
 
   /** Repaint whatever has changed. */
   apply() {
@@ -58,7 +64,7 @@ export class Wardrobe {
     if (body) this._body(now.jacket, now.trousers, now.helmet, stock('jacket') && stock('trousers') && stock('helmet'));
     if (body) { recolour(gear.pack, [now.jacket.colours[0], now.jacket.colours[1], BONE]); recolour(gear.hat, [now.jacket.colours[0], now.jacket.colours[1], now.helmet.colours[0]]); }
     if (sheets) {
-      this.game.world.pair = { ski: this.worn.ski, board: this.worn.deck }; gear.use(now.ski.id, now.deck.id); const g = this.atlas.image.getContext('2d'); g.drawImage(this.sheets, 0, 0); g.imageSmoothingQuality = 'high';
+      if (!this.guest) this.game.world.pair = { ski: this.worn.ski, board: this.worn.deck }; gear.use(now.ski.id, now.deck.id); const g = this.atlas.image.getContext('2d'); g.drawImage(this.sheets, 0, 0); g.imageSmoothingQuality = 'high';
       for (const [item, pair, y, h] of [[now.skis, now.ski, 0, 96], [now.board, now.deck, 96, 160]]) { if (item.style) { g.save(); g.beginPath(); g.rect(0, y, 1016, h); g.clip(); STYLES[item.style](g, 0, y, 1016, h, item.colours); g.restore(); } else { const top = this.top(pair.id); if (top) g.drawImage(top, 0, y, 1016, h); } }
       this.atlas.needsUpdate = true; const hue = (item, pair) => (item.style ? item.colours[2] : pair.paint); for (const o of [gear.skiL, gear.skiR, gear.bootL, gear.bootR, gear.poleL, gear.poleR]) recolour(o, [hue(now.skis, now.ski), INK, BONE]); recolour(gear.board, [hue(now.board, now.deck), INK, BONE]);
     }
@@ -70,7 +76,9 @@ export class Wardrobe {
   /** Repaint the clothes: cloth keeps its folds, wear and shading and only the dye changes. */
   _body(jacket, trousers, helmet, stock) {
     const { map, first } = this; if (stock) { map.image = first; map.needsUpdate = true; return; }
-    const W = first.width, H = first.height; if (!this.cloth) { const c = document.createElement('canvas'), s = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(first, 0, 0); this.cloth = { c, g, from: g.getImageData(0, 0, W, H), to: g.createImageData(W, H) }; s.width = W / 4; s.height = H / 4; const q = s.getContext('2d', { willReadFrequently: true }); q.filter = 'blur(1px)'; q.drawImage(first, 0, 0, W / 4, H / 4); this.cloth.tone = q.getImageData(0, 0, W / 4, H / 4).data; }
+    const W = first.width, H = first.height; if (!this.cloth) { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); let made = MADE.get(first); // every rider is dyed from the same picture, read once
+      if (!made) { const s = document.createElement('canvas'); g.drawImage(first, 0, 0); made = { from: g.getImageData(0, 0, W, H), to: g.createImageData(W, H) }; s.width = W / 4; s.height = H / 4; const q = s.getContext('2d', { willReadFrequently: true }); q.filter = 'blur(1px)'; q.drawImage(first, 0, 0, W / 4, H / 4); made.tone = q.getImageData(0, 0, W / 4, H / 4).data; MADE.set(first, made); }
+      this.cloth = { c, g, ...made }; }
     const { c, g, from, to, tone } = this.cloth, d = from.data, o = to.data, rgb = (n) => [n >> 16, (n >> 8) & 255, n & 255], main = rgb(jacket.colours[0]), second = rgb(jacket.colours[1]), leg = rgb(trousers.colours[0]), shell = rgb(helmet.colours[0]);
     for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
       const r = d[i], G = d[i + 1], b = d[i + 2], u = x / W * 1536, v = y / H * 1024; o[i + 3] = 255; if (u > 1015 && v < 330) { o[i] = r; o[i + 1] = G; o[i + 2] = b; continue; } // the face stays as it is

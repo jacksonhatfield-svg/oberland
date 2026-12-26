@@ -1,0 +1,7 @@
+/* Names over the other riders. One small white plate each, with a dot in the colour of their jacket. */
+.tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; }
+.tag { position: absolute; left: 0; top: 0; display: none; align-items: center; gap: 0.45em; padding: 0.12em 0.55em 0.12em 0.4em; margin-top: -6px; background: #fff; border: 1px solid var(--ink); color: var(--ink); font: 700 max(12px, calc(13px * var(--r, 1))) / 1.35 'Oberland Plate', Arial, sans-serif; white-space: nowrap; will-change: transform; }
+.tag.on { display: flex; } .tag.faint { opacity: 0.6; }
+.tag::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: 6px; background: var(--ink); }
+.tag i { width: 0.7em; height: 0.7em; border: 1px solid var(--ink); border-radius: 50%; }
+.tag span { font-weight: 400; } .tag span:empty { display: none; }

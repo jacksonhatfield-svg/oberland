@@ -15,6 +15,8 @@ const CHAIN = { walk: 'On foot', ski: 'Ski', board: 'Snowboard', wingsuit: 'Wing
 const SETTLEMENTS = new Set(['murren', 'trummelbach', 'birg', 'schiltgrat', 'lauterbrunnen', 'gimmelwald', 'stechelberg', 'wengen']);
 const link = (text, press) => { const b = el('button', 'link', text); b.type = 'button'; b.addEventListener('click', press); return b; };
 const table = (rows) => el('dl', 'table', ...rows.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v))));
+/** The arm that leads to riding together: shown only where there is a room server, and says which room you are in. */
+const roomNote = (a, t) => { a.hidden = !t?.available; a.note.textContent = t?.on ? `${t.code}, ${t.list.length + 1} riding` : t?.status === 'connecting' || t?.status === 'retry' ? 'Finding the room' : ''; };
 export const minutes = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
 /** The sheet the loading screen has just drawn, finished, with the name of the game set across it like a range. */
@@ -24,7 +26,8 @@ export class Title {
     this.sheet = new Sheet(canvas, ui.store, { minor: () => 40, only: (n) => n.kind === 'water' || SETTLEMENTS.has(n.id), onMove: (v, whole) => { if (!v.small) drawScale(v.ctx, v.box.x, v.box.y + v.box.h + 24 * v.k, v.s, v.k); if (whole && ui.store.ready) this.drawn?.(); } });
     this.name = el('h2', 'range', ...'Oberland'.split('').map((c) => el('span', '', c))); this.name.setAttribute('aria-label', 'Oberland'); this.name.setAttribute('role', 'heading');
     this.plate = namePlate(); this.start = arm('Start', () => ui.start(), { size: 'l', cls: 'primary', note: 'Ski to Mürren' }); this.again = arm('Continue', () => ui.game.play()); this.again.hidden = true;
-    this.root = el('section', 'screen title paper', canvas, this.name, post(this.plate, this.start, this.again, arm('Map', () => ui.game.openMap()), arm('Stamps', () => ui.open('stamps')), arm('Settings', () => ui.open('settings'))), el('p', 'credit', CREDIT, ' ', link('All credits', () => ui.open('credits')))); this.root.setAttribute('aria-label', 'Title');
+    this.root = el('section', 'screen title paper', canvas, this.name, post(this.plate, this.start, this.again, arm('Map', () => ui.game.openMap()), (this.together = arm('Ride together', () => ui.open('together'))), arm('Stamps', () => ui.open('stamps')), arm('Settings', () => ui.open('settings'))), el('p', 'credit', CREDIT, ' ', link('All credits', () => ui.open('credits')))); this.root.setAttribute('aria-label', 'Title');
+    this.together.hidden = true; ui.game.events.on('together', () => roomNote(this.together, ui.game.together));
   }
   layout(m) { this.m = m; this.sheet.small = m.small; this.sheet.resize(m.w, m.h, m.sheet, m.u); const v = titleView(m.sheet, REGION); this.sheet.figures = !m.small; this.sheet.look(v.cx, v.cz, v.s); this.sheet.avoid = [[v.x0, v.z0, v.x0 + m.sheet.w / v.s, v.z0 + (m.sheet.h * 0.32) / v.s]]; }
   /** Coming back, the way on is the large arm, as on the loading sheet that has just made way for this one. */
@@ -32,7 +35,7 @@ export class Title {
     this.again.hidden = !place; const [first, second] = place ? [this.again, this.start] : [this.start, this.again]; first.after(second); first.classList.replace('arm-m', 'arm-l'); second.classList.replace('arm-l', 'arm-m'); first.classList.add('primary'); second.classList.remove('primary');
     if (place) this.again.note.textContent = `${place}, ${HOW[sport] || ''}`.replace(/, $/, '');
   }
-  show() { const p = PLACES[0], t = this.ui.game.terrain; if (t) this.plate.set(p.name, t.height(p.x, p.z)); this.sheet.show(true); return this.again.hidden ? this.start : this.again; }
+  show() { const p = PLACES[0], t = this.ui.game.terrain; if (t) this.plate.set(p.name, t.height(p.x, p.z)); roomNote(this.together, this.ui.game.together); this.sheet.show(true); return this.again.hidden ? this.start : this.again; }
   hide() { this.sheet.show(false); }
 }
 
@@ -41,14 +44,14 @@ export class Pause {
   constructor(ui) {
     this.ui = ui; const canvas = Object.assign(el('canvas'), { ariaHidden: 'true' }), g = ui.game; this.plate = namePlate(); this.sheet = new Sheet(canvas, ui.store, { minor: () => 20, frame: false }); this.stats = el('div'); this.holder = el('div', 'inset', canvas);
     this.primary = arm('Resume', () => g.play(), { size: 'l', key: 'Esc', cls: 'primary' });
-    this.root = el('section', 'screen pause', post(this.plate, this.primary, arm('Map', () => g.openMap(), { key: 'M' }), arm('Stamps', () => ui.open('stamps'), { key: 'J' }), arm('Change sport', () => ui.open('sports')), arm('Start this run again', () => { g.respawn(); g.play(); }), arm('Settings', () => ui.open('settings')), arm('Take a photo', () => ui.photo(), { key: 'O' }), arm('Leave the valley', () => ui.leave(), { left: true, cls: 'leave' })),
+    this.root = el('section', 'screen pause', post(this.plate, this.primary, arm('Map', () => g.openMap(), { key: 'M' }), arm('Stamps', () => ui.open('stamps'), { key: 'J' }), arm('Change sport', () => ui.open('sports')), (this.together = arm('Ride together', () => ui.open('together'))), arm('Start this run again', () => { g.respawn(); g.play(); }), arm('Settings', () => ui.open('settings')), arm('Take a photo', () => ui.photo(), { key: 'O' }), arm('Leave the valley', () => ui.leave(), { left: true, cls: 'leave' })),
       el('aside', 'side paper', this.holder, el('div', 'facts', el('h2', '', 'This run'), this.stats))); this.root.setAttribute('aria-label', 'Paused');
   }
   layout(m) { this.m = m; if (this.sheet.visible) this._size(); }
   _size() { const w = this.holder.clientWidth, h = this.holder.clientHeight; if (w && h) { this.sheet.resize(w, h, { x: 0, y: 0, w, h }, this.m.u); this._look(); } }
   _look() { const p = this.ui.game.player, line = this.ui.run.line; this.sheet.route = { points: line, width: 5 }; this.sheet.me = { x: p.pos.x, z: p.pos.z, yaw: p.yaw }; this.sheet.fit(line.length ? line : [p.pos.x, p.pos.z], 70, 0.36); }
   show() {
-    const { ui } = this, g = ui.game, s = ui.run.summary(); this.plate.set(g.nearest?.name || 'Lauterbrunnen valley', g.player.pos.y);
+    const { ui } = this, g = ui.game, s = ui.run.summary(); roomNote(this.together, g.together); this.plate.set(g.nearest?.name || 'Lauterbrunnen valley', g.player.pos.y);
     this.stats.replaceChildren(table([['Distance', length(s.distance)], ['Drop', metres(s.drop)], ['Top speed', ui.unit(s.top)], s.best ? ['Best trick', s.best] : ['Time in the air', `${s.air.toFixed(1)} s`]])); this.sheet.visible = true; this._size(); return this.primary;
   }
   hide() { this.sheet.show(false); }

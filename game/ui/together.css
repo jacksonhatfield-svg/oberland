@@ -1,0 +1,13 @@
+/* The page for riding together. Two columns: you and the room on the left, who is in it on the right. */
+.together .columns { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 calc(84px * var(--u)); margin-top: calc(40px * var(--u)); }
+.together .row:last-of-type { border-bottom: 1px solid var(--rule); } .together .in-room b { font-size: 1.2em; letter-spacing: 0.02em; }
+.entry { width: calc(250px * var(--u)); min-width: 150px; height: max(32px, calc(36px * var(--u))); padding: 0 0.6em; border: 1px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); font: inherit; font-weight: 700; outline: none; user-select: text; -webkit-user-select: text; pointer-events: auto; }
+.entry::placeholder { color: var(--soft); font-weight: 400; opacity: 0.7; } .entry:focus { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--red), 0 0 0 6px var(--ink); }
+.together .said { min-height: 1.4em; margin: calc(12px * var(--u)) 0 0; color: var(--red); font-weight: 700; }
+.together .do { display: flex; flex-direction: column; align-items: flex-start; gap: calc(10px * var(--u)); margin-top: calc(14px * var(--u)); } .together .do .arm-m { min-width: calc(300px * var(--u)); } .together .do .arm-s { min-width: calc(230px * var(--u)); }
+.together .how p { max-width: 30em; margin-bottom: 0.8em; color: var(--soft); font-size: max(15px, calc(19px * var(--u))); line-height: 1.5; }
+.riders li { display: flex; align-items: center; gap: calc(14px * var(--u)); min-height: max(46px, calc(58px * var(--u))); border-top: 1px solid var(--rule); } .riders li:last-child { border-bottom: 1px solid var(--rule); }
+.riders li > i { flex: none; width: 0.95em; height: 0.95em; border: 1px solid var(--ink); border-radius: 50%; } .riders li > div { min-width: 0; margin-right: auto; line-height: 1.25; }
+.riders b { display: block; font-size: 1.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .riders div span { color: var(--soft); font-size: var(--t-s); } .riders .far { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.riders .arm { flex: none; min-width: calc(112px * var(--u)); } .riders .arm:disabled { opacity: 0.35; cursor: default; }
+.small .together .columns { grid-template-columns: 1fr 1fr; gap: 0 28px; margin-top: 14px; } .small .together .how p { font-size: 14px; } .small .entry { width: 150px; min-width: 110px; }

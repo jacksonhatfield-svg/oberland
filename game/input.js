@@ -22,6 +22,8 @@ const LOOK = 0.0023, RETRY_LOCK_MS = 1400; // Chrome refuses to recapture the po
 const deadzone = (v, d = 0.14) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 const isField = (t) => t instanceof HTMLElement && /^(BUTTON|INPUT|SELECT|A|SUMMARY)$/.test(t.tagName);
+/** A box being typed in: its letters are text, not keys of the game. Esc still leaves. */
+const typing = (e) => e.target instanceof HTMLInputElement && e.target.type === 'text' && e.code !== 'Escape';
 
 export class Input {
   /** `onCommand(name, down)` receives commands; `down` is false on release. */
@@ -39,7 +41,7 @@ export class Input {
     on(window, 'keydown', (e) => {
       // macOS never sends the keyup of a key released while Cmd is down, so let go of everything instead
       if (e.key === 'Meta') return this.releaseAll();
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
       const command = COMMAND_KEYS[e.code], control = CONTROL_KEYS[e.code];
       if (!command && !control) return;
       this.usingPad = false;
@@ -53,6 +55,7 @@ export class Input {
     });
     on(window, 'keyup', (e) => {
       if (e.key === 'Meta') return this.releaseAll();
+      if (typing(e)) return;
       if (COMMAND_KEYS[e.code]) this.onCommand(COMMAND_KEYS[e.code], false); else this._up(e.code);
     });
     on(window, 'gamepaddisconnected', (e) => { if (e.gamepad.id === this.padId) this._padLost(); });
