@@ -1,6 +1,6 @@
-// Wingsuit. You steer the flight path, not the wing: neutral glides at 17 degrees, W dives, S trades speed for height.
-// Drag is lowest near the neutral speed (parasitic drag rises with speed, induced drag as you slow down), so holding the
-// flare can never out-glide leaving the stick alone, and there is no stall to fall out of. Space or E opens the canopy.
+// Wingsuit. You steer the flight path, not the wing: neutral glides at 17 degrees, W dives, S lifts. Lifting spends speed on height, the more speed the
+// steeper; when it is spent the suit floats on level at FLOAT for as long as S is held. It never sinks while the player asks it to rise, and there is no stall.
+// Space or E opens the canopy.
 // C goes over: backwards by itself or with S, forwards with W, round the long axis with A or D. A tap is one turn that finishes by itself; held, it turns
 // tighter and is let go as the horizon comes back. Let go late it wobbles, held on it goes round again. The wing is folded meanwhile, so it costs height.
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import { G, UP, fwd, right, damp, clamp, groundUnder, normalOf, fallTime, walkSt
 
 const DEG = Math.PI / 180, NEUTRAL = -17 * DEG, DIVE = -60 * DEG, CLIMB = 30 * DEG, ROLL = 1.15, SKIM = 25, FEEL = 45, RINGS = [5, 11, 18, SKIM, FEEL], TAU = Math.PI * 2;
 const V_NEUTRAL = 45, K0 = 0.00036, KI = 3 * K0 * V_NEUTRAL ** 4, K_DIVE = 0.00085, K_FLARE = 0.0004, K_OVER = 0.006;
+const FLOAT = 28, LEVEL = 2 * DEG; // m/s and path once a long pull has used up the speed
 const FLIP = 0.86, ROLLS = 1.2, LATE = 0.24; // turns a second, and how much of a turn too far still counts as letting go late
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null };
 const b = new THREE.Vector3(), u = new THREE.Vector3(), r0 = new THREE.Vector3(), tmp = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -91,11 +92,13 @@ function fly(p, inp, dt, world) {
   // the wing can only hold a path its speed supports: slow down and the nose drops to where gravity balances the drag
   const hold = -Math.max(Math.asin(clamp((drag / G) * 1.04, 0, 0.94)), 1.45 * (1 - V / 30)), able = clamp((V - 28) / 12, 0, 1);
   const rest = NEUTRAL + clamp((V - V_NEUTRAL) * 0.025, -0.75, 0.25) - 0.4 * (1 - settled); // hands off, the suit settles at its best speed; fresh off an edge it dives to find it
-  let easy = rest; if (world.glideAt != null) easy = Math.min(clamp(world.glideAt, -0.6, NEUTRAL), rest); // on the run the way down is laid for a suit left alone
-  let aim = dive ? rest + (DIVE - rest) * dive : easy + (CLIMB - easy) * flare; aim = Math.min(aim, hold + (aim - hold) * able * able * (3 - 2 * able));
-  const air = 0.05 * V * V, drop = (-G * Math.cos(path)) / V, pull = clamp((aim - path) * 2.4, drop - Math.min(12, air * 0.4) / V, drop + Math.min(46, air) / V), bend = drop + (pull - drop) * open * f + (busy && p.turnT < 0.32 ? Math.sin((Math.PI * p.turnT) / 0.32) * (p.trick === -1 ? 0.95 : 0.5) : 0); path = clamp(path + bend * dt, -1.5, 1.2);
+  if (flare > 0.2) p.own = true; // the player has taken the height into their own hands
+  let easy = rest; if (world.glideAt != null && !p.own) easy = Math.min(clamp(world.glideAt, -0.6, NEUTRAL), rest); // on the run the way down is laid for a suit left alone
+  let aim = dive ? rest + (DIVE - rest) * dive : easy; aim = Math.min(aim, hold + (aim - hold) * able * able * (3 - 2 * able)); if (flare) aim += (LEVEL + (CLIMB - LEVEL) * clamp((V - FLOAT) / 22, 0, 1) - aim) * flare;
+  const air = 0.05 * V * V, drop = (-G * Math.cos(path)) / V, pull = clamp((aim - path) * (2.4 + 1.2 * flare), drop - Math.min(12, air * 0.4) / V, drop + Math.min(46, Math.max(air, 24 * flare)) / V), bend = drop + (pull - drop) * open * f + (busy && p.turnT < 0.32 ? Math.sin((Math.PI * p.turnT) / 0.32) * (p.trick === -1 ? 0.95 : 0.5) : 0); path = clamp(path + bend * dt, -1.5, 1.2);
   const turn = (Math.min(1.1, 17 / V) * Math.sin(p.roll)) / Math.sin(ROLL) * open * f; p.yaw -= turn * dt;
-  V = Math.max(2, V + (-G * Math.sin(path) - drag * (0.35 + 0.65 * open * f) - K_OVER * V * V * (1 - f) + (boost ? 8 : 0)) * dt); // folded and broadside to the air for half of the turn
+  let push = -G * Math.sin(path) - drag * (0.35 + 0.65 * open * f) - K_OVER * V * V * (1 - f) + (boost ? 8 : 0); if (flare && !busy) push = Math.max(push, (FLOAT - V) * 1.5 * flare);
+  V = Math.max(2, V + push * dt); // folded and broadside to the air for half of the turn
   hs = V * Math.cos(path); vel.set(Math.sin(p.yaw) * hs, V * Math.sin(path), Math.cos(p.yaw) * hs);
   pos.addScaledVector(vel, dt); if (p.rollA && busy) pos.addScaledVector(right(p.yaw, r0), Math.sign(p.trick) * p.turnV * 5 * dt); // a barrel roll steps aside
   p.gload = Math.hypot((V * bend) / G + Math.cos(path), (V * turn) / G);
@@ -151,10 +154,10 @@ function canopy(p, inp, dt, world) {
 const CAM = { dist: 7.8, height: 0.6, fov: 68, fovKick: 0.22, follow: 3.2 }; // the camera on a quiet glide; `fly` moves its own copy
 export const wingsuit = {
   id: 'wingsuit', name: 'Wingsuit', key: '4',
-  hint: 'On a cliff: Space to jump · W dive for speed · S swap speed for height · A/D bank · C backflip, with W a front flip, with A or D a barrel roll · Shift boost · Space or E canopy',
+  hint: 'On a cliff: Space to jump · W dive for speed · S lift · A/D bank · C backflip, with W a front flip, with A or D a barrel roll · Shift boost · Space or E canopy',
   camera: { ...CAM },
   enter(p, world) {
-    p.sportId = 'wingsuit'; level(p); p.feel = p.felt = p.chuteT = 0; p.vis.gear = 'wing'; p.stun = 0; p.roll = p.stick = p.flyTime = p.prox = p.proxT = p.callT = p.air = p.low = 0; p.pull = false; p.rockD = p.rockMin = SKIM; p.flareLeft = 1; p.landIn = 6; p.gload = 1; world.carve = 0;
+    p.sportId = 'wingsuit'; level(p); p.feel = p.felt = p.chuteT = 0; p.vis.gear = 'wing'; p.stun = 0; p.roll = p.stick = p.flyTime = p.prox = p.proxT = p.callT = p.air = p.low = 0; p.pull = p.own = false; p.rockD = p.rockMin = SKIM; p.flareLeft = 1; p.landIn = 6; p.gload = 1; world.carve = 0;
     p.mode = !p.onGround && (p.pos.y - world.terrain.height(p.pos.x, p.pos.z) > 6 || fallTime(world, p.pos.x, Math.max(p.pos.y, world.surface.height(p.pos.x, p.pos.z)) + 0.5, p.pos.z, p.vel, p.vel.y, 3) > 1.5) ? 'fly' : 'ground';
     const hs = Math.hypot(p.vel.x, p.vel.z);
     if (p.mode === 'fly' && hs > 3) {
@@ -176,7 +179,7 @@ export const wingsuit = {
       const jump = p.onGround && inp.pressed.has('jump');
       if (jump) { p.vel.addScaledVector(fwd(p.yaw, tmp), 9); p.vel.y = 4.2; p.onGround = false; p.air = 0; world.events.emit('jump', {}); }
       walkStep(p, inp, dt, world, NO_JUMP); p.vis.gear = 'wing'; p.prompt = null;
-      if (!p.onGround && p.vel.y < -2 && p.stun <= 0 && p.pos.y - world.terrain.height(p.pos.x, p.pos.z) > 6) { level(p); p.mode = 'fly'; p.flyTime = p.roll = p.stick = p.low = p.feel = p.felt = 0; p.pull = false; p.rockD = p.rockMin = SKIM; world.events.emit('exit', {}); }
+      if (!p.onGround && p.vel.y < -2 && p.stun <= 0 && p.pos.y - world.terrain.height(p.pos.x, p.pos.z) > 6) { level(p); p.mode = 'fly'; p.flyTime = p.roll = p.stick = p.low = p.feel = p.felt = 0; p.pull = p.own = false; p.rockD = p.rockMin = SKIM; world.events.emit('exit', {}); }
     }
     if (p.stun > 0) tumble(p, inp, 0, world);
   },

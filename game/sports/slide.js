@@ -8,7 +8,7 @@ import { startAir, airTricks, scoreAir } from './tricks.js';
 const PI = Math.PI, DEG = PI / 180, STEP_BACK = 1.5;
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null }, up = new THREE.Vector3();
 const LEAN = 0.62, LEAN_RATE = 6.5; // the most the body tips into a turn (36 degrees), and how briskly it gets there: a tap is a shift of weight, not a full carve
-const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, HARD = 24, BACKWARDS = 2.5; // the last: seconds skied tail first before the rider turns round again
+const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, HARD = 24, BACKWARDS = 2.5, STEEP = 1.3, ACROSS = 1.5; // seconds skied tail first before the rider turns round again; the grade on which edges still hold somebody standing; how far from the fall line they stand
 
 // What sets one pair apart from another, as factors on the handling below. Two figures are for hard snow and for deep snow. Grat and Plangge are 1 throughout.
 // turn: rate at low speed. lat: hold at high speed. edge: how briskly it goes over. grip: how soon the travel follows the tips. mu, drag: glide. push: skating and climbing.
@@ -62,7 +62,16 @@ function makeSlide(cfg) {
     return steer + (p.dodge - steer) * p.dodgeK;
   }
 
+  /** Stopped across the slope, the edges hold: nobody slides off until they push off, jump, or turn the tips downhill themselves. True while it holds. */
+  function stand(p, inp, dt, world) {
+    const grade = Math.hypot(g.sx, g.sz), fall = Math.atan2(-g.sx, -g.sz); if (grade > STEEP || inp.moveY > 0 || inp.boost || inp.jump || inp.released.has('jump')) return (p.parked = p.rolled = false);
+    if (Math.abs(inp.moveX) >= 0.1) { p.yaw -= inp.moveX * 1.9 * dt; p.across = 0; } else if (p.across && grade > 0.04) p.yaw = lerpAngle(p.yaw, fall + p.across * ACROSS, damp(7, dt));
+    if (!p.across && grade > 0.04 && Math.abs(wrap(p.yaw - fall)) < 0.75) return (p.parked = p.rolled = false);
+    p.vel.set(0, 0, 0); p.lastVy = 0; p.restT += dt; p.steer *= 1 - damp(12, dt); p.lean *= 1 - damp(6, dt); p.leanV = 0; p.force += (0.5 - p.force) * damp(8, dt); p.slip *= 1 - damp(14, dt); p.stop *= 1 - damp(9, dt); p.stopYaw = 0; p.edgeSide = p.edgeT = p.edgeSkid = 0; world.carve = 0; return true;
+  }
+
   function ride(p, inp, dt, world) {
+    if (p.parked) { groundUnder(world, p.pos.x, p.pos.z, p.pos.y + 0.6, g); world.flow.boost(false, 0, dt); if (stand(p, inp, dt, world)) return; }
     const { pos, vel } = p, S = world.surface, k = feel(world), back = p.switch ? k.back : 1;
     let v = vel.length(), dir = Math.hypot(vel.x, vel.z) > 0.2 ? Math.atan2(vel.x, vel.z) : p.yaw;
     const x0 = pos.x, z0 = pos.z;
@@ -101,6 +110,9 @@ function makeSlide(cfg) {
     if (brake) { a -= 14 * (0.4 + 0.6 * snow); if (inp.brake && cfg.drift && side && v > 9) { a += 7; world.flow.fill(9 * dt); } }
     a -= 11 * p.hemmed; if (boost) a += 6; if ((inp.moveY > 0 || steering && !brake) && v < (climbs && rise > 0.15 ? CLIMB : SKATE)) a += 4 * (k.skins ? 1 + (k.push - 1) * clamp((SLIPS - rise) / (SLIPS - HOLDS), 0, 1) : k.push); // skating
     v = Math.max(0, v + a * dt);
+    if (v > 2.5) p.rolled = true; if (p.rolled && v < 0.9 && grade <= STEEP && !(p.touch > 0) && inp.moveY <= 0 && !inp.jump && (brake || (!steering && grade > 0.04 && Math.abs(wrap(p.yaw - Math.atan2(-g.sx, -g.sz))) > 1))) { // come to rest: stay as you stand, skis across the hill
+      p.parked = true; p.restT = 0; p.yaw += p.stopYaw; p.across = Math.sign(wrap(p.yaw - Math.atan2(-g.sx, -g.sz))) || p.stopSide || 1; stand(p, inp, dt, world); return;
+    }
 
     // launch: fly the velocity we arrived with forward against the ground ahead
     const behind = (S.height(x0, z0) - S.height(x0 - dx * STEP_BACK, z0 - dz * STEP_BACK)) / STEP_BACK, lip = g.roof ? rise : behind, cb = 1 / Math.hypot(1, lip);
@@ -135,7 +147,7 @@ function makeSlide(cfg) {
   function hop(p, world) { p.vel.y += (cfg.pop[0] + (cfg.pop[1] - cfg.pop[0]) * p.charge) * feel(world).pop; p.popped = true; p.charge = 0; world.events.emit('jump', {}); }
 
   function launch(p, inp, world) {
-    p.onGround = false; p.sy = g.h; p.wasSwitch = p.switch; p.landT = 0.15; p.charge = 0; startAir(p);
+    p.onGround = false; p.parked = false; p.sy = g.h; p.wasSwitch = p.switch; p.landT = 0.15; p.charge = 0; startAir(p);
     p.flipReady = Math.abs(inp.moveY) < 0.3; p.spinReady = Math.abs(inp.moveX) < 0.3; p.edgeT = p.edgeSkid = 0; p.stop = 0;
     p.landIn = fallTime(world, p.pos.x, p.sy, p.pos.z, p.vel, p.vel.y, 12, G, 0.02);
   }
@@ -203,13 +215,13 @@ function makeSlide(cfg) {
     enter(p, world) {
       p.sportId = cfg.id; p.vis.gear = cfg.gear; p.stun = 0; p.upV ||= new THREE.Vector3(0, 1, 0); p.upV.set(0, 1, 0);
       p.steer = p.lean = p.leanV = p.charge = p.slip = p.stop = p.stopYaw = p.tuck = p.squat = p.landYaw = p.landFlip = p.wobble = p.turnAbout = 0; p.stopSide = 1; p.crouch = 0.3; p.force = 0.5;
-      p.edgeSide = p.edgeT = p.edgeSkid = p.dodge = p.dodgeK = p.hemmed = p.lookT = p.wallX = p.wallZ = p.rideT = 0; p.lastVy = p.vel.y; p.switch = p.wasSwitch = p.popped = false; p.about = p.backT = 0; p.ask = null; p.drawY = NaN;
+      p.edgeSide = p.edgeT = p.edgeSkid = p.dodge = p.dodgeK = p.hemmed = p.lookT = p.wallX = p.wallZ = p.rideT = 0; p.lastVy = p.vel.y; p.switch = p.wasSwitch = p.popped = p.parked = p.rolled = false; p.across = 0; p.about = p.backT = 0; p.ask = null; p.drawY = NaN;
       startAir(p); p.landT = 0; p.landIn = 0; p.flipReady = p.spinReady = false; world.carve = 0;
       if (Math.hypot(p.vel.x, p.vel.z) > 1) p.yaw = Math.atan2(p.vel.x, p.vel.z);
     },
     update(p, inp, dt, world) {
       resetVis(p, dt);
-      if (p.stun > 0) { world.carve = 0; if (tumble(p, inp, dt, world)) return; }
+      if (p.stun > 0) { world.carve = 0; p.rolled = p.parked = false; if (tumble(p, inp, dt, world)) return; }
       if (p.pos.y !== p.drawY) { // someone else moved us: pick up the smooth surface again
         groundUnder(world, p.pos.x, p.pos.z, p.pos.y + 0.6, g); const c = p.pos.y - g.d; if (p.onGround && c > 0.6) { p.onGround = false; startAir(p); p.landT = 0; }
         p.sy = g.roof ? p.pos.y : g.h + Math.max(0, c); normalOf(g, p.normal); p.lastVy = p.vel.y;
