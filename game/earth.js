@@ -13,7 +13,7 @@ import landing from './earth/landing.js';
 
 const LAYERS = [pistes, run, landing];
 const WIDE = 8, STEP = 6, BASE = 2000; // strips at least this wide to a side are worked out on a 4 m grid; metres between samples of their centre lines; heights are summed from here, to keep their centimetres
-const KEEP = 4.5, EASE = 11, OUT = 8; // ground this close to a house, a rail or the river stays, and is free again after so many metres more; how far outside a shape its edge is still known
+const KEEP = 4.5, EASE = 11, OUT = 8, DEEP = 44, DIVE = 22; // ground this close to a house, a rail or the river stays, and is free again after so many metres more; how far outside a shape its edge is still known; how far down the back of a drift is followed, and how deep both its ends go under
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const sampler = (h, n, cell) => (x, z) => { const top = n - 1.001, u = clamp(x / cell - 0.5, 0, top), v = clamp(z / cell - 0.5, 0, top), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * n + i; return (h[o] * (1 - a) + h[o + 1] * a) * (1 - b) + (h[o + n] * (1 - a) + h[o + n + 1] * a) * b; };
@@ -23,6 +23,8 @@ const at = (v, i, n) => (v == null ? null : typeof v === 'number' ? v : v[Math.m
 
 const per = (v, own) => { const i = own | 0, a = at(v, i), f = own - i; return typeof v === 'number' || f < 1e-6 ? a : a + (at(v, i + 1) - a) * f; };
 
+/** The widest its shoulders may grow. */
+const shoulders = (s) => (s.steep ? 46 : 24);
 /** What a strip does to the ground, sample by sample: the height of its middle, and how much it falls along and across. */
 function design(s, step, ground) {
   const t = trace(s.line, s.round, step), { n } = t, half = new Float32Array(n), level = s.level ?? 1, most = Math.min(s.cut ?? 3, s.fill ?? 3); let mid = new Float64Array(n), tilt = new Float64Array(n);
@@ -33,8 +35,8 @@ function design(s, step, ground) {
   if (!s.y) mid = soften(mid, (s.smooth ?? 14) / t.gap); tilt = soften(tilt, (s.smooth ?? 14) / t.gap); if (s.bank != null) for (let k = 0; k < n; k++) tilt[k] = per(s.bank, t.own[k]);
   if (s.lift != null) for (let k = 0; k < n; k++) mid[k] += per(s.lift, t.own[k]);
   const fall = new Float32Array(n); for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1); fall[k] = (mid[b] - mid[a]) / ((b - a) * t.gap); }
-  // the shoulder on either side grows with what there is to blend away at that edge, so that a bank never gets steeper than about 1 in 2
-  let left = new Float64Array(n), right = new Float64Array(n); const least = s.shoulder ?? 10; for (let k = 0; k < n; k++) for (const [f, out] of [[-1, left], [1, right]]) { const w = half[k] * f; out[k] = clamp(3.6 * Math.abs(mid[k] + tilt[k] * w - ground(t.x[k] - t.tz[k] * w, t.z[k] + t.tx[k] * w)), least, Math.max(least, 24)); }
+  // the shoulder on either side grows with what there is to blend away at that edge, so that a bank never gets steeper than about 1 in 2, or than `steep` where a wall is wanted
+  let left = new Float64Array(n), right = new Float64Array(n); const least = s.shoulder ?? 10, run = s.steep ? 1.5 / s.steep : 3.6, widest = Math.max(least, shoulders(s)); for (let k = 0; k < n; k++) for (const [f, out] of [[-1, left], [1, right]]) { const w = half[k] * f; out[k] = clamp(run * Math.abs(mid[k] + tilt[k] * w - ground(t.x[k] - t.tz[k] * w, t.z[k] + t.tx[k] * w)), least, widest); }
   left = soften(left, 8 / t.gap); right = soften(right, 8 / t.gap);
   return { ...t, s, half, mid, tilt, fall, left, right };
 }
@@ -130,13 +132,14 @@ function* shaping(data, layers) {
   let kept = null;
   const open = new Float32Array(m * m), groom = { n: m, cell: big, edge: new Float32Array(m * m), side: new Float32Array(m * m), run: new Uint8Array(m * m), out: OUT }; // `open`: metres inside the ground that is cleared of trees, plus OUT; `edge` the same for the nearest piste
   const clear = (x, z, r, test) => { for (let j = Math.max(0, Math.ceil((z - r) / big - 0.5)); j <= Math.min(m - 1, (z + r) / big - 0.5); j++) for (let i = Math.max(0, Math.ceil((x - r) / big - 0.5)); i <= Math.min(m - 1, (x + r) / big - 0.5); i++) { const e = test((i + 0.5) * big - x, (j + 0.5) * big - z) + OUT, o = j * m + i; if (e > open[o]) open[o] = e; } };
+  const rows = []; // trees to be set along a line, once those in the way are gone
   const guard = (s) => (s.over === 'all' ? null : s.over === 'water' ? kept.built : kept.all), stay = (k, x, z) => (k ? 1 - between(k, m, x, z) : 1);
 
   for (const layer of layers) {
     const list = (typeof layer === 'function' ? layer({ ground, features: data.features, size, tracks: data.tracks }) : layer) || []; if (!list.length) continue; kept ||= new Standing(data, m, big);
-    const strips = list.filter((s) => !FORMS[s.kind]).map((s) => { const thin = s.fine ?? Math.min(...[s.half].flat()) < WIDE; return Object.assign(design(s, thin ? 2 : STEP, ground), { thin, reach: Math.max(s.shoulder ?? 10, 24) + 2 * big }); });
+    const strips = list.filter((s) => s.kind === 'strip').map((s) => { const thin = s.fine ?? Math.min(...[s.half].flat()) < WIDE; return Object.assign(design(s, thin ? 2 : STEP, ground), { thin, reach: Math.max(s.shoulder ?? 10, shoulders(s)) + 2 * big }); });
     for (const d of strips) for (let k = 0; k < d.n; k += 4) kept.mark(d.x[k], d.z[k], d.half[k] + d.reach + 24);
-    for (const s of list) if (FORMS[s.kind]) if (s.line) { const t = trace(s.line, 0, 20); for (let k = 0; k < t.n; k++) kept.mark(t.x[k], t.z[k], 60); } else kept.mark(...s.at, s.length + s.width + 20);
+    for (const s of list) if (s.kind !== 'strip' && s.kind !== 'trees') if (s.line) { const t = trace(s.line, 0, 20); for (let k = 0; k < t.n; k++) kept.mark(t.x[k], t.z[k], 60); } else kept.mark(...s.at, s.length + s.width + 20);
     kept.settle(); rest(); yield; t0 = performance.now();
     for (const thin of [false, true]) {
       const some = strips.filter((d) => d.thin === thin); if (!some.length) continue; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -144,7 +147,7 @@ function* shaping(data, layers) {
       const own = (d) => [d.s.cut ?? 3, d.s.fill ?? 3], first = own(some[0]), patch = new Patch(thin ? cell : big, thin ? n : m, x0, z0, x1, z1, some.every((d) => own(d).join() === first.join()) && first); for (const d of some) patch.lay(d, guard(d.s), thin ? null : open, !thin && d.s.run != null ? groom : null); rest(); yield; t0 = performance.now(); patch.settle(H, n, cell);
       if (thin) for (const d of some) { const c = d.s.clear ?? 2; if (c !== false) for (let k = 0; k < d.n; k++) clear(d.x[k], d.z[k], d.half[k] + c + OUT, (dx, dz) => d.half[k] + c - Math.sqrt(dx * dx + dz * dz)); }
     }
-    for (const s of list) if (FORMS[s.kind]) (s.line ? trough : feature)(s);
+    for (const s of list) if (s.kind === 'trees') rows.push(s); else if (s.kind === 'drift') drift(s); else if (s.kind !== 'strip') (s.line ? trough : feature)(s);
     rest(); yield; t0 = performance.now();
   }
 
@@ -164,6 +167,19 @@ function* shaping(data, layers) {
       if (c !== false) clear(t.x[q], t.z[q], w + c + OUT, (dx, dz) => w + c - Math.hypot(dx, dz)); }
     for (const [o, [d, q, u]] of best) { const w = half[q], m = ease((w - d) / (w * (1 - flat))) * ease(Math.min(q, t.n - 1 - q) * t.gap / ends) * stay(k, (o % n + 0.5) * cell, (Math.floor(o / n) + 0.5) * cell), y = low[q] + (low[Math.min(t.n - 1, q + 1)] - low[q]) / t.gap * u; if (y < H[o] || s.y) H[o] += (y - H[o]) * m; }
   }
+  /** Snow the wind has piled up beside a line: hollow on the side of the line and steepest under its crest, then falling by `back` per metre behind until it meets the hill. It only ever adds, up to `height` over the ground in the middle of the line. */
+  function drift(s) {
+    const t = trace(s.line, s.round ?? 12, 3), k = guard(s), { foot, crest = 3, back = 0.6, ends = 36 } = s, side = foot < 0 ? -1 : 1, f = Math.abs(foot), face = s.face ?? 1.6 * Math.max(...[s.height].flat()), R = f + face + crest + DEEP / back, base = soften(Float64Array.from(t.x, (x, i) => ground(x, t.z[i])), 6 / t.gap);
+    const tall = Array.from(t.own, (own, q) => { const e = Math.min(1, (Math.min(q, t.n - 1 - q) * t.gap) / ends); return per(s.height, own) * e - DIVE * (1 - e); });
+    const i0 = clamp(Math.floor((Math.min(...t.x) - R) / cell), 0, n - 1), j0 = clamp(Math.floor((Math.min(...t.z) - R) / cell), 0, n - 1), w = clamp(Math.ceil((Math.max(...t.x) + R) / cell), 0, n) - i0, h = clamp(Math.ceil((Math.max(...t.z) + R) / cell), 0, n) - j0, near = new Float32Array(w * h).fill(R * R), own = new Int16Array(w * h).fill(-1);
+    for (let q = 0; q < t.n; q++) { const X = t.x[q], Z = t.z[q], tx = t.tx[q], tz = t.tz[q], ja = Math.max(0, Math.ceil((Z - R) / cell - 0.5) - j0), jb = Math.min(h - 1, Math.floor((Z + R) / cell - 0.5) - j0);
+      for (let j = ja; j <= jb; j++) { // of every row only the cells abreast of this sample
+        const dz = (j + j0 + 0.5) * cell - Z, m = Math.abs(tx) < 0.02 ? 0 : (-dz * tz) / tx, r = Math.abs(tx) < 0.02 ? R : Math.min(R, (t.gap * 1.5) / Math.abs(tx)), ia = Math.max(0, Math.ceil((X + Math.max(-R, m - r)) / cell - 0.5) - i0), ib = Math.min(w - 1, Math.floor((X + Math.min(R, m + r)) / cell - 0.5) - i0);
+        for (let i = ia, o = j * w + ia, dx = (ia + i0 + 0.5) * cell - X; i <= ib; i++, o++, dx += cell) { const d = dx * dx + dz * dz; if (d < near[o]) { near[o] = d; own[o] = q; } } } }
+    for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) { const q = own[o]; if (q < 0) continue; const X = (i + i0 + 0.5) * cell, Z = (j + j0 + 0.5) * cell, dx = X - t.x[q], dz = Z - t.z[q], u = (dz * t.tx[q] - dx * t.tz[q]) * side - f; if (u <= 0) continue;
+      const on = q + clamp((dx * t.tx[q] + dz * t.tz[q]) / t.gap, -1, 1), a = clamp(on | 0, 0, t.n - 2), e = clamp(on - a, 0, 1), low = base[a] + (base[a + 1] - base[a]) * e, top = tall[a] + (tall[a + 1] - tall[a]) * e;
+      const y = low + (u < face ? top * (u / face) ** 1.5 : top - Math.max(0, u - face - crest) * back), c = (j + j0) * n + i + i0; if (y > H[c]) H[c] += (y - H[c]) * stay(k, X, Z); }
+  }
 
   const earth = (data.earth = {
     groom, ms: ms + performance.now() - t0,
@@ -171,8 +187,15 @@ function* shaping(data, layers) {
     /** Metres inside the nearest piste, down to -8 outside it. */
     groomed: (x, z) => between(groom.edge, m, x, z) - OUT,
     /** Height 0 marks a tree as gone for everyone who reads the records. */
-    fell(trees) { const { records: rec, counts } = trees, k = size / 65535; let total = 0, gone = 0; for (const c of counts) total += c; for (let i = 0, o = 0; i < total; i++, o += 6) { const x = rec.getUint16(o, true) * k, z = rec.getUint16(o + 2, true) * k; if (open[(z / big | 0) * m + (x / big | 0)] > OUT - 4 && earth.cleared(x, z) && rec.getUint8(o + 4)) { rec.setUint8(o + 4, 0); gone++; } } return gone; },
+    fell(trees) { const { records: rec, counts } = trees, k = size / 65535; let total = 0, gone = 0; for (const c of counts) total += c; for (let i = 0, o = 0; i < total; i++, o += 6) { const x = rec.getUint16(o, true) * k, z = rec.getUint16(o + 2, true) * k; if (open[(z / big | 0) * m + (x / big | 0)] > OUT - 4 && earth.cleared(x, z) && rec.getUint8(o + 4)) { rec.setUint8(o + 4, 0); gone++; } } plant(trees); return gone; },
   });
+  /** Sets trees along the rows. The table of trees is sorted by chunk and has no room to grow, so each is one that had to make way within the same chunk. */
+  function plant({ records: rec, counts, chunks }) {
+    const k = size / 65535, wide = size / chunks, spare = new Map(), from = new Uint32Array(counts.length + 1); if (!rows.length) return; for (let c = 0; c < counts.length; c++) from[c + 1] = from[c] + counts[c];
+    const next = (c) => { if (!spare.has(c)) spare.set(c, from[c]); for (let i = spare.get(c); i < from[c + 1]; i++) if (!rec.getUint8(i * 6 + 4)) { spare.set(c, i + 1); return i * 6; } spare.set(c, from[c + 1]); return -1; };
+    for (const s of rows) { const t = trace(s.line, s.round ?? 12, s.gap); for (let q = 0; q < t.n; q++) for (const off of s.off) { const a = Math.sin((q + 1) * 12.9898 + off * 78.233) * 43758.5453, r = a - Math.floor(a), b = r * 7.13 % 1, w = off + Math.sign(off) * b * 3, x = t.x[q] - t.tz[q] * w + t.tx[q] * (r - 0.5) * s.gap, z = t.z[q] + t.tx[q] * w + t.tz[q] * (r - 0.5) * s.gap, o = next((z / wide | 0) * chunks + (x / wide | 0)); if (o < 0) continue;
+      rec.setUint16(o, Math.round(x / k), true); rec.setUint16(o + 2, Math.round(z / k), true); rec.setUint8(o + 4, Math.round(4 * (s.tall[0] + (s.tall[1] - s.tall[0]) * r))); rec.setUint8(o + 5, 0); } }
+  }
   if (data.trees) earth.fell(data.trees);
   return earth;
 }

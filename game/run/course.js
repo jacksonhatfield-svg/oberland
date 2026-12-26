@@ -8,7 +8,8 @@ export const LAND = { x: 4430, z: 2425, r: 90 }, RIM = { x: 4006, z: 3967 };
 export const LINE = [
   [1420, 3822, 12], [1500, 3828, 24], [1560, 3838, 25], [1620, 3846, 25], [1700, 3850, 26], [1780, 3850, 27], [1850, 3845, 29], [1900, 3836, 32], [1950, 3828, 31], [2020, 3823, 31], [2100, 3823, 29], [2200, 3827, 28], [2300, 3830, 31], [2350, 3836, 30],
   [2395, 3860, 32], [2436, 3898, 30], [2494, 3953, 31], [2560, 4008, 30], [2618, 4053, 28], [2681, 4103, 28], [2741, 4156, 29], [2802, 4208, 28], [2865, 4257, 30], [2930, 4289, 30], [3000, 4305, 28],
-  [3100, 4313, 28], [3200, 4318, 28], [3300, 4316, 29], [3400, 4308, 31], [3470, 4292, 30], [3520, 4262, 28], [3548, 4210, 27], [3560, 4150, 27], [3580, 4092, 28], [3612, 4045, 28], [3660, 4014, 28], [3720, 4000, 28], [3790, 3996, 30], [3850, 3990, 32], [3920, 3980, 35], [3980, 3969, 40], [4060, 3955, 42],
+  [3100, 4313, 28], [3200, 4318, 28], [3300, 4316, 29], [3400, 4308, 31], [3456, 4290, 30], [3498, 4256, 28], [3532, 4208, 27], [3558, 4154, 26],
+  [3578, 4108, 25], [3597, 4078, 22], [3624, 4050, 20], [3656, 4033, 19], [3688, 4032, 19], [3722, 4041, 19], [3756, 4047, 20], [3786, 4041, 25], [3814, 4028, 40], [3846, 4016, 45], [3880, 4004, 45], [3914, 3993, 45], [3946, 3982, 45], [3986, 3969, 45], [4060, 3951, 45],
 ];
 
 /** On the line, seconds of fall ahead before the wingsuit is offered: its jumps have 2 to 5, the wall has 9. Elsewhere 2.2 are enough. */
@@ -23,8 +24,8 @@ export const BEATS = [
   { id: 'shoulder', s: 1670, title: 'Maulerhubel' }, { id: 'bank', s: 2240, title: 'The banked turn' }, { id: 'notch', s: 2440, title: 'The notch' }, { id: 'lane', s: 2680, title: 'The lane' }, { id: 'exit', s: 2925, title: 'Off the wall' },
   { id: 'buechenbach', z: 3420, title: 'Buechenbach' }, { id: 'staubbach', z: 2640, title: 'Staubbach' },
 ];
-/** The hour by the way behind the rider: from the first sun on the summits to a lit valley floor. The way through the air counts as metres too. */
-const HOURS = [[0, 7.75], [890, 8.5], [2440, 9.5], [2980, 9.75], [4600, 10.25]];
+/** The hour by the way behind the rider: from the first sun on the summits to a lit valley floor. The far wall gets its first sun after ten and is all lit by half past eleven, so most of the morning passes in the notch, where only sky and snow can be seen. The way through the air counts as metres too. */
+const HOURS = [[0, 7.75], [890, 8.5], [2360, 10.2], [2700, 11], [2900, 11.35], [4600, 11.5]];
 export const DAY = { from: 7.5, to: 18.5, play: 11.25 }; // when the clock runs, evening is followed by the next morning; `play` is where riding without the run begins
 export function hourAt(way) { let i = 1; while (i < HOURS.length - 1 && HOURS[i][0] < way) i++; const [a, h] = HOURS[i - 1], [b, k] = HOURS[i]; return h + (k - h) * Math.max(0, Math.min(1, (way - a) / (b - a))); }
 
