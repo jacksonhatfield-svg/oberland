@@ -26,7 +26,7 @@ export class Ui {
     for (const s of Object.values(this.screens)) { s.root.hidden = true; this.root.append(s.root); }
     this.root.append(photoTips()); this.message = el('div', 'screen message paper'); this.message.setAttribute('role', 'alertdialog'); this.message.hidden = true; this.root.append(this.message);
     game.events.on('line', (r) => setTimeout(() => { if (r.id === 'descent' && this.hud.ofRun.ends) return; game.pause(); this.screens.result.set(r); this.open('result'); })); // after the physics step that finished it
-    game.events.on('run', (r) => { if (this.greet && (r.what === 'finish' || r.what === 'abort')) this._greet(); });
+    game.events.on('run', (r) => { if (r.what === 'start') this.hud.switchT = 0; if (this.greet && (r.what === 'finish' || r.what === 'abort')) this._greet(); });
     this.off = []; const on = (t, ev, fn) => { t.addEventListener(ev, fn); this.off.push(() => t.removeEventListener(ev, fn)); };
     on(window, 'resize', () => this.layout()); on(window, 'keydown', (e) => this._key(e));
     this.layout(); Promise.all(FONTS.map((f) => document.fonts.load(f))).then(() => { for (const s of Object.values(this.screens)) if (s.sheet) { s.sheet.lettering = null; s.sheet.invalidate(); } });

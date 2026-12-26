@@ -21,7 +21,7 @@ export function initWorld(world, data) {
   world.collision = new Collision(data, world.terrain, world.buildings);
   world.flow = new Flow(world.events);
   world.rewind = new Rewind(world);
-  world.events.on('spawn', () => { world.rewind.clear(); world.flow.reset(); }); // a new run: its past and its combo start here
+  world.events.on('spawn', () => { world.rewind.clear(); world.flow.reset(); world.flow.sport = null; }); // a new run: its past and its combo start here, and being put somewhere on other gear links nothing
 }
 
 /** Called after every fixed physics step, for any sport. */
