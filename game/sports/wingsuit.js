@@ -125,9 +125,9 @@ function fly(p, inp, dt, world) {
   const v = p.vis; v.pose = 'wing'; v.anchor = 'hips'; v.gear = 'wing'; v.anim = null; p.params.spread = open * (1 - 0.3 * dive);
   v.edge = p.roll / ROLL; v.load = clamp(p.gload / 2, 0, 1.5); v.airTime = p.flyTime; v.predictedAir = p.flyTime + p.landIn; v.tuck = dive; v.brake = flare; v.boost = boost ? 1 : 0; v.prox = Math.max(p.prox, clamp(p.feel, 0, 1));
   v.trick = busy ? clamp((1 - f) / (Math.abs(p.trick) === 2 ? 0.5 : 0.84), 0, 1) : 0; v.kind = p.trick; v.wob = p.wob;
-  // what the camera and the hands feel: the buffeting grows with speed, with load and with rock close by, and the lens comes in lower and wider
+  // what the camera and the hands feel: a light buffeting from speed and from rock close by, never from pulling up, and the lens comes in lower and wider
   const fast = clamp((V - 40) / 32, 0, 1); p.buffT = (p.buffT || 0) - dt;
-  if (p.buffT <= 0) { p.buffT = 0.09; const power = 0.05 * fast + 0.15 * p.feel * p.feel + 0.09 * clamp(p.gload - 1.7, 0, 2); if (power > 0.02) world.events.emit('buffet', { power }); }
+  if (p.buffT <= 0) { p.buffT = 0.09; const power = 0.03 * fast + 0.1 * p.feel * p.feel; if (power > 0.02) world.events.emit('buffet', { power }); }
   const cam = wingsuit.camera, over = busy ? 1 : 0; cam.dist = CAM.dist - 1.6 * p.feel - 0.9 * fast + 0.8 * over; cam.height = CAM.height - 0.22 * p.feel + 0.1 * p.feel * Math.sin(p.flyTime * 5.3); cam.fov = CAM.fov + 6 * p.feel + 3 * fast + 2 * over;
 }
 
