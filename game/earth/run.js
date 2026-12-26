@@ -11,8 +11,6 @@ export default function shapes() {
     { kind: 'strip', line: [[1436, 3823], ...between(1500, 1850), [1888, 3838]], half: [12, 16, 17, 17, 17, 17, 17, 14], level: 1, bank: [0, -0.04, -0.06, -0.06, -0.06, -0.06, -0.04, 0], cut: 6, fill: 6, smooth: 14, ends: 16, shoulder: 14 },
     { kind: 'gully', line: [[1430, 3823], ...between(1500, 1850), [1888, 3838]], width: 38, height: 2.6, smooth: 14, ends: 14 },
     { kind: 'kicker', at: [1668, 3848.5], yaw: 1.54, length: 15, width: 34, height: 2, curve: 1.5 },
-    // whoever leaves it here all the same comes down on a drift, not on the flat under it
-    { kind: 'strip', line: [[1468, 3768], [1492, 3728], [1530, 3680], [1580, 3630]], half: 30, level: 0.5, cut: 9, fill: 12, smooth: 50, ends: 24, shoulder: 16 },
     // the step: below the two cliffs the snow has drifted into an apron
     { kind: 'strip', line: [[1985, 3825], [2020, 3823], [2100, 3823], [2200, 3827]], half: 24, level: 0.8, cut: 9, fill: 12, smooth: 55, ends: 20, shoulder: 16 },
     // the cornice, and the slope it drops on to
@@ -28,6 +26,6 @@ export default function shapes() {
     // two more where the hill rolls over by itself: at the end of the larches, and off the Maulerhubel on to the piste
     { kind: 'kicker', at: [2822, 4223.5], yaw: 0.89, length: 20, width: 26, height: 2.6, curve: 1.4 }, { kind: 'kicker', at: [3036, 4307.5], yaw: 1.5, length: 18, width: 30, height: 2.2, curve: 1.4 },
     ...[[3150, 4316], [3270, 4317], [3375, 4310]].map((at) => ({ kind: 'roller', at, yaw: 1.57, length: 34, width: 36, height: 1.3, side: 8 })),
-    { kind: 'kicker', at: [3984, 3969], yaw: 1.74, length: 30, width: 26, height: 6.5, curve: 2, drop: 6 },
+    { kind: 'kicker', at: [3984, 3969], yaw: 1.74, length: 30, width: 26, height: 6, curve: 2, drop: 8 },
   ];
 }
