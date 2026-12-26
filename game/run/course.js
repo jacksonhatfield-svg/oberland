@@ -24,8 +24,8 @@ export const BEATS = [
   { id: 'shoulder', s: 1670, title: 'Maulerhubel' }, { id: 'bank', s: 2240, title: 'The banked turn' }, { id: 'notch', s: 2440, title: 'The notch' }, { id: 'lane', s: 2680, title: 'The lane' }, { id: 'exit', s: 2925, title: 'Off the wall' },
   { id: 'buechenbach', z: 3420, title: 'Buechenbach' }, { id: 'staubbach', z: 2640, title: 'Staubbach' },
 ];
-/** The hour by the way behind the rider: from the first sun on the summits to a lit valley floor. The far wall gets its first sun after ten and is all lit by half past eleven, so most of the morning passes in the notch, where only sky and snow can be seen. The way through the air counts as metres too. */
-const HOURS = [[0, 7.75], [890, 8.5], [2360, 10.2], [2700, 11], [2900, 11.35], [4600, 11.5]];
+/** The hour by the way behind the rider: from the first sun on the summits to a lit valley floor. The valley floor below the rim is all in the sun from eleven, and Staubbach's wall is at its best until then, so most of the morning passes in the notch, where little but sky and snow can be seen. The way through the air counts as metres too. */
+const HOURS = [[0, 7.75], [890, 8.5], [2360, 10.2], [2700, 11], [2900, 11.25], [4600, 11.3]];
 export const DAY = { from: 7.5, to: 18.5, play: 11.25 }; // when the clock runs, evening is followed by the next morning; `play` is where riding without the run begins
 export function hourAt(way) { let i = 1; while (i < HOURS.length - 1 && HOURS[i][0] < way) i++; const [a, h] = HOURS[i - 1], [b, k] = HOURS[i]; return h + (k - h) * Math.max(0, Math.min(1, (way - a) / (b - a))); }
 
