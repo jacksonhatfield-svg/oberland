@@ -180,7 +180,7 @@ async function run(host, params, game, data, need) {
   const command = (name, down) => {
     if (name === 'cancel') { player.charge = 0; rHeld = -1; timeDir = 0; return; }
     if (name === 'padLost') return game.pause();
-    if (name === 'reset') { if (down && game.state === 'playing') rHeld = 0; else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
+    if (name === 'reset') { if (down && game.state === 'playing') { if (!hud.hud.ofRun.again()) rHeld = 0; } else if (!down && rHeld >= 0) { rHeld = -1; goBack(); } return; }
     if (name === 'timeFwd' || name === 'timeBack') { timeDir = down ? (name === 'timeFwd' ? 1 : -1) : 0; timeWait = 0; return; }
     if (name === 'viewFirst' || name === 'viewSecond') { if (game.state === 'playing' && !village.viewKey(name === 'viewFirst', down)) pov.key(name === 'viewFirst' ? 'first' : 'second', down); return; }
     if (!down || game.state === 'loading' || game.state === 'intro' || (game.state === 'photo' && photoScreen.takes(name))) return;
