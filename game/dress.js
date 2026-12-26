@@ -34,7 +34,7 @@ function material(src, dyes, tiles, extra, hair) {
       normal = normalize( normal + tbn[ 0 ] * w.x + tbn[ 1 ] * w.y ); diffuseColor.rgb *= 1.0 + w.z; }
       float rim = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); diffuseColor.rgb *= 1.0 + ( 1.0 - skin ) * 0.45 * roughnessFactor * rim * rim * rim; // loose fibres catch the light at the edge`,
     // light goes a little way through skin: the edge of the shade is warm
-    fragmentEmissive: `${extra.fragmentEmissive} totalEmissiveRadiance += diffuseColor.rgb * uWarmCol * skin * vec3( 0.55, 0.36, 0.2 ); if ( skin > 0.9 ) { float nl = dot( normalize( vWNrm ), uLightDir ); totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.36, 0.2 ) * uLightCol * lmSun * 0.07 * smoothstep( -0.45, 0.05, nl ) * smoothstep( 0.5, 0.05, nl ); }` });
+    fragmentEmissive: `${extra.fragmentEmissive} totalEmissiveRadiance += diffuseColor.rgb * uWarmCol * skin * vec3( 1.5, 0.95, 0.55 ); if ( skin > 0.9 ) { float nl = dot( normalize( vWNrm ), uLightDir ); totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.36, 0.2 ) * uLightCol * lmSun * 0.07 * smoothstep( -0.45, 0.05, nl ) * smoothstep( 0.5, 0.05, nl ); }` });
 }
 
 export class Dress {
