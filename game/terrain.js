@@ -555,9 +555,9 @@ const TERRAIN_FRAG = /* glsl */ `
   }
   tSnow = snow; tLeaf = 0.0;
 #ifndef FAR_TERRAIN
-  { // the edges of the run, sprayed on the snow in blue: 1.3 m broad, and never thinner than a pixel and a half, so that they still lead the eye from far away and from the air
-    float e = texture2D(tGroom, uv).b; if (e > -7.0) { float half_ = max(0.65, pix * 0.8), mist = 0.10 + 0.22 * (1.0 - smoothstep(10.0, 90.0, dist)), a = 1.0 - smoothstep(half_ - mist, half_ + mist, abs(e - 1.4));
-      a *= (0.80 + 0.35 * worn) * min(1.0, 0.55 + 0.45 * (0.65 / half_)); col = mix(col, vec3(0.010, 0.085, 0.50) * (0.8 + 0.5 * nB.r), clamp(a, 0.0, 0.94) * snow); tSnow *= 1.0 - 0.8 * a; }
+  { // the edges of the run, sprayed on the snow in blue: 2.2 m broad, and never thinner than two pixels, so that they still lead the eye from far away and from the air
+    float e = texture2D(tGroom, uv).b; if (e > -7.0) { float half_ = max(1.1, pix * 1.1), mist = 0.10 + 0.22 * (1.0 - smoothstep(10.0, 90.0, dist)), a = 1.0 - smoothstep(half_ - mist, half_ + mist, abs(e - 1.8));
+      a *= (0.80 + 0.35 * worn) * min(1.0, 0.6 + 0.4 * (1.1 / half_)); col = mix(col, vec3(0.0, 0.045, 0.62) * (0.8 + 0.5 * nB.r), clamp(a, 0.0, 0.97) * snow); tSnow *= 1.0 - a; tRough = mix(tRough, 0.95, a); }
   }
   tLeaf = green * (1.0 - snow) * (1.0 - rock) * (1.0 - road) * (1.0 - wet) * (1.0 - forest0);
 #endif

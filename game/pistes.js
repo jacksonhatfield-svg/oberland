@@ -11,7 +11,7 @@ import { Course, LIP } from './run/course.js';
 export const COLOURS = ['#1f5fae', '#cf1f26', '#17181a']; // blue, red, black
 const TINT = COLOURS.map((c) => new THREE.Color(c)), ORANGE = '#f26a1b', NET = new THREE.Color(0xe8481c), WARN = new THREE.Color(0xf6c400), RACE = new THREE.Color('#0d3fc4');
 const RANGE = 460, SPACING = 28, DISC = 170, MOVED = 12, SHEET = 2048, ROW = 80; // metres seen, between poles and between discs, and before the lists are filled again; pixels
-const PAIRS = 30, BEND = 210, TURN = 3; // metres from one pair of poles of the run to the next; a bend tighter than this has boards and nets on its outside; the number of rows an arrow board of a bend takes on the sheet
+const PAIRS = 24, BEND = 210, TURN = 3; // metres from one pair of poles of the run to the next; a bend tighter than this has boards and nets on its outside; the number of rows an arrow board of a bend takes on the sheet
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 function pole(right) {
@@ -81,7 +81,7 @@ export class Pistes {
   /** The run: both its edges, and on the outside of its bends what stops you and what tells you in time. */
   _race(earth, H) {
     const c = new Course(), on = (s, side, out) => { const q = c.point(s), w = side * (q.half + out); return [q.x - Math.cos(q.yaw) * w, q.z + Math.sin(q.yaw) * w, q]; }, bend = (s) => { const d = c.point(s + 14).yaw - c.point(s - 14).yaw; return Math.atan2(Math.sin(d), Math.cos(d)) / 28; };
-    for (let s = 4; s < LIP - 4; s += PAIRS) for (const side of [1, -1]) { const [x, z] = on(s, side, 0.5); this.poles.push({ x, y: H(x, z), z, tint: RACE, right: side > 0, lean: 0, big: 1.35 }); }
+    for (let s = 4; s < LIP - 4; s += PAIRS) for (const side of [1, -1]) { const [x, z] = on(s, side, 0.5); this.poles.push({ x, y: H(x, z), z, tint: RACE, right: side > 0, lean: 0, big: 1.6 }); }
     const net = (s, side, out) => { const [x, z] = on(s, side, out); return [x, H(x, z), z]; }, stop = new Map();
     for (let s = 30; s < LIP - 60; s += 6) for (const side of [1, -1]) { // round the outside of a bend, and wherever a fall would not stop beside the run
       const k = Math.max(...[-24, 0, 24].map((d) => bend(s + d) * side)), [a, b, d] = [2, 16, 35].map((o) => on(s, side, o)), y = H(a[0], a[1]), drop = y - H(b[0], b[1]) > 7 && y - H(d[0], d[1]) > 14; if (k > 1 / BEND || drop) stop.set(`${s} ${side}`, [s, side]);
@@ -111,7 +111,7 @@ export class Pistes {
     const line = this.terrain.snowLine; if (this.at.distanceToSquared(eye) < MOVED * MOVED && line === this.line) return; this.at.copy(eye); this.line = line; let a = 0, b = 0, c = 0, d = 0, e = 0;
     const off = (p) => { const x = p.x - eye.x, y = p.y - eye.y, z = p.z - eye.z, r = x * x + y * y + z * z; return r > RANGE * RANGE || p.y + 160 < line ? 0 : Math.sqrt(r) || 1; }, put = (mesh, i, x, y, z, w, h) => mesh.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(w, h, w)));
     for (const p of this.poles) { const r = off(p); if (!r) continue; const mesh = p.right ? this.right : this.left, i = p.right ? a : b; if (i >= mesh.instanceMatrix.count) continue; if (p.right) a++; else b++;
-      if (p.cross) _q.setFromEuler(_e.set(0, p.yaw, p.cross, 'YXZ')); else _q.setFromEuler(_e.set(p.lean, 0, p.lean * 0.7)); const grow = Math.min(1, (RANGE - r) / 60); put(mesh, i, p.x - (p.cross ? Math.cos(p.yaw) * -p.cross * 1.1 : 0), p.y, p.z + (p.cross ? Math.sin(p.yaw) * -p.cross * 1.1 : 0), Math.max(p.big ? 2 : 1, r / (p.big ? 55 : 75)), grow * (p.big || 1)); p.tint.toArray(mesh.geometry.attributes.aTint.array, i * 3); }
+      if (p.cross) _q.setFromEuler(_e.set(0, p.yaw, p.cross, 'YXZ')); else _q.setFromEuler(_e.set(p.lean, 0, p.lean * 0.7)); const grow = Math.min(1, (RANGE - r) / 60); put(mesh, i, p.x - (p.cross ? Math.cos(p.yaw) * -p.cross * 1.1 : 0), p.y, p.z + (p.cross ? Math.sin(p.yaw) * -p.cross * 1.1 : 0), Math.max(p.big ? 2.6 : 1, r / (p.big ? 45 : 75)), grow * (p.big || 1)); p.tint.toArray(mesh.geometry.attributes.aTint.array, i * 3); }
     for (const s of this.signs) { const r = off(s); if (!r) continue; _q.setFromAxisAngle(_s.set(0, 1, 0), s.yaw); const cos = Math.cos(s.yaw), sin = Math.sin(s.yaw);
       for (const q of s.apart ? [-1, 1] : [0]) if (c < 160) put(this.posts, c++, s.x + cos * s.apart * q - sin * 0.05, s.y, s.z - sin * s.apart * q - cos * 0.05, Math.max(1, r / 110), s.tall);
       for (const f of s.faces) if (d < 200) { this.faces.setMatrixAt(d, _m.compose(_p.set(s.x, s.y + f.y, s.z), _q, _s.set(f.w, f.h, 1))); this.faces.geometry.attributes.aSheet.array.set(f.disc != null ? this.print.disc(f.disc) : f.bend ? this.print.bend(f.bend) : this.print.board(f.board), d++ * 4); } }

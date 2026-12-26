@@ -8,20 +8,26 @@ const part = (from, to, skip = 1) => LINE.slice(Math.round(from / GAP), Math.rou
 const spot = (s) => { const q = course.point(s); return { at: [q.x, q.z], yaw: q.yaw }; };
 /** How the floor leans in the bends: up to 1 in 9, the outside higher. */
 const lean = LINE.map((_, i) => { const a = course.point(i * GAP - 15).yaw, b = course.point(i * GAP + 15).yaw; return Math.max(-0.11, Math.min(0.11, 9 * Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 30)); });
-const barrel = part(935, 1420, 2), lane = part(3150, LIP - 4, 2), walls = (line, foot, height, face, more) => [-1, 1].map((side) => ({ kind: 'drift', line: line.map(([x, z]) => [x, z]), foot: side * foot, height, face, back: 0.8, most: 10, ...more }));
+const barrel = part(935, 1365, 2), lane = part(3150, LIP - 4, 2), walls = (line, foot, height, face, more) => [-1, 1].map((side) => ({ kind: 'drift', line: line.map(([x, z]) => [x, z]), foot: side * foot, height, face, back: 0.8, most: 7, ...more }));
 
-/** Kickers stand where the hill itself drops away behind them, so the landing is steep, smooth and in sight from the run-in. */
-export const JUMPS = [{ s: 405, height: 2.6, length: 22 }, { s: 1185, height: 2.4, length: 20 }, { s: 2330, height: 2.6, length: 22 }, { s: 2560, height: 3.2, length: 24 }];
+/** Kickers stand where the hill itself drops away behind them and the way runs straight on, so the landing is steep, smooth and in sight from the run-in. */
+export const JUMPS = [{ s: 205, height: 2.4, length: 22 }, { s: 1185, height: 2.4, length: 20 }, { s: 1745, height: 2.4, length: 22 }, { s: 2545, height: 3.2, length: 24 }];
 
 export default function shapes() {
   const to = Math.round((LIP - 1) / GAP), line = LINE.slice(0, to + 1);
   return [
-    { kind: 'strip', run: 250, line: line.map(([x, z]) => [x, z]), y: line.map((q) => q[3]), half: line.map((q) => q[4]), bank: lean.slice(0, to + 1), cut: 40, fill: 40, round: 0, shoulder: 16, wide: 38, clear: 7 },
+    { kind: 'strip', run: 250, line: line.map(([x, z]) => [x, z]), y: line.map((q) => q[3]), half: line.map((q) => q[4]), bank: lean.slice(0, to + 1), cut: 40, fill: 40, round: 0, shoulder: 16, wide: 40, long: 5, slump: 1.1, clear: 12 },
     // Kanonenrohr, the gun barrel: the walls of the cutting go up like the sides of a bowl, to be ridden
-    ...walls(barrel, 15, 7, 13, { ends: 70 }),
+    ...walls(barrel, 14, 7, 13, { ends: 70 }),
     // the lane before the lip, dark and narrow between its trees
     ...walls(lane, 14, 6, 13, { ends: 60, back: 0.9 }),
     { kind: 'trees', line: lane.map(([x, z]) => [x, z]), gap: 5, off: [-29, 29, -35, 35], tall: [17, 27] },
+  ];
+}
+
+/** What stands on it, once its banks have settled: the jumps and the lip. */
+export function rim() {
+  return [
     { kind: 'open', line: [[3984, 3969], [4066, 3950]], half: 21 }, { kind: 'open', line: [[4012, 3950], [4040, 3930], [4076, 3898]], half: 18 }, // no trees on the rim, nor a little to the left, where many turn as soon as they are in the air
     { kind: 'strip', fine: true, line: [[4030, 3960], [4042, 3957], [4054, 3954], [4062, 3952]], y: [1584, 1569, 1552, 1540], half: 15, bank: 0, level: 0, cut: 20, fill: 0, shoulder: 38, round: 0, clear: false }, // and its rounded shoulder has broken off, so that the ground ends just behind the rails
     ...JUMPS.map(({ s, height, length }) => ({ kind: 'kicker', ...spot(s), length, width: 22, height, curve: 1.5, drop: 5, side: 6, clear: false })),

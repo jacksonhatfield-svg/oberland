@@ -8,10 +8,10 @@ import { groundworks } from './transit/track.js';
 import { YARD } from './transit/site.js';
 import { soften, trace } from './earth/trace.js';
 import pistes from './earth/pistes.js';
-import run from './earth/run.js';
+import run, { rim } from './earth/run.js';
 import landing from './earth/landing.js';
 
-const LAYERS = [pistes, run, landing];
+const LAYERS = [pistes, run, rim, landing];
 const RACE = 250; // the number of the run among the pistes: its edges are known by themselves, for the lines of dye and everything else that marks it
 const WIDE = 8, STEP = 6, BASE = 2000; // strips at least this wide to a side are worked out on a 4 m grid; metres between samples of their centre lines; heights are summed from here, to keep their centimetres
 const KEEP = 4.5, EASE = 11, OUT = 8, DEEP = 44, DIVE = 22; // ground this close to a house, a rail or the river stays, and is free again after so many metres more; how far outside a shape its edge is still known; how far down the back of a drift is followed, and how deep both its ends go under
@@ -36,8 +36,8 @@ function design(s, step, ground) {
   if (!s.y) mid = soften(mid, (s.smooth ?? 14) / t.gap); tilt = soften(tilt, (s.smooth ?? 14) / t.gap); if (s.bank != null) for (let k = 0; k < n; k++) tilt[k] = per(s.bank, t.own[k]);
   if (s.lift != null) for (let k = 0; k < n; k++) mid[k] += per(s.lift, t.own[k]);
   const fall = new Float32Array(n); for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1); fall[k] = (mid[b] - mid[a]) / ((b - a) * t.gap); }
-  // the shoulder on either side grows with what there is to blend away at that edge, so that a bank never gets steeper than about 1 in 2, or than `steep` where a wall is wanted
-  let left = new Float64Array(n), right = new Float64Array(n); const least = s.shoulder ?? 10, run = s.steep ? 1.5 / s.steep : 3.6, widest = Math.max(least, shoulders(s)); for (let k = 0; k < n; k++) for (const [f, out] of [[-1, left], [1, right]]) { const w = half[k] * f; out[k] = clamp(run * Math.abs(mid[k] + tilt[k] * w - ground(t.x[k] - t.tz[k] * w, t.z[k] + t.tx[k] * w)), least, widest); }
+  // the shoulder on either side grows with what there is to blend away at that edge (`long` metres for each), so that a bank never gets steeper than about 1 in 2, or than `steep` where a wall is wanted
+  let left = new Float64Array(n), right = new Float64Array(n); const least = s.shoulder ?? 10, run = s.steep ? 1.5 / s.steep : s.long ?? 3.6, widest = Math.max(least, shoulders(s)); for (let k = 0; k < n; k++) for (const [f, out] of [[-1, left], [1, right]]) { const w = half[k] * f; out[k] = clamp(run * Math.abs(mid[k] + tilt[k] * w - ground(t.x[k] - t.tz[k] * w, t.z[k] + t.tx[k] * w)), least, widest); }
   left = soften(left, 8 / t.gap); right = soften(right, 8 / t.gap);
   return { ...t, s, half, mid, tilt, fall, left, right };
 }
@@ -142,6 +142,7 @@ function* shaping(data, layers) {
     for (const d of strips) for (let k = 0; k < d.n; k += 4) kept.mark(d.x[k], d.z[k], d.half[k] + d.reach + 24);
     for (const s of list) if (s.kind !== 'strip' && s.kind !== 'trees') if (s.line) { const t = trace(s.line, 0, 20); for (let k = 0; k < t.n; k++) kept.mark(t.x[k], t.z[k], 60); } else kept.mark(...s.at, s.length + s.width + 20);
     kept.settle(); rest(); yield; t0 = performance.now();
+    const loose = strips.filter((d) => d.s.slump).map(before);
     for (const thin of [false, true]) {
       const some = strips.filter((d) => d.thin === thin); if (!some.length) continue; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       for (const d of some) for (let k = 0; k < d.n; k++) { const r = d.half[k] + d.reach; x0 = Math.min(x0, d.x[k] - r); z0 = Math.min(z0, d.z[k] - r); x1 = Math.max(x1, d.x[k] + r); z1 = Math.max(z1, d.z[k] + r); }
@@ -150,9 +151,17 @@ function* shaping(data, layers) {
     }
     for (const d of strips) if (d.s.run === RACE) groom.race = dye(d);
     for (const s of list) if (s.kind === 'trees') rows.push(s); else if (s.kind === 'open') { const t = trace(s.line, 6, 6), r = s.half; for (let k = 0; k < t.n; k++) clear(t.x[k], t.z[k], r + OUT, (dx, dz) => r - Math.sqrt(dx * dx + dz * dz)); } else if (s.kind === 'drift') drift(s); else if (s.kind !== 'strip') (s.line ? trough : feature)(s);
-    rest(); yield; t0 = performance.now();
+    loose.forEach(slump); rest(); yield; t0 = performance.now();
   }
 
+  /** The ground round a strip as it was. */
+  function before({ s, x, z, half, reach }) { let x0 = 1e9, z0 = 1e9, x1 = 0, z1 = 0; for (let k = 0; k < x.length; k++) { const r = half[k] + reach + 20; x0 = Math.min(x0, x[k] - r); z0 = Math.min(z0, z[k] - r); x1 = Math.max(x1, x[k] + r); z1 = Math.max(z1, z[k] + r); } const i0 = Math.max(1, x0 / cell | 0), j0 = Math.max(1, z0 / cell | 0), w = Math.min(n - 2, Math.ceil(x1 / cell)) - i0, h = Math.min(n - 2, Math.ceil(z1 / cell)) - j0, was = new Float32Array(w * h); for (let j = 0; j < h; j++) was.set(H.subarray((j + j0) * n + i0, (j + j0) * n + i0 + w), j * w); return { most: s.slump, i0, j0, w, h, was }; }
+  /** Banks that came out too steep slide down: two neighbours may have moved apart by `most` metres and as much again as they already were. */
+  function slump({ most, i0, j0, w, h, was }) {
+    let todo = []; const seen = new Uint8Array(w * h), too = (a, b) => { const ga = (j0 + (a / w | 0)) * n + i0 + a % w, gb = (j0 + (b / w | 0)) * n + i0 + b % w, e = H[ga] - was[a] - H[gb] + was[b], over = Math.abs(e) - Math.abs(was[a] - was[b]) - most; if (over <= 0) return false; const by = Math.sign(e) * over * 0.55; H[ga] -= by; H[gb] += by; return true; };
+    for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) { const e = H[(j + j0) * n + i + i0] - was[o]; if (e > 0.8 || e < -0.8) { if (i < w - 1 && Math.abs(e - H[(j + j0) * n + i + i0 + 1] + was[o + 1]) > most || j < h - 1 && Math.abs(e - H[(j + j0 + 1) * n + i + i0] + was[o + w]) > most) todo.push(o); } }
+    for (let pass = 0; pass < 160 && todo.length; pass++) { const next = []; seen.fill(0); for (const o of todo) { const i = o % w, j = o / w | 0; if (i < 1 || j < 1 || i > w - 2 || j > h - 2) continue; let moved = false; for (const q of [o + 1, o + w, o - 1, o - w]) if (too(o, q)) { moved = true; if (!seen[q]) { seen[q] = 1; next.push(q); } } if (moved && !seen[o]) { seen[o] = 1; next.push(o); } } todo = next; }
+  }
   /** Metres inside the edge of the run, down to -OUT, in a box of its own on the 4 m grid. */
   function dye(d) {
     let x0 = 1e9, z0 = 1e9, x1 = 0, z1 = 0; for (let k = 0; k < d.n; k++) { const r = d.half[k] + OUT + big; x0 = Math.min(x0, d.x[k] - r); z0 = Math.min(z0, d.z[k] - r); x1 = Math.max(x1, d.x[k] + r); z1 = Math.max(z1, d.z[k] + r); }
@@ -180,7 +189,7 @@ function* shaping(data, layers) {
   }
   /** Snow the wind has piled up beside a line: hollow on the side of the line and steepest under its crest, then falling by `back` per metre behind until it meets the hill. It only ever adds, up to `height` over the ground in the middle of the line, and no more than `most` to the hill it stands on. */
   function drift(s) {
-    const t = trace(s.line, s.round ?? 12, 3), k = guard(s), { foot, crest = 3, back = 0.6, ends = 36, most = Infinity } = s, side = foot < 0 ? -1 : 1, f = Math.abs(foot), face = s.face ?? 1.6 * Math.max(...[s.height].flat()), R = f + face + crest + DEEP / back, base = soften(Float64Array.from(t.x, (x, i) => ground(x, t.z[i])), 6 / t.gap);
+    const t = trace(s.line, s.round ?? 12, 3), k = guard(s), { foot, crest = 3, back = 0.6, ends = 36, most = Infinity } = s, side = foot < 0 ? -1 : 1, f = Math.abs(foot), face = s.face ?? 1.6 * Math.max(...[s.height].flat()), R = f + face + crest + Math.min(DEEP / back, most / 0.35), base = soften(Float64Array.from(t.x, (x, i) => ground(x, t.z[i])), 6 / t.gap);
     const tall = Array.from(t.own, (own, q) => { const e = Math.min(1, (Math.min(q, t.n - 1 - q) * t.gap) / ends); return per(s.height, own) * e - DIVE * (1 - e); });
     const i0 = clamp(Math.floor((Math.min(...t.x) - R) / cell), 0, n - 1), j0 = clamp(Math.floor((Math.min(...t.z) - R) / cell), 0, n - 1), w = clamp(Math.ceil((Math.max(...t.x) + R) / cell), 0, n) - i0, h = clamp(Math.ceil((Math.max(...t.z) + R) / cell), 0, n) - j0, near = new Float32Array(w * h).fill(R * R), own = new Int16Array(w * h).fill(-1);
     for (let q = 0; q < t.n; q++) { const X = t.x[q], Z = t.z[q], tx = t.tx[q], tz = t.tz[q], ja = Math.max(0, Math.ceil((Z - R) / cell - 0.5) - j0), jb = Math.min(h - 1, Math.floor((Z + R) / cell - 0.5) - j0);
@@ -189,7 +198,7 @@ function* shaping(data, layers) {
         for (let i = ia, o = j * w + ia, dx = (ia + i0 + 0.5) * cell - X; i <= ib; i++, o++, dx += cell) { const d = dx * dx + dz * dz; if (d < near[o]) { near[o] = d; own[o] = q; } } } }
     for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) { const q = own[o]; if (q < 0) continue; const X = (i + i0 + 0.5) * cell, Z = (j + j0 + 0.5) * cell, dx = X - t.x[q], dz = Z - t.z[q], u = (dz * t.tx[q] - dx * t.tz[q]) * side - f; if (u <= 0) continue;
       const on = q + clamp((dx * t.tx[q] + dz * t.tz[q]) / t.gap, -1, 1), a = clamp(on | 0, 0, t.n - 2), e = clamp(on - a, 0, 1), low = base[a] + (base[a + 1] - base[a]) * e, top = tall[a] + (tall[a + 1] - tall[a]) * e;
-      const behind = Math.max(0, u - face - crest), c = (j + j0) * n + i + i0, y = Math.min(low + (u < face ? top * (u / face) ** 1.5 : top - behind * back), H[c] + Math.max(0, most - behind * 0.8)); if (y > H[c]) H[c] += (y - H[c]) * stay(k, X, Z); }
+      const behind = Math.max(0, u - face - crest), c = (j + j0) * n + i + i0, y = Math.min(low + (u < face ? top * (u / face) ** 1.5 : top - behind * back), H[c] + Math.max(0, most - behind * 0.35)); if (y > H[c]) H[c] += (y - H[c]) * stay(k, X, Z); }
   }
 
   const earth = (data.earth = {

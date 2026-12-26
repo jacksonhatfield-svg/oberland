@@ -25,16 +25,17 @@ const WAY = [
   [3754.5, 4017.5, 1709.1], [3773, 4019, 1706.3], [3791, 4021, 1703.4], [3809.5, 4022, 1699.5], [3828, 4021, 1693.3], [3845.5, 4016, 1685.2], [3862.5, 4009.5, 1676.3], [3880, 4004, 1667], [3900, 3997.5, 1656.8], [3920, 3991, 1646.5], [3944, 3982.7, 1635], [3964, 3976, 1628],
   [3986, 3969, 1622.5],
 ];
-const HALF = [[0, 20], [330, 18], [800, 17], [960, 15], [1450, 15], [1560, 16], [2300, 17], [2480, 19], [2760, 17], [3050, 15], [3200, 14], [3320, 13]]; // half its width, by metres along it
+const HALF = [[0, 16], [300, 17], [800, 16], [960, 14], [1450, 14], [1560, 15], [2300, 16], [2480, 18], [2760, 16], [3050, 14.5], [3200, 14], [3320, 14]]; // half its width, by metres along it
 const WAVES = [1590, 2420, 1.3, 118]; // long rollers on the traverse: from, to, height either way and length, so that an even slope is not a dull one
+const TOP = [2434.4, 0.205]; // it falls away from the lift at once, by so much a metre from this height, so that the piste lies in sight from the start
 const OVER = [[4012, 3961.5, 1600], [4036, 3956, 1580], [4060, 3951, 1540]]; // and out over the railway
 
 /** The same line every six metres: [x, z, speed of a good rider, height, half width]. */
 export const LINE = []; {
   const W = [...WAY, ...OVER], P = (i) => W[Math.max(0, Math.min(W.length - 1, i))], at = (list, s) => { let i = 1; while (i < list.length - 1 && list[i][0] < s) i++; const [a, p] = list[i - 1], [b, q] = list[i]; return p + (q - p) * Math.max(0, Math.min(1, (s - a) / (b - a))); }; let s = 0, last = null;
   for (let i = 0; i < W.length - 1; i++) for (let k = 0; k < 3; k++) { const t = k / 3, a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2), q = [0, 1, 2].map((j) => b[j] + 0.5 * t * (c[j] - a[j] + t * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + t * (3 * (b[j] - c[j]) + d[j] - a[j]))));
-    if (last) s += Math.hypot(q[0] - last[0], q[1] - last[1]); const e = Math.max(0, Math.min(1, (s - WAVES[0]) / 90, (WAVES[1] - s) / 90)); LINE.push([q[0], q[1], 34, q[2] + WAVES[2] * e * Math.sin((2 * Math.PI * (s - WAVES[0])) / WAVES[3]), at(HALF, s)]); last = q; }
-  LINE.push([W.at(-1)[0], W.at(-1)[1], 45, W.at(-1)[2], 13]);
+    if (last) s += Math.hypot(q[0] - last[0], q[1] - last[1]); const e = Math.max(0, Math.min(1, (s - WAVES[0]) / 90, (WAVES[1] - s) / 90)); LINE.push([q[0], q[1], 34, Math.min(q[2], TOP[0] - TOP[1] * s) + WAVES[2] * e * Math.sin((2 * Math.PI * (s - WAVES[0])) / WAVES[3]), at(HALF, s)]); last = q; }
+  LINE.push([W.at(-1)[0], W.at(-1)[1], 45, W.at(-1)[2], 14]);
 }
 
 /** On the line, seconds of fall ahead before the wingsuit is offered: its jumps have 2 to 5, the wall has 9. Elsewhere 2.2 are enough. */
