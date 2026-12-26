@@ -19,8 +19,8 @@ export const ROADS = [
  * `water`: half the width of the water, `wide`: from bank to bank, `deep`: how far the bed lies below the ground. `mouth`: the height of the water it runs into. `pool`: where a fall comes down.
  */
 export const STREAMS = [
-  { id: 'staubbach', name: 'Staubbach', water: 1.35, wide: 6.6, deep: 0.55, mouth: 786.75, pool: { x: 4282.6, z: 2363.6, r: 6, y: 826.6 },
-    line: line('4285.4,2367.4 4288,2370.6 4292,2373 4297,2376 4302,2378.8 4307,2381.6 4312,2384.6 4318,2387 4324,2388.6 4330,2389.4 4336,2389.3 4342,2388.8 4348,2388.7 4354,2389 4360,2390 4366,2392 4371,2393.8 4377,2395.3 4383,2396.2 4389,2397 4394,2396.8 4400,2394.8 4404,2391.4 4409,2387.8 4414,2385.2 4420,2383.6 4426,2383 4432,2383.2 4438,2384.2 4443,2385.8 4449,2388 4455,2390 4460,2391 4466,2391.2 4472,2390.8 4478,2390 4484,2388.8 4490,2388 4496,2388 4502,2389 4508,2390.4 4513,2391.8 4519,2392.8 4525,2393.2 4537,2393.2 4549,2392.8 4555,2391.8 4561,2390.2 4567,2388.2 4578,2384 4589,2379 4594,2375.4 4598,2371 4602,2366.6 4605.6,2362 4610,2357 4615,2352.8 4619.5,2350') },
+  { id: 'staubbach', name: 'Staubbach', water: 1.35, wide: 6.6, deep: 0.8, mouth: 786.75, pool: { x: 4282.2, z: 2363.4, r: 7.6, y: 824.95 },
+    line: line('4286.7,2369 4289,2371.2 4292,2373 4297,2376 4302,2378.8 4307,2381.6 4312,2384.6 4318,2387 4324,2388.6 4330,2389.4 4336,2389.3 4342,2388.8 4348,2388.7 4354,2389 4360,2390 4366,2392 4371,2393.8 4377,2395.3 4383,2396.2 4389,2397 4394,2396.8 4400,2394.8 4404,2391.4 4409,2387.8 4414,2385.2 4420,2383.6 4426,2383 4432,2383.2 4438,2384.2 4443,2385.8 4449,2388 4455,2390 4460,2391 4466,2391.2 4472,2390.8 4478,2390 4484,2388.8 4490,2388 4496,2388 4502,2389 4508,2390.4 4513,2391.8 4519,2392.8 4525,2393.2 4537,2393.2 4549,2392.8 4555,2391.8 4561,2390.2 4567,2388.2 4578,2384 4589,2379 4594,2375.4 4598,2371 4602,2366.6 4605.6,2362 4610,2357 4615,2352.8 4619.5,2350') },
 ];
 
 /** Where the lines cross: metres along each, and the sine of the angle between them. */
@@ -61,17 +61,17 @@ export function lay(ground, obbs = [], roads = ROADS, streams = STREAMS) {
       const x = t.x[k], z = t.z[k], s = k * t.gap, by = near.filter((o) => Math.hypot(o[0] - x, o[1] - z) < Math.hypot(o[4], o[5]) + 18);
       for (const side of [-1, 1]) {
         const nx = -t.tz[k] * side, nz = t.tx[k] * side; const walk = r.walks?.find((w) => w.side === side && s > w.from - 4 && s < w.to + 4); let e = walk ? wide + walk.wide : wide;
-        if (by.length) for (; e > 0.2; e -= 0.2) { const px = x + nx * e, pz = z + nz * e; if (toWall(by, px, pz) > 4.2 + Math.max(1, 3.6 * Math.abs(way.y[k] - ground(px, pz)))) break; } way.out[side > 0 ? 1 : 0][k] = e;
+        if (by.length) for (; e > 0.2; e -= 0.2) { const px = x + nx * e, pz = z + nz * e; const far = toWall(by, px, pz); if (far > toWall(by, x, z) + e * 0.8 || far > 4.2 + Math.max(1, 3.6 * Math.abs(way.y[k] - ground(px, pz)))) break; } way.out[side > 0 ? 1 : 0][k] = e;
       }
     }
     // where a wall kept the ground as it was, the road goes over it rather than under
-    const lift = Float64Array.from(t.x, (x, k) => { let m = 0; for (const [i, side] of [[0, -1], [1, 1]]) for (const f of [0.55, 1]) { const o = r.half * f * side; if (!over[k] && way.out[i][k] < r.half * f) m = Math.max(m, ground(x - t.tz[k] * o, t.z[k] + t.tx[k] * o) + 0.03 - way.y[k]); } return m; });
+    const lift = Float64Array.from(t.x, (x, k) => { let m = 0; for (const [i, side] of [[0, -1], [1, 1]]) for (const f of [0.55, 1]) { const o = r.half * f * side; if (!over[k] && way.out[i][k] < r.half * f) m = Math.max(m, ground(x - t.tz[k] * o, t.z[k] + t.tx[k] * o) + 0.03 - way.y[k]); } return Math.min(m, 0.25); });
     const most = lift.map((_, k) => { let m = 0; for (let i = Math.max(0, k - 4); i <= Math.min(t.n - 1, k + 4); i++) m = Math.max(m, lift[i]); return m; }), soft = soften(most, 8 / t.gap); for (let k = 0; k < t.n; k++) way.y[k] += soft[k];
     return way;
   });
   for (const w of laid.streams) {
     const bed = soften(Float64Array.from(w.x, (x, k) => { let low = 1e9; for (const o of [-2, 0, 2]) low = Math.min(low, ground(x - w.tz[k] * o, w.z[k] + w.tx[k] * o)); return low - w.deep; }), 8 / w.gap);
-    if (w.pool) for (let k = 0; k < w.n; k++) { const d = Math.hypot(w.x[k] - w.pool.x, w.z[k] - w.pool.z); if (d < w.pool.r) bed[k] = Math.min(bed[k], w.pool.y - 0.35); }
+    if (w.pool) for (let k = 0; k < w.n; k++) { const d = Math.hypot(w.x[k] - w.pool.x, w.z[k] - w.pool.z); if (d < w.pool.r) bed[k] = Math.min(bed[k], w.pool.y - 0.2); }
     for (const m of laid.bridges) if (m.stream === w) { const y = along(m.road, m.s).y - (m.road.foot ? HEAD.foot : HEAD.road); for (let k = 0; k < w.n; k++) { const d = Math.max(0, Math.abs(k * w.gap - m.at) - 3); bed[k] = Math.min(bed[k], y + rise(d)); } }
     if (w.mouth) for (let k = 0; k < w.n; k++) bed[k] = Math.min(bed[k], w.mouth - 0.3 + rise(w.length - k * w.gap));
     for (let k = 1; k < w.n; k++) bed[k] = Math.min(bed[k], bed[k - 1] - 0.004 * w.gap); w.bed = w.y = soften(bed, 4 / w.gap); for (let k = 1; k < w.n; k++) w.y[k] = Math.min(w.y[k], w.y[k - 1]);

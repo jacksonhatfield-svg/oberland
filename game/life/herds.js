@@ -1,5 +1,6 @@
 // Animals on the ground: cows with bells and sheep on the green meadows, ibex on their ledges.
 import { dress, dice, clamp, ease, wrap, TAU } from './stage.js';
+import { MEADOW } from '../earth/landing.js';
 
 export const HERD_LIMIT = { low: { share: 0.6, far: 420 }, medium: { share: 1, far: 650 }, high: { share: 1, far: 950 } };
 const KINDS = { cow: { size: 0.98, shy: 5, walks: true, graze: 'cowgraze', stand: 'cowstand', wander: [14, 40] }, sheep: { size: 0.82, shy: 4, walks: false, graze: 'sheepgraze', stand: 'sheepstand', wander: [6, 18] }, ibex: { size: 1.12, shy: 0, walks: false, graze: 'ibexgraze', stand: 'ibexstand', wander: [10, 30] } };
@@ -8,7 +9,7 @@ export class Herds {
   constructor(stage, world) { this.stage = stage; this.world = world; this.casts = { cow: stage.cast('cow', 24, true), sheep: stage.cast('sheep', 16, true), ibex: stage.cast('ibex', 12, true) }; this.herds = []; this.share = 1; this.far = 650; this.sources = []; }
   open(head) {
     const T = this.world.terrain;
-    for (const [kind, list] of [['cow', head.cows], ['sheep', head.sheep], ['ibex', head.ibex]]) for (const h of list) {
+    for (const [kind, list] of [['cow', [...head.cows, MEADOW.herd]], ['sheep', head.sheep], ['ibex', head.ibex]]) for (const h of list) {
       const r = dice(Math.round(h.x * 7 + h.z)); r(); const spots = h.at.map(([x, z]) => ({ x, z, free: false })), keep = kind === 'cow' ? Math.max(1, spots.length - 2) : spots.length; // two spots stay empty so that there is somewhere to go
       const all = spots.slice(0, keep).map((s) => { const y = T.height(s.x, s.z); return { ...dress(), r, x: s.x, y, z: s.z, spot: s, yaw: r() * TAU, pitch: 0, roll: 0, phase: r(), shift: r() * 40, head: 0, act: r() < 0.7 ? 0 : 1, wait: r() * 25, move: 0, size: KINDS[kind].size * (0.93 + r() * 0.12), set: false }; });
       spots.slice(keep).forEach((s) => { s.free = true; });

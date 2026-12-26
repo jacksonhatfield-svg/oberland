@@ -9,6 +9,7 @@ import { stationYard } from './town/yard.js';
 import { PLACES } from './places.js';
 import { laid, nearWay } from './ways.js';
 import { furnishStreets } from './town/street.js';
+import { furnishField } from './town/field.js';
 
 const VILLAGES = [[3300, 5700, 900], [4500, 1450, 900], [5560, 700, 1000], [3290, 7200, 560], [4030, 7300, 560], [4500, 2500, 700]]; // centre and extent
 const BLOOMS = [0xc8102e, 0xd8304a, 0xe86a8a, 0xf0e6e0, 0xb03070];
@@ -23,7 +24,7 @@ export function roadMap(T, cx, cz, across) {
 
 export function* addVillageProps(B, storey) {
   const fit = (B.fit = new Fittings()); dressWalls(B, storey); yield; doorways(B); yield; ornaments(B, storey, fit.paint); shopFronts(B, fit.art); yield; B.stops = busStops(B, fit); stationYard(B, fit); yield; dressGround(B); yield;
-  for (const [x, z, size] of VILLAGES) { alongRoads(B, x, z, size, fit.lamps); yield; } furnishStreets(B); B.group.add(addSigns(B));
+  for (const [x, z, size] of VILLAGES) { alongRoads(B, x, z, size, fit.lamps); yield; } furnishStreets(B); furnishField(B); B.group.add(addSigns(B));
 }
 
 /** Balconies on the sunny gable, firewood under the eaves, a bench by the door. */

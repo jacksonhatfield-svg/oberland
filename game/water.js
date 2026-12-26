@@ -35,7 +35,7 @@ export class Water {
     for (const w of laid.streams) this._brook(w, ribbon, rocks);
     this.falls.sort((a, b) => b.drop - a.drop); this.falls = this.falls.slice(0, BIG_FALLS);
     for (const f of this.falls) if (f.drop > 60) for (let i = 0; i < 16; i++) { // what the water has brought down with it
-      const a = rand() * 6.283, d = 2.5 + rand() * (5 + f.wide * 4), x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (terrain.inside(x, z, 4)) rocks.push([x, terrain.height(x, z), z, 0.3 + rand() ** 3 * 1.8]);
+      const a = rand() * 6.283, d = 2.5 + rand() * (5 + f.wide * 4), x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (terrain.inside(x, z, 4) && terrain.height(x, z) < f.y + 5 && !nearWay(laid.streams, x, z, 2.4).way) rocks.push([x, terrain.height(x, z), z, 0.3 + rand() ** 3 * 1.8]);
     }
     this.crossings = crossings(terrain); terrain.grass?.keepBare(this.crossings.plots);
     this._addRibbon(ribbon); this._addRocks(rocks); this._addVeils(veil); this._addWetRock(); this._addSpray(); this._addPonds(data.features.water);
@@ -103,23 +103,24 @@ export class Water {
     const T = this.terrain, rows = [], { pool } = w, DEPTH = 0.3;
     if (pool) { const dx = w.x[0] - pool.x, dz = w.z[0] - pool.z, l = Math.hypot(dx, dz) || 1, tx = dx / l, tz = dz / l; for (let t = -pool.r + 0.4; t < Math.min(l, pool.r - 0.8); t += 0.8) { const c = Math.sqrt(pool.r * pool.r - t * t); rows.push({ x: pool.x + tx * t, z: pool.z + tz * t, tx, tz, y: pool.y, half: c + 0.5, foam: 0.75 - 0.09 * (t + pool.r), pool: true }); } }
     let low = pool ? pool.y : Infinity; for (let k = 0; k < w.n; k++) {
-      const x = w.x[k], z = w.z[k], tx = w.tx[k], tz = w.tz[k]; let g = 1e9; for (const o of [-0.8, 0, 0.8]) g = Math.min(g, T.height(x - tz * o, z + tx * o)); low = Math.min(low, g + DEPTH); const a = Math.max(0, k - 2), b = Math.min(w.n - 1, k + 2), drop = Math.max(0, (w.y[a] - w.y[b]) / ((b - a) * w.gap));
+      const x = w.x[k], z = w.z[k], tx = w.tx[k], tz = w.tz[k]; low = Math.min(low, w.y[k] + DEPTH); const a = Math.max(0, k - 2), b = Math.min(w.n - 1, k + 2), drop = Math.max(0, (w.y[a] - w.y[b]) / ((b - a) * w.gap));
       if (pool && Math.hypot(x - pool.x, z - pool.z) < pool.r - 0.6) continue; rows.push({ x, z, tx, tz, y: Math.max(low, w.mouth ? w.mouth + 0.02 : -1e9), half: w.water + 0.35, foam: Math.min(1, 0.1 + smooth(drop, 0.03, 0.34) * (0.45 + 0.5 * Math.abs(Math.sin(k * 0.83 + Math.sin(k * 0.31) * 2)))) }); // it drops from step to step
     }
     for (let i = 1, m = rows.length; i < m; i++) { // where the pool runs over its lip the sheet narrows over a few metres, and never climbs
       rows[i].y = Math.min(rows[i].y, rows[i - 1].y); rows[i].half = Math.min(rows[i].half, rows[i - 1].half + 1.6); }
     // the sheet ends where the ground comes up through it, found on either side and evened out along the bank
-    for (const [key, side] of [['l', -1], ['r', 1]]) { const reach = rows.map((r) => { const most = r.pool ? r.half + 1.5 : 2.6; let o = 0.3; while (o < most && T.height(r.x - r.tz * o * side, r.z + r.tx * o * side) < r.y - 0.02) o += 0.1; return o; }); rows.forEach((r, i) => { const a = reach[Math.max(0, i - 1)], b = reach[Math.min(rows.length - 1, i + 1)]; r[key] = (a + 2 * reach[i] + b) / 4 + 0.12; }); }
-    const cols = [-2, -1, -0.6, -0.2, 0.2, 0.6, 1, 2], nc = cols.length, foam = rows.map((r) => cols.map(() => r.foam)), BANK = 1.5, v = new THREE.Vector3(); let tau = 0;
+    for (const [key, side] of [['l', -1], ['r', 1]]) { const reach = rows.map((r) => { const most = r.pool ? r.half + 1.5 : 2.1; let o = 0.3; while (o < most && T.height(r.x - r.tz * o * side, r.z + r.tx * o * side) < r.y - 0.02) o += 0.1; return o; }); rows.forEach((r, i) => { const a = reach[Math.max(0, i - 1)], b = reach[Math.min(rows.length - 1, i + 1)]; r[key] = (a + 2 * reach[i] + b) / 4 + 0.12; }); }
+    const cols = [-2, -1, -0.6, -0.2, 0.2, 0.6, 1, 2], nc = cols.length, foam = rows.map((r) => cols.map(() => r.foam)), BANK = 1.5, v = new THREE.Vector3(), fall = pool && this.falls.find((f) => Math.hypot(f.x - pool.x, f.z - pool.z) < 12); let tau = 0;
+    if (fall) rows.forEach((r, i) => cols.forEach((u, c) => { if (r.pool) foam[i][c] = 0.12 + 1.2 * Math.exp(-(Math.hypot(r.x - r.tz * u * r.half - fall.x, r.z + r.tx * u * r.half - fall.z) / 3.4)); })); // it boils where the fall comes down and calms towards the lip
     rows.forEach((r, i) => { if (r.pool) return;
       for (const side of [-1, 1]) for (let q = 0; q < 2; q++) if (rand() < 0.62) { const o = side * ((side < 0 ? r.l : r.r) - 0.2 + rand() ** 1.5 * 1.3), x = r.x - r.tz * o + (rand() - 0.5) * 1.6, z = r.z + r.tx * o + (rand() - 0.5) * 1.6, s = 0.1 + rand() ** 3 * 0.5; rocks.push([x, T.height(x, z) + s * 0.1, z, s]); } // stones that hold the banks
       if (rand() < 0.4 && i > 2 && i < rows.length - 4) { const c = 2 + (rand() * 4 | 0), o = cols[c] * Math.min(r.l, r.r), s = 0.2 + rand() ** 2 * 0.4; rocks.push([r.x - r.tz * o, r.y - s * 0.2, r.z + r.tx * o, s]); for (let k = 0; k < 3; k++) foam[i + k][c] = Math.min(1.3, foam[i + k][c] + 0.7 - k * 0.2); } });
-    if (pool) for (let i = 0; i < 22; i++) { const a = rand() * 6.283, d = pool.r + (rand() - 0.35) * 1.6, x = pool.x + Math.cos(a) * d, z = pool.z + Math.sin(a) * d; if (Math.hypot(x - w.x[2], z - w.z[2]) > 2.6) { const s = 0.25 + rand() ** 2 * 0.8; rocks.push([x, Math.max(T.height(x, z), pool.y - 0.3), z, s]); } }
+    if (pool) for (let i = 0; i < 22; i++) { const a = rand() * 6.283, d = pool.r + (rand() - 0.35) * 1.6, x = pool.x + Math.cos(a) * d, z = pool.z + Math.sin(a) * d; if (Math.hypot(x - w.x[1], z - w.z[1]) > 3 && T.height(x, z) < pool.y + 1.2) { const s = 0.25 + rand() ** 2 * 0.8; rocks.push([x, Math.max(T.height(x, z), pool.y - 0.3), z, s]); } }
     for (let from = 0; from < rows.length - 1; from += PIECE) {
       const pos = [], nrm = [], flow = [], deep = [], idx = [], to = Math.min(rows.length - 1, from + PIECE);
       for (let i = from; i <= to; i++) {
         const r = rows[i], q = rows[Math.max(0, i - 1)], l = Math.hypot(r.x - q.x, r.y - q.y, r.z - q.z); if (i > from) tau += l / (r.pool ? 0.7 : Math.min(4.5, 1 + 6 * Math.sqrt(Math.max(0, q.y - r.y) / Math.max(0.5, l)))); const e = rows[Math.min(rows.length - 1, i + 1)], fall = Math.hypot(e.x - q.x, e.z - q.z) || 1, down = (q.y - e.y) / fall;
-        cols.forEach((u, c) => { const half = u < 0 ? r.l : r.r, o = Math.abs(u) > 1 ? Math.sign(u) * (half + BANK) : u * half, x = r.x - r.tz * o, z = r.z + r.tx * o, g = T.height(x, z), k = Math.abs(u) > 1 ? 1 + BANK / half : 1; pos.push(x, Math.abs(u) > 1 ? g + 0.05 : Math.max(r.y, g + 0.03), z); v.set(r.tx * down, 1, r.tz * down).normalize(); nrm.push(v.x, v.y, v.z); deep.push(r.y - g); flow.push(Math.abs(u) > 1 ? Math.sign(u) * k : u, tau, -half, foam[i][c]);
+        cols.forEach((u, c) => { const half = u < 0 ? r.l : r.r, o = Math.abs(u) > 1 ? Math.sign(u) * (half + BANK) : u * half, x = r.x - r.tz * o, z = r.z + r.tx * o, g = T.height(x, z), k = Math.abs(u) > 1 ? 1 + BANK / half : 1; pos.push(x, Math.abs(u) > 1 ? Math.min(g + 0.05, r.y + 0.9) : Math.min(Math.max(r.y, g + 0.03), r.y + 0.3), z); v.set(r.tx * down, 1, r.tz * down).normalize(); nrm.push(v.x, v.y, v.z); deep.push(r.y - g); flow.push(Math.abs(u) > 1 ? Math.sign(u) * k : u, tau, -half, foam[i][c]);
           if (i > from && c) { const b = pos.length / 3 - 1; idx.push(b - nc - 1, b - nc, b - 1, b - nc, b, b - 1); } });
       }
       out.push({ geo: geometry({ position: [pos, 3], normal: [nrm, 3], aFlow: [flow, 4], aDeep: [deep, 1] }, idx), range: 1200 });
@@ -208,7 +209,7 @@ export class Water {
           wRough = mix( 0.1, 0.75, wWhite );
           if ( big > 0.5 ) { // cobbles on the bank and on the bed, which the cold water shows for a stride or two; ice along the edge in winter
             float s1 = vnoise( vWPos.xz * 2.3 ), s2 = vnoise( vWPos.zx * 5.7 + 9.0 ), pebble = s1 * 0.6 + s2 * 0.4;
-            vec3 bed = mix( vec3( 0.040, 0.039, 0.036 ), vec3( 0.170, 0.163, 0.150 ), smoothstep( 0.25, 0.75, pebble ) ) * ( 0.75 + 0.5 * vnoise( floor( vWPos.xz * 3.1 ) ) );
+            vec3 bed = mix( vec3( 0.040, 0.039, 0.036 ), vec3( 0.170, 0.163, 0.150 ), smoothstep( 0.25, 0.75, pebble ) ) * ( 0.75 + 0.5 * vnoise( floor( vWPos.xz * 3.1 ) ) ) * mix( 1.0, 0.35 + 1.3 * texture2D( uFbm, vWPos.xz * 5.0 / 64.0 ).r, brook );
             float damp = smoothstep( -1.0, 0.0, in_ ), cold = smoothstep( uSnowLine - 420.0, uSnowLine - 60.0, vWPos.y );
             vec3 water = mix( bed * vec3( 0.42, 0.62, 0.60 ), milky, deep ), ground = bed * mix( 1.0, 0.5, damp );
             float ice = cold * smoothstep( 1.5, 0.9, in_ + ( pebble - 0.5 ) * 1.6 ), shore = mix( smoothstep( -${SHORE.toFixed(1)}, -${(SHORE * 0.45).toFixed(2)}, in_ + ( pebble - 0.6 ) * 2.2 ), smoothstep( -2.4, -0.9, in_ + ( pebble - 0.6 ) * 1.6 ) * step( abs( vFlow.x ) * hw, hw + 1.45 ), brook );
