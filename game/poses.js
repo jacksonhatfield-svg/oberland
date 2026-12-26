@@ -44,13 +44,13 @@ function airArms(s) {
 export const POSES = {
   ski(t, s) {
     base(t); const L = s.lean, l = Math.abs(L), side = Math.sign(L), a = s.air, c = clamp(s.crouch + s.dip * 0.5, 0, 1.15), ground = 1 - a;
-    const h = mix(0.72, 0.48, c) + SKI_STAND - 0.11 * (s.load - 1) * ground + a * 0.03, half = mix(0.145, 0.165, Math.min(1, l * 1.4)) * (1 - 0.2 * s.tuck), lift = a * (1 - s.reach) * (0.17 + 0.1 * s.grab);
+    const h = mix(0.75, 0.48, c) + SKI_STAND - 0.11 * (s.load - 1) * ground + a * 0.03, half = mix(0.118, 0.165, Math.min(1, l * 1.4)) * (1 - 0.2 * s.tuck), lift = a * (1 - s.reach) * (0.17 + 0.1 * s.grab);
     // feet on the snow plane; the inside ski leads a little and both skis roll onto the edge
     for (const [f, r, k, sg] of [[K.fL, K.fLR, K.kL, 1], [K.fR, K.fRR, K.kR, -1]]) {
       const x = sg * half, z = -sg * side * 0.09 * l, inside = Math.max(0, -sg * side) * l;
       set(t, f, x + s.grab * sg * 0.03, SKI_STAND - (s.nx * x + s.nz * z) * ground + lift + s.rough * 0.008 * Math.sin(s.time * 31 + sg * 0.4), z + lift * 0.25);
       set(t, r, Math.atan(s.nz) * ground - a * 0.16 * (1 - s.reach) + s.grab * 0.28 * sg, sg * a * 0.05, -Math.atan(s.nx) * ground + s.edge * ground - sg * s.grab * 0.35);
-      set(t, k, sg * (0.27 + 0.16 * inside) - Math.sin(L) * 0.34 * ground, 0, 1);
+      set(t, k, sg * (0.12 + 0.34 * inside) - Math.sin(L) * 0.34 * ground, 0, 1);
     }
     const E = s.extra, in_ = Math.sin(L) * 0.1 * ground; // hips drop inside the turn, shoulders stay level over the outside ski
     set(t, K.hip, -Math.sin(E) * h - in_, Math.cos(E) * h - l * 0.05 * ground, mix(-0.07, -0.2, c) + s.nz * -0.12 * ground + lift * 0.4);
