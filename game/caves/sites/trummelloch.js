@@ -158,6 +158,8 @@ export default {
     { in: 'halle', s: 27.5, u: -9.2, r: 2.1 }, { in: 'halle', s: 31, u: -6.8, r: 1.8 }, { in: 'halle', s: 33, u: 4.6, r: 1.5 }, { in: 'halle', s: 34.5, u: -2.4, r: 1.0 }, { in: 'halle', s: 33.6, u: 8.4, r: 1.6 }, { in: 'halle', s: 41.2, u: 2.2, r: 1.0 }, { in: 'halle', s: 42, u: -1.6, r: 0.8 },
     { in: 'gruft', s: 6.6, u: 0.8, r: 0.4 }, { in: 'gruft', s: 8.2, u: -0.7, r: 0.5 },
   ],
+  // what little day finds its way down the fall from the gorge above
+  beams: [{ top: [41.5, 14.5, 88.2], foot: [41.3, -12.6, 88.0], r0: 0.8, r1: 2.6, col: [0.35, 0.55, 0.9], power: 0.12 }],
   // where the beam is sometimes given back from the dark: the far end of the rift, the bone pit, up the chimney, across the hall
   eyes: [{ s: 52.4, up: 0.9, near: 5, far: 14 }, { in: 'gruft', s: 8.6, u: 0.5, up: 0.35, near: 3.5, far: 9 }, { in: 'chemi', s: 17.4, up: 0.3, near: 4, far: 12 }, { in: 'halle', s: 34, u: -7.5, up: 2.6, near: 10, far: 30 }, { in: 'tor', s: 13.6, up: 1.5, near: 4, far: 10 }],
   drips: [{ s: 26.4, u: 0.9, every: 2.3 }, { s: 28.1, u: -1.1, every: 3.7 }, { s: 27.2, u: -0.2, every: 6.1 }, { s: 38.4, u: 0.6, every: 4.4 }, { in: 'gruft', s: 7.4, u: 0.3, every: 5.2 }, { in: 'tor', s: 6, u: 0.2, every: 7.3 }],

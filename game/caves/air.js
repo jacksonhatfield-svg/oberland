@@ -86,3 +86,25 @@ export class Eyes {
   }
   dispose() { this.geometry.dispose(); this.material.dispose(); }
 }
+
+/**
+ * Daylight coming down a hole in the roof, seen in the dust it falls through: a soft cone, brightest looked at from the side.
+ * `site.beams`: { top: [x, y, z], foot: [x, y, z], r0, r1, col, power }.
+ */
+export function buildBeams(site) {
+  const list = site.beams || []; if (!list.length) return null; const seg = 28, pos = [], axis = [], idx = [];
+  for (const b of list) {
+    const base = pos.length / 3;
+    for (let r = 0; r < 2; r++) for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2, rad = r ? b.r1 : b.r0, p = r ? b.foot : b.top; pos.push(p[0] + Math.cos(a) * rad, p[1], p[2] + Math.sin(a) * rad); axis.push(Math.cos(a), r, Math.sin(a), b.power ?? 0.5); }
+    for (let i = 0; i < seg; i++) { const a = base + i, c = base + seg + 1 + i; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('aSide', new THREE.BufferAttribute(new Float32Array(axis), 4)); g.setIndex(idx);
+  const col = list[0].col || [0.9, 0.93, 1];
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: new THREE.Color().setRGB(col[0], col[1], col[2]) }, uOpen: { value: 1 }, uTime: { value: 0 } },
+    vertexShader: 'attribute vec4 aSide; varying vec3 vN, vV; varying vec2 vAt; varying float vPow; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vN = vec3(aSide.x, 0.0, aSide.z); vV = cameraPosition - w.xyz; vAt = vec2(atan(aSide.z, aSide.x), aSide.y); vPow = aSide.w; gl_Position = projectionMatrix * viewMatrix * w; }',
+    // a column of lit dust is thickest seen through its middle, and thins to nothing at its edge; it is as bright on the screen whatever the eye has opened to
+    fragmentShader: 'uniform vec3 uCol; uniform float uOpen, uTime; varying vec3 vN, vV; varying vec2 vAt; varying float vPow; void main() { float through = abs(dot(normalize(vN), normalize(vec3(vV.x, 0.0, vV.z)))); float streak = 0.75 + 0.25 * sin(vAt.x * 9.0 + sin(vAt.x * 23.0) + uTime * 0.07); gl_FragColor = vec4(uCol * vPow * through * through * streak * mix(1.0, 0.45, vAt.y) * 0.5 / uOpen, 1.0); }',
+  });
+  const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 4; return mesh;
+}

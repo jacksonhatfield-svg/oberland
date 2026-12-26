@@ -170,7 +170,7 @@ export class Caver {
     const way = Math.sign(ds); let k = 1, held = false;
     if (way) {
       const at = this.s + way * 0.04, ahead = this.fit(at, this.posture, this.side, this.lungs, this.face, this.fitAhead);
-      k = clamp(ahead.c / (ahead.chest ? SNUG : SLACK), 0, 1);
+      k = clamp(ahead.c / (ahead.chest ? SNUG : SLACK), 0, 1); if (ahead.chest && k < 0.3) { this.block = 'chest'; this.blockT += dt; } // all but held: the breath is in the way
       if (ahead.c < 0) {
         // would it go with the lungs empty? then it is the chest that holds; otherwise the body is the wrong shape for what comes next
         if (this.fit(at, this.posture, this.side, 0).c >= 0) { held = true; this.block = this.wedged || this.jam > 0.5 ? 'jam' : 'chest'; }

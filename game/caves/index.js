@@ -59,18 +59,21 @@ export class Caves {
     }
     if ((this.lookT -= 1) < 0) { this.lookT = 120; this._dress(player); }
     if (g.sport?.id !== 'walk' || !player.onGround) return;
-    let near = null; for (const s of this.sites) if (Math.hypot(player.pos.x - s.x, player.pos.z - s.z) < s.reach) near = s;
+    let near = null, door = null; // a cave may have more mouths than one: the others are found from inside first
+    for (const s of this.sites) for (const d of [s, ...(s.doors || [])]) if (Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < (d.reach || s.reach)) { near = s; door = d === s ? null : d; }
     if (!near || g.explore.prompt || g.transit?.prompt || g.village?.prompt) return;
     g.explore.prompt = { id: 'cave', key: 'E', text: 'Enter the cave', note: this.found[near.id] ? near.name : '' };
-    if (inp.pressed.has('action')) this.enter(near);
+    if (inp.pressed.has('action')) this.enter(near, door);
   }
 
   /** Stands the rock of each mouth in the valley once a walker is near enough to see it, and marks found caves on the map. */
   _dress(player) {
     for (const s of this.sites) {
       this._pin(s);
-      if (this.mouths.has(s.id) || Math.hypot(player.pos.x - s.x, player.pos.z - s.z) > NEAR) continue; this.mouths.set(s.id, null);
-      import('./mouth.js').then(({ buildMouth }) => { const m = buildMouth(s, this.game.terrain); this.mouths.set(s.id, m); this.kit.scene.add(m); }).catch((err) => console.error(err));
+      for (const d of [s, ...(s.doors || [])]) {
+        const key = `${s.id} ${d.x} ${d.z}`; if (this.mouths.has(key) || Math.hypot(player.pos.x - d.x, player.pos.z - d.z) > NEAR) continue; this.mouths.set(key, null);
+        import('./mouth.js').then(({ buildMouth }) => { const m = buildMouth(d, this.game.terrain); this.mouths.set(key, m); this.kit.scene.add(m); }).catch((err) => console.error(err));
+      }
     }
   }
 
@@ -83,11 +86,11 @@ export class Caves {
 
   _fade(to, colour, ms) { const v = this.veil; if (!v) return Promise.resolve(); v.style.transitionDuration = `${ms}ms`; if (colour) v.style.background = colour; v.style.opacity = to; return new Promise((r) => setTimeout(r, ms + 30)); }
 
-  async enter(site) {
+  async enter(site, door) {
     if (this.busy || this.session) return; const g = this.game; this.busy = true; g.paused = true;
     try {
       const [{ Session }, mod] = await Promise.all([import('./runtime.js'), site.load(), this._fade(1, '#000', 380)]);
-      const s = new Session(g, this.kit, site, mod.default); await s.build();
+      const s = new Session(g, this.kit, site, mod.default, door); await s.build();
       this.session = s; s.enter(); if (this.arm) this.arm.hidden = false;
       if (!this.found[site.id]) { this.found[site.id] = new Date().toISOString().slice(0, 10); save('caves', JSON.stringify(this.found)); g.events.emit('cave', { id: site.id, name: site.name, found: true }); }
       this.title(site.name, g.player.pos.y);
@@ -95,12 +98,13 @@ export class Caves {
     g.paused = false; this.busy = false; this._fade(0, null, 900);
   }
 
-  /** Out through the mouth, or by an exit somewhere else: { x, z, yaw }. A white-out, as eyes meet daylight. */
+  /** Out: by the way the caver has just walked out of (`exit`, from the cave's own list), or from the pause menu back to where they came in. A white-out, as eyes meet daylight. */
   async leave(exit) {
     const s = this.session, g = this.game; if (!s || this.busy) return; this.busy = true;
     await this._fade(1, '#f4f6f8', 420);
-    const site = s.site; this.abort(); this.moving = true;
-    if (exit) g.travelTo(exit.x, exit.z, undefined, exit.yaw); else { g.player.yaw = site.yaw + Math.PI; g.player.vel.set(0, 0, 0); g.chase.yaw = g.player.yaw; g.chase.pitch = 0.1; g.chase.snap(g.view); }
+    const site = s.door || s.site; this.abort(); this.moving = true; // out by the mouth one came in by, unless the cave has brought one somewhere else
+    const to = exit?.to || (exit && s.door ? { x: s.site.x, z: s.site.z, yaw: s.site.yaw + Math.PI } : null); // walked out somewhere other than where the walker was left standing
+    if (to) g.travelTo(to.x, to.z, undefined, to.yaw); else { g.player.yaw = site.yaw + Math.PI; g.player.vel.set(0, 0, 0); g.chase.yaw = g.player.yaw; g.chase.pitch = 0.1; g.chase.snap(g.view); }
     this.moving = false; this.busy = false; this._fade(0, null, 1300);
   }
   /** Ends the visit where it stands, without moving anyone. */

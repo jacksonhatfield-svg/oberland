@@ -16,7 +16,7 @@ const where = (c) => `${c.passage.id} ${c.s.toFixed(1)} m as ${c.posture}${c.sid
  * (+1 or -1) and `push(c)` may add a sideways shove. Returns what happened on the way.
  */
 function play(c, aim, done, { calm = true, limit = 900, push = null } = {}) {
-  const log = { t: 0, wedges: 0, gasps: 0, minC: 9, stuck: false }; let tap = 0, rest = 0, lastS = c.s + c.u, lastP = c.passage, still = 0, feet = false, turnT = 0;
+  const log = { t: 0, wedges: 0, gasps: 0, minC: 9, stuck: false }; let tap = 0, rest = 0, out = 0, lastS = c.s + c.u, lastP = c.passage, still = 0, feet = false, turnT = 0;
   while (!done(c) && log.t < limit) {
     const inp = { moveX: 0, moveY: 0, boost: false, pressed: new Set() }, way = aim(c), q = c.passage.at(c.s), ahead = Math.atan2(q.T[0] * way, q.T[2] * way), climbing = c.posture === 'climb';
     const open = c.turns(); // where the body turns with the eyes, W goes wherever they look
@@ -38,7 +38,7 @@ function play(c, aim, done, { calm = true, limit = 900, push = null } = {}) {
     // stand up again when there is room, as anyone would
     if (tap <= 0 && !c.block && !climbing && c.posture !== 'stand') { const up = POSTURES[POSTURES.indexOf(c.posture) + 1]; if (c.fit(c.s + way * 0.5, up, false, 0.9).c > 0.12 && c.fit(c.s, up, false, 0.9).c > 0.12) { inp.pressed.add(c.side ? 'brake' : 'jump'); tap = 0.7; } }
     if (calm) {
-      if (c.block === 'chest' || (c.tight > 0.3 && c.by === 'w' && c.side)) inp.boost = c.breath !== 'gasp';
+      if (c.block === 'chest') out = 1.2; if ((out -= STEP) > 0) inp.boost = c.breath !== 'gasp'; // once the breath is out it stays out for as long as the rock asks
       if (c.breath === 'gasp' || c.jam > 0.45 || rest > 0) { inp.moveY = 0; rest = c.jam > 0.1 ? 0.3 : rest - STEP; } // wait out the in-breath, and let a jam go
     } else inp.boost = Math.floor(log.t / 3) % 2 === 0; // leans on W the whole time, puffing at random
     c.step(inp, STEP); log.t += STEP;

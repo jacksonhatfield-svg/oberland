@@ -7,22 +7,22 @@ import { STEP } from '../clock.js';
 import { openCave } from './passage.js';
 import { Caver } from './body.js';
 import { buildRock, buildBlocks, bakeSurface, rockMaterial, lampUniforms } from './rock.js';
-import { Air, Eyes } from './air.js';
+import { Air, Eyes, buildBeams } from './air.js';
 import { Hands } from './hands.js';
 import { lensPass } from './lens.js';
 import { buildProps } from './props.js';
 import { buildWater } from './water.js';
 
 const clamp = THREE.MathUtils.clamp, ease = (rate, dt) => 1 - Math.exp(-rate * dt);
-const HINTS = { low: ['C|B', 'Get lower'], narrow: ['Q|LT', 'Turn sideways'], wide: ['Q|LT', 'Turn square again'], chest: ['Shift|RT', 'Breathe out'], jam: ['', 'Let go. Breathe.'], roll: ['', 'No room to roll over here'], roof: ['', 'No room to get up'], room: ['', 'No room for that here'] };
+const HINTS = { low: ['C|B', 'Get lower'], narrow: ['Q|LT', 'Turn sideways'], wide: ['Q|LT', 'Turn square again'], chest: ['Shift|RT', 'Breathe out'], jam: ['', 'Let go. Breathe.'], roll: ['', 'No room to roll over here'], roof: ['', 'No room to get up'], room: ['', 'No room for that here'], feet: ['S', 'Too steep head first. Turn round, and back down it.'] };
 
 export class Session {
-  constructor(game, kit, site, def) { this.game = game; this.kit = kit; this.site = site; this.def = def; this.acc = 0; this.rest = 0; this.t = 0; this.expo = 1; this.eye = { pos: [0, 0, 0] }; this.sense = {}; this.lag = new THREE.Vector2(); this.dir = new THREE.Vector3(); this.puffT = 0; this.fog = 0; this.pending = []; this.lampOn = true; this.glow = 1; this.dread = 0; this.waters = []; this.throw = 1; }
+  constructor(game, kit, site, def, door) { this.game = game; this.kit = kit; this.site = site; this.def = def; this.door = door; this.acc = 0; this.rest = 0; this.t = 0; this.expo = 1; this.eye = { pos: [0, 0, 0] }; this.sense = {}; this.lag = new THREE.Vector2(); this.dir = new THREE.Vector3(); this.puffT = 0; this.fog = 0; this.pending = []; this.lampOn = true; this.glow = 1; this.dread = 0; this.waters = []; this.throw = 1; this.day = 1; }
 
   /** Makes the rock, its surface and its shaders. Slow, so it happens behind the fade. */
   async build() {
     const { renderer, camera, post } = this.kit, def = this.def;
-    this.cave = openCave(def); this.caver = new Caver(this.cave);
+    this.cave = openCave(def); this.caver = new Caver(this.cave); if (this.door?.at) this.caver.place(this.cave.by[this.door.at[0]], this.door.at[1], this.door.at[2]); // in by another mouth
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x000000);
     this.lamp = lampUniforms(); this.surface = bakeSurface(renderer, this.game.qualityName === 'low' ? 512 : 1024);
     this.material = rockMaterial(this.surface.texture, shared.uFbm, this.lamp, def.look);
@@ -31,14 +31,14 @@ export class Session {
     // the ways out: nothing of the valley is drawn from in here, only the glare of the day at each mouth
     this.days = (def.daylight || [{ s: 0, reach: 5 }]).map((d) => {
       const pass = this.cave.by[d.in] || this.cave.main, far = d.s > pass.len / 2, q = pass.at(d.s), out = far ? 1 : -1, day = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(30, 34, 38) }));
-      day.position.set(q.pos[0] + q.T[0] * out * 0.6, q.pos[1] + 1.2, q.pos[2] + q.T[2] * out * 0.6); day.lookAt(q.pos[0] - q.T[0] * out, q.pos[1] + 1.2, q.pos[2] - q.T[2] * out); this.scene.add(day);
-      return { pass, s: d.s, reach: d.reach, at: new THREE.Vector3(q.pos[0], q.pos[1] + 1.4, q.pos[2]), mesh: day };
+      day.position.set(q.pos[0] + q.T[0] * out * 0.6, q.pos[1] + 1.2, q.pos[2] + q.T[2] * out * 0.6); day.lookAt(q.pos[0] - q.T[0] * out, q.pos[1] + 1.2, q.pos[2] - q.T[2] * out); if (d.card !== false) this.scene.add(day); // a hole in the roof lets light in, but is no way out and nothing to look along
+      return { pass, s: d.s, reach: d.reach, at: new THREE.Vector3(q.pos[0], q.pos[1] + (d.up ?? 1.4), q.pos[2]), mesh: day, sky: d.card === false };
     });
-    this.material.uniforms.uDayCol.value.setRGB(0.5, 0.56, 0.62);
+    this.material.uniforms.uDayCol.value.setRGB(3.0, 3.35, 3.7);
     this.props = buildProps(this.cave, this.lamp, def.look); if (this.props) this.scene.add(this.props.group);
     this.water = buildWater(this.cave, this.lamp, def.look); if (this.water) this.scene.add(this.water.group);
     this.hands = new Hands(this.lamp, def.look); this.scene.add(this.hands.group);
-    this.air = new Air(this.lamp, def.look); this.scene.add(this.air.points); this.eyes = new Eyes(this.cave); this.scene.add(this.eyes.points);
+    this.air = new Air(this.lamp, def.look); this.scene.add(this.air.points); this.eyes = new Eyes(this.cave); this.scene.add(this.eyes.points); this.beams = buildBeams(def); if (this.beams) this.scene.add(this.beams);
     this.rock = rock.group; this.centre = new THREE.Vector3(); this.lens = lensPass(post, camera, shared.uFbm.value);
     this.drips = (def.drips || []).map((d) => ({ ...d, pass: this.cave.by[d.in] || this.cave.main, t: d.every * 0.5 }));
     try { const { CaveSound } = await import('./sound.js'); this.sound = new CaveSound(this.game.audio); } catch (err) { console.warn('cave sound did not start', err); }
@@ -69,11 +69,13 @@ export class Session {
       for (const [name, d] of c.events) { this.sound?.event(name, d); this.hands.event(name, d); } c.events.length = 0;
       this.t += dt; this._hint(dt); hud.update(dt);
       const s = c.sense(this.sense); this._mood(dt, c, s); this.sound?.update(dt, s);
-      if (c.out) { g.caves.leave(c.out.to); return; }
+      if (c.out) { g.caves.leave(c.out); return; }
     } else { this.acc = 0; c.events.length = 0; }
 
     // the camera is the eye; the lamp sits on the helmet above it and follows the head a moment late
-    const e = c.eye(this.eye); camera.position.set(e.pos[0], e.pos[1], e.pos[2]); camera.rotation.set(e.pitch, e.yaw + Math.PI, e.roll, 'YXZ'); camera.updateMatrixWorld();
+    // deep in, with nothing level to go by, the head is never quite sure which way is up
+    const e = c.eye(this.eye), lost = this.dread * (0.6 + 0.4 * (1 - this.glow)) * (g.settings.get('shake') ?? 100) / 100, sway = lost * (0.022 * Math.sin(this.t * 0.31) + 0.014 * Math.sin(this.t * 0.17 + 1.3));
+    camera.position.set(e.pos[0], e.pos[1], e.pos[2]); camera.rotation.set(e.pitch + lost * 0.008 * Math.sin(this.t * 0.23 + 0.7), e.yaw + Math.PI, e.roll + sway, 'YXZ'); camera.updateMatrixWorld();
     if (running) { this.lag.x += look.lookX; this.lag.y += look.lookY; this.lag.multiplyScalar(Math.exp(-9 * dt)); }
     this.throw += ((1 + clamp(((this.sense.size ?? 0.5) - 1.6) / 5, 0, 1) * 2.2) - this.throw) * ease(0.6, dt || 1); this.lamp.uLampCol.value.setRGB(5 * this.throw, 4.82 * this.throw, 4.5 * this.throw); // in a big place the lamp is turned up
     this.lamp.uLampPos.value.y = clamp(e.above - 0.045, 0.01, 0.1); // the lamp is on the helmet, and the helmet is under the roof
@@ -81,13 +83,15 @@ export class Session {
     // the eye opens up in a big dark place and closes down with the rock in its face, though never all the way
     // the eye opens in a big dark place, where the beam must carry to the far wall, and closes with rock in its face, where the spill is plenty
     const size = Math.min(this.sense.size ?? 0.5, Math.max(e.clear * 2.2, 0.1), 2.1), want = clamp(1.45 * Math.pow(Math.max(size, 0.1) / 0.39, size > 0.39 ? 2.25 : 1.7), 0.26, 400);
-    this.expo += (want - this.expo) * ease(want > this.expo ? 0.9 : 2.6, dt || 1);
+    const seen = 1 / (1 / want + this.day / 0.9); // where the day reaches, the eye sets itself by that, and the lamp counts for little
+    this.expo += (seen - this.expo) * ease(seen > this.expo ? 0.9 : 2.6, dt || 1);
     post.aerial.uniforms.get('uExposure').value = this.expo * (this.fade ?? 1);
     this.hands.exposure = this.expo; this.hands.update(dt, c, camera);
     if (running) this._air(dt, c);
     this.props?.update(dt, { lamp: this.glow, dread: this.dread, camera }); this.water?.update(dt, this.t, camera, c);
     this.air.update(running ? dt : 0, camera, renderer.domElement.height);
     if (this.eyes.update(running ? dt : 0, camera, renderer.domElement.height, { dread: this.dread, lamp: this.glow, passage: c.passage, open: this.expo }) && c.breath === 'tidal') c.phase = 0; // the breath catches
+    if (this.beams) { this.beams.material.uniforms.uOpen.value = Math.max(this.expo, 0.05); this.beams.material.uniforms.uTime.value = this.t; }
     // rock a long way off is behind other rock: only what is near, or along the same passage, is drawn
     for (const m of this.rock.children) { const b = m.geometry.boundingSphere; m.visible = b.center.distanceTo(camera.position) < b.radius + (this.sense.size > 2 ? 60 : 26); }
     this.lens.set('uAspect', camera.aspect); this.beat = ((this.beat || 0) + dt * (58 + 67 * c.heart) / 60) % 1; const pulse = Math.pow(Math.max(0, Math.sin(this.beat * Math.PI * 2)), 6) * clamp(c.heart * 1.6 - 0.35, 0, 1); // the edges of sight close in with every beat once the heart is going
@@ -105,9 +109,9 @@ export class Session {
    */
   _mood(dt, c, s) {
     let day = 0, near = null; for (const d of this.days) if (d.pass === c.passage) { const k = Math.exp(-Math.abs(c.s - d.s) / d.reach); if (k > day) { day = k; near = d; } }
-    if (near) this.material.uniforms.uDayPos.value.copy(near.at);
+    if (near) this.material.uniforms.uDayPos.value.copy(near.at); this.day = day; this.hands.dayAt = near?.at; this.hands.day = day;
     const deep = c.passage.def.deep, metres = deep ? deep[0] + (deep[1] - deep[0]) * (c.s / c.passage.len) : c.s;
-    s.depth = clamp(1 - day * 1.6, 0, 1); this.dread += (clamp((metres - 14) / 95, 0, 1) * (1 - day) + (1 - this.glow) * 0.4 - this.dread) * ease(0.4, dt); s.dread = clamp(this.dread, 0, 1);
+    s.depth = clamp(1 - (near?.sky ? day * 0.5 : day * 1.6), 0, 1); this.dread += (clamp((metres - 14) / 95, 0, 1) * (1 - day) + (1 - this.glow) * 0.4 - this.dread) * ease(0.4, dt); s.dread = clamp(this.dread, 0, 1);
     s.lamp = this.lampOn; s.water = this.waters; this._waters(c);
   }
   /** The water that can be heard from here: the fall, long before it is seen, and the canal underfoot. */
@@ -155,7 +159,7 @@ export class Session {
 
   dispose() {
     this.leave(); this.sound?.dispose();
-    this.scene.traverse((o) => { o.geometry?.dispose(); }); this.material.dispose(); for (const d of this.days) d.mesh.material.dispose(); this.surface.dispose(); this.props?.dispose(); this.water?.dispose(); this.air.dispose(); this.eyes.dispose(); this.hands.dispose();
+    this.scene.traverse((o) => { o.geometry?.dispose(); }); this.material.dispose(); for (const d of this.days) d.mesh.material.dispose(); this.surface.dispose(); this.props?.dispose(); this.water?.dispose(); this.air.dispose(); this.eyes.dispose(); this.beams?.material.dispose(); this.hands.dispose();
     this.scene = this.cave = this.caver = null;
   }
 }
