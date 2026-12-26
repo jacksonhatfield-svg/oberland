@@ -47,16 +47,16 @@ Limits kept against steps 1 to 9 at Medium, in twelve usual views: at most 25 mo
 
 ---
 
-### Riding together: ready to merge
+### Riding together: on `main`
 
-**Branch `claude/kind-goldberg-rie2gz`, ready to merge into `main` as of 26 December 2026.** Rooms of up to sixteen riders in one valley, asked for by the owner after step 10. How it works is in `README.md`; putting the server online is in `server/README.md`.
+**Merged into `main` on 26 December 2026.** Rooms of up to sixteen riders in one valley, asked for by the owner after step 10. How it works is in `README.md`; putting the server online is in `server/README.md`.
 
-- **Safe to merge before the server is online.** Without `OBERLAND_ROOMS` at build time nothing about rooms is shown.
-- **Passed on the code being merged:** `accept`, `lines`, `transit`, `hero` and `rooms` (`node tools/<name>.mjs`), and `node tools/together.cjs` with two browsers and a local room server.
+- **Harmless until the server is online.** Without `OBERLAND_ROOMS` at build time nothing about rooms is shown.
+- **Passed on the code that was merged:** `accept`, `lines`, `transit`, `hero` and `rooms` (`node tools/<name>.mjs`), and `node tools/together.cjs` with two browsers and a local room server.
 - **Not yet checked:** the server on Cloudflare itself, and the frame rate on real hardware with friends close by. A friend drawn in full costs 18 draw calls and a distant one 2, measured at medium, where at most three are drawn in full.
 - **Left for the owner:** deploy `server/` to Cloudflare, then set `OBERLAND_ROOMS` in Vercel and redeploy.
 
-For whoever merges after this, places where other branches are likely to meet it:
+For whoever merges next, places where other branches are likely to meet it:
 
 - `game/main.js`: the code that stands the rider on the snow (`drawRider`) moved to `game/stand.js`, which other riders use too. Change it there.
 - `game/net/wire.js`: a new sport, pose or gear name goes at the end of its list there, or friends are seen without it. Raise `VERSION` when a field changes meaning.
