@@ -7,8 +7,9 @@ import * as THREE from 'three';
 import { G, UP, fwd, right, damp, clamp, groundUnder, normalOf, fallTime, walkStep, axesQuat, frameQuat, resetVis, crash, tumble, strike } from './common.js';
 
 const DEG = Math.PI / 180, NEUTRAL = -17 * DEG, DIVE = -60 * DEG, CLIMB = 30 * DEG, ROLL = 1.15, SKIM = 25, FEEL = 45, RINGS = [5, 11, 18, SKIM, FEEL], TAU = Math.PI * 2;
-const V_NEUTRAL = 45, K0 = 0.00036, KI = 3 * K0 * V_NEUTRAL ** 4, K_DIVE = 0.00085, K_FLARE = 0.0004, K_OVER = 0.006;
+const V_NEUTRAL = 45, K0 = 0.00036, KI = 3 * K0 * V_NEUTRAL ** 4, K_DIVE = 0.00085, K_OVER = 0.006;
 const FLOAT = 28, LEVEL = 2 * DEG; // m/s and path once a long pull has used up the speed
+const EASE = 0.17, LIGHT = 36, GENTLE = -23 * DEG; // S let go: how fast the nose may come down again (radians a second), the speed the suit finds back by itself, and the steepest it goes to find it
 const FLIP = 0.86, ROLLS = 1.2, LATE = 0.24; // turns a second, and how much of a turn too far still counts as letting go late
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null };
 const b = new THREE.Vector3(), u = new THREE.Vector3(), r0 = new THREE.Vector3(), tmp = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -80,24 +81,24 @@ function caught(p, world, late) {
 
 function fly(p, inp, dt, world) {
   const { pos, vel } = p, x0 = pos.x, z0 = pos.z, y0 = pos.y;
-  p.flyTime += dt; p.air = p.flyTime; const open = clamp(p.flyTime / 1.4, 0, 1);
+  p.flyTime += dt; p.air = p.flyTime;
   let V = Math.max(vel.length(), 0.5), hs = Math.hypot(vel.x, vel.z); if (hs > 1.5) p.yaw = Math.atan2(vel.x, vel.z);
   let path = Math.asin(clamp(vel.y / V, -1, 1));
   goOver(p, inp, dt, world, V); const busy = p.trick && !p.settling, f = p.fold;
-  p.stick += ((busy ? 0 : inp.moveY) - p.stick) * damp(7, dt); p.roll += ((busy ? 0 : inp.moveX * ROLL) + p.wob * 1.1 * Math.sin(p.flyTime * 8.5) - p.roll) * damp(4.5, dt);
-  const dive = Math.max(0, p.stick), flare = Math.max(0, -p.stick), bank = Math.abs(p.roll) / ROLL, boost = world.flow.boost(inp.boost, 20, dt);
+  p.stick += ((busy ? 0 : inp.moveY) - p.stick) * damp(inp.moveY < 0 ? 13 : 7, dt); p.roll += ((busy ? 0 : inp.moveX * ROLL) + p.wob * 1.1 * Math.sin(p.flyTime * 8.5) - p.roll) * damp(4.5, dt);
+  const dive = Math.max(0, p.stick), flare = Math.max(0, -p.stick), bank = Math.abs(p.roll) / ROLL, boost = world.flow.boost(inp.boost, 20, dt), open = clamp((p.flyTime / 1.4) * (1 + 2.4 * flare), 0, 1); // who wants up right after the leap gets the wing at once
 
   const settled = Math.min(1, p.flyTime / 5), load = (p.gload < 1 ? Math.max(0.2, p.gload * p.gload) : 1) + 0.4 * bank * bank, // unloading the wing in a dive sheds drag
-    drag = (K0 + K_DIVE * dive + K_FLARE * flare) * V * V + ((KI * load) / (V * V)) * (1 - 0.6 * dive + 0.35 * flare) * Math.min(1, (V / 26) ** 4) * (0.35 + 0.65 * settled);
+    drag = ((K0 + K_DIVE * dive) * V * V + ((KI * load) / (V * V)) * (1 - 0.6 * dive) * Math.min(1, (V / 26) ** 4) * (0.35 + 0.65 * settled)) * (1 - 0.35 * flare); // a pull turns nearly all of the speed into height
   // the wing can only hold a path its speed supports: slow down and the nose drops to where gravity balances the drag
   const hold = -Math.max(Math.asin(clamp((drag / G) * 1.04, 0, 0.94)), 1.45 * (1 - V / 30)), able = clamp((V - 28) / 12, 0, 1);
   const rest = NEUTRAL + clamp((V - V_NEUTRAL) * 0.025, -0.75, 0.25) - 0.4 * (1 - settled); // hands off, the suit settles at its best speed; fresh off an edge it dives to find it
   if (flare > 0.2) p.own = true; // the player has taken the height into their own hands
   let easy = rest; if (world.glideAt != null && !p.own) easy = Math.min(clamp(world.glideAt, -0.6, NEUTRAL), rest); // on the run the way down is laid for a suit left alone
-  let aim = dive ? rest + (DIVE - rest) * dive : easy; aim = Math.min(aim, hold + (aim - hold) * able * able * (3 - 2 * able)); if (flare) aim += (LEVEL + (CLIMB - LEVEL) * clamp((V - FLOAT) / 22, 0, 1) - aim) * flare;
-  const air = 0.05 * V * V, drop = (-G * Math.cos(path)) / V, pull = clamp((aim - path) * (2.4 + 1.2 * flare), drop - Math.min(12, air * 0.4) / V, drop + Math.min(46, Math.max(air, 24 * flare)) / V), bend = drop + (pull - drop) * open * f + (busy && p.turnT < 0.32 ? Math.sin((Math.PI * p.turnT) / 0.32) * (p.trick === -1 ? 0.95 : 0.5) : 0); path = clamp(path + bend * dt, -1.5, 1.2);
+  let aim = dive ? rest + (DIVE - rest) * dive : easy; aim = Math.min(aim, hold + (aim - hold) * able * able * (3 - 2 * able)); const mild = p.own && !dive; if (mild) aim = Math.max(aim, GENTLE); if (flare) aim += (LEVEL + (CLIMB - LEVEL) * clamp((V - FLOAT) / 22, 0, 1) - aim) * flare;
+  const air = 0.05 * V * V, drop = (-G * Math.cos(path)) / V, pull = clamp((aim - path) * (2.4 + 2.4 * flare), Math.max(drop - Math.min(12, air * 0.4) / V, mild ? -EASE : -9), drop + Math.min(46 + 8 * flare, Math.max(air, 24 * flare)) / V), bend = drop + (pull - drop) * open * f + (busy && p.turnT < 0.32 ? Math.sin((Math.PI * p.turnT) / 0.32) * (p.trick === -1 ? 0.95 : 0.5) : 0); path = clamp(path + bend * dt, -1.5, 1.2);
   const turn = (Math.min(1.1, 17 / V) * Math.sin(p.roll)) / Math.sin(ROLL) * open * f; p.yaw -= turn * dt;
-  let push = -G * Math.sin(path) - drag * (0.35 + 0.65 * open * f) - K_OVER * V * V * (1 - f) + (boost ? 8 : 0); if (flare && !busy) push = Math.max(push, (FLOAT - V) * 1.5 * flare);
+  let push = -G * Math.sin(path) - drag * (0.35 + 0.65 * open * f) - K_OVER * V * V * (1 - f) + (boost ? 8 : 0); if (mild && !busy) push = Math.max(push, flare > 0.2 ? (FLOAT - V) * 1.5 * flare : (LIGHT - V) * 0.7);
   V = Math.max(2, V + push * dt); // folded and broadside to the air for half of the turn
   hs = V * Math.cos(path); vel.set(Math.sin(p.yaw) * hs, V * Math.sin(path), Math.cos(p.yaw) * hs);
   pos.addScaledVector(vel, dt); if (p.rollA && busy) pos.addScaledVector(right(p.yaw, r0), Math.sign(p.trick) * p.turnV * 5 * dt); // a barrel roll steps aside

@@ -27,6 +27,17 @@ const TESTS = {
     { // stopped with S across the hill, both stay put with no key held, and W gets them going again
       for (const id of ['ski', 'board']) { const s = G(plane(25)); s.at(4000, 200, 0); s.set(id); s.p.vel.set(0, -8.45, 18.1); let z = 0, x = 0, moved = 0; s.run(20, (t) => { if (t < 4) { z = s.p.pos.z; x = s.p.pos.x; return { moveY: -1 }; } moved = Math.max(moved, Math.hypot(s.p.pos.x - x, s.p.pos.z - z)); return {}; });
         s.run(4, { moveY: 1 }); ok(`${id}: stays where it stops, and W pushes off`, moved < 0.3 && s.p.vel.length() > 3, `moved ${moved.toFixed(2)} m in 16 s, then ${(s.p.vel.length() * 3.6) | 0} km/h`); } }
+    { // from any speed, on any slope, whichever way the stick is held: he ends across the hill, stays, and the body never whips round
+      let most = 0, moved = 0, swing = 0, least = 9; for (const id of ['ski', 'board']) for (const deg of [10, 20, 30]) for (const v of [2, 12, 25]) for (const side of [-1, 0, 1]) {
+        const s = G(plane(deg)); s.at(4000, 200, 0); s.set(id); s.p.vel.set(0, -v * Math.sin(deg * DEG), v * Math.cos(deg * DEG)); let x = 0, z = 0, was = null, done = 0;
+        s.run(9, (t) => { const p = s.p, a = p.yaw + (p.stopYaw || 0); if (was !== null) swing = Math.max(swing, Math.abs(Math.atan2(Math.sin(a - was), Math.cos(a - was))) * 120); was = a; if (p.parked && !done) { done = t; x = p.pos.x; z = p.pos.z; } if (done) moved = Math.max(moved, Math.hypot(p.pos.x - x, p.pos.z - z)); return t < 4 ? { moveY: -1, moveX: t < 0.6 ? side : 0 } : {}; });
+        most = Math.max(most, done || 9); least = Math.min(least, Math.abs(Math.sin(s.p.yaw))); }
+      ok('S stops across the hill from any speed and stays there', most < 4 && moved < 0.05 && least > 0.95 && swing < 9, `54 stops: ${most.toFixed(1)} s at most, then moved ${moved.toFixed(2)} m, ${(Math.asin(least) / DEG) | 0} degrees across at least, body turns ${(swing / DEG) | 0} degrees a second at most`);
+    }
+    { // let go of S a moment too soon, at walking pace, and it is still a stop; let go of it at speed and he rides on
+      const ease = (upto) => { const s = G(plane(20)); s.at(4000, 200, 0); s.set('ski'); s.p.vel.set(0, -5.1, 14.1); let off = false; s.run(8, () => { off ||= s.p.vel.length() < upto; return off ? {} : { moveY: -1 }; }); return s.p; };
+      const near = ease(3.5), fast = ease(9); ok('S let go at walking pace still ends in a stop, at speed it rides on', near.parked && !fast.parked && fast.vel.length() > 10, `${near.vel.length().toFixed(1)} and ${fast.vel.length().toFixed(1)} m/s`);
+    }
     ok('terminal speed on 25 degrees', true, `standing ${top({}) | 0}, tucked ${top({ boost: true }) | 0} km/h`);
   },
 
@@ -147,6 +158,12 @@ const TESTS = {
     const neutral = run(60, () => ({})), flare = run(60, () => ({ moveY: -1 })), half = run(60, () => ({ moveY: -0.5 })), bank = run(60, () => ({ moveX: 1 }));
     ok('neutral glide between 3.0 and 3.5, steady', neutral.glide >= 3 && neutral.glide <= 3.5 && neutral.wob < 0.5, `${neutral.glide.toFixed(2)} at ${(neutral.v * 3.6) | 0} km/h, sink ${neutral.sink.toFixed(1)} m/s; full bank glide ${bank.glide.toFixed(2)}`);
     ok('holding S lifts: never sinking, for as long as it is held; half of it glides flatter than neutral', flare.sink <= 0.05 && half.sink < neutral.sink && flare.wob < 0.5 && flare.v > 24, `flare ${flare.sink.toFixed(1)}, half ${half.sink.toFixed(1)}, neutral ${neutral.sink.toFixed(1)} m/s; flare speed ${(flare.v * 3.6) | 0} km/h`);
+    { // what the hands expect of S: an answer within a quarter of a second, also just after the leap and in a turn; and let go, he eases back into the glide instead of dropping out of it
+      const held = (vx, vy, age, inp, off = 1e9) => { const s = G(() => -9e4); s.at(4000, 4000, 0, 5000); s.set('wingsuit'); s.p.vel.set(0, vy, vx); s.p.flyTime = age; s.world.flow.value = 0; let up = 9, worst = 0, drop = 0; s.run(9, (t) => { const v = s.p.vel.y; if (t < off && v > vy + 1.5) up = Math.min(up, t); if (t > 0.6 && t < off) worst = Math.min(worst, v); if (t > off) drop = Math.min(drop, v); if (t > off && t < off + 1) soon = Math.min(soon, v); s.p.pos.x = s.p.pos.z = 4000; return t < off ? inp : {}; }); return { up, worst, drop }; }; let soon = 0;
+      const lift = [held(43, -13, 5, { moveY: -1 }), held(43, -13, 5, { moveY: -1, moveX: 1 }), held(40, -6, 0.2, { moveY: -1 }), held(27, -8, 0.2, { moveY: -1 })], go = held(43, -13, 5, { moveY: -1 }, 3);
+      ok('S answers within a quarter of a second, in a turn and just after the leap too, and never sinks', lift.every((r) => r.up <= 0.25 && r.worst > -0.5), lift.map((r) => `${r.up.toFixed(2)} s ${r.worst.toFixed(1)}`).join(', '));
+      ok('letting go of S eases back into the glide', soon > -5 && go.drop > -17, `sinks ${(-soon).toFixed(1)} m/s within a second, ${(-go.drop).toFixed(1)} at most`);
+    }
     const z = run(26, (t) => ({ moveY: t < 8 ? 1 : -1 })), from = 8 * 120; let lo = from; for (let i = from; i < z.log.length; i++) { if (z.log[i] < z.log[lo] && i < from + 480) lo = i; } const gain = Math.max(...z.log.slice(lo)) - z.log[lo];
     ok('8 s dive then flare regains 50 m', gain >= 50 && z.g < 7, `${gain | 0} m regained at ${z.g.toFixed(1)} g peak`);
     for (const id of ['murren-edge', 'north-edge', 'staubbach-rim']) { const s = G(); s.travel(id); s.step(1 / 120, { pressed: ['jump'] }); let t = 0; s.run(90, (now) => { t = now; return s.p.mode === 'ground' && now > 3 ? null : {}; }); ok(`${id}: hands-off exit clears the wall`, t > 20, `${t.toFixed(0)} s`); }
