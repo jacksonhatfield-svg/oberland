@@ -11,7 +11,7 @@ import pistes from './earth/pistes.js';
 import run, { rim } from './earth/run.js';
 import landing from './earth/landing.js';
 
-const LAYERS = [pistes, run, rim, landing];
+const LAYERS = [(hill) => [...pistes(hill), ...run(hill)], rim, landing]; // the run lies on the pistes but is measured against the hill as surveyed, so that its banks and theirs do not add up to a wall
 const RACE = 250; // the number of the run among the pistes: its edges are known by themselves, for the lines of dye and everything else that marks it
 const WIDE = 8, STEP = 6, BASE = 2000; // strips at least this wide to a side are worked out on a 4 m grid; metres between samples of their centre lines; heights are summed from here, to keep their centimetres
 const KEEP = 4.5, EASE = 11, OUT = 8, DEEP = 44, DIVE = 22; // ground this close to a house, a rail or the river stays, and is free again after so many metres more; how far outside a shape its edge is still known; how far down the back of a drift is followed, and how deep both its ends go under
@@ -33,7 +33,7 @@ function design(s, step, ground) {
     const w = (half[k] = per(s.half, t.own[k])), nx = -t.tz[k], nz = t.tx[k], q = [-0.9, -0.45, 0, 0.45, 0.9].map((f) => ground(t.x[k] + nx * w * f, t.z[k] + nz * w * f)), lean = (0.9 * (q[4] - q[0]) + 0.45 * (q[3] - q[1])) / (2.025 * w); // least squares
     mid[k] = s.y ? per(s.y, t.own[k]) : (q[0] + q[1] + q[2] + q[3] + q[4]) / 5; tilt[k] = lean - clamp(lean * level, -0.85 * most / w, 0.85 * most / w); // on a steep traverse no more is levelled than the limits allow
   }
-  if (!s.y) mid = soften(mid, (s.smooth ?? 14) / t.gap); tilt = soften(tilt, (s.smooth ?? 14) / t.gap); if (s.bank != null) for (let k = 0; k < n; k++) tilt[k] = per(s.bank, t.own[k]);
+  if (!s.y) mid = soften(mid, (s.smooth ?? 14) / t.gap); else if (s.soft) mid = soften(mid, s.soft / t.gap); tilt = soften(tilt, (s.smooth ?? 14) / t.gap); if (s.bank != null) for (let k = 0; k < n; k++) tilt[k] = per(s.bank, t.own[k]);
   if (s.lift != null) for (let k = 0; k < n; k++) mid[k] += per(s.lift, t.own[k]);
   const fall = new Float32Array(n); for (let k = 0; k < n; k++) { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1); fall[k] = (mid[b] - mid[a]) / ((b - a) * t.gap); }
   // the shoulder on either side grows with what there is to blend away at that edge (`long` metres for each), so that a bank never gets steeper than about 1 in 2, or than `steep` where a wall is wanted
@@ -143,8 +143,8 @@ function* shaping(data, layers) {
     for (const s of list) if (s.kind !== 'strip' && s.kind !== 'trees') if (s.line) { const t = trace(s.line, 0, 20); for (let k = 0; k < t.n; k++) kept.mark(t.x[k], t.z[k], 60); } else kept.mark(...s.at, s.length + s.width + 20);
     kept.settle(); rest(); yield; t0 = performance.now();
     const loose = strips.filter((d) => d.s.slump).map(before);
-    for (const thin of [false, true]) {
-      const some = strips.filter((d) => d.thin === thin); if (!some.length) continue; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (const set of new Set(strips.map((d) => d.s.set || 0))) for (const thin of [false, true]) {
+      const some = strips.filter((d) => d.thin === thin && (d.s.set || 0) === set); if (!some.length) continue; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       for (const d of some) for (let k = 0; k < d.n; k++) { const r = d.half[k] + d.reach; x0 = Math.min(x0, d.x[k] - r); z0 = Math.min(z0, d.z[k] - r); x1 = Math.max(x1, d.x[k] + r); z1 = Math.max(z1, d.z[k] + r); }
       const own = (d) => [d.s.cut ?? 3, d.s.fill ?? 3], first = own(some[0]), patch = new Patch(thin ? cell : big, thin ? n : m, x0, z0, x1, z1, some.every((d) => own(d).join() === first.join()) && first); for (const d of some) patch.lay(d, guard(d.s), thin ? null : open, !thin && d.s.run != null ? groom : null); rest(); yield; t0 = performance.now(); patch.settle(H, n, cell);
       if (thin) for (const d of some) { const c = d.s.clear ?? 2; if (c !== false) for (let k = 0; k < d.n; k++) clear(d.x[k], d.z[k], d.half[k] + c + OUT, (dx, dz) => d.half[k] + c - Math.sqrt(dx * dx + dz * dz)); }
@@ -154,12 +154,13 @@ function* shaping(data, layers) {
     loose.forEach(slump); rest(); yield; t0 = performance.now();
   }
 
-  /** The ground round a strip as it was. */
-  function before({ s, x, z, half, reach }) { let x0 = 1e9, z0 = 1e9, x1 = 0, z1 = 0; for (let k = 0; k < x.length; k++) { const r = half[k] + reach + 20; x0 = Math.min(x0, x[k] - r); z0 = Math.min(z0, z[k] - r); x1 = Math.max(x1, x[k] + r); z1 = Math.max(z1, z[k] + r); } const i0 = Math.max(1, x0 / cell | 0), j0 = Math.max(1, z0 / cell | 0), w = Math.min(n - 2, Math.ceil(x1 / cell)) - i0, h = Math.min(n - 2, Math.ceil(z1 / cell)) - j0, was = new Float32Array(w * h); for (let j = 0; j < h; j++) was.set(H.subarray((j + j0) * n + i0, (j + j0) * n + i0 + w), j * w); return { most: s.slump, i0, j0, w, h, was }; }
+  /** The ground round a strip as it was, and which of it the strip reaches. */
+  function before({ s, x, z, half, reach }) { let x0 = 1e9, z0 = 1e9, x1 = 0, z1 = 0; for (let k = 0; k < x.length; k++) { const r = half[k] + reach + 20; x0 = Math.min(x0, x[k] - r); z0 = Math.min(z0, z[k] - r); x1 = Math.max(x1, x[k] + r); z1 = Math.max(z1, z[k] + r); } const i0 = Math.max(1, x0 / cell | 0), j0 = Math.max(1, z0 / cell | 0), w = Math.min(n - 2, Math.ceil(x1 / cell)) - i0, h = Math.min(n - 2, Math.ceil(z1 / cell)) - j0, was = new Float32Array(w * h); for (let j = 0; j < h; j++) was.set(H.subarray((j + j0) * n + i0, (j + j0) * n + i0 + w), j * w);
+    const on = new Uint8Array(w * h); for (let k = 0; k < x.length; k++) { const r = half[k] + reach, a = Math.max(0, ((x[k] - r) / cell | 0) - i0), b = Math.min(w, ((x[k] + r) / cell | 0) - i0); for (let j = Math.max(0, ((z[k] - r) / cell | 0) - j0); j < Math.min(h, ((z[k] + r) / cell | 0) - j0); j++) on.fill(1, j * w + a, j * w + b); } return { most: s.slump, i0, j0, w, h, was, on }; }
   /** Banks that came out too steep slide down: two neighbours may have moved apart by `most` metres and as much again as they already were. */
-  function slump({ most, i0, j0, w, h, was }) {
+  function slump({ most, i0, j0, w, h, was, on }) {
     let todo = []; const seen = new Uint8Array(w * h), too = (a, b) => { const ga = (j0 + (a / w | 0)) * n + i0 + a % w, gb = (j0 + (b / w | 0)) * n + i0 + b % w, e = H[ga] - was[a] - H[gb] + was[b], over = Math.abs(e) - Math.abs(was[a] - was[b]) - most; if (over <= 0) return false; const by = Math.sign(e) * over * 0.55; H[ga] -= by; H[gb] += by; return true; };
-    for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) { const e = H[(j + j0) * n + i + i0] - was[o]; if (e > 0.8 || e < -0.8) { if (i < w - 1 && Math.abs(e - H[(j + j0) * n + i + i0 + 1] + was[o + 1]) > most || j < h - 1 && Math.abs(e - H[(j + j0 + 1) * n + i + i0] + was[o + w]) > most) todo.push(o); } }
+    for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) if (on[o]) { const e = H[(j + j0) * n + i + i0] - was[o]; if (e > 0.8 || e < -0.8) { if (i < w - 1 && Math.abs(e - H[(j + j0) * n + i + i0 + 1] + was[o + 1]) > most || j < h - 1 && Math.abs(e - H[(j + j0 + 1) * n + i + i0] + was[o + w]) > most) todo.push(o); } }
     for (let pass = 0; pass < 160 && todo.length; pass++) { const next = []; seen.fill(0); for (const o of todo) { const i = o % w, j = o / w | 0; if (i < 1 || j < 1 || i > w - 2 || j > h - 2) continue; let moved = false; for (const q of [o + 1, o + w, o - 1, o - w]) if (too(o, q)) { moved = true; if (!seen[q]) { seen[q] = 1; next.push(q); } } if (moved && !seen[o]) { seen[o] = 1; next.push(o); } } todo = next; }
   }
   /** Metres inside the edge of the run, down to -OUT, in a box of its own on the 4 m grid. */
