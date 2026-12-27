@@ -55,8 +55,8 @@ export class Character {
     this.x = new Float32Array(SIZE); this.v = new Float32Array(SIZE); this.t = new Float32Array(SIZE);
     this.clips = {}; for (const c of gltf.animations) this.clips[c.name] = { dur: c.duration, tracks: c.tracks.map((k) => { const [bone, prop] = k.name.split('.'); return { bone, hip: prop === 'position', at: k.createInterpolant() }; }) };
     this.weights = { idle: 1, walk: 0, run: 0 }; this.phase = 0; this.idleTime = 0; this.stride = 1; this.tread = [new V(), new V()];
-    this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, trick: 0, kind: 0, wob: 0, prox: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, sip: 0, clink: 0, hold: 1, airTime: 0, fixL: new V(), fixR: new V(), fix: 0 };
-    this.normal = new V(0, 1, 0); this.snow = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.dip = 0; this.dipV = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.fold = 1; this.power = 0; this.gaze = null; this.twist = 0;
+    this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, trick: 0, kind: 0, wob: 0, prox: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, sip: 0, clink: 0, hold: 1, airTime: 0, ay: 0, bob: 0, dist: 0, fixL: new V(), fixR: new V(), fix: 0 };
+    this.normal = new V(0, 1, 0); this.snow = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.since = 0; this.dip = 0; this.dipV = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.fold = 1; this.power = 0; this.gaze = null; this.twist = 0;
     this.LEG = LEG; this.ARM = ARM; this.ragdoll = new Ragdoll(this); this._mount(); link.rider = this;
   }
 
@@ -118,11 +118,13 @@ export class Character {
     s.time = vis.time ?? s.time + dt; s.speed = vis.speed || 0;
     // velocity from the drawn position, so it is zero while paused; teleports are ignored
     _a.copy(root.position).sub(this.last).multiplyScalar(1 / dt); this.last.copy(root.position); if (_a.length() > 400) _a.copy(this.vel); _b.copy(this.vel); this.vel.lerp(_a, k(18)); this.acc.lerp(_b.subVectors(this.vel, _b).multiplyScalar(1 / dt).clampLength(0, 40), k(8));
-    const inv = _q.copy(root.quaternion).invert(); _c.copy(this.acc).applyQuaternion(inv); s.ax = clamp(_c.x, -20, 20); s.az = clamp(_c.z, -20, 20);
+    const inv = _q.copy(root.quaternion).invert(); _c.copy(this.acc).applyQuaternion(inv); s.ax = clamp(_c.x, -20, 20); s.az = clamp(_c.z, -20, 20); s.ay = clamp(_c.y, -12, 12);
     const air = vis.airTime ?? 0, flying = air > 0.05 && vis.pose !== 'chute' && vis.pose !== 'wing'; s.airTime = air;
     toward('air', flying ? 1 : 0, flying ? 9 : 16); const left = (vis.predictedAir ?? air + 9) - air; toward('reach', flying && left < 0.32 ? 1 : 0, 12); s.pop = flying && air < 0.35 ? 1 : 0;
     if (!flying && this.ground < 0) this.dipV += Math.min(9, 2.5 - this.ground * 5); this.ground = flying ? -Math.min(air, 1.2) : 1; // landing: throw the body into its suspension
-    this.dipV += (-140 * this.dip - 17 * this.dipV) * Math.min(dt, 0.03); this.dip = clamp(this.dip + this.dipV * Math.min(dt, 0.03), -0.25, 1); s.dip = Math.max(0, this.dip);
+    this.since = flying ? 0 : this.since + dt; if (this.since > 0.6 && (vis.pose === 'ski' || vis.pose === 'board')) this.dipV += s.ay * 1.6 * (1 - clamp(Math.abs(s.lean) / 0.22, 0, 1)) * Math.min(dt, 0.03); // sliding straight on, the legs take up the ground as well; a landing and a turn are left as they were
+    if (!flying) s.dist += s.speed * dt;
+    this.dipV += (-140 * this.dip - 17 * this.dipV) * Math.min(dt, 0.03); this.dip = clamp(this.dip + this.dipV * Math.min(dt, 0.03), -0.25, 1); s.dip = Math.max(0, this.dip); s.bob = this.dip;
     toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max((p.crouch ?? 0.3) + (vis.pose === 'ski' || vis.pose === 'board' ? 0.2 * clamp(s.speed / 16, 0, 1) : 0), s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
     toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); s.eyes ??= 0; toward('eyes', vis.eyes ? 1 : 0, 14); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0; s.sip = vis.sip || 0; s.clink = vis.clink || 0; s.hold = vis.hold ?? 1;
 
@@ -194,7 +196,7 @@ export class Character {
 
   _hand(S, sg) {
     const R = this.rot, x = this.x, h = R[S + 'Hand'].copy(R[S + 'ForeArm']), grip = x[K.grip + (sg > 0 ? 0 : 1)], g = sg > 0 ? K.gL : K.gR, w = Math.abs(grip);
-    if (w > 0.01) { _a.copy(this.fingerDir[S]).applyQuaternion(h); _b.set(x[g], x[g + 1], x[g + 2]).multiplyScalar(Math.sign(grip)); _c.copy(_b).normalize(); _a.addScaledVector(_c, -_a.dot(_c)); h.slerp(aim(_q, _a, _b).multiply(this.gripRest[S]), Math.min(1, w)); }
+    if (w > 0.01) { _a.copy(this.fingerDir[S]).applyQuaternion(h); _b.set(x[g], x[g + 1], x[g + 2]).multiplyScalar(Math.sign(grip)); _c.copy(_b).normalize(); _a.addScaledVector(_c, -_a.dot(_c)); aim(_q, _a, _b).multiply(this.gripRest[S]); const far = h.angleTo(_q), most = lerp(4, 1.15, this.s.air); h.slerp(_q, Math.min(1, w) * Math.min(1, most / Math.max(far, 1e-3))); } // in the air a wrist bends only as far as a wrist goes, and the pole goes with the fist
     const curl = x[K.curl + (sg > 0 ? 0 : 1)], roll = (n, a, b) => R[n].copy(h).multiply(_q.setFromAxisAngle(_d.set(b, 0, 1).normalize(), a)); // fingers fold about the axis that runs through the fist
     roll(S + 'Fingers', -sg * curl * 1.15, 0.15 * sg); R[S + 'FingerTips'].copy(R[S + 'Fingers']).multiply(_q.setFromAxisAngle(_d.set(0.15 * sg, 0, 1).normalize(), -sg * curl * 1.7)); R[S + 'Thumb'].copy(h).multiply(_q.setFromAxisAngle(_d.set(0, 1, 0), -sg * curl * 0.5)); R[S + 'ThumbTip'].copy(R[S + 'Thumb']).multiply(_q.setFromAxisAngle(_d.set(0, 0, 1), -sg * curl * 0.5));
   }
