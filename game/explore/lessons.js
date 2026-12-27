@@ -1,6 +1,7 @@
 // The first few minutes: what is worth knowing, each thing offered at a moment when it can be tried straight away, and between them a pointer to
 // somewhere to go: the village, a beer on the balcony, a train up the hill. Doing it ends a lesson for good. Ignoring it only puts it off: it
-// comes back, after the others, up to TRIES times, because a first run is busy and a card can be missed.
+// comes back, after the others, up to TRIES times, because a first run is busy and a card can be missed. Only what a rider needs is taught:
+// nobody is told to slow down.
 import { load, save } from '../settings.js';
 
 const LONGEST = 9, GAP = 6, TRIES = 3, PATIENCE = 45, CLOSER = 20; // seconds a lesson stays and the rest after it, and how often it is offered; a pointer goes after PATIENCE seconds without coming CLOSER metres nearer
@@ -10,7 +11,6 @@ const LESSONS = [
   { id: 'carve', key: 'A', key2: 'D', text: 'Carve', note: 'keeps your speed', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 7, done: (p, inp) => Math.abs(inp.moveX) > 0.5, hold: 0.7 },
   { id: 'jump', key: 'Space', text: 'Hold, then let go', note: 'to jump', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 11, done: (p, inp) => inp.released.has('jump'), hold: 0 },
   { id: 'tuck', key: 'Shift', text: 'Tuck', note: 'spends Flow on speed', when: (p, g) => SLIDE.has(p.sport) && p.onGround && g.world.flow.value > 30, done: (p, inp) => inp.boost, hold: 0.4 },
-  { id: 'brake', key: 'S', text: 'Brake', note: 'before it gets too fast', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 24, done: (p, inp) => inp.moveY < -0.5, hold: 0.4 },
   { id: 'push', key: 'W', text: 'Push', note: 'on the flat', when: (p, g) => SLIDE.has(p.sport) && slow(p, 3) && far(p, bar(g)) > 130, done: (p, inp) => inp.moveY > 0.5, hold: 0.6 },
   { id: 'walk', key: '1|LB', text: 'Skis off', note: 'go on foot', when: (p, g) => SLIDE.has(p.sport) && slow(p, 9) && far(p, bar(g)) < 130, done: (p) => p.sport === 'walk', hold: 0 },
   { id: 'run', key: 'Shift', text: 'Run', note: '', when: (p) => p.sport === 'walk' && p.onGround && p.vel.length() > 2.5, done: (p, inp) => inp.boost, hold: 0.4 },

@@ -17,9 +17,9 @@ const run = (l, p, s, inp = hands()) => { let last = null; const seen = []; for 
   check('a lesson nobody followed comes back', seen.filter((id) => id === 'carve').length === 3, seen.join()); check('but only so often, and then it is let be', l.known.has('carve')); }
 { store.clear(); const l = new Lessons(game()), p = rider(13), seen = run(l, p, 62);
   check('what has been offered least comes first', seen.slice(0, 4).join() === 'carve,jump,carve,jump', seen.join()); }
-{ store.clear(); const l = new Lessons(game()), slow = rider(10), fast = rider(30); l.learn('carve'); l.learn('jump');
-  check('braking is not offered at an easy speed', !run(l, slow, 12).includes('brake')); check('but is when it gets fast', run(l, fast, 8).includes('brake')); run(l, fast, 0.6, hands({ moveY: -1 })); check('and S ends it', l.known.has('brake')); }
-{ store.clear(); const l = new Lessons(game()), p = rider(2, 'walk'); for (const id of ['carve', 'jump', 'tuck', 'brake', 'push', 'walk', 'run', 'edge', 'to-village', 'to-bar', 'to-lift']) l.learn(id); l.played = 50;
+{ store.clear(); const l = new Lessons(game()), fast = rider(30); l.learn('carve'); l.learn('jump');
+  check('nobody is told to brake, however fast', !run(l, fast, 60).includes('brake')); }
+{ store.clear(); const l = new Lessons(game()), p = rider(2, 'walk'); for (const id of ['carve', 'jump', 'tuck', 'push', 'walk', 'run', 'edge', 'to-village', 'to-bar', 'to-lift']) l.learn(id); l.played = 50;
   check('after a while, standing about: where the controls are', run(l, p, 8).includes('keys')); l.learn('keys'); check('opening them ends that', l.known.has('keys') && !l.now); }
 { store.clear(); store.set('oberland.lessons', 'carve jump tuck'); const l = new Lessons(game()); check('somebody who was here before is not sent to the village again', l.known.has('to-village') && l.basics); }
 
