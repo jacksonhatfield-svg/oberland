@@ -3,12 +3,25 @@
 // itself. The pieces are streamed, never loaded whole, and go round the limiter, so the wind does not pump them. Nothing here is asked of the
 // frame loop: the game is looked at five times a second, which is plenty for a fade.
 
-/** The pieces. `gain` evens them out (they arrive at different levels); the credits are written from this list. */
-export const TRACKS = [];
+/** The pieces. `gain` brings each to the same loudness (-20 LUFS: they arrive anywhere from -10 to -25). The credits are written from this list,
+ * in the words each licence asks for, so a piece added here is credited without anything else being touched. */
+export const TRACKS = [
+  { file: '/music/wandering.mp3', title: 'Wandering', by: 'Andrewkn', licence: 'CC0 1.0', from: 'https://freesound.org/people/Andrewkn/sounds/455855/', home: 'https://freesound.org/people/Andrewkn/', site: 'Freesound', gain: 0.9 },
+  { file: '/music/dunes.mp3', title: 'Dunes', by: 'Andrewkn', licence: 'CC0 1.0', from: 'https://freesound.org/people/Andrewkn/sounds/447511/', home: 'https://freesound.org/people/Andrewkn/', site: 'Freesound', gain: 1.8 },
+  { file: '/music/peaks-of-winter.mp3', title: 'Peaks of Winter', by: 'Aesaire', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', from: 'https://opengameart.org/content/peaks-of-winter', site: 'OpenGameArt', gain: 0.42 },
+  { file: '/music/readers-do-you-read.mp3', title: 'Readers! Do You Read?', by: 'Chris Zabriskie', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', site: 'chriszabriskie.com', home: 'https://chriszabriskie.com/', album: 'Reappear', from: 'https://chriszabriskie.com/reappear/', gain: 0.51 },
+  { file: '/music/out-of-the-skies-under-the-earth.mp3', title: 'Out of the Skies, Under the Earth', by: 'Chris Zabriskie', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', site: 'chriszabriskie.com', home: 'https://chriszabriskie.com/', album: 'Reappear', from: 'https://chriszabriskie.com/reappear/', gain: 0.44 },
+  { file: '/music/what-true-self.mp3', title: 'What True Self? Feels Bogus, Let\'s Watch Jason X', by: 'Chris Zabriskie', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', site: 'chriszabriskie.com', home: 'https://chriszabriskie.com/', album: 'Reappear', from: 'https://chriszabriskie.com/reappear/', gain: 0.62 },
+  { file: '/music/virtues-inherited-vices-passed-on.mp3', title: 'Virtues Inherited, Vices Passed On', by: 'Chris Zabriskie', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', site: 'chriszabriskie.com', home: 'https://chriszabriskie.com/', album: 'Reappear', from: 'https://chriszabriskie.com/reappear/', gain: 0.57 },
+  { file: '/music/stories-about-the-world-that-once-was.mp3', title: 'Stories About the World That Once Was', by: 'Chris Zabriskie', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', site: 'chriszabriskie.com', home: 'https://chriszabriskie.com/', album: 'Music from Neptune Flux', from: 'https://chriszabriskie.com/neptuneflux/', gain: 0.44 },
+  { file: '/music/your-mothers-daughter.mp3', title: 'Your Mother\'s Daughter', by: 'Chris Zabriskie', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', site: 'chriszabriskie.com', home: 'https://chriszabriskie.com/', album: 'Music from Neptune Flux', from: 'https://chriszabriskie.com/neptuneflux/', gain: 0.61 },
+  { file: '/music/that-hopeful-future.mp3', title: 'That Hopeful Future Is All I\'ve Ever Known', by: 'Chris Zabriskie', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', site: 'chriszabriskie.com', home: 'https://chriszabriskie.com/', album: 'Music from Neptune Flux', from: 'https://chriszabriskie.com/neptuneflux/', gain: 0.32 },
+  { file: '/music/i-should-have-been-more-human.mp3', title: 'I Should Have Been More Human', by: 'Chris Zabriskie', licence: 'Creative Commons Attribution 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/', site: 'chriszabriskie.com', home: 'https://chriszabriskie.com/', album: 'Music from Neptune Flux', from: 'https://chriszabriskie.com/neptuneflux/', gain: 0.46 },
+];
 
 const RIDES = new Set(['ski', 'board', 'wingsuit']);
 const NEAR = 150, FAR = 290; // metres from the bar: nothing inside the first, all of it beyond the second
-const LEVEL = 0.5; // under the wind and the edges, not over them
+export const LEVEL = 1; // with the pieces levelled and the sliders as they come, the music sits a little under the wind at speed
 const LEAD = 3, REST = [10, 26], LINGER = 6; // seconds of riding before the first piece, of quiet between two, and of silence before a piece is put down
 const TICK = 200, RISE = 1.6, FALL = 0.7; // milliseconds between looks at the game; seconds a fade takes, roughly, up and down
 

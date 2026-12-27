@@ -90,11 +90,17 @@ const MADE = [
     ['Next.js and React', '© 2025 Vercel, Inc. and © Meta Platforms, Inc. and affiliates, MIT licence', 'https://github.com/vercel/next.js/blob/canary/license.md'],
   ]],
 ];
-if (TRACKS.length) { MADE[1][0] = 'People, animals, letters and music'; MADE[1][1].push(...TRACKS.map((t) => [`${t.title}, music for the way down`, `${t.by}, ${t.licence}, from Freesound`, t.from])); }
+/** The music, one entry for each place it came from, every piece by name, in the words its licence asks for. */
+const music = () => { const from = new Map(); for (const t of TRACKS) { const k = t.home || t.from; if (!from.has(k)) from.set(k, []); from.get(k).push(t); }
+  const albums = (list) => [...new Set(list.map((t) => t.album))].map((a) => `${list.filter((t) => t.album === a).map((t) => `“${t.title}”`).join(', ')} from the album ${a}`).join(', and ');
+  return [...from.entries()].map(([href, list]) => { const t = list[0]; return [t.album ? t.by : list.map((q) => q.title).join(' and '), `${t.album ? `${albums(list)}, by ${t.by}` : `${t.by}, from ${t.site}`}. ${t.terms ? `Licensed under ${t.licence}, ${t.terms.replace('https://', '')}` : t.licence}${t.album ? `. ${t.site}` : ''}`, href]; }); };
+/** Three columns: with music, the software moves under the letters, where there is room. */
+const COLUMNS = TRACKS.length ? [[MADE[0]], [MADE[1], MADE[2]], [['Music for the way down', music()]]] : MADE.map((m) => [m]);
 export class Credits {
   constructor(ui) {
     this.primary = arm('Back', () => ui.back(), { key: 'Esc|B', left: true }); const entry = ([what, who, href]) => { const a = el('a', '', what); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return el('li', '', a, el('p', '', who)); };
-    this.root = el('section', 'screen credits paper', el('div', 'framed', el('h2', '', 'Credits'), el('div', 'columns', ...MADE.map(([head, list]) => el('div', '', el('h3', '', head), el('ul', '', ...list.map(entry))))), el('p', 'fiction', 'Places, lifts and railways are real. The shops, bars, brands and operators are invented, and this game has no connection with the companies that run the real lifts and trains.'), this.primary)); this.root.setAttribute('aria-label', 'Credits');
+    this.root = el('section', 'screen credits paper', el('div', 'framed', el('h2', '', 'Credits'), (this.cols = el('div', 'columns', ...COLUMNS.map((col) => el('div', '', ...col.flatMap(([head, list]) => [el('h3', '', head), el('ul', '', ...list.map(entry))]))))), this.primary));
+    this.cols.firstChild.append(el('p', 'fiction', 'Places, lifts and railways are real. The shops, bars, brands and operators are invented, and this game has no connection with the companies that run the real lifts and trains.')); // under the valley, where the column is short this.root.setAttribute('aria-label', 'Credits');
   }
   layout() {}
   show() { return this.primary; }

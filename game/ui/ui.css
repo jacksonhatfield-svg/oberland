@@ -93,7 +93,7 @@
 .by-pad, .pad .by-keys { display: none; } .pad .by-pad { display: grid; }
 .link { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; pointer-events: auto; outline: none; } .link:hover, .credits a:hover { color: var(--red); }
 .link:focus-visible, .credits a:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
-.credits a { color: var(--ink); font-weight: 700; text-underline-offset: 0.18em; text-decoration-thickness: 1px; } .credits li { padding: calc(9px * var(--u)) 0 calc(12px * var(--u)); border-top: 1px solid var(--rule); } .credits li p { margin-top: 2px; color: var(--soft); font-size: max(14px, calc(15px * var(--u))); } .credits .fiction { max-width: 62em; margin: 0 0 calc(20px * var(--u)); color: var(--soft); font-size: max(14px, calc(15px * var(--u))); }
+.credits a { color: var(--ink); font-weight: 700; text-underline-offset: 0.18em; text-decoration-thickness: 1px; } .credits ul + h3 { margin-top: calc(16px * var(--u)); } .credits .columns { margin: calc(16px * var(--u)) 0 calc(8px * var(--u)); } .credits li { padding: calc(7px * var(--u)) 0 calc(9px * var(--u)); border-top: 1px solid var(--rule); } .credits li p { margin-top: 2px; color: var(--soft); font-size: max(14px, calc(15px * var(--u))); } .credits .fiction { max-width: 62em; margin: 0; padding-top: calc(14px * var(--u)); border-top: 1px solid var(--rule); color: var(--soft); font-size: max(14px, calc(15px * var(--u))); }
 .small .keys .columns, .small .credits .columns { margin-top: 14px; }
 
 /* --- map --- */
