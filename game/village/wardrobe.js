@@ -81,7 +81,7 @@ export class Wardrobe {
       this.cloth = { c, g, ...made }; }
     const { c, g, from, to, tone } = this.cloth, d = from.data, o = to.data, rgb = (n) => [n >> 16, (n >> 8) & 255, n & 255], main = rgb(jacket.colours[0]), second = rgb(jacket.colours[1]), leg = rgb(trousers.colours[0]), shell = rgb(helmet.colours[0]);
     for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
-      const r = d[i], G = d[i + 1], b = d[i + 2], u = x / W * 1536, v = y / H * 1024; o[i + 3] = 255; if (u > 1015 && v < 330) { o[i] = r; o[i + 1] = G; o[i + 2] = b; continue; } // the face stays as it is
+      const r = d[i], G = d[i + 1], b = d[i + 2], u = x / W * 2048, v = y / H * 1024; o[i + 3] = 255; if (u > 1535) { o[i] = r; o[i + 1] = G; o[i + 2] = b; continue; } // the face stays as it is
       const legs = v < 470 && (u < 296 || u > 722 && u < 1034), head = u > 1010 && u < 1368 && v > 360 && v < 712, dyed = clamp((r - 1.6 * Math.max(G, b) - 4) / (0.3 * r + 1), 0, 1), k = r / 198; let R = r, Gr = G, B = b;
       const light = 0.299 * r + 0.587 * G + 0.114 * b; if (head) { const w = clamp((light - 70) / 60, 0, 1) * (1 - dyed), q = light / 224; R += (shell[0] * q - R) * w; Gr += (shell[1] * q - Gr) * w; B += (shell[2] * q - B) * w; }
       else if (light < 105) { // ink cloth is a little blue, straps and soles are black

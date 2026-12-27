@@ -297,18 +297,18 @@ export class Trees {
   }
 
   /**
-   * A crown around the lens, or between it and the rider, fades out whole in a quarter of a second and comes back once clear.
+   * A crown around the lens, or between it and the rider, fades out whole, before the flat cards it is made of fill the picture, in a seventh of a second, and comes back once clear.
    * `parted` keeps the trees that are under way or gone, by position, because every refill reorders the lists.
    */
   _part(cam, rider, dt) {
-    const step = dt * 4, rx = rider.x - cam.x, ry = rider.y + 1.1 - cam.y, rz = rider.z - cam.z, along = Math.max(rx * rx + rz * rz, 1e-3), far = along > 900; // seen from afar the rider needs no window
+    const step = dt * 7, rx = rider.x - cam.x, ry = rider.y + 1.1 - cam.y, rz = rider.z - cam.z, along = Math.max(rx * rx + rz * rz, 1e-3), far = along > 900; // seen from afar the rider needs no window
     for (let type = 0; type < 2; type++) {
       const { trees, fade, count } = this.lists[NEAR * 2 + type], M = trees.array; let dirty = false;
       for (let i = 0, o = 0; i < count; i++, o += 4) {
         const x = M[o] - cam.x, z = M[o + 2] - cam.z, d2 = x * x + z * z; let hide = false;
         if (d2 < 900) {
           const h = tall(type, M[o + 3]), w = wide(type, M[o + 3]), y = cam.y - M[o + 1], s = far ? 0 : Math.min(1, Math.max(0, (x * rx + z * rz) / along)), dx = x - rx * s, dz = z - rz * s;
-          hide = Math.sqrt(d2) < reach(type, y / h) * w + 0.6 || !far && Math.hypot(dx, dz) < reach(type, (y + ry * s) / h) * w * 0.95;
+          hide = Math.sqrt(d2) < reach(type, y / h) * w + 3.4 || !far && Math.hypot(dx, dz) < reach(type, (y + ry * s) / h) * w * 0.95;
         }
         const was = fade.array[i]; if (hide ? was <= 0 : was >= 1) continue;
         const f = (fade.array[i] = Math.min(1, Math.max(0, was + (hide ? -step : step)))), key = M[o] * 65536 + M[o + 2]; dirty = true;

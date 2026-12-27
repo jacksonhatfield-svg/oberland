@@ -24,6 +24,14 @@ export class Transit {
     for (const line of this.lines) if (line.table) for (let i = 0; i < 40; i++) line.table.advance(0.5);
   }
   setQuality() {}
+  /** Put the clocks of the railways on, by as little as will do, so that no train is within `r` metres of a place between `from` and `to` seconds from now. For a moment when nobody sees them jump. */
+  keepClear(x, z, r, from, to) {
+    for (const line of this.lines) {
+      const { track, table: t } = line; if (!track || track.cable || this.ride?.line === line) continue; const s = track.nearest(x, z), i = Math.round(s / 2); if (Math.hypot(track.x[i] - x, track.z[i] - z) > 60) continue;
+      const near = r + track.train / 2, was = [t.k, t.u, t.v, t.wait], busy = []; for (let q = 0; q < 900; q++) { busy.push(t.trains.some((_, k) => Math.abs(t.at(k) - s) < near)); t.advance(1); } [t.k, t.u, t.v, t.wait] = was;
+      let on = 0; while (on + to < 900 && busy.slice(on + from, on + to).includes(true)) on++; if (on + to < 900) for (let q = 0; q < on; q++) t.advance(1);
+    }
+  }
 
   // ---------------------------------------------------------------- stations
 

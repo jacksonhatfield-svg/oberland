@@ -52,7 +52,7 @@ export class Hero {
     this.last = new V(); this.vel = new V(); this.dir = new V(0, 0, 1); this.fresh = true; this.carry = 0; this.time = 0; this.cone = 0; this.punch = 0; this.quake = 0; this.wet = 0; this.wetT = 0; this.streak = 0; this.tear = 0; this.low = 0;
     // the camera's own state: how much of it is in charge, where it was left, and springs for distance, lens and roll
     this.on = 0; this.away = new V(); this.hold = 9; this.free = 1; this.dist = { x: 6, v: 0 }; this.fov = { x: 62, v: 0 }; this.roll = { x: 0, v: 0 }; this.rise = { x: 1.1, v: 0 }; this.lift = 0; this.snapTo = 0; this.eye = new V();
-    const on = (k, f) => world.events.on(k, f), cut = () => { this.fresh = true; this.away.set(0, 0, 0); this.hold = 9; this.blast.clear(); }; this.off = [on('hero', (e) => this._hear(e)), on('spawn', cut), on('rewind', cut), on('sport', () => { this.blast.lifting = 0; })];
+    const on = (k, f) => world.events.on(k, f), cut = () => { this.fresh = true; this.away.set(0, 0, 0); this.hold = 9; this.blast.clear(); this.trench.end(world.terrain); }; this.off = [on('hero', (e) => this._hear(e)), on('spawn', cut), on('rewind', cut), on('sport', () => { this.blast.lifting = 0; })];
   }
 
   /** How strongly the picture may move: the player's setting, and the system's wish for less motion. */
@@ -111,7 +111,7 @@ export class Hero {
     cam.position.lerp(eye, k); cam.quaternion.slerp(_q, k); cam.rotateZ(-this.roll.x * k);
     cam.rotateX(k * (slow * (Math.sin(t * 2.3) + 0.6 * Math.sin(t * 5.1 + 1)) + quick * (Math.sin(t * 43) + 0.6 * Math.sin(t * 67 + 2)))); cam.rotateY(k * (slow * (Math.sin(t * 1.9 + 2) + 0.6 * Math.sin(t * 4.3)) + quick * 0.8 * (Math.sin(t * 37 + 1) + 0.6 * Math.sin(t * 71)))); cam.rotateZ(k * quick * 0.5 * Math.sin(t * 29));
     const lens = mix(cam.fov, this.fov.x, k); if (Math.abs(cam.fov - lens) > 0.01) { cam.fov = lens; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
-    if (mine && v > 150) { _a.copy(this.dir).applyQuaternion(_q.copy(cam.quaternion).invert()); const h = Math.tan(cam.fov * 0.00872665), ahead = _a.z < -0.25; rush.set(vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.x / _a.z / (2 * h * cam.aspect), 0, 1), vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.y / _a.z / (2 * h), 0, 1), (0.022 * clamp((v - 150) / 200, 0, 1) + 0.05 * over + 0.03 * this.punch) * Math.min(1, this.stir * 1.6) * (1 - long) * k, cam.aspect); }
+    if (mine && v > 150) { _a.copy(this.dir).applyQuaternion(_q.copy(cam.quaternion).invert()); const h = Math.tan(cam.fov * 0.00872665), ahead = _a.z < -0.25; rush.set(vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.x / _a.z / (2 * h * cam.aspect), 0, 1), vis.eyes || !ahead ? 0.5 : clamp(0.5 - _a.y / _a.z / (2 * h), 0, 1), (0.022 * clamp((v - 150) / 200, 0, 1) + 0.05 * over + 0.03 * this.punch) * Math.min(1, this.stir * 1.6) * (1 - long) * k, cam.aspect); shared.uRushFar.value = 1e9; }
     if (mine) link.rider.root.visible = cam.position.distanceToSquared(focus) > 0.8;
   }
 
@@ -140,7 +140,7 @@ export class Hero {
   /** Low and fast: the air he drags tears up what is under him, and a skim ploughs a trench. */
   _rip(dt, p, moved, v, agl, on, touching) {
     const T = this.world.terrain, P = this.world.particles, reach = 6 + Math.min(40, v * 0.055), deep = on && v > 25 && agl < reach && moved > 0 && !this.world.onRoof, sx = -this.dir.z, sz = this.dir.x, k = Math.hypot(sx, sz) || 1; const snow = deep ? T.snowAt(p.x, p.z, p.y) : 0;
-    this.low += ((deep ? 1 - Math.max(0, agl) / reach : 0) - this.low) * damp(3, dt); const dig = deep && (touching || agl < 1) && snow > 0.3, tr = this.trench; if (dig) { if (!tr.on) { tr.add(T, p.x, p.z, sx / k, sz / k, 1.1, 0, 0); tr.on = true; tr.last.copy(p); } else { const d = Math.hypot(p.x - tr.last.x, p.z - tr.last.z), n = Math.min(16, Math.ceil(d / 1.4)); if (d > 0.7) { for (let i = 1; i <= n; i++) { const f = i / n; tr.add(T, mix(tr.last.x, p.x, f), mix(tr.last.z, p.z, f), sx / k, sz / k, 0.9 + 0.35 * Math.sin(this.time * 9 + f * 3), 1, 1); } tr.last.copy(p); } } } else if (tr.on) { tr.add(T, tr.last.x, tr.last.z, sx / k, sz / k, 1.1, 0, 0); tr.on = false; }
+    this.low += ((deep ? 1 - Math.max(0, agl) / reach : 0) - this.low) * damp(3, dt); const dig = deep && (touching || agl < 1) && snow > 0.3, tr = this.trench; if (dig) { const d = Math.hypot(p.x - tr.last.x, p.z - tr.last.z), n = Math.min(16, Math.ceil(d / 1.4)); if (!tr.on || d > 120) { tr.end(T); tr.add(T, p.x, p.z, sx / k, sz / k, 1.1, 0, 0); tr.on = true; tr.last.copy(p); } else if (d > 0.7) { for (let i = 1; i <= n; i++) { const f = i / n; tr.add(T, mix(tr.last.x, p.x, f), mix(tr.last.z, p.z, f), sx / k, sz / k, 0.9 + 0.35 * Math.sin(this.time * 9 + f * 3), 1, 1); } tr.last.copy(p); } } else tr.end(T); // further than he flies in one frame: he was put somewhere else, and the trench does not follow
     if (!deep) return; if ((this.wetT -= dt) <= 0) { this.wetT = 0.08; this.wet = this.water.inRiver(p.x, p.z) ? 1 : 0; }
     const near = 1 - Math.max(0, agl) / reach, big = Math.min(1, v / 500), count = Math.min(90, (moved * 5 + dt * 120) * near * (0.5 + 0.5 * near)); this.tear += count;
     while (this.tear > 1) {

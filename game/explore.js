@@ -73,6 +73,7 @@ export class Explore {
   }
   /** With no line running: stand up the gates of one whose start is close by, and offer to begin at its post. */
   _browse(p, inp) {
+    if (this.game.run?.on) { this.gates.show(null); this.prompt = null; this.last = null; return; } // the run is marked in blue as well: no gates of another line beside it
     let near = null, least = SEE_GATES; for (const l of this.lines) { const d = Math.hypot(p.pos.x - l.start.x, p.pos.z - l.start.z); if (d < least) { least = d; near = l; } }
     if (near) this.last = null; else if (this.last) { const e = this.last.gates[this.last.gates.length - 1]; if (Math.hypot(p.pos.x - e[0], p.pos.z - e[1]) < SEE_GATES) near = this.last; else this.last = null; }
     this.gates.show(near); const offer = near && least < AT_START && p.onGround && p.stun <= 0 && p.vel.lengthSq() < 36; if (!offer) { this.prompt = null; return; }

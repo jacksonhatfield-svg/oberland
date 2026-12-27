@@ -1,0 +1,21 @@
+/* The controls sheet: a keyboard and a gamepad with their jobs written on them. Yellow belongs to the sheet that is open, white is the same everywhere. */
+.controls header { align-items: flex-end; gap: calc(24px * var(--u)); } .controls .sheets { flex: none; } .controls .sheets span { padding: 0 max(7px, calc(11px * var(--u))); }
+.drawn { display: flex; align-items: flex-end; gap: calc(40px * var(--u)); margin-top: calc(22px * var(--u)); flex: none; }
+.keyboard { flex: none; width: calc(1030px * var(--u)); display: flex; flex-direction: column; gap: calc(6px * var(--u)); }
+.keyrow { display: flex; gap: calc(6px * var(--u)); height: calc(66px * var(--u)); }
+.key { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 calc(6px * var(--u)) calc(5px * var(--u)); border: 1px solid var(--ink); border-radius: calc(5px * var(--u)); background: #fff; overflow: hidden; }
+.key kbd { position: absolute; left: calc(6px * var(--u)); top: calc(4px * var(--u)); font: 400 max(11px, calc(12px * var(--u))) / 1 'Oberland Plate', sans-serif; color: var(--soft); }
+.key span { font: 700 max(12px, calc(14px * var(--u))) / 1.08 'Oberland Plate', sans-serif; }
+.key.own { background: var(--yellow); } .key.own kbd { color: var(--ink); }
+.key.idle, .key.none { border-color: var(--rule); background: none; } .key.idle kbd { color: #a9a393; } .key.gap { visibility: hidden; }
+.key.sport { align-items: center; justify-content: center; padding: 0; } .key.sport span { display: none; } .key.sport .gear { width: calc(26px * var(--u)); height: calc(26px * var(--u)); margin-top: calc(9px * var(--u)); } .key.sport.now { background: var(--yellow); }
+.mouse { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(6px * var(--u)); padding-bottom: calc(2px * var(--u)); } .mouse svg { width: calc(84px * var(--u)); margin-bottom: calc(8px * var(--u)); fill: #fff; stroke: var(--ink); stroke-width: 1.6; } .mouse .wheel { fill: var(--yellow); }
+.mouse p { display: flex; flex-direction: column; font-size: var(--t-s); line-height: 1.25; } .mouse b { font-size: var(--t); }
+.gamepad { display: none; flex: 1; min-width: 0; } .gamepad svg { display: block; width: 100%; max-height: calc(400px * var(--u)); }
+.gamepad .shell { fill: #fff; stroke: var(--ink); stroke-width: 2; } .gamepad .btn { fill: #fff; stroke: var(--ink); stroke-width: 1.5; } .gamepad .btn.own { fill: var(--yellow); } .gamepad .lead { fill: none; stroke: var(--ink); stroke-width: 1; }
+.gamepad text { font: 400 15px 'Oberland Plate', sans-serif; fill: var(--ink); } .gamepad .on { font-weight: 700; font-size: 12px; text-anchor: middle; } .gamepad .does.own { font-weight: 700; }
+.pad .controls :is(.keyboard, .mouse) { display: none; } .pad .controls .gamepad { display: block; } .pad .controls .swatches .by-keys { display: none !important; }
+.swatches { display: flex; align-items: center; gap: calc(8px * var(--u)); margin-top: calc(14px * var(--u)); color: var(--soft); font-size: var(--t-s); flex: none; } .swatches .key { flex: none; width: 1.5em; height: 1.5em; padding: 0; } .swatches > span { margin-right: calc(18px * var(--u)); } .swatches .opens { display: flex; align-items: center; gap: 0.5em; margin: 0 0 0 auto; }
+.tips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 calc(40px * var(--u)); margin: calc(12px * var(--u)) 0 calc(14px * var(--u)); flex: none; }
+.tips li { display: flex; align-items: center; gap: 0.7em; min-height: max(40px, calc(46px * var(--u))); padding: 4px 0; border-top: 1px solid var(--rule); line-height: 1.22; font-size: var(--t-s); } .tips .caps { flex: none; display: flex; gap: 4px; }
+.small .drawn { margin-top: 10px; gap: 14px; } .small .keyboard { width: 100%; } .small .mouse { display: none; } .small .keyrow { height: 42px; } .small .key kbd { font-size: 10px; top: 2px; } .small .tips li { min-height: 34px; } .small .swatches { margin-top: 8px; } .small .key span { font-size: 11px; } .small .tips { grid-template-columns: 1fr 1fr; gap: 0 20px; } .small .controls header { flex-wrap: wrap; gap: 8px; } .small .controls .sheets { flex-wrap: wrap; }

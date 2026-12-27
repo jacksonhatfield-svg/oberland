@@ -14,6 +14,7 @@ const LOD_ERROR = 1 / 620; // height error a coarser LOD may have, per metre of 
 const FAR_CHUNK = 1024, FAR_CELLS = [32, 16, 8], FAR_DIST = [4200, 9000], FAR_RES = 2048;
 /** Solid things are drawn roughly front to back, so that ground behind a house or a tree is never shaded. */
 export const ORDER = { houses: -9, trees: -8, ground: -7, farTrees: -5 };
+const SEAM = 3.2; // metres, see _groomTexture and groomAt
 const STRIPS = 8; // a light bake can be spread over this many frames
 const _foot = new Float32Array(6);
 const QUAD_VERT = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -24,7 +25,7 @@ export class Terrain {
     this.n = meta.n; this.cell = meta.cell; this.size = meta.size;
     this.h = data.heights; this.min = meta.min; this.max = meta.max;
     this.far = data.far; this.farN = meta.farN; this.farCell = meta.farCell;
-    this.snowLine = 1560;
+    this.snowLine = 1560; this.groom = data.earth?.groom; // the pistes, see earth.js
     this.wind = { value: new THREE.Vector3(0.88, 0.47, 3) }; // which way it blows, and how fast: everything rooted here sways to this
     this.renderer = renderer;
     this.group = new THREE.Group();
@@ -63,9 +64,15 @@ export class Terrain {
     return out.set(-hx, 2 * d, -hz).normalize();
   }
 
+  /** 1 on a piste, 0 off it. */
+  groomed(x, z) {
+    const g = this.groom; if (!g || !this.inside(x, z, 4)) return 0; const e = g.edge[(z / g.cell | 0) * g.n + (x / g.cell | 0)] - g.out;
+    return e <= 0 ? 0 : e >= 2 ? 1 : e / 2;
+  }
+
   /** 0..1 snow cover for physics and effects; mirrors the shader without its noise. */
   snowAt(x, z, y) {
-    const t = (y - (this.snowLine - 60)) / 150;
+    const t = (y + 125 * this.groomed(x, z) - (this.snowLine - 60)) / 150;
     return t < 0 ? 0 : t > 1 ? 1 : t;
   }
 
@@ -138,7 +145,7 @@ export class Terrain {
 
   _buildMesh() {
     this.uniforms = {
-      tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tAlbedo: { value: this.tAlbedo }, tLines: { value: this.tLines }, tCover: { value: this.tCover },
+      tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tAlbedo: { value: this.tAlbedo }, tLines: { value: this.tLines }, tCover: { value: this.tCover }, tGroom: { value: this._groomTexture() },
       uTexel: { value: this.cell }, uN: { value: this.n }, uTreeFar: { value: 2600 }, uDrift: { value: new THREE.Vector2() },
     };
     const mat = this._surface('terrain', this.uniforms, /* glsl */ `
@@ -150,6 +157,24 @@ export class Terrain {
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`, CHUNK);
     this.material = mat;
     this.lods = this._lods(LOD_CELLS, CHUNK, this.chunksPerSide ** 2, mat); this.lods.seen = new Uint8Array(this.chunksPerSide ** 2);
+  }
+
+  /** Where the pistes are, for the shader: metres in from the edge, across from the middle, and in from the edge of the run. */
+  _groomTexture() {
+    const t0 = performance.now(), g = this.groom, n = g?.n || 1, d = new Uint16Array(n * n * 4), to = THREE.DataUtils.toHalfFloat, none = to(-8), { edge, side, run, out, race } = g || {};
+    const on = []; for (let i = 0; i < n * n; i++) { d[i * 4 + 2] = none; if (g && edge[i] > 0) on.push(i); else d[i * 4] = none; }
+    if (race) for (let j = 0, o = 0; j < race.h; j++) for (let i = 0; i < race.w; i++, o++) d[((j + race.j0) * n + i + race.i0) * 4 + 2] = to(race.f[o]);
+    const inner = Int32Array.from(on.filter((i) => i > n && i < n * n - n - 1)), next = new Float32Array(inner.length), was = new Float32Array(g ? n * n : 0), clear = new Float32Array(was.length), swap = (into) => { for (let k = 0; k < inner.length; k++) into[inner[k]] = next[k]; }; for (const i of on) { was[i] = side[i]; clear[i] = 1; }
+    const joined = new Uint8Array(inner.length), ways = [1, n, n + 1, n - 1]; for (let k = 0; k < inner.length; k++) for (let w = 0; w < 4; w++) { const i = inner[k], a = i + ways[w], b = i - ways[w]; if (run[a] === run[i] && run[b] === run[i] && Math.abs(was[a] - was[i]) < 6 && Math.abs(was[b] - was[i]) < 6) joined[k] |= 1 << w; }
+    for (let pass = 0; pass < 10; pass++) { // the line is made of short pieces: evened out, or the ridges would show each joint
+      for (let k = 0; k < inner.length; k++) { const i = inner[k], j = joined[k]; let s = was[i] * 2, c = 2; if (j & 1) { s += was[i + 1] + was[i - 1]; c += 2; } if (j & 2) { s += was[i + n] + was[i - n]; c += 2; } if (j & 4) { s += was[i + n + 1] + was[i - n - 1]; c += 2; } if (j & 8) { s += was[i + n - 1] + was[i - n + 1]; c += 2; } next[k] = s / c; } swap(was);
+    }
+    // where two runs meet the ridges would cross, so they thin out before that: past SEAM metres in from the edge, what is stored is how clear the snow is of such a seam. SEAM is more than the ragged edge can eat away, or the ground shows through it
+    const around = [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1]; for (const i of inner) if (around.some((o) => edge[i + o] > 0 && (run[i + o] !== run[i] || Math.abs(was[i + o] - was[i]) > 6))) clear[i] = 0;
+    for (let pass = 0; pass < 2; pass++) { for (let k = 0; k < inner.length; k++) { const i = inner[k]; let v = clear[i]; for (const o of around) if (edge[i + o] > 0) v = Math.min(v, clear[i + o] + 0.5); next[k] = v; } swap(clear); }
+    for (const i of on) { d[i * 4] = to(Math.min(edge[i] - out, SEAM + 3 * clear[i])); d[i * 4 + 1] = to(was[i]); }
+    this.groomMs = performance.now() - t0;
+    const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
 
   _surface(key, uniforms, vertexPars, chunk, lightmap) {
@@ -350,7 +375,7 @@ ${MEADOW_GLSL}
 #ifdef FAR_TERRAIN
   uniform sampler2D tFarNormal; uniform float uOrg;
 #else
-  uniform sampler2D tNormal, tAlbedo, tLines, tCover, tLush, tShort; uniform float uTreeFar; uniform vec2 uDrift;
+  uniform sampler2D tNormal, tAlbedo, tLines, tCover, tLush, tShort; uniform highp sampler2D tGroom; uniform float uTreeFar; uniform vec2 uDrift;
 #endif
   uniform sampler2D tRock, tSnowD, tTurf;
   vec3 tN; float tRough, tSnow, tDist, tLeaf;
@@ -363,6 +388,16 @@ ${MEADOW_GLSL}
     vec2 aa = textureLod(tLines, a, 0.0).rb, ba = textureLod(tLines, vec2(b.x, a.y), 0.0).rb, ab = textureLod(tLines, vec2(a.x, b.y), 0.0).rb, bb = textureLod(tLines, b, 0.0).rb, m = mix(mix(aa, ba, g1.x), mix(ab, bb, g1.x), g1.y);
     return vec4(m.x, vec2(mix(ba.x - aa.x, bb.x - ab.x, g1.y), mix(ab.x - aa.x, bb.x - ba.x, g1.x)) * 0.35, m.y);
   }
+  /** What the groomer leaves on a piste, as a slope per metre in xz and a change of brightness in z: the comb's fine grooves along the run, lost with distance in soft streaks, a low seam between one pass and the next, and the snow pushed out at the edge. */
+  vec3 groomAt(vec2 w, float dist, vec2 dx, vec2 dy, float worn, vec4 nB){
+    vec2 t = w / 4.0 - 0.5; ivec2 i = ivec2(floor(t)); vec2 f = fract(t); // read by hand: the card blends in steps of 1.6 cm, which shows in grooves this fine
+    vec2 a = texelFetch(tGroom, i, 0).rg, b = texelFetch(tGroom, i + ivec2(1, 0), 0).rg, c = texelFetch(tGroom, i + ivec2(0, 1), 0).rg, d = texelFetch(tGroom, i + ivec2(1, 1), 0).rg, m = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    vec4 g = vec4(mix(b - a, d - c, f.y), mix(c - a, d - b, f.x)) / 4.0; vec2 out_ = g.xz, over = g.yw; float len = length(over), one = smoothstep(0.45, 0.8, len) * smoothstep(1.5, 1.2, max(max(length(b - a), length(d - c)), max(length(c - a), length(d - b))) / 4.0); // where two runs meet the ridges break off
+    over /= max(len, 0.01); float in_ = smoothstep(3.2, 4.8, m.x) * one, s = m.y + (nB.r - 0.5) * 0.4, pass = s / 5.4, q = (fract(pass) - 0.5) * 5.4, across = abs(dot(over, dx)) + abs(dot(over, dy)); // metres of snow from one groove to the next that a pixel spans
+    float comb = s / 0.06 * 6.2832, keen = (1.0 - smoothstep(0.012, 0.030, across)) * (0.55 + 0.45 * worn), lane = 1.0 - smoothstep(0.05, 0.30, across), far = 1.0 - smoothstep(90.0, 320.0, dist);
+    vec2 along = vec2(s / 2.6, (w.x + w.y) / 260.0), ax = vec2(dot(over, dx) / 2.6, 0.0), ay = vec2(dot(over, dy) / 2.6, 0.0); float streak = lane > 0.0 ? (textureGrad(uFbm, along, ax, ay).g - 0.5) * lane : 0.0; // no two teeth press alike
+    float seam = -q / 0.22 * exp(-q * q / 0.10) * 0.09 * far * smoothstep(0.30, 0.62, nB.b + 0.15), turn = clamp(sin(pass * 3.14159) * 5.0, -0.5, 0.5), e = m.x - 0.1 + (worn - 0.5) * 1.2, heap = exp(-e * e / 0.35) * (1.0 - smoothstep(80.0, 260.0, dist));
+    return vec3(over * (cos(comb) * 0.34 * keen + seam + turn * 0.03) * in_ - out_ * e / 0.35 * heap * 0.34, (turn * 0.05 + sin(comb) * 0.055 * keen + streak * 0.42 - 0.035 * exp(-q * q / 0.05) * far) * in_ + 0.05 * heap); }
 #endif
   vec3 unpackN(vec2 e){ e = e * 2.0 - 1.0; vec2 t = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(t.x, max(1.0 - abs(t.x) - abs(t.y), 0.004), t.y)); }`;
 
@@ -396,8 +431,9 @@ const TERRAIN_FRAG = /* glsl */ `
 #ifndef FAR_TERRAIN
   // --- turf, soil and forest floor, coloured by the aerial photo
   float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 700.0 ? mix(textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b, 0.5, smoothstep(450.0, 700.0, dist)) : 0.5;
-  float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.30, 0.62, cov.r + (worn - 0.5) * 0.55 + (nB.g - 0.5) * 0.25) * step(0.02, cov.r) * (1.0 - 0.8 * smoothstep(0.3, 0.8, cov.g)); // the mask is 8 m coarse: give the edge of the wood its bays back
-  bool hidden = rock >= 0.99 || rock <= 0.0 && canopy <= 0.0 && lines.r + lines.g + lines.b < 0.02 && nW.y + (nB.g - 0.5) * 0.12 > 0.73 && vWPos.y > uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0 + 90.0; // under bare rock or full snow: the most of any view, and none of the turf would show
+  float rim = texture2D(tGroom, uv).r, rimW = fwidth(rim), groom = smoothstep(-0.25, 0.45, rim + (worn - 0.5) * 0.5), onRun = groom * smoothstep(uSnowLine - 185.0, uSnowLine - 95.0, vWPos.y + (nB.b - 0.5) * 60.0 + (worn - 0.5) * 130.0); // pistes are made, so they reach further down than the snow that lies
+  float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.30, 0.62, cov.r + (worn - 0.5) * 0.55 + (nB.g - 0.5) * 0.25) * step(0.02, cov.r) * (1.0 - 0.8 * smoothstep(0.3, 0.8, cov.g)) * (1.0 - groom); // the mask is 8 m coarse: give the edge of the wood its bays back
+  bool hidden = rock >= 0.99 || onRun >= 0.99 || rock <= 0.0 && canopy <= 0.0 && lines.r + lines.g + lines.b < 0.02 && nW.y + (nB.g - 0.5) * 0.12 > 0.73 && vWPos.y > uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0 + 90.0; // under bare rock or full snow: the most of any view, and none of the turf would show
   Sward S = Sward(alb, 0.0, 0.0, 0.0, 0.0); if (!hidden) S = sward(vWPos.xz, vWPos.y, nW.y, alb, textureLod(tAlbedo, uv, broadLod).rgb, lines.rgb, textureLod(tLines, uv, max(3.6, broadLod)).g, cov, nA, nB, worn, pix);
   float lum = dot(alb, vec3(0.3, 0.55, 0.15)), green = S.grass, lay = 0.0, forest0 = canopy;
   if (!hidden && near > 0.0) {
@@ -443,6 +479,7 @@ const TERRAIN_FRAG = /* glsl */ `
     road = mix(road, inside, crisp);
     float v = f.x + (nB.r - 0.5) * 0.12, h = smoothstep(0.02, 0.17, v) * smoothstep(0.42, 0.29, v), rise = (smoothstep(0.42, 0.29, v + 0.03) * smoothstep(0.02, 0.17, v + 0.03) - h) / 0.03; bank = h * white * crisp; lean = f.yz * rise * white * crisp * 0.9;
   }
+  wet *= 1.0 - white; // under deep snow no stream shows
   col = mix(col, paved, road * 0.95); col = mix(col, vec3(0.15, 0.135, 0.12) * (0.3 + 1.6 * peb), rail);
   col = mix(col, vec3(0.13, 0.13, 0.125) * (0.35 + 1.2 * peb), wet * 0.85);
   tN = unit(mix(tN, nW, road * (1.0 - track) * 0.85)); tRough = mix(tRough, 0.55, wet * 0.7);
@@ -500,20 +537,37 @@ const TERRAIN_FRAG = /* glsl */ `
 #endif
   snow *= hold * (1.0 - forest * 0.75 * (1.0 - smoothstep(sl + 60.0, sl + 260.0, vWPos.y))); // under trees it lies thin near the snow line, then closes over
   snow = clamp(snow, 0.0, 1.0);
+#ifndef FAR_TERRAIN
+  snow = max(snow, onRun);
+#endif
   if (snow > 0.004) {
-    float fine = 1.0 - smoothstep(25.0, 130.0, dist), wide = 1.0 - smoothstep(350.0, 1500.0, dist); vec2 sg = vec2(0.0); float sc = 0.5;
+    float fine = 1.0 - smoothstep(25.0, 130.0, dist), wide = 1.0 - smoothstep(350.0, 1500.0, dist); vec2 sg = vec2(0.0); float sc = 0.5, day = 1.0 - uNight; // by moonlight the snow stays as smooth as it was
     if (wide > 0.0) { vec2 w1 = mat2(0.86, -0.51, 0.51, 0.86) * vWPos.xz, a = mat2(0.86, -0.51, 0.51, 0.86) * px.xz, b = mat2(0.86, -0.51, 0.51, 0.86) * py.xz;
-      vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * 0.62 * wide; sc = mix(0.5, s1.b, wide);
-      if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * 0.42 * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine); }
+      vec4 s1 = textureGrad(tSnowD, w1 / 46.0, a / 46.0, b / 46.0); sg += (s1.rg * 2.0 - 1.0) * mix(0.62, 0.80, day) * wide; sc = mix(0.5, s1.b, wide);
+      if (fine > 0.0) { vec4 s2 = textureGrad(tSnowD, w1 / 6.3 + 0.4, a / 6.3, b / 6.3); sg += (s2.rg * 2.0 - 1.0) * mix(0.42, 0.62, day) * fine * (0.35 + 0.9 * nB.r); sc = mix(sc, s2.b, 0.45 * fine);
+        float crust = (1.0 - smoothstep(12.0, 40.0, dist)) * day; if (crust > 0.0) { vec4 s3 = textureGrad(tSnowD, w1 / 1.7 + 0.7, a / 1.7, b / 1.7); sg += (s3.rg * 2.0 - 1.0) * 0.75 * crust * smoothstep(0.25, 0.55, nB.g); sc = mix(sc, s3.b, 0.3 * crust); } } // the crust at one's feet: hand-high ripples, in patches
       sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
+#ifndef FAR_TERRAIN
+    vec3 comb = vec3(0.0); if (onRun > 0.01) { sg *= 1.0 - 0.8 * onRun; lean *= 1.0 - onRun; sc = mix(sc, 0.56, 0.75 * onRun); if (dist < 1200.0) comb = groomAt(vWPos.xz, dist, px.xz, py.xz, worn, nB) * onRun * (1.0 - smoothstep(500.0, 1200.0, dist)); sg += comb.xy; sc += comb.z; }
+    // where the grooming ends: the blade leaves a small step, seen as a line of shade that never gets thinner than a pixel and a half, and beside it the snow lies as it fell, in soft heaps
+    float stepW = max(0.22, rimW * 0.8), step_ = (1.0 - smoothstep(stepW * 0.4, stepW * 1.4, abs(rim + 0.15))) * min(1.0, 0.35 + 0.14 / stepW) * (1.0 - smoothstep(500.0, 1100.0, dist)), loose = smoothstep(-8.0, -2.5, rim) * (1.0 - onRun) * (1.0 - smoothstep(150.0, 500.0, dist));
+    sg *= 1.0 + 1.3 * loose; sc += (sc - 0.5) * 0.9 * loose + 0.06 * loose;
+#endif
     vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x + lean.x, 0.0, sg.y + lean.y));
-    // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach
-    float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - 0.7 * lmSun);
-    col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15), snow);
+    // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach; in the sun their far sides turn towards blue
+    float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - (0.7 - 0.2 * day) * lmSun), cool = 1.0 - smoothstep(-0.30, 0.05, relief);
+    col = mix(col, vec3(0.842, 0.885, 0.93) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15) * mix(vec3(1.0), vec3(0.90, 0.965, 1.04), cool * lmSun * day), snow);
+#ifndef FAR_TERRAIN
+    col *= mix(vec3(1.0), vec3(0.89, 0.925, 0.96), onRun) * mix(vec3(1.0), vec3(0.58, 0.66, 0.78), step_ * snow); // pressed snow is a shade darker
+#endif
     tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }
   tSnow = snow; tLeaf = 0.0;
 #ifndef FAR_TERRAIN
+  { // the edges of the run, sprayed on the snow in blue: half a metre broad under the skis and 2.2 m further off, and never thinner than two pixels, so that they still lead the eye from far away and from the air
+    float e = texture2D(tGroom, uv).b; if (e > -7.0) { float half_ = max(mix(0.45, 1.1, smoothstep(6.0, 45.0, dist)), pix * 1.1), mist = 0.10 + 0.05 * (1.0 - smoothstep(10.0, 90.0, dist)), a = 1.0 - smoothstep(half_ - mist, half_ + mist, abs(e - 1.8));
+      a *= (0.80 + 0.35 * worn) * min(1.0, 0.6 + 0.4 * (1.1 / half_)); col = mix(col, vec3(0.0, 0.045, 0.62) * (0.8 + 0.5 * nB.r), clamp(a, 0.0, 0.97) * snow); tSnow *= 1.0 - a; tRough = mix(tRough, 0.95, a); }
+  }
   tLeaf = green * (1.0 - snow) * (1.0 - rock) * (1.0 - road) * (1.0 - wet) * (1.0 - forest0);
 #endif
   lmSky = max(lmSky, 0.7 * (1.0 - smoothstep(0.35, 0.7, nW.y))) * max(ao, 0.6); // the baked value belongs to the foot of a wall; its face sees half the sky

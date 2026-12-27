@@ -60,7 +60,7 @@ export class Caves {
       if (to) { g.setSport('walk'); g.travelTo(to.x, to.z, undefined, to.yaw); return; }
     }
     if ((this.lookT -= 1) < 0) { this.lookT = 120; this._dress(player); }
-    if (g.sport?.id !== 'walk' || !player.onGround) return;
+    if (g.sport?.id !== 'walk' || !player.onGround || g.run?.on) return; // on foot, and not in the middle of the run
     let near = null, door = null; // a cave may have more mouths than one: the others are found from inside first
     for (const s of this.sites) for (const d of [s, ...(s.doors || [])]) if (Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < (d.reach || s.reach)) { near = s; door = d === s ? null : d; }
     if (!near || g.explore.prompt || g.transit?.prompt || g.village?.prompt) return;

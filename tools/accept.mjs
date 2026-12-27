@@ -22,8 +22,23 @@ const TESTS = {
     const run = (deg) => { const s = G(plane(25)); s.at(4000, 200, 0); s.set('ski'); s.p.vel.set(0, -8.45, 18.1); let side = 1, sum = 0, n = 0; s.run(40, () => { const o = Math.atan2(Math.sin(s.p.yaw), Math.cos(s.p.yaw)); if (o > deg * DEG) side = 1; if (o < -deg * DEG) side = -1; sum += s.p.vel.length(); n++; return { moveX: deg ? side : 0 }; }); return sum / n; };
     const straight = run(0), r = [15, 30, 45, 60].map((d) => run(d) / straight);
     ok('linked 30 degree turns keep 95% of straight speed', r[1] >= 0.95, `straight ${(straight * 3.6) | 0} km/h; 15/30/45/60 degrees keep ${r.map((x) => (x * 100 | 0) + '%').join(' ')}`);
+    { const on = [8, 16, 28, 36].map((v) => { const s = G(plane(9)); s.at(4000, 200, 0); s.set('ski'); s.p.vel.set(0, -v * 0.15, v); s.run(1); s.run(0.6, { moveX: 1 }); const way = () => Math.atan2(s.p.vel.x, s.p.vel.z), a = way(); s.run(0.25); const b = way(); s.run(1); return [Math.abs(b - a) / DEG, Math.abs(way() - b) / DEG]; }); ok('a turn ends with the key', on.every(([soon, late]) => soon < 7 && late < 0.5), on.map(([a, b]) => `${a.toFixed(1)} + ${b.toFixed(1)}`).join(', ') + ' degrees after it'); }
     for (const id of ['ski', 'board']) { const s = G(plane(25)); s.at(4000, 200, 0); s.set(id); s.p.vel.set(0, -8.45, 18.1); let t = 0; s.run(6, (now) => { t = now; return s.p.vel.length() < 1 ? null : { moveY: -1, moveX: now < 0.5 ? 1 : 0 }; }); ok(`${id}: hockey stop from 20 m/s in 2 s`, t <= 2, `${t.toFixed(2)} s`); }
     const top = (inp) => { const s = G(plane(25)); s.at(4000, 200, 0); s.set('ski'); s.run(40, inp); return s.p.vel.length() * 3.6; };
+    { // stopped with S across the hill, both stay put with no key held, and W gets them going again
+      for (const id of ['ski', 'board']) { const s = G(plane(25)); s.at(4000, 200, 0); s.set(id); s.p.vel.set(0, -8.45, 18.1); let z = 0, x = 0, moved = 0; s.run(20, (t) => { if (t < 4) { z = s.p.pos.z; x = s.p.pos.x; return { moveY: -1 }; } moved = Math.max(moved, Math.hypot(s.p.pos.x - x, s.p.pos.z - z)); return {}; });
+        s.run(4, { moveY: 1 }); ok(`${id}: stays where it stops, and W pushes off`, moved < 0.3 && s.p.vel.length() > 3, `moved ${moved.toFixed(2)} m in 16 s, then ${(s.p.vel.length() * 3.6) | 0} km/h`); } }
+    { // from any speed, on any slope, whichever way the stick is held: he ends across the hill, stays, and the body never whips round
+      let most = 0, moved = 0, swing = 0, least = 9; for (const id of ['ski', 'board']) for (const deg of [10, 20, 30]) for (const v of [2, 12, 25]) for (const side of [-1, 0, 1]) {
+        const s = G(plane(deg)); s.at(4000, 200, 0); s.set(id); s.p.vel.set(0, -v * Math.sin(deg * DEG), v * Math.cos(deg * DEG)); let x = 0, z = 0, was = null, done = 0;
+        s.run(9, (t) => { const p = s.p, a = p.yaw + (p.stopYaw || 0); if (was !== null) swing = Math.max(swing, Math.abs(Math.atan2(Math.sin(a - was), Math.cos(a - was))) * 120); was = a; if (p.parked && !done) { done = t; x = p.pos.x; z = p.pos.z; } if (done) moved = Math.max(moved, Math.hypot(p.pos.x - x, p.pos.z - z)); return t < 4 ? { moveY: -1, moveX: t < 0.6 ? side : 0 } : {}; });
+        most = Math.max(most, done || 9); least = Math.min(least, Math.abs(Math.sin(s.p.yaw))); }
+      ok('S stops across the hill from any speed and stays there', most < 4 && moved < 0.05 && least > 0.95 && swing < 9, `54 stops: ${most.toFixed(1)} s at most, then moved ${moved.toFixed(2)} m, ${(Math.asin(least) / DEG) | 0} degrees across at least, body turns ${(swing / DEG) | 0} degrees a second at most`);
+    }
+    { // let go of S a moment too soon, at walking pace, and it is still a stop; let go of it at speed and he rides on
+      const ease = (upto) => { const s = G(plane(20)); s.at(4000, 200, 0); s.set('ski'); s.p.vel.set(0, -5.1, 14.1); let off = false; s.run(8, () => { off ||= s.p.vel.length() < upto; return off ? {} : { moveY: -1 }; }); return s.p; };
+      const near = ease(3.5), fast = ease(9); ok('S let go at walking pace still ends in a stop, at speed it rides on', near.parked && !fast.parked && fast.vel.length() > 10, `${near.vel.length().toFixed(1)} and ${fast.vel.length().toFixed(1)} m/s`);
+    }
     ok('terminal speed on 25 degrees', true, `standing ${top({}) | 0}, tucked ${top({ boost: true }) | 0} km/h`);
   },
 
@@ -48,13 +63,25 @@ const TESTS = {
     }
     ok('tricks pressed in the air always complete', crashes === 0 && flips > 40 && spins > 40, `${n} jumps, ${flips} flips, ${spins} spins up to ${maxSpin}, ${crashes} crashes`);
     // switch landings and any number of accumulated turns
-    const land = (turns) => { const s = G(plane(15)); s.at(4000, 1000, turns * 2 * Math.PI); s.set('ski'); s.p.yaw = turns * 2 * Math.PI; s.p.vel.set(0, -4.4, 16.4); s.step(1 / 120, { released: ['jump'] }); s.p.vel.y = 6; s.p.landT = 0; s.run(0.3); s.run(3, (t) => (s.p.onGround ? null : t < 0.1 ? { moveX: 1 } : {})); const v = s.p.vel.length(); s.run(1); return [v, s.p.vel.length(), s.p.switch ? 1 : 0, s.ev.length, Math.cos(s.p.yaw)]; };
+    const land = (turns) => { const s = G(plane(15)); s.at(4000, 1000, turns * 2 * Math.PI); s.set('ski'); s.p.yaw = turns * 2 * Math.PI; s.p.vel.set(0, -4.4, 16.4); s.step(1 / 120, { released: ['jump'] }); s.p.vel.y = 6; s.p.landT = 0; s.run(0.3); s.run(3, (t) => (s.p.onGround ? null : t < 0.1 ? { moveX: 1 } : {})); const v = s.p.vel.length(), sw = s.p.switch ? 1 : 0; s.run(1); return [v, s.p.vel.length(), sw, s.ev.length, Math.cos(s.p.yaw), s.p.switch ? 1 : 0]; };
     const base = land(0), same = [-10, -3, -1, 1, 2, 7, 10].every((k) => land(k).every((x, i) => Math.abs(x - base[i]) < 1e-3));
-    ok('switch landing costs nothing', base[2] === 1 && base[1] > base[0], `${(base[0] * 3.6) | 0} then ${(base[1] * 3.6) | 0} km/h, 1 s later`); ok('ten accumulated turns land the same', same, '');
+    ok('switch landing costs nothing', base[2] === 1 && base[1] > base[0], `${(base[0] * 3.6) | 0} then ${(base[1] * 3.6) | 0} km/h, 1 s later`); ok('ten accumulated turns land the same', same, ''); ok('tail first with the hands off the keys, he has turned round a second later', base[5] === 0, '');
+    { // over bumps nobody has jumped from: turning, braking or tucking, whenever the key goes down, is steering and never a trick; with Space, or in real air, the same keys do it
+      const bump = (tall) => (x, z) => (z > 1200 && z < 1214 ? tall * 0.5 * (1 - Math.cos(((z - 1200) / 14) * 2 * Math.PI)) : 0), fly = (id, tall, v, inp) => { const s = G(plane(14, bump(tall))); s.at(4000, 1160, 0); s.set(id); s.p.vel.set(0, -v * 0.24, v * 0.97); let off = 0; s.run(6, () => { if (!s.p.onGround) off ||= 1; return inp(s.p); }); return { air: Math.max(0, ...s.ev.filter((e) => e.type === 'land').map((e) => e.air)), turned: s.ev.some((e) => e.type === 'trick' && (e.spin || e.flips)), back: s.p.switch, off }; };
+      let hops = 0, turned = 0; for (const id of ['ski', 'board']) for (const tall of [0.5, 0.8, 1.1]) for (const v of [12, 16, 20, 24]) for (const key of [{ moveX: 1 }, { moveX: -1 }, { moveY: -1 }, { moveX: 1, boost: true }]) for (const from of [-9, 0, 0.05, 0.15, 0.3]) { const r = fly(id, tall, v, (p) => (from < 0 ? p.pos.z > 1190 : !p.onGround && p.air >= from) ? key : {}); if (!r.off || r.air > 0.85) continue; hops++; if (r.turned || r.back) turned++; }
+      const held = fly('ski', 1.6, 26, (p) => (p.pos.z > 1185 ? { moveX: 1 } : {})), asked = fly('ski', 1.6, 26, (p) => (!p.onGround && p.air > 0.05 ? { moveX: 1 } : {})), taps = [0.05, 0.25, 0.45].map((at) => fly('ski', 1.6, 26, (p) => (!p.onGround && p.air > at && p.air < at + 0.15 ? { moveX: 1 } : {})));
+      ok('no key held or pressed over a small bump turns anybody round', hops > 100 && !turned, `${hops} hops, ${turned} turned`); ok('in real air a key held from the snow or tapped off the lip steers, and one pressed and held spins', held.air > 0.9 && !held.turned && !taps.some((r) => r.turned) && asked.turned, `${held.air.toFixed(1)} s of air`);
+    }
+    { // Space held as far as a lip goes off there by itself, a mere bump does not use it up, and a second tap in the air adds to a trick
+      const lip = (tall) => (x, z) => (z > 1180 && z < 1200 ? tall * ((z - 1180) / 20) ** 1.5 : 0), held = (tall) => { const s = G(plane(16, lip(tall))); s.at(4000, 1120, 0); s.set('ski'); s.p.vel.set(0, -6.3, 22); s.run(4, { jump: true }); return [s.ev.filter((e) => e.type === 'jump').length, s.p.charge]; }, [big, small] = [held(3), held(0.3)];
+      const s = G(plane(20)); s.at(4000, 1000, 0); s.set('ski'); s.p.vel.set(0, -7, 20); s.run(0.7, { jump: true }); s.step(1 / 120, { released: ['jump'] }); s.p.vel.y += 6; s.p.landT = 0; let spin = 0; s.run(3, (t) => (s.p.onGround ? null : (t > 0.1 && t < 0.2) || (t > 0.3 && t < 0.4) ? { moveX: 1 } : {}), 120, () => { spin = Math.max(spin, Math.abs(s.p.spinTo)); });
+      ok('a jump held ready goes off at the lip and not over a bump, and two taps spin all the way round', big[0] >= 1 && small[0] === 0 && small[1] > 0.9 && Math.abs(spin - 2 * Math.PI) < 0.01, `${big[0]} jumps and ${small[0]}, spun ${(spin / DEG) | 0} degrees`);
+    }
     const s = G(plane(12)); s.at(4000, 1000, 0); s.set('ski'); s.p.vel.set(0, -3, 16); s.run(0.5, { jump: true }); s.run(1, {}); s.step(1 / 120, { released: ['jump'] }); ok('a charge does not survive losing focus', s.p.vel.y < 3, `tap launches at ${(s.p.vel.y + 3).toFixed(1)} m/s`);
   },
 
-  start({ G, ok, PLACES }) {
+  async start({ G, ok, PLACES }) {
+    const { Course } = await import('../game/run/course.js');
     const run = (yaw, hz = 120, inp = {}, sec = 75, id = null) => { const s = G(); const q = PLACES.find((p) => p.id === (id || 'below-birg')); s.at(q.x, q.z, q.yaw + yaw); s.set(q.sport); s.p.vel.set(Math.sin(q.yaw + yaw) * (q.speed || 0), 0, Math.cos(q.yaw + yaw) * (q.speed || 0)); let sum = 0, n = 0, air = 0, hop = 9; s.run(sec, inp, hz, () => { sum += s.p.vel.length(); n++; if (!s.p.onGround) air += 1 / hz; }); for (const e of s.ev) if (e.type === 'land') hop = Math.min(hop, e.air); return { avg: (sum / n) * 3.6, air, hop, crash: s.ev.filter((e) => e.type === 'crash').map((e) => e.kind + '@' + e.t.toFixed(0)), s: s.s() }; };
     const r = [-0.1, -0.05, 0, 0.05, 0.1].map((y) => run(y));
     ok('Below Birg: 75 s without input, no crash, 8 s of air, 75 km/h', r.every((x) => !x.crash.length && x.air >= 8 && x.avg >= 75), r.map((x) => `${x.avg | 0} km/h ${x.air.toFixed(1)} s${x.crash.length ? ' ' + x.crash : ''}`).join(' | '));
@@ -67,10 +94,17 @@ const TESTS = {
     for (let k = 1; k < 7; k++) { let g = k * 7919, x = 0, next = 0; ways.push([`random ${k}`, (t) => { if (t >= next) { g = (g * 16807) % 2147483647; x = ((g % 201) / 100 - 1) * 0.8; next = t + 0.5 + (g % 90) / 60; } return { moveX: x }; }, 0]); }
     for (const [name, inp, dy] of ways) {
       const s = G(), yaw = first.yaw + dy; s.at(first.x, first.z, yaw); s.set(first.sport); s.p.vel.set(Math.sin(yaw) * first.speed, 0, Math.cos(yaw) * first.speed); s.run(45, inp);
-      if (s.ev.some((e) => e.type === 'crash')) falls.push(name); if (!s.ev.some((e) => e.type === 'land' && e.air > 1.2 && e.t < 16)) jumps.push(name);
+      if (s.ev.some((e) => e.type === 'crash')) falls.push(name);
     }
     ok(`${first.name}: 45 s from the start, ${ways.length} ways to ride it, at most two falls`, falls.length <= 2 && !falls.includes('no input'), `falls: ${falls.join(', ') || 'none'}`);
-    ok('nearly all of them jump within 16 s', jumps.length <= 4, `no jump: ${jumps.join(', ') || 'none'}`);
+    // and whoever stays on the piste, straight, tucked or carving to both sides, has flown before the first quarter of a minute is over
+    const line = new Course(), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), stay = [-0.2, -0.1, 0, 0.1, 0.2].map((yaw) => [`straight ${yaw}`, () => ({}), yaw]); stay.push(['tuck', () => ({ boost: true }), 0]);
+    for (const deg of [15, 25, 35, 45]) for (const T of [2.4, 3.2, 4, 5]) for (const side of [1, -1]) stay.push([`turns ${deg} degrees ${T} s ${side}`, (t, p) => { const e = wrap(p.yaw - line.point(line.s).yaw - side * deg * DEG * Math.sin((t * 2 * Math.PI) / T) - line.off * 0.03); return { moveX: Math.abs(e) < 0.06 ? 0 : Math.sign(e) * 0.7 }; }, 0]);
+    let on = 0, late = 0; for (const [name, inp, dy] of stay) {
+      const s = G(), yaw = first.yaw + dy; s.at(first.x, first.z, yaw); s.set(first.sport); s.p.vel.set(Math.sin(yaw) * first.speed, 0, Math.cos(yaw) * first.speed); line.s = 0; let out = false; s.run(16, (t) => { line.find(s.p.pos.x, s.p.pos.z); if (Math.abs(line.off) > line.point(line.s).half) out = true; return out ? null : inp(t, s.p); });
+      if (out) continue; on++; const e = s.ev.find((q) => q.type === 'land' && q.air > 1.2); if (e) late = Math.max(late, e.t); else jumps.push(name);
+    }
+    ok('nearly everyone who stays on the piste gets a real jump within 16 s', jumps.length <= 3 && on >= stay.length - 6, `${on} of ${stay.length} stayed on it, the last had landed after ${late.toFixed(1)} s; no jump: ${jumps.join(', ') || 'none'}`);
   },
 
   assist({ G, ok, PLACES }) {
@@ -143,12 +177,41 @@ const TESTS = {
     const run = (sec, inp, hz = 120) => { const s = G(() => -9e4); s.at(4000, 4000, 0, 5000); s.set('wingsuit'); s.p.vel.set(0, -13, 43); s.p.flyTime = 5; s.world.flow.value = 0; const log = []; let g = 0, spread = [1e9, 0]; s.run(sec, (t) => { log.push(s.p.pos.y); g = Math.max(g, s.p.gload); if (t > sec / 2) { const v = s.p.vel.length(); spread = [Math.min(spread[0], v), Math.max(spread[1], v)]; } s.p.pos.x = s.p.pos.z = 4000; return inp(t); }, hz); const n = log.length, h = n >> 1; const sink = (log[h] - log[n - 1]) / ((n - 1 - h) / hz), v = s.p.vel.length(); return { log, g, sink, v, glide: Math.sqrt(Math.max(0, v * v - sink * sink)) / sink, wob: spread[1] - spread[0] }; };
     const neutral = run(60, () => ({})), flare = run(60, () => ({ moveY: -1 })), half = run(60, () => ({ moveY: -0.5 })), bank = run(60, () => ({ moveX: 1 }));
     ok('neutral glide between 3.0 and 3.5, steady', neutral.glide >= 3 && neutral.glide <= 3.5 && neutral.wob < 0.5, `${neutral.glide.toFixed(2)} at ${(neutral.v * 3.6) | 0} km/h, sink ${neutral.sink.toFixed(1)} m/s; full bank glide ${bank.glide.toFixed(2)}`);
-    ok('holding the flare never sinks slower than neutral', flare.sink >= neutral.sink && half.sink >= neutral.sink && flare.wob < 0.5, `flare ${flare.sink.toFixed(1)}, half ${half.sink.toFixed(1)}, neutral ${neutral.sink.toFixed(1)} m/s; flare speed ${(flare.v * 3.6) | 0} km/h`);
-    const pump = [2, 4, 6, 9].map((k) => run(144, (t) => ({ moveY: t % (2 * k) < k ? 1 : -1 })).sink); ok('pumping does not beat neutral', Math.min(...pump) >= neutral.sink * 0.98, pump.map((x) => x.toFixed(1)).join(' ') + ' m/s');
+    ok('holding S lifts: never sinking, for as long as it is held; half of it glides flatter than neutral', flare.sink <= 0.05 && half.sink < neutral.sink && flare.wob < 0.5 && flare.v > 24, `flare ${flare.sink.toFixed(1)}, half ${half.sink.toFixed(1)}, neutral ${neutral.sink.toFixed(1)} m/s; flare speed ${(flare.v * 3.6) | 0} km/h`);
+    { const s = G(); s.travel('murren-edge'); s.step(1 / 120, { pressed: ['jump'] }); s.run(7, { moveY: 1 }); const seen = s.ev.length; s.run(5, { moveY: -1 }); const jolts = s.ev.slice(seen).filter((e) => e.type === 'buffet' && e.power > 0.06); ok('pulling up out of a dive does not shake the camera', !jolts.length, `${jolts.length} jolts, strongest ${Math.max(0, ...jolts.map((e) => e.power)).toFixed(2)}`); }
+    { // what the hands expect of S: an answer within a quarter of a second, also just after the leap and in a turn; and let go, he eases back into the glide instead of dropping out of it
+      const held = (vx, vy, age, inp, off = 1e9) => { const s = G(() => -9e4); s.at(4000, 4000, 0, 5000); s.set('wingsuit'); s.p.vel.set(0, vy, vx); s.p.flyTime = age; s.world.flow.value = 0; let up = 9, worst = 0, drop = 0; s.run(9, (t) => { const v = s.p.vel.y; if (t < off && v > vy + 1.5) up = Math.min(up, t); if (t > 0.6 && t < off) worst = Math.min(worst, v); if (t > off) drop = Math.min(drop, v); if (t > off && t < off + 1) soon = Math.min(soon, v); s.p.pos.x = s.p.pos.z = 4000; return t < off ? inp : {}; }); return { up, worst, drop }; }; let soon = 0;
+      const lift = [held(43, -13, 5, { moveY: -1 }), held(43, -13, 5, { moveY: -1, moveX: 1 }), held(40, -6, 0.2, { moveY: -1 }), held(27, -8, 0.2, { moveY: -1 })], go = held(43, -13, 5, { moveY: -1 }, 3);
+      ok('S answers within a quarter of a second, in a turn and just after the leap too, and never sinks', lift.every((r) => r.up <= 0.25 && r.worst > -0.5), lift.map((r) => `${r.up.toFixed(2)} s ${r.worst.toFixed(1)}`).join(', '));
+      ok('letting go of S eases back into the glide', soon > -5 && go.drop > -17, `sinks ${(-soon).toFixed(1)} m/s within a second, ${(-go.drop).toFixed(1)} at most`);
+    }
     const z = run(26, (t) => ({ moveY: t < 8 ? 1 : -1 })), from = 8 * 120; let lo = from; for (let i = from; i < z.log.length; i++) { if (z.log[i] < z.log[lo] && i < from + 480) lo = i; } const gain = Math.max(...z.log.slice(lo)) - z.log[lo];
     ok('8 s dive then flare regains 50 m', gain >= 50 && z.g < 7, `${gain | 0} m regained at ${z.g.toFixed(1)} g peak`);
     for (const id of ['murren-edge', 'north-edge', 'staubbach-rim']) { const s = G(); s.travel(id); s.step(1 / 120, { pressed: ['jump'] }); let t = 0; s.run(90, (now) => { t = now; return s.p.mode === 'ground' && now > 3 ? null : {}; }); ok(`${id}: hands-off exit clears the wall`, t > 20, `${t.toFixed(0)} s`); }
     const s = G(); s.travel('murren-edge'); s.step(1 / 120, { pressed: ['jump'] }); s.run(9, (t) => ({ moveX: t > 3 && t < 5.2 ? 1 : 0 })); let prox = 0; s.run(12, {}, 120, () => { prox = Math.max(prox, s.p.vis.prox); }); ok('flying near the wall is noticed', true, `closest ${(prox * 100) | 0}%, flow ${s.world.flow.value | 0}`);
+  },
+
+  flips({ G, ok }) {
+    // body axes: how far it has turned about the wing-to-wing axis or the long one, and whether it ends belly down
+    const back = new THREE.Vector3(), head = new THREE.Vector3(), start = (alt = 3000, ground = () => 1000) => { const s = G(ground); s.at(4000, 1000, 0, alt); s.set('wingsuit'); s.p.vel.set(0, -13, 43); s.p.flyTime = 5; s.run(1); s.ev.length = 0; return s; };
+    const go = (stick, hold, sec = 6, s = start(), extra = {}) => {
+      let turned = 0, was = null, most = 0; const roll = Math.abs(stick.moveX || 0) > 0.5;
+      s.run(sec, (t) => ({ ...(t < Math.max(hold, 0.05) ? stick : {}), sink: t < hold, pressed: t === 0 ? ['sink'] : [], ...(extra.at && Math.abs(t - extra.at) < 1e-6 ? { pressed: ['jump'] } : {}) }), 120, () => {
+        if (s.p.mode !== 'fly') return; head.set(0, 1, 0).applyQuaternion(s.p.quat); back.set(0, 0, -1).applyQuaternion(s.p.quat); const a = roll ? Math.atan2(back.x, back.y) : Math.atan2(head.y, head.z); if (was !== null) { const d = Math.atan2(Math.sin(a - was), Math.cos(a - was)); turned += d; most = Math.max(most, Math.abs(d)); } was = a; });
+      return { s, turns: turned / Math.PI / 2, most: most / DEG, up: back.y, y: s.p.pos.y, v: s.p.vel.length(), trick: s.ev.find((e) => e.type === 'trick') };
+    };
+    const calm = start(); calm.run(6); const y0 = calm.p.pos.y, tap = 0.05, all = { back: go({}, tap), backS: go({ moveY: -1 }, tap), front: go({ moveY: 1 }, tap), right: go({ moveX: 1 }, tap), left: go({ moveX: -1 }, tap) }, show = (f) => Object.entries(all).map(([k, r]) => `${k} ${f(r)}`).join(', ');
+    ok('a tap of C is one whole flip or roll, the way the stick says', all.back.turns > 0.97 && all.backS.turns > 0.97 && all.front.turns < -0.97 && Math.abs(Math.abs(all.right.turns) - 1) < 0.03 && Math.sign(all.right.turns) === -Math.sign(all.left.turns) && Object.values(all).every((r) => Math.abs(r.turns) < 1.03 && r.trick?.points >= 150), show((r) => `${r.turns.toFixed(2)} ${r.trick?.name} ${r.trick?.points}`));
+    ok('it turns smoothly', Object.values(all).every((r) => r.most < 6), `at most ${Math.max(...Object.values(all).map((r) => r.most)).toFixed(1)} degrees a step`);
+    const lost = Object.fromEntries(Object.entries(all).map(([k, r]) => [k, y0 - r.y])); ok('a flip costs height, a roll less', ['back', 'backS', 'front'].every((k) => lost[k] > 8 && lost[k] < 60) && lost.right > 2 && lost.right < lost.back, show((r) => `${(y0 - r.y).toFixed(0)} m, ${(r.v * 3.6) | 0} km/h`));
+    const early = go({}, 0.7), stuck = go({}, 1.05), late = go({}, 1.4), twice = go({}, 2.1, 7); ok('let go in time it is worth more, late it wobbles, held on it goes round twice', stuck.trick.points > early.trick.points && late.trick.clean === false && /Wobbly/.test(late.trick.name) && Math.abs(late.turns - 1) < 0.03 && /Double/.test(twice.trick.name) && Math.abs(twice.turns - 2) < 0.05, [early, stuck, late, twice].map((r) => `${r.trick.name} ${r.trick.points}`).join(', '));
+    let worst = 1, n = 0, fell = 0; for (let k = 0; k < 90; k++) { const hold = (k % 30) * 0.11, r = go([{}, { moveY: 1 }, { moveX: 1 }][k % 3], hold, hold + 4); worst = Math.min(worst, r.up); fell += r.s.ev.some((e) => e.type === 'crash') ? 1 : 0; n++; } ok('however long it is held, it never ends upside down', worst > 0.7 && fell === 0, `${n} tricks, least upright ${worst.toFixed(2)}`);
+    // near the ground: refused when there is no room, and whatever was started always comes round before it
+    const low = [30, 50, 70, 90, 110, 140, 180, 240].map((h) => { const s = start(1000 + h + 13), agl = s.p.pos.y - 1000, r = go({}, 3, 12, s); return { agl, did: !!s.ev.some((e) => e.type === 'roll'), said: s.ev.some((e) => e.type === 'low'), crash: s.ev.some((e) => e.type === 'crash' && e.t < 3.5), r }; });
+    ok('too low, it is refused; with just enough room it comes round before the ground', !low[0].did && low[0].said && low[low.length - 1].did && low.every((l) => l.did !== l.said) && low.filter((l) => l.did).every((l) => !l.crash && l.r.trick), low.map((l) => `${l.agl | 0} m ${l.did ? l.r.trick?.name || 'none' : 'refused'}`).join(', '));
+    let wall = 1000; const hit = start(1200, () => wall); go({}, tap, 0.65, hit); wall = hit.p.pos.y - 2; hit.run(0.3); ok('hitting rock while upside down is a crash', hit.ev.some((e) => e.type === 'crash'), hit.ev.filter((e) => e.type !== 'buffet').map((e) => e.type).join(', '));
+    const open = go({}, tap, 6, start(), { at: 0.5 }); const c = open.s.ev.find((e) => e.type === 'chute'); ok('the parachute asked for in mid-flip opens once the right way up', c && open.s.p.mode === 'chute', `${c?.t.toFixed(2)} s after the start of flight`);
+    const chain = start(9000, () => -9e4), ya = chain.p.pos.y; chain.run(60, (t) => ({ pressed: Math.round(t * 120) % 240 === 0 ? ['sink'] : [] })); const plain = start(9000, () => -9e4), yb = plain.p.pos.y; plain.run(60); ok('flipping all the way down never beats gliding', ya - chain.p.pos.y > (yb - plain.p.pos.y) * 1.1, `${((ya - chain.p.pos.y) / 60).toFixed(1)} against ${((yb - plain.p.pos.y) / 60).toFixed(1)} m/s of sink`);
   },
 
   canopy({ G, ok }) {

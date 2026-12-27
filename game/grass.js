@@ -11,7 +11,7 @@ const PLOT = 4096, APRON = 6; // the map of house walls: 1 at the wall, 0 this m
 const rand = (seed) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 
 const PARS = /* glsl */ `
-uniform highp sampler2D tHeight; uniform sampler2D tNormal, tAlbedo, tLines, tCover, tPlot, uFbm, uNoise; uniform float uTexel, uN, uSnowLine, uReach; uniform vec3 uFocus, uWind; uniform vec2 uDrift;
+uniform highp sampler2D tHeight; uniform sampler2D tNormal, tAlbedo, tLines, tCover, tPlot, tGroom, uFbm, uNoise; uniform float uTexel, uN, uSnowLine, uReach; uniform vec3 uFocus, uWind; uniform vec2 uDrift;
 attribute vec2 aTile; attribute vec4 aSeed; varying vec4 vTint;
 ${MEADOW_GLSL}
 /** Height of the ground and its rise per metre along x and z. */
@@ -27,6 +27,7 @@ Lay lay(vec2 w){
   L.s = sward(w, L.g.x, L.n.y, alb, broad, li, textureLod(tLines, uv, 3.6).g, cov, nA, L.nB, L.worn, 0.0);
   vec2 lying = snowOn(L.g.x, L.n.z, nA, L.nB, L.worn, uSnowLine, 0.0); L.melt = lying.y; float house = textureLod(tPlot, uv, 0.0).r;
   L.grow = smoothstep(0.25, 0.75, L.s.grass) * smoothstep(0.24, 0.13, li.r) * smoothstep(0.40, 0.15, max(li.g, li.b)) * (1.0 - 0.75 * smoothstep(0.15, 0.6, cov.r)) * smoothstep(0.62, 0.76, L.n.y) * smoothstep(0.30, 0.05, lying.x) * smoothstep(0.93, 0.80, house);
+  L.grow *= 1.0 - smoothstep(-0.5, 1.0, textureLod(tGroom, uv, 0.0).r) * smoothstep(uSnowLine - 185.0, uSnowLine - 120.0, L.g.x); // the pistes are snowed over further down
   L.s.tall = mix(L.s.tall, 0.13, L.melt); L.s.dry = max(L.s.dry, L.melt * 0.9); L.s.color = mix(L.s.color, vec3(0.120, 0.098, 0.052), L.melt * 0.5); return L; }
 /** Wind at a plant of height 1: waves that travel over the field, and the small quiver of each plant. */
 vec2 windAt(vec2 w, float own){ float gust = textureLod(uFbm, (w - uDrift) / 160.0, 0.0).g, v = min(uWind.z, 14.0); return uWind.xy * (0.10 + (0.10 + 0.055 * v) * smoothstep(0.32, 0.72, gust)) + vec2(sin(uTime * (2.1 + own) + own * 40.0 + w.x), cos(uTime * (1.7 + own) + own * 60.0 + w.y)) * (0.025 + 0.004 * v); }
@@ -110,7 +111,7 @@ if (vPetal.z < -0.5) diffuseColor.rgb = vTint.rgb; else {
 export class Grass {
   constructor(terrain, houses) {
     this.terrain = terrain; this.group = new THREE.Group(); this._ball = new THREE.Sphere(); this._time = 0; const u = terrain.uniforms;
-    this.uniforms = { tHeight: u.tHeight, tNormal: u.tNormal, tAlbedo: u.tAlbedo, tLines: u.tLines, tCover: u.tCover, uTexel: u.uTexel, uN: u.uN, uDrift: u.uDrift, uWind: terrain.wind, tPlot: { value: this._plot(houses) } };
+    this.uniforms = { tHeight: u.tHeight, tNormal: u.tNormal, tAlbedo: u.tAlbedo, tLines: u.tLines, tCover: u.tCover, tGroom: u.tGroom, uTexel: u.uTexel, uN: u.uN, uDrift: u.uDrift, uWind: terrain.wind, tPlot: { value: this._plot(houses) } };
     for (const k of ['uFocus', 'uFbm', 'uNoise', 'uSnowLine', 'uLightDir']) this.uniforms[k] = shared[k];
     const R = rand(11), blade = { position: [], aTuft: [], aSeed: [], aRank: [] }, bi = [];
     for (let b = 0, tx = 0, ty = 0; b < BLADES; b++) { // in tufts of seven; whoever comes first in the list is the last to go with distance

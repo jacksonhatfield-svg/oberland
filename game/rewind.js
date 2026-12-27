@@ -24,7 +24,7 @@ function restore(p, s, slow, turn) {
 }
 
 export class Rewind {
-  constructor(world) { this.world = world; this.slots = Array.from({ length: KEEP }, () => ({ pos: [0, 0, 0], vel: [0, 0, 0], sport: '', flow: 0, down: false, state: {} })); this.clear(); }
+  constructor(world) { this.world = world; this.slots = Array.from({ length: KEEP }, () => ({ pos: [0, 0, 0], vel: [0, 0, 0], sport: '', flow: 0, total: 0, down: false, state: {} })); this.clear(); }
   clear() { this.head = 0; this.count = 0; this.wait = 0; this.last = null; this.tries = 0; this.since = 1e3; }
 
   record(p, flow, dt) {
@@ -34,7 +34,7 @@ export class Rewind {
     this.wait -= dt; if (this.wait > 1e-9) return; this.wait += EVERY;
     const s = this.slots[this.head]; this.head = (this.head + 1) % KEEP; this.count = Math.min(KEEP, this.count + 1);
     s.pos[0] = pos.x; s.pos[1] = pos.y; s.pos[2] = pos.z; s.vel[0] = vel.x; s.vel[1] = vel.y; s.vel[2] = vel.z;
-    s.sport = p.sportId; s.flow = flow.value; s.down = p.stun > 0;
+    s.sport = p.sportId; s.flow = flow.value; s.total = flow.total; s.down = p.stun > 0;
     for (const k in p) if (!SKIP.has(k) && typeof p[k] !== 'object') s.state[k] = p[k];
   }
 
@@ -58,7 +58,7 @@ export class Rewind {
     if (most < FREE) for (const a of TURNS) { const v = speed * (FLYERS.has(s.sport) ? 1 : 0.6), t = clear(p, this.world, s, v, a); if (t > most) { most = t; turn = a; if (t >= FREE) break; } }
     if (turn && !FLYERS.has(s.sport)) speed *= 0.6;
     this.head = (this.head - i - 1 + KEEP * 2) % KEEP; this.count -= i + 1; this.wait = 0; this.last = null; this.since = 0; restore(p, s, speed, turn);
-    flow.reset(); flow.value = Math.min(flow.value, s.flow); // undoing a jump also undoes its points
+    flow.reset(); flow.value = Math.min(flow.value, s.flow); flow.total = Math.min(flow.total, s.total); // undoing a jump also undoes its points
     s.ago = (i + 1) * EVERY; return s;
   }
 }

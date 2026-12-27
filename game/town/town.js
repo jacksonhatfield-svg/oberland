@@ -8,6 +8,7 @@ import { ROOF } from '../buildings.js';
 import { lightPools } from '../props.js';
 import { Buses } from './bus.js';
 import { Smoke } from './smoke.js';
+import { streets } from './street.js';
 
 export class Town {
   constructor(scene, terrain, buildings, lifts) {
@@ -19,7 +20,7 @@ export class Town {
     this.spots = buildings.stops.stops.map(({ x, z }) => ({ x, z }));
     terrain.grass?.keepBare(all('decks').filter((q) => q[0][1] - terrain.height(q[0][0], q[0][2]) < 0.6).map(([a, b, c]) => { const w = Math.hypot(b[0] - a[0], b[2] - a[2]), d = Math.hypot(c[0] - b[0], c[2] - b[2]); return [(a[0] + c[0]) / 2, (a[2] + c[2]) / 2, (b[0] - a[0]) / (w || 1), (b[2] - a[2]) / (w || 1), w / 2 + 0.15, d / 2 + 0.15]; }));
     const k = new Kit(); k.mat(PAINT, 0x16181a, { rough: 0.5, snow: false }).quad([-0.05, -0.2, 0], [0.05, -0.2, 0], [0.05, 1, 0], [-0.05, 1, 0]); this.clocks = all('clocks'); this.hands = new THREE.InstancedMesh(k.build(), kitMaterial(), this.clocks.length * 2); this.hands.frustumCulled = false; this.hands.receiveShadow = true; this.group.add(this.hands); this.minute = -1;
-    this.buses = new Buses(this.group, lifts.glass, terrain, buildings.stops); this.flues = buildings.flues;
+    this.group.add(streets(terrain)); this.buses = new Buses(this.group, lifts.glass, terrain, buildings.stops); this.flues = buildings.flues;
   }
   /** Once the solid world and the sky are made. */
   settle(world, sky) { this.smoke = new Smoke(this.group, this.flues, sky); addSolids(world.collision, this.solids); world.crowd.push(...this.crowd); this.buses.world = world; this.solids = this.crowd = null; }

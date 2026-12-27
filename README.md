@@ -2,7 +2,7 @@
 
 An open-world extreme-sports sandbox set in the Lauterbrunnen valley, at 1:1 scale, running in the browser.
 Ski, snowboard, wingsuit (with a parachute to land), fly, go supersonic, or bounce through the valley on a
-ridiculous pogo stick. Switch sport at any moment with keys 1 to 6 and 8.
+ridiculous pogo stick. Switch sport at any moment with keys 1 to 7.
 
 The world is 8.2 × 8.2 km around Lauterbrunnen, Mürren, Wengen, Gimmelwald and Stechelberg, built from Swiss
 open survey data: 2 m terrain, 3,988 buildings with their real roof shapes, 444,000 trees placed where the
@@ -18,7 +18,7 @@ npm run build      # static site in ./out — host it anywhere
 ```
 
 Needs a WebGL2 browser. Medium graphics are tuned for a MacBook Air: the render resolution eases up and down by itself
-to hold 60 fps. Low, Medium and High can be switched while playing, in Settings. The first visit downloads about 16 MB; every file is addressed by its content hash, so later visits come from the browser cache.
+to hold 60 fps. Low, Medium and High can be switched while playing, in Settings. The first visit downloads about 18 MB; every file is addressed by its content hash, so later visits come from the browser cache.
 
 ## Controls
 
@@ -33,10 +33,10 @@ to hold 60 fps. Low, Medium and High can be switched while playing, in Settings.
 | Barrel roll when flying | Q, E | LB, RB |
 | Open the wingsuit in a long fall | F | B |
 | Down when flying | C | B |
+| Backflip in the wingsuit; with forward a front flip, with left or right a barrel roll; hold for a second turn | C | B |
 | Rewind 3 seconds; hold to start the run again | R | View |
-| On foot, ski, snowboard, wingsuit, fly, pogo | 1 to 6 | LB, RB or d-pad left, right |
-| The ski shop | 7 | Menu, then Change sport |
-| Supersonic | 8 | LB, RB or d-pad left, right |
+| On foot, ski, snowboard, wingsuit, fly, pogo, supersonic | 1 to 7 | LB, RB or d-pad left, right |
+| The ski shop | 8 | Menu, then Change sport |
 | Through your own eyes; hold for a glance | P | d-pad up |
 | Look back at yourself; hold for a glance | K | d-pad down |
 | Photo: look round, save the picture, leave | O, Enter, O | press the right stick, A, B |
@@ -55,6 +55,7 @@ Up to sixteen riders share the valley in a room. **Ride together**, on the title
 starts a new one; `?room=eiger-42` in the address joins straight away, and the page offers that link to copy. Riders near you are
 drawn in full, in their own clothes; everyone has a name over their head, a dot on the minimap and a pin on the map, and **Go to** puts you beside them
 doing what they do. The room has one time of day, one weather and one snow line: whoever changes them changes them for everyone.
+The run can be ridden in a room like anything else, in the room's light and snow; its own hour and its lower snow line are for riding alone.
 
 It needs the room server in `server/`, which runs on Cloudflare's free plan: `server/README.md` has the steps. The site learns its
 address from `OBERLAND_ROOMS` at build time, and shows nothing about rooms without it. To try it alone, `node tools/company.mjs <server> <room> 6`
@@ -78,6 +79,9 @@ game/
   data.js             fetches the baked world in public/data; data.worker.js unpacks it (codec.js), progress.js times the load
   terrain.js          heightfield queries + chunked-LOD terrain, snow/rock/grass/forest shading,
                       GPU-baked sun-shadow and sky-visibility map for the whole valley
+  earth.js, earth/    the ground as people have shaped it, once at load: groomed pistes from the real map data, the jumps of the run, the landing
+  pistes.js           poles, number discs, arrow boards and nets along the pistes
+  ways.js             roads and streams laid level or always downhill, with a bridge where they cross; tools/bake_ways.mjs paints them
   lighting.js         shared material hooks (every lit object reads the same terrain shadows)
   sky.js, post.js     sun position by time of day, sky and clouds, image-based light, haze, bloom, tone mapping
   trees.js            instanced forests streamed in chunks, four detail levels
@@ -109,12 +113,13 @@ game/
   weather.js          snow, fog and wind; daylight.js and lightmaps.js move the light with the clock
   audio.js            sounds, and soundscape.js for the villages, lifts and animals
   ui/                 loading sheet, title, map, minimap, stamp book, shop, result and settings; hud.js is the plates in play
+  run.js, run/        the run that Start begins: its line, moments and hours, what marks the way, cues
   camera.js, input.js, places.js
 server/               the room server: a Cloudflare Worker with one Durable Object per room
 tools/                data pipeline (Python) and scripted play-tests (Playwright);
                       tools/accept.mjs checks the handling in plain Node, lines.mjs rides the timed
-                      lines (`people` sets the medals), transit.mjs rides every lift and train,
-                      hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma;
+                      lines (`people` sets the medals), transit.mjs rides every lift and train, earth.mjs looks for steps in the ground,
+                      run.mjs takes riders of several kinds down the run, hero.mjs flies Supersonic; pack_art.mjs packs the faces exported from Figma;
                       rooms.mjs checks the room server and the format, together.cjs puts two browsers in a room,
                       company.mjs fills a room with scripted riders on the timed lines
 ```
@@ -130,7 +135,7 @@ tools/                data pipeline (Python) and scripted play-tests (Playwright
   `player.vis` (pose, gear) for the character.
 - **Achievements, scoring, missions**: subscribe to `game.events` (`trick`, `land`, `crash`, `bounce`, `chute`,
   `sport`, or `*` for everything). Nothing in the sports knows about the HUD.
-- **Riding together**: a player is `{ pos, vel, quat, yaw, vis }` plus a sport id, all plain data. `net/wire.js` packs it into 61
+- **Riding together**: a player is `{ pos, vel, quat, yaw, vis }` plus a sport id, all plain data. `net/wire.js` packs it into 64
   bytes; a new pose, gear or sport goes at the end of its lists there, and a field that changes meaning raises `VERSION`. Other riders
   are `twin()`s of the rider model fed from the network. Nobody's physics depends on anybody else's.
 - **Another valley**: change the centre in `tools/common.py` and re-run the bake.
@@ -157,7 +162,7 @@ The same list is in the game, under Settings and on the title page.
   AWS. EU-DEM was produced using Copernicus data and information funded by the European Union; SRTM and GMTED2010 courtesy of the
   U.S. Geological Survey
 - The rider, the people and the animals: adapted from the Microsoft Rocketbox avatar library, © 2020 Microsoft, MIT licence (notices in
-  `public/models` and `public/life`). `tools/build_rider.mjs` and `tools/build_life.mjs` rebuild them. Poses, gear and crashes are
+  `public/models` and `public/life`). `tools/build_rider.mjs`, `tools/build_rider/join.mjs` and `tools/build_life.mjs` rebuild them. Poses, gear and crashes are
   procedural; birds, paragliders and wingsuits are modelled in code
 - Fonts: Old Standard, © 2011 The Old Standard Project Authors, and Istok Web, © 2008 to 2014 Andrey V. Panov, both SIL Open Font
   Licence 1.1 (in `public/fonts`)

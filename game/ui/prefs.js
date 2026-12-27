@@ -5,12 +5,13 @@ import { load, save } from '../settings.js';
 
 const DEFAULTS = {
   volume: 80, // 0-100
+  music: 60, // 0-100: its share of the volume
   lookSpeed: 50, // 0-100, where 50 is the speed the camera was tuned for
   invertLook: false,
   shake: 100, // 0-100
   weather: 'clear', // 'clear', 'changing', 'snow' or 'fog'
   ghost: true, // your best run rides beside you on a timed line
-  clock: false, // true: the sun moves while you ride
+  clock: true, // the sun moves while you ride
   units: 'km/h', // or 'mph'
   plateSize: 'normal', // 'small', 'normal' or 'large'
   plates: true, // plates while riding

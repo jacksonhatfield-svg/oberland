@@ -1,5 +1,6 @@
-// Builds public/models/rider.glb from Microsoft Rocketbox sources (MIT): one skinned mesh, one atlas, three clips.
-//   node tools/build_rider.mjs <source folder>
+// Builds the rider's body from Microsoft Rocketbox sources (MIT): one skinned mesh, one atlas, three clips. It is written to tools/build_life/skier.glb, which the skiers on the
+// pistes are made from as it is; tools/build_rider/join.mjs then gives it a head and writes public/models/rider.glb.
+//   node tools/build_rider.mjs <source folder> && node tools/build_rider/join.mjs
 // The folder needs Fire_Male_01.fbx, m138_{body,head}_{color,normal}.tga, m_idle_breathe_01.max.fbx,
 // m_walk_neutral.max.fbx and m_run_neutral.max.fbx from https://github.com/microsoft/Microsoft-Rocketbox.
 // Every bone is rewritten with an identity rest rotation, so the game poses the rider with plain world-space
@@ -296,5 +297,5 @@ const json = {
 };
 let js = Buffer.from(JSON.stringify(json)); js = Buffer.concat([js, Buffer.alloc((4 - (js.length % 4)) % 4, 32)]); const bin = Buffer.concat(chunks), head = Buffer.alloc(20), bh = Buffer.alloc(8);
 head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + js.length + bin.length, 8); head.writeUInt32LE(js.length, 12); head.write('JSON', 16); bh.writeUInt32LE(bin.length, 0); bh.write('BIN\0', 4);
-writeFileSync(root + 'public/models/rider.glb', Buffer.concat([head, js, bh, bin]));
+writeFileSync(root + 'tools/build_life/skier.glb', Buffer.concat([head, js, bh, bin]));
 console.log('rider.glb', ((28 + js.length + bin.length) / 1024).toFixed(0), 'KB; textures', images.map((b) => (b.length / 1024).toFixed(0)).join(' + '), 'KB');

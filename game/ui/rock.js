@@ -1,7 +1,7 @@
 // The thin line from a flyer to the nearest rock, with the distance at its end. It fades in below 25 m and is eased in
 // direction, length and strength, so it can neither jump nor flicker.
 import * as THREE from 'three';
-import { Digits, el } from './dom.js';
+import { Digits, el, points, put } from './dom.js';
 
 const REACH = 25, RINGS = [4, 9, 16, REACH], WAYS = 12;
 const a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -9,7 +9,7 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export class RockLine {
   constructor(host, game) {
-    this.game = game; this.line = el('i', 'rock-line'); this.digits = new Digits(2); this.tag = el('div', 'rock-tag', this.digits.el, el('span', '', 'm')); host.append(this.line, this.tag); this.reset();
+    this.game = game; this.line = el('i', 'rock-line'); this.digits = new Digits(2); this.tag = el('div', 'rock-tag', this.digits.el, el('span', '', 'm'), (this.won = el('b'))); host.append(this.line, this.tag); this.reset();
   }
   reset() { this.near = REACH; this.shown = REACH; this.way = -1; this.wait = 0; this.angle = null; this._alpha(0); }
   /** Nearest contact around the flyer, from the heights; keeps its direction unless another is clearly closer. */
@@ -35,6 +35,6 @@ export class RockLine {
     this.angle = this.angle == null ? want : this.angle + Math.atan2(Math.sin(want - this.angle), Math.cos(want - this.angle)) * (1 - Math.exp(-8 * dt));
     const c = Math.cos(this.angle), s = Math.sin(this.angle), start = Math.min(w, h) * 0.085, len = 26 + this.shown * 3.2, tx = x + c * (start + len + 26), ty = y + s * (start + len + 18);
     this.line.style.transform = `translate(${(x + c * start).toFixed(1)}px, ${(y + s * start).toFixed(1)}px) rotate(${this.angle.toFixed(3)}rad) scaleX(${(len / 100).toFixed(3)})`;
-    this.tag.style.transform = `translate(${clamp(tx, 34, w - 34).toFixed(1)}px, ${clamp(ty, 20, h - 20).toFixed(1)}px) translate(-50%, -50%)`; this.digits.set(this.shown);
+    this.tag.style.transform = `translate(${clamp(tx, 34, w - 34).toFixed(1)}px, ${clamp(ty, 20, h - 20).toFixed(1)}px) translate(-50%, -50%)`; this.digits.set(this.shown); const won = p.skimT > 0 ? Math.round(p.skimmed / 10) * 10 : 0; if (won !== this._won) { this._won = won; put(this.won, won ? `+${points(won)}` : ''); }
   }
 }

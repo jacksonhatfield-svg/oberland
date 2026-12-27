@@ -1,5 +1,5 @@
 // The chase camera. It frames each sport on purpose: it looks where the rider is going, rolls gently into carves, sinks on landings,
-// drops low in a tuck, backs off in the air and under the canopy, and keeps clear of ground, trees and walls.
+// drops low in a tuck and close to the snow as the speed grows, backs off in the air and under the canopy, and keeps clear of ground, trees and walls.
 // While the player is carried (world.riding), its camera object asks for one of two other views:
 //  - a vehicle: { id, quat, yaw, local, focus, box, look, dist, fov, near, outside }. The eye stays inside `box` (vehicle frame: x0, x1, y0, y1, z0, z1),
 //    behind `focus` and opposite to where the player looks; the look turns with the vehicle. `local` is where the player stands in that frame. `outside` follows from the open air instead.
@@ -48,12 +48,12 @@ export class ChaseCamera {
     this.target.x += (p.x - this.target.x) * k(20); this.target.z += (p.z - this.target.z) * k(20); this.target.y += (p.y - this.target.y) * k(player.onGround ? 13 : 22); // terrain chatter is softened a little
     const speed = this.vel.length(), hs = Math.hypot(this.vel.x, this.vel.z), airborne = vis.airTime ?? (player.onGround ? 0 : player.air ?? 0), slide = pose === 'ski' || pose === 'board';
     const flying = slide && airborne > 0.12; this.air += ((flying ? clamp(airborne * 1.4, 0, 1) : 0) - this.air) * k(flying ? 3.5 : 2.6); if (flying) this.fall = Math.min(this.fall, this.vel.y);
-    if (!flying && this.fall < -2.5) { this.dip.v -= Math.min(5, -this.fall * 0.28) * calm; this.fall = 0; } else if (!flying) this.fall = 0;
+    if (!flying && this.fall < -2.5) { this.dip.v -= Math.min(15, -this.fall * 0.9) * calm; this.fall = 0; } else if (!flying) this.fall = 0;
 
     // --- framing for the moment
-    const tuck = slide ? vis.tuck ?? clamp(((vis.params?.crouch ?? 0.3) - 0.45) * 2, 0, 1) : 0, chute = pose === 'chute', wing = pose === 'wing', jet = pose === 'superman', boost = vis.boost || 0, agl = world ? player.pos.y - this.terrain.height(player.pos.x, player.pos.z) : 0;
+    const tuck = slide ? vis.tuck ?? clamp(((vis.params?.crouch ?? 0.3) - 0.45) * 2, 0, 1) : 0, chute = pose === 'chute', wing = pose === 'wing', jet = pose === 'superman', boost = vis.boost || 0, agl = world ? player.pos.y - this.terrain.height(player.pos.x, player.pos.z) : 0, pace = slide ? smooth(speed, 10, 32) * (1 - this.air) : 0;
     let dist = hints.dist ?? 6, height = hints.height ?? 1.5, fov = hints.fov ?? 60, ahead = 0.16, stiff = 4;
-    if (slide) { dist = dist * 0.76 - 0.8 * tuck + 1.7 * this.air + clamp(speed * 0.012, 0, 0.5); height += -0.5 * tuck + 0.25 * this.air; ahead = 0.2 + 0.1 * tuck; }
+    if (slide) { dist = dist * 0.76 - 0.8 * tuck + 1.7 * this.air + clamp(speed * 0.012, 0, 0.5); height += -0.4 * tuck + 0.25 * this.air - 0.4 * pace - 0.14 * Math.abs(vis.edge ?? 0) * clamp(vis.load ?? 0, 0, 1.2); dist -= 0.5 * pace; fov += 6 * pace; ahead = 0.2 + 0.1 * tuck; }
     else if (chute) { dist = 12; height = 3.2; stiff = 1.6; ahead = 0.1; }
     else if (wing) { dist = dist * 0.66 + clamp((speed - 35) * 0.03, 0, 1); ahead = 0.1; }
     else if (jet) { dist = 5.6 + clamp(speed * 0.008, 0, 1.6); ahead = 0.02; }
@@ -66,7 +66,7 @@ export class ChaseCamera {
     // --- swing round behind the direction of travel once the player lets go of the mouse
     if (hints.autoYaw != null && !hints.box && this.sinceLook > 1.4 && !crashed) {
       const w = (hints.autoRate ?? 2) * 1.5 * smooth(this.sinceLook, 1.4, 2.6), e = wrap(this.yaw - hints.autoYaw), q = (this.yawRate + w * e) * dt, x = Math.exp(-w * dt); this.yawRate = (this.yawRate - w * q) * x; this.yaw = hints.autoYaw + (e + q) * x;
-      if (hints.autoPitch != null) this.pitch += ((chute ? clamp(hints.autoPitch, 0.02, 0.3) : hints.autoPitch - 0.07 * tuck) - this.pitch) * k(1.6);
+      if (hints.autoPitch != null) this.pitch += ((chute ? clamp(hints.autoPitch, 0.02, 0.3) : hints.autoPitch - 0.05 * tuck - 0.05 * pace) - this.pitch) * k(1.6);
     } else this.yawRate = 0;
 
     // --- boom: focus point above the rider, camera behind it
@@ -76,7 +76,7 @@ export class ChaseCamera {
     this.clear += (goal - this.clear) * k(goal < this.clear ? 11 : 2.2); if (this.cut) this.clear = here; this.clear = Math.min(this.clear, here);
     const c = this.camera, reach = Math.max(0.6, this.dist.x * this.clear), pos = c.position.copy(focus).addScaledVector(dir, reach);
     const floor = Math.max(this.terrain.height(pos.x, pos.z), this.terrain.height(pos.x + this.vel.x * 0.12, pos.z + this.vel.z * 0.12)) + 0.65, need = Math.max(0, floor - pos.y); if (need > this.lift.x || this.cut) { this.lift.x += (need - this.lift.x) * (this.cut ? 1 : k(16)); this.lift.v = 0; } else spring(this.lift, need, 5, dt);
-    pos.y += this.lift.x; pos.y = Math.max(pos.y, this.terrain.height(pos.x, pos.z) + 0.38); pos.y += this.dip.x * 0.4;
+    pos.y += this.lift.x; { const T = this.terrain, w = 0.9; pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6, Math.max(T.height(pos.x + w, pos.z), T.height(pos.x - w, pos.z), T.height(pos.x, pos.z + w), T.height(pos.x, pos.z - w)) + 0.4); } pos.y += this.dip.x * 0.4; // clear of a steep bank beside it as well
 
     // --- look a little ahead along the velocity, so turns open up before the rider reaches them
     const side = -(this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw)), lead = this.sinceLook > 1 ? 1 : 0, m = clamp(speed * ahead, 0, 5) / Math.max(speed, 1) * lead;
@@ -84,7 +84,7 @@ export class ChaseCamera {
     const look = this._look.set(focus.x + this.lx.x, focus.y + this.ly.x, focus.z + this.lz.x); if (look.distanceToSquared(pos) < 0.5) look.copy(focus);
 
     // --- horizon: a few degrees into a carve, more with the wing, always eased
-    const edge = clamp(vis.edge ?? 0, -1, 1) * (vis.switch ? -1 : 1), bank = slide && !flying ? edge * 0.1 * clamp(speed / 16, 0, 1) : wing ? edge * 0.26 : jet ? edge * 0.2 : chute ? edge * 0.08 : 0;
+    const edge = clamp(vis.edge ?? 0, -1, 1) * (vis.switch ? -1 : 1), bank = slide && !flying ? edge * 0.15 * clamp(speed / 16, 0, 1) : wing ? edge * 0.26 : jet ? edge * 0.2 : chute ? edge * 0.08 : 0;
     spring(this.roll, (bank + clamp(side * 0.002, -0.03, 0.03)) * calm * (1 - this.crash), 3.6, dt);
     c.up.set(0, 1, 0); c.lookAt(look); if (Math.abs(this.roll.x) > 1e-4) c.rotateZ(-this.roll.x);
     if (this.shake > 0.002) { const a = this.shake * 0.05 * calm, t = this.time; c.rotateX(a * (Math.sin(t * 61) + 0.5 * Math.sin(t * 97 + 1))); c.rotateY(a * 0.7 * (Math.sin(t * 53 + 2) + 0.5 * Math.sin(t * 89))); this.shake *= Math.exp(-7 * dt); }

@@ -40,7 +40,7 @@ function cast(rider, vis) {
   root.traverseVisible((o) => {
     if (!o.isMesh || !o.geometry.index || [].concat(o.material)[0].isShaderMaterial) return; const g = o.geometry, n = g.attributes.position.count, p = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).applyMatrix4(inv); p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z; }
-    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.setIndex(Array.from(g.index.array)); parts.push(out);
+    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.setIndex(Array.from(g.index.array.subarray(0, Math.min(g.index.count, g.drawRange.count)))); parts.push(out); // only the garments that are worn
   });
   const all = mergeGeometries(parts); all.computeVertexNormals(); const N = all.attributes.normal; for (let i = 0; i < N.count; i++) if (!(N.getX(i) ** 2 + N.getY(i) ** 2 + N.getZ(i) ** 2 > 0.5)) N.setXYZ(i, 0, 1, 0); all.computeBoundingSphere(); return all; // corners without an area have no normal of their own
 }

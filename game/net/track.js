@@ -4,7 +4,7 @@
 import { snapshot } from './wire.js';
 
 const KEEP = 12, BEHIND = 160, AHEAD = 0.25, LONG = 400, RUN_IN = 150, LOST = 6000; // ms drawn behind the newest state; seconds a rider may run on past it; a gap that was standing still, and the ms before its end that moving takes; ms of silence that mean gone
-const copy = (a, o) => { o.t = a.t; o.flags = a.flags; o.x = a.x; o.y = a.y; o.z = a.z; o.vx = a.vx; o.vy = a.vy; o.vz = a.vz; o.qx = a.qx; o.qy = a.qy; o.qz = a.qz; o.qw = a.qw; o.yaw = a.yaw; o.sport = a.sport; o.pose = a.pose; o.gear = a.gear; o.riding = a.riding; o.s.set(a.s); return o; };
+const copy = (a, o) => { o.t = a.t; o.flags = a.flags; o.x = a.x; o.y = a.y; o.z = a.z; o.vx = a.vx; o.vy = a.vy; o.vz = a.vz; o.qx = a.qx; o.qy = a.qy; o.qz = a.qz; o.qw = a.qw; o.yaw = a.yaw; o.sport = a.sport; o.pose = a.pose; o.gear = a.gear; o.riding = a.riding; o.kind = a.kind; o.s.set(a.s); return o; };
 
 export class Track {
   constructor() { this.ring = Array.from({ length: KEEP }, snapshot); this.n = 0; this.head = 0; this.base = Infinity; this.jitter = 0; this.heard = -Infinity; }

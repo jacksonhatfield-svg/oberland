@@ -8,6 +8,7 @@ import { supersonic } from './supersonic.js';
 import { Surface } from '../surface.js';
 import { Collision } from '../collision.js';
 import { Flow } from '../flow.js';
+import { Nets } from '../run/nets.js';
 import { Rewind } from '../rewind.js';
 
 export const SPORTS = [walk, ski, board, wingsuit, superman, pogo, supersonic];
@@ -19,9 +20,9 @@ const near = { id: -1, kind: null, distance: 0 };
 export function initWorld(world, data) {
   world.reserved = data.reserved; world.surface = new Surface(world.terrain);
   world.collision = new Collision(data, world.terrain, world.buildings);
-  world.flow = new Flow(world.events);
+  world.collision.nets = new Nets(world.terrain); world.flow = new Flow(world.events);
   world.rewind = new Rewind(world);
-  world.events.on('spawn', () => { world.rewind.clear(); world.flow.reset(); }); // a new run: its past and its combo start here
+  world.events.on('spawn', () => { world.rewind.clear(); world.flow.reset(); world.flow.sport = null; }); // a new run: its past and its combo start here, and being put somewhere on other gear links nothing
 }
 
 /** Called after every fixed physics step, for any sport. */
@@ -36,7 +37,7 @@ export function afterStep(p, world, dt) {
 /** Passing a trunk or a wall at speed: reported once, at the closest point, if it was not a hit. */
 function nearMiss(p, world, dt) {
   p.nearWait = Math.max(0, (p.nearWait || 0) - dt);
-  if (p.touch > 0 || p.stun > 0) { p.nearWait = 0.5; p.nearD = 9; return; }
+  if (p.touch > 0 || p.stun > 0 || p.mode === 'chute') { p.nearWait = 0.5; p.nearD = 9; return; }
   if (p.sportId === 'superman' || p.sportId === 'supersonic' || p.nearWait > 0 || p.vel.lengthSq() < 121) { p.nearD = 9; return; }
   world.collision.nearest(p.pos, 2.1, near); const d = near.id < 0 ? 9 : near.distance - 0.35;
   if (d < p.nearD) { p.nearD = d; p.nearKind = near.kind; }

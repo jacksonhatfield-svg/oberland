@@ -19,6 +19,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Project notes
 
 - `docs/plan.md`: the approved plan and where it stands.
-- `docs/backlog.md`: feature ideas for after step 10 of the plan. Do not start them before then. New ideas go in that file.
+- `docs/backlog.md`: version 2 and the general backlog. Do not start version 2 before the owner approves its plan (caving may be built on its own branch). New ideas go in that file.
 - `node tools/accept.mjs`: handling checks. Run it after any change to `game/sports/` or `game/input.js`.
+- `node tools/music.mjs` and `node tools/lessons.mjs`: the music player and the first lessons, checked without a browser. Run them after any change to `game/music.js` or `game/explore/lessons.js`.
 - `node tools/rooms.mjs`: riding together, checked without a browser (message format, smoothing, room server). Run it after any change to `game/net/` or `server/`; `npm install` in `server/` once first. `node tools/together.cjs` is the same with two real browsers, and slow.

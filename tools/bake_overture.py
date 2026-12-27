@@ -1,4 +1,4 @@
-"""Fetch streams, roads and rail lines for the play area from Overture Maps (OSM-derived) into .cache/lines.json."""
+"""Fetch streams, roads and rail lines for the play area from Overture Maps (OSM-derived) into .cache/lines.json. With `pistes`: ski runs into .cache/pistes.json."""
 import os, sys, json, re, requests
 import pyarrow.parquet as pq, pyarrow.compute as pc, fsspec
 from concurrent.futures import ThreadPoolExecutor
@@ -44,6 +44,15 @@ def lines(geom):
         if s.geom_type == 'LineString': out.append([[round(v, 1) for v in world_from_lonlat(*c[:2])] for c in s.coords])
         elif s.geom_type == 'Polygon': out.append([[round(v, 1) for v in world_from_lonlat(*c[:2])] for c in s.exterior.coords])
     return out
+def pistes():
+    """Ski runs, for tools/bake_pistes.mjs: class, geometry type, name, piste tags and points."""
+    out = []
+    for r in layer('base', 'land_use', ['subtype', 'class', 'names', 'source_tags']):
+        t = dict(r.get('source_tags') or [])
+        if r['subtype'] == 'winter_sports' or any(k.startswith('piste') for k in t):
+            for l in lines(r['geometry']): out.append(dict(c=r['class'], n=(r['names'] or {}).get('primary'), t={k: v for k, v in t.items() if 'piste' in k}, g=wkb.loads(r['geometry']).geom_type, p=l))
+    json.dump(out, open(os.path.join(os.path.dirname(__file__), '..', '.cache', 'pistes.json'), 'w')); print('pistes', len(out))
+if __name__ == '__main__' and sys.argv[1:] == ['pistes']: pistes(); sys.exit()
 if __name__ == '__main__':
     out = dict(water=[], roads=[], rail=[], aerial=[])
     for r in layer('base', 'water', ['subtype', 'class', 'names']):

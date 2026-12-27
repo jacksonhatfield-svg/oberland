@@ -18,7 +18,7 @@ export class Life {
   }
   update(dt, time, view, camera) {
     const S = this.stage; if (!S.ready) return; const night = shared.uNight.value; S.begin(camera); if (this.world.lamps) S.uniforms.uLamp.value = this.world.lamps;
-    this.skiers.update(dt, time, view); this.people.update(dt, time, view, night); this.skiers.shadows();
+    this.skiers.onRun = !!this.game.run?.on; this.skiers.update(dt, time, view); this.people.update(dt, time, view, night); this.skiers.shadows();
     this.herds.update(dt, time, view); this.birds.update(dt, time, view, night); this.flyers.update(dt, time, view, night, this.game.weather?.kind); S.end();
   }
   setQuality(q, name = this.game.qualityName) {

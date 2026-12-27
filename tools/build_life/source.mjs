@@ -37,7 +37,7 @@ export function soup(file, fold) {
 
 /** The rider's mesh, skeleton and colour sheet, taken from the finished model. */
 export async function rider() {
-  const b = readFileSync(root + 'public/models/rider.glb'), len = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + len)), bin = b.subarray(28 + len);
+  const b = readFileSync(root + 'tools/build_life/skier.glb'), len = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + len)), bin = b.subarray(28 + len);
   const read = (i) => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type], T = { 5120: Int8Array, 5121: Uint8Array, 5123: Uint16Array, 5126: Float32Array }[a.componentType], unit = a.normalized ? { 5120: 127, 5121: 255, 5123: 65535 }[a.componentType] : 1, stride = v.byteStride || n * T.BYTES_PER_ELEMENT, get = { 5120: 'readInt8', 5121: 'readUInt8', 5123: 'readUInt16LE', 5126: 'readFloatLE' }[a.componentType];
     return Array.from({ length: a.count }, (_, k) => Array.from({ length: n }, (_, c) => bin[get]((v.byteOffset || 0) + (a.byteOffset || 0) + k * stride + c * T.BYTES_PER_ELEMENT) / unit)); };
   const joints = j.skins[0].joints.map((n) => j.nodes[n]), names = joints.map((n) => n.name), parent = {}, rest = {};

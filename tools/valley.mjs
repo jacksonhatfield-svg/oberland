@@ -1,23 +1,23 @@
 // The valley in plain Node: the real terrain, buildings, trees and handling, without a renderer. Used by accept.mjs and lines.mjs.
 import * as THREE from 'three';
 import { openWorld } from './world.mjs';
-import { groundworks } from '../game/transit/track.js'; import { Lifts } from '../game/lifts.js'; import { Terrain } from '../game/terrain.js'; import { Trees } from '../game/trees.js';
+import { prepareGround } from '../game/earth.js'; import { Lifts } from '../game/lifts.js'; import { Terrain } from '../game/terrain.js'; import { Trees } from '../game/trees.js';
 
 const share = (a) => { const s = new a.constructor(new SharedArrayBuffer(a.byteLength)); s.set(a); return s; };
 
 /** The whole world, decoded into shared memory, so a worker can have it without a copy. */
 export function decode() {
   const data = openWorld(), { meta, heights: h } = data, { counts, records } = data.trees, n = meta.n, offsets = new Uint32Array(counts.length); for (let i = 1; i < counts.length; i++) offsets[i] = offsets[i - 1] + counts[i - 1];
-  groundworks(data); // the ground as the stations and railways leave it
+  prepareGround(data); // the ground as the railways and everyone who has shaped it leave it
   const terrain = Object.assign(Object.create(Terrain.prototype), { n, cell: meta.cell, size: meta.size, h, snowLine: 1560 }); Trees.prototype.clearFor.call({ terrain, counts, records, offsets, cleared: 0 }, { inRiver: () => false, falls: [], outlines: [] }, new Lifts(data, terrain), []); // and the forest as the ropes and rails leave it
-  const { count, position, info } = data.buildings; return { meta, h, position: share(position), info: share(info), nv: count, counts: share(counts), records: share(new Uint8Array(records.buffer)) };
+  const { count, position, info } = data.buildings; const { groom } = data.earth; return { meta, h, groom: { n: groom.n, cell: groom.cell, out: groom.out, edge: share(groom.edge) }, position: share(position), info: share(info), nv: count, counts: share(counts), records: share(new Uint8Array(records.buffer)) };
 }
 
 /** Build the world from `decode()`. `G()` then makes a game in it, `plane(degrees, extra)` an analytic slope to put under one. */
 export async function valley(D) {
   const { sportById, initWorld, afterStep, rewind } = await import('../game/sports/index.js'), C = await import('../game/sports/common.js');
   const { PLACES } = await import('../game/places.js'), { Flow } = await import('../game/flow.js'), { Rewind } = await import('../game/rewind.js');
-  const terrain = Object.assign(Object.create(Terrain.prototype), { n: D.meta.n, cell: D.meta.cell, size: D.meta.size, h: D.h, snowLine: 1560 });
+  const terrain = Object.assign(Object.create(Terrain.prototype), { n: D.meta.n, cell: D.meta.cell, size: D.meta.size, h: D.h, groom: D.groom, snowLine: 1560 });
   const data = { meta: D.meta, buildings: { count: D.nv, position: D.position, info: D.info }, trees: { counts: D.counts, records: new DataView(D.records.buffer), chunks: D.meta.treeChunks } };
   const base = { terrain, buildings: null, events: { emit() {}, on() {} } }; initWorld(base, data);
   const NOOP = { moveX: 0, moveY: 0, jump: false, boost: false, sink: false, brake: false }, NONE = new Set();

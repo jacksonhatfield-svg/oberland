@@ -13,7 +13,7 @@ import { Room, roomServer } from './net/room.js';
 import { Track } from './net/track.js';
 import { Riders, jacketOf } from './net/riders.js';
 import { Tags } from './net/tags.js';
-import { AWAY, BYTES, CRASH, GAIT, GEAR, GROUND, HIPS, POSE, RIDING, S, SPORT, SWITCH, VERSION, gather, lookText, pack, roomName, snapshot, unpack } from './net/wire.js';
+import { AWAY, BYTES, CRASH, GAIT, GEAR, GROUND, HIPS, POSE, RIDING, S, SPORT, SWITCH, TRICK, VERSION, gather, lookText, pack, roomName, snapshot, unpack } from './net/wire.js';
 
 const EVERY = 0.125, AT_REST = 2, DEBOUNCE = 0.35, KEEP_TIME = 1; // seconds between states while moving and while still; after a change to the valley before it is told; between looks at the room's clock
 const FLIERS = new Set(['wingsuit', 'superman', 'supersonic']), WORLD = new Set(['hour', 'weather', 'clock', 'snowLine']);
@@ -37,6 +37,8 @@ export class Together {
   /** False where the site was built without a room server: then nothing about riding together is shown. */
   get available() { return !!this.server; }
   get on() { return this.status === 'in'; }
+  /** True while the time of day, the weather and the snow line belong to a room, a lost connection that is being made again included: the run (run.js) leaves them alone then. */
+  get shares() { return this.on || !!this.shared && this.status === 'retry'; }
   /** The address that brings a friend into this room. */
   get link() { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('room', this.code); return u.toString(); }
   setQuality() { this.riders.setQuality(); }
@@ -80,7 +82,8 @@ export class Together {
   _look() { if (this.on) this.room.say({ t: 'look', name: this.name, look: this._wears() }); }
 
   // --- one valley for everyone in the room
-  _valley() { const g = this.game; return { hour: g.sky.hour, clock: !!g.settings.get('clock'), weather: g.settings.get('weather'), snow: Math.round(g.terrain.snowLine) }; }
+  /** The valley as this player has it. The run lowers the snow for itself only, so what it covers up is what counts. */
+  _valley() { const g = this.game; return { hour: g.sky.hour, clock: !!g.settings.get('clock'), weather: g.settings.get('weather'), snow: Math.round(g.run.snow ?? g.terrain.snowLine) }; }
   /** The room's time of day now: the hour it was set to, moved on by its clock at the pace the game's own keeps, a minute every five seconds. */
   _hour() { const w = this.shared, { dawn, dusk } = this; if (!w) return this.game.sky.hour; if (!w.clock) return w.hour; const gone = Math.max(0, Date.now() + this.offset - w.at) / 1000, day = dusk - dawn; return dawn + ((((w.hour - dawn + gone / 300) % day) + day) % day); }
   _adopt(w) {
@@ -108,7 +111,7 @@ export class Together {
       if (!p.track.at(now, p.s)) continue; const s = p.s, w = p.who, v = w.vis, q = s.s; p.seen = true; p.away = !!(s.flags & AWAY); p.quiet = !p.away && p.track.quiet(now); p.riding = RIDING[s.riding];
       w.pos.set(s.x, s.y, s.z); w.vel.set(s.vx, s.vy, s.vz); w.quat.set(s.qx, s.qy, s.qz, s.qw); w.yaw = s.yaw; w.onGround = !!(s.flags & GROUND); w.sport = SPORT[s.sport];
       v.pose = POSE[s.pose]; v.gear = GEAR[s.gear]; v.anchor = s.flags & HIPS ? 'hips' : 'feet'; v.switch = !!(s.flags & SWITCH); v.params.crouch = q[S.crouch]; v.params.lean = q[S.lean]; v.params.spread = q[S.spread];
-      v.edge = q[S.edge]; v.load = q[S.load]; v.slip = q[S.slip]; v.airTime = q[S.airTime]; v.predictedAir = q[S.airTime] + (q[S.left] > 12.7 ? 30 : q[S.left]); v.grab = q[S.grab]; v.brake = q[S.brake]; v.tuck = q[S.tuck]; v.boost = q[S.boost]; v.prox = q[S.prox]; v.pivot = q[S.pivot]; v.sole = q[S.sole]; v.squash = q[S.squash] || 1;
+      v.edge = q[S.edge]; v.load = q[S.load]; v.slip = q[S.slip]; v.airTime = q[S.airTime]; v.predictedAir = q[S.airTime] + (q[S.left] > 12.7 ? 30 : q[S.left]); v.grab = q[S.grab]; v.brake = q[S.brake]; v.tuck = q[S.tuck]; v.boost = q[S.boost]; v.prox = q[S.prox]; v.pivot = q[S.pivot]; v.sole = q[S.sole]; v.squash = q[S.squash] || 1; v.trick = q[S.trick]; v.wob = q[S.wob]; v.kind = TRICK[s.kind];
       if (s.flags & GAIT) { p.gait.idle = q[S.idle]; p.gait.walk = q[S.walk]; p.gait.run = q[S.run]; v.anim = p.gait; v.animSpeed = q[S.animSpeed] || 1; } else v.anim = null;
       v.normal.set(q[S.nx], Math.sqrt(Math.max(0.05, 1 - q[S.nx] * q[S.nx] - q[S.nz] * q[S.nz])), q[S.nz]).normalize();
       if (s.flags & CRASH) v.crash = p.crash ||= { t: 0, speed: q[S.crashSpeed] || 12, kind: 'fall' }; else v.crash = p.crash = null;

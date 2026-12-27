@@ -73,7 +73,7 @@ fills a room with scripted riders.
 
 ## What riders send
 
-- **Binary**, 61 bytes, up to 8 a second: a rider's state, in the format of `game/net/wire.js`. The room puts the sender's number in
+- **Binary**, 64 bytes, up to 8 a second: a rider's state, in the format of `game/net/wire.js`. The room puts the sender's number in
   front and sends it to everyone else. More than about 24 a second from one rider are dropped, and a rider who keeps flooding is cut off.
 - **Text**, JSON, rarely: `hello` (name, clothes, and the valley as the rider has it), `look` (a change of name or clothes), `world` (a
   change of hour, clock, weather or snow line). The room answers `welcome`, and tells the others `join`, `leave`, `look` and `world`.

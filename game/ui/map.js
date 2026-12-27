@@ -1,5 +1,6 @@
 // The map: the whole sheet, moved and zoomed by mouse, touch, keys or stick, with every place on it a button.
 import { PLACES } from '../places.js';
+import { LINE, LIP } from '../run/course.js';
 import { SPORTS } from '../sports/index.js';
 import { Sheet } from './sheet/view.js';
 import { arm, el, metres, namePlate } from './dom.js';
@@ -14,6 +15,7 @@ const LEGEND = [
   ['You', '<path d="M20 1l7.5 19L20 15.5 12.5 20z" fill="#C8007A" stroke="#fff"/>'], ['Checkpoint', '<circle cx="20" cy="11" r="8" fill="none" stroke="#C8007A" stroke-width="2.6"/>'],
   ['Stamp', '<circle cx="20" cy="11" r="6" fill="#fff" stroke="#5A2F70" stroke-width="2"/>'], ['Found', '<circle cx="20" cy="11" r="7" fill="#5A2F70" stroke="#fff"/>'],
   ['Lift', '<path d="M1 11h38" stroke="#111"/><path d="M6 11h.01M15 11h.01M24 11h.01M33 11h.01" stroke="#111" stroke-width="5" stroke-linecap="round"/>'], ['Railway', '<path d="M1 11h38M5 7v8M12 7v8M19 7v8M26 7v8M33 7v8" stroke="#D8232A" stroke-width="1.6"/>'],
+  ['Piste', '<path d="M1 11h12" stroke="#1c4fd6" stroke-width="4"/><path d="M14 11h12" stroke="#d8232a" stroke-width="4"/><path d="M27 11h12" stroke="#26282c" stroke-width="4"/>'],
   ['Timed line', '<path d="M15 20V2h12l-3 4.5 3 4.5H16" fill="#D8232A" stroke="#111"/>'], ['Your last run', '<path d="M1 11h38" stroke="#C8007A" stroke-width="4"/>'],
   ['Place', '<path d="M20 3l8 8-8 8-8-8z" fill="#FFCB05" stroke="#111"/>'], ['Contours', '<path d="M1 7c12-3 24 2 38-1M1 12c12-3 24 2 38-1M1 17c12-3 24 2 38-1" fill="none" stroke="#B0743C" stroke-width="1.3"/>'],
 ];
@@ -77,9 +79,11 @@ export class MapScreen {
   warm() { if (!this.sheet.visible) this.sheet.warm(); }
   show() {
     const g = this.ui.game, { run } = this.ui, now = run.summary(), ride = now.distance > 60 ? now : run.last, p = g.player.pos, inPlay = this.ui.from !== 'title'; this.opened = true; this._more(); this._riders(); for (const b of this.pins) if (b.kind === 'stamp') b.classList.toggle('got', !!b.place.got); this.ride = ride; this._shown(true);
-    this.sheet.route = ride ? { points: ride.line, width: 4 } : null; this.sheet.me = inPlay ? { x: p.x, z: p.z, yaw: g.player.yaw } : null; this._next(); this.sheet.lettering = null; this._lines(ride); this._drop(); this.sheet.show(true); this._poll();
+    this.sheet.route = ride ? { points: ride.line, width: 4 } : null; this.sheet.me = inPlay ? { x: p.x, z: p.z, yaw: g.player.yaw } : null; this._next(); this.sheet.lettering = null; this._race(g.run?.on); this._lines(ride); this._drop(); this.sheet.show(true); this._poll();
     return this.back;
   }
+  /** While the run is on its line is drawn, so its name goes along it and all others keep off it. */
+  _race(on) { const s = this.sheet; s.only = on ? null : (n) => n.id !== 'run'; s.avoid = on ? LINE.filter((_, i) => i % 6 === 0).map(([x, z]) => [x - 45, z - 45, x + 45, z + 45]) : []; }
   hide() { this.sheet.show(false); cancelAnimationFrame(this.pad); }
   /** Whether a pin is left off the sheet by the boxes at the side. */
   _off(pin) { const g = (pin.groups ??= groupsOf(pin)); return !!g && g.every((id) => this.off.has(id)); }
@@ -96,7 +100,8 @@ export class MapScreen {
   _point(id) { for (const b of this.pins) b.classList.toggle('hint', !!id && !!b.groups?.includes(id)); }
   _lines(ride) {
     const g = this.ui.game, lines = g.lines || []; if (ride) this.run.note.textContent = metres(ride.drop);
-    this.lines.replaceChildren(...(lines.some((l) => sports(l).some((id) => !this.off.has(id))) ? [el('h3', '', 'Lines'), ...lines.filter((l) => sports(l).some((id) => !this.off.has(id))).map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: l.best ? minutes(l.best) : metres(l.drop), cls: l.medal || '' }))] : []), ...(ride && this.ui.from !== 'title' ? [this.run] : [])); const x = g.explore; if (x) this.book.note.textContent = `${x.stamps.filter((s) => s.got).length} of ${x.stamps.length}`;
+    const best = Number(g.run?.best) || 0;
+    this.lines.replaceChildren(...(g.run && !g.together?.on && !this.off.has('snow') ? [el('h3', '', 'The run'), arm('To Lauterbrunnen', () => { g.run.start(); g.play(); }, { size: 's', note: best ? minutes(best) : `${(LIP / 1000).toFixed(1)} km` })] : []), ...(lines.some((l) => sports(l).some((id) => !this.off.has(id))) ? [el('h3', '', 'Lines'), ...lines.filter((l) => sports(l).some((id) => !this.off.has(id))).map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: l.best ? minutes(l.best) : metres(l.drop), cls: l.medal || '' }))] : []), ...(ride && this.ui.from !== 'title' ? [this.run] : [])); const x = g.explore; if (x) this.book.note.textContent = `${x.stamps.filter((s) => s.got).length} of ${x.stamps.length}`;
   }
   _choose(place, spot, kind = 'place') {
     const t = this.ui.game.terrain, at = place || spot; this.target = { place, spot }; this.name.set(place ? place.name : spotName(at.x, at.z), place?.alt || t.height(at.x, at.z)); this.target.kind = kind;
@@ -119,7 +124,7 @@ export class MapScreen {
     this.nextName.textContent = at ? at.name : ''; this.nextWay.textContent = at ? `${far(way.far)} to the ${way.word}` : 'None. Choose a stamp on the sheet.'; if (at) { this.goal.firstChild.textContent = at.name; this.goal.lastChild.textContent = far(way.far); } this.sheet.invalidate(); this._pins();
   }
   _drop() { this.target = null; this.sign.hidden = true; for (const b of this.pins) b.classList.remove('is'); }
-  _go() { const { place, spot } = this.target, g = this.ui.game; if (place?.rider) { if (g.together.goTo(place.rider)) g.play(); return; } if (place?.line) return g.startLine(place.line.id); if (place && this.target.kind === 'place') g.travel(place.id); else g.travelTo((place || spot).x, (place || spot).z); g.play(); }
+  _go() { const { place, spot } = this.target, g = this.ui.game; if (place?.rider) { if (g.together.goTo(place.rider)) g.play(); return; } if (place?.line) return g.startLine(place.line.id); if (place?.run) g.run.start(); else if (place && this.target.kind === 'place') g.travel(place.id); else g.travelTo((place || spot).x, (place || spot).z); g.play(); }
   /** Keep the buttons on their places. Runs after every redraw of the sheet. */
   _pins() {
     const s = this.sheet, b = s.box; if (!this.m) return;

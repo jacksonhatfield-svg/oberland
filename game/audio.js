@@ -115,7 +115,7 @@ export class GameAudio {
     // --- air: in a ski jump the roar thins out at the top of the arc and builds again on the way down
     const since = (t - (this.lastRoll ?? -9)) / ROLL, over = since < 1 ? Math.sin(Math.PI * since) : 0, round = since < 1 ? 0.7 * this.rollSide * Math.sin(2 * Math.PI * since) : 0; // in a barrel roll the body shades one ear, then the other
     this._set(v.low.p, -round * 0.5, 0.04); this._set(v.mid.p, -round, 0.04);
-    const w = clamp(V / 75), apex = !ground && !flying && !chute ? 0.55 + 0.45 * clamp(Math.abs(player.vel.y) / 9) : 1, air = apex * gust * (1 - 0.25 * (vis.tuck || 0)) * (chute ? 0.7 : 1) * (1 - 0.45 * over);
+    const w = clamp(V / 75), apex = !ground && !flying && !chute ? 0.55 + 0.45 * clamp(Math.abs(player.vel.y) / 9) : 1, air = apex * gust * (1 - 0.25 * (vis.tuck || 0)) * (chute ? 0.7 : 1) * (1 - 0.45 * over) * (1 - (world.hush || 0));
     this._set(v.low.g, 0.56 * Math.pow(w, 1.3) * air); this._set(v.low.f, 130 + V * 5);
     this._set(v.mid.g, 0.48 * Math.pow(w, 1.15) * air); this._set(v.mid.f, 360 + V * 13 * (0.92 + 0.08 * Math.sin(t * 5.1)));
     this._set(v.high.g, 0.05 * Math.pow(clamp((V - 20) / 60), 1.5) * air);
@@ -124,7 +124,7 @@ export class GameAudio {
     this._set(v.canopy.g, chute ? 0.3 * (0.7 + 0.3 * Math.sin(t * 8.3) * Math.sin(t * 3.1)) : 0, 0.05);
 
     // --- snow or grass under the base and the edges
-    const edge = Math.abs(vis.edge ?? 0), slip = clamp(vis.slip ?? world.carve ?? 0), load = clamp(vis.load ?? 0.8, 0, 1.5), run = sliding ? clamp(V / 16) : 0;
+    const edge = Math.abs(vis.edge ?? 0), slip = clamp(vis.slip ?? world.carve ?? 0), load = clamp(vis.load ?? 0.8, 0, 1.5), run = sliding ? clamp(V / 16) * (1 - 0.3 * (world.groomed || 0)) : 0; // a groomed run is smooth and quiet
     this._set(v.glide.g, run * (0.2 + 0.1 * clamp(V / 40)) * (0.7 + 0.3 * load), 0.05); this._set(v.glide.f, (snow > 0.4 ? 620 : 380) + V * 16);
     this._set(v.hiss.g, run * clamp(slip * 0.95 + edge * 0.35) * (0.45 + 0.5 * load) * (snow > 0.4 ? 0.2 : 0.09), 0.035); this._set(v.hiss.f, (snow > 0.4 ? 1500 : 900) + V * 26 + slip * 500, 0.05);
     this._set(v.grind.g, run * edge * load * 0.38, 0.05); this._set(v.grind.f, 300 + V * 7);
@@ -189,8 +189,8 @@ export class GameAudio {
   land(impact = 5, snow = 1) {
     if (!this._ready() || this.t - this.lastThump < 0.12) return; this.lastThump = this.t;
     const k = clamp((impact - 1.5) / 14); if (k <= 0) return;
-    this._tone('sine', 92 + 20 * k, 36, 0.12 + 0.6 * k, 0.005, 0.16 + 0.16 * k, { echo: 0.25 * k });
-    this._burst('brown', 'lowpass', 520, 90, 0.25 + 0.8 * k, 0.004, 0.13 + 0.12 * k, { echo: 0.2 * k });
+    this._tone('sine', 88 + 20 * k, 31, 0.2 + 0.75 * k, 0.004, 0.2 + 0.22 * k, { echo: 0.25 * k });
+    this._burst('brown', 'lowpass', 480, 75, 0.32 + 0.85 * k, 0.004, 0.13 + 0.12 * k, { echo: 0.2 * k });
     this._burst('white', 'bandpass', snow > 0.35 ? 1900 : 800, 420, 0.06 + 0.24 * k, 0.01, 0.16 + 0.3 * k, { q: 0.5 });
   }
   crash(speed = 15, snow = 1) {
@@ -230,6 +230,7 @@ export class GameAudio {
     const f = 392 * 2 ** (SCALE[Math.min(SCALE.length - 1, this.note)] / 12); this.note += step;
     this._tone('sine', f, f, 0.075, 0.008, 0.5, { echo: 0.35 }); this._tone('sine', f * 3, f * 3, 0.012, 0.004, 0.16);
   }
+  miss() { if (this._ready()) this._tone('triangle', 300, 190, 0.05, 0.01, 0.22); }
   bank() { if (!this._ready()) return; for (let i = 0; i < 4; i++) { const f = 392 * 2 ** (SCALE[i * 2 - (i > 2 ? 1 : 0)] / 12); this._tone('sine', f, f, 0.06, 0.008, 0.9, { delay: i * 0.075, echo: 0.5 }); } this.note = 0; }
   carve(quality = 0.5) { if (this._ready()) this._burst('white', 'bandpass', 1700, 3000, 0.035 + 0.05 * clamp(quality), 0.05, 0.16, { q: 1.2 }); }
   rewind() { if (!this._ready()) return; this._burst('pink', 'bandpass', 2000, 300, 0.5, 0.5, 0.12, { q: 1.1 }); this._tone('triangle', 520, 130, 0.06, 0.35, 0.15); }

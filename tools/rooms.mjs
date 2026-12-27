@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { BYTES, GROUND, CRASH, GAIT, S, VERSION, gather, lookFrom, lookText, pack, roomName, snapshot, unpack } from '../game/net/wire.js';
+import { BYTES, FIRST, GROUND, CRASH, GAIT, S, TRICK, VERSION, gather, lookFrom, lookText, pack, roomName, snapshot, unpack } from '../game/net/wire.js';
 import { Track } from '../game/net/track.js';
 
 let failed = 0, passed = 0;
@@ -17,7 +17,7 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   const p = { pos: { x: 4170.25, y: 1642.5, z: 3900.75 }, vel: { x: 12.3, y: -4.05, z: 31.7 }, quat: { x: 0.1, y: 0.7, z: -0.1, w: 0.7 }, yaw: 7.2, onGround: true, sport: 'board',
     vis: { pose: 'board', gear: 'board', anchor: 'feet', params: { crouch: 0.62, lean: -0.4, spread: 1 }, edge: -0.8, load: 1.2, slip: 0.3, airTime: 0, predictedAir: 0, grab: 0, brake: 0.25, tuck: 0.9, boost: 1, pivot: 0.95, squash: 1, switch: true, normal: { x: 0.2, y: 0.95, z: -0.1 } } };
   const a = gather(p, 123456, 'chair', false, snapshot()), bytes = pack(a), b = snapshot();
-  check('a state is 61 bytes', bytes.byteLength === BYTES && BYTES === 61);
+  check('a state is 64 bytes, the first 61 as they always were', bytes.byteLength === BYTES && BYTES === 64 && FIRST === 61 && new Uint8Array(bytes)[60] === 3);
   check('it unpacks', unpack(bytes, 0, b));
   check('position survives', near(b.x, p.pos.x, 1e-3) && near(b.y, p.pos.y, 1e-3) && near(b.z, p.pos.z, 1e-3));
   check('velocity survives', near(b.vx, 12.3, 0.03) && near(b.vy, -4.05, 0.03) && near(b.vz, 31.7, 0.03));
@@ -30,6 +30,8 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   check('a speed past the sound barrier fits', near(c.vx, 900, 0.03) && near(c.vz, -900, 0.03));
   check('crash, gait and the clock wrapping', (c.flags & CRASH) && (c.flags & GAIT) && near(c.s[S.run], 0.7, 0.004) && c.s[S.crashSpeed] === 44 && c.t === 5);
   const held = snapshot(); unpack(pack(gather(p, 1, null, true, snapshot())), 0, held); check('a paused rider is told as standing still', held.vx === 0 && held.vy === 0 && held.vz === 0 && near(held.x, p.pos.x, 1e-3));
+  for (const kind of [-1, 1, 2, -2]) { const o = snapshot(); unpack(pack(gather({ ...p, sport: 'wingsuit', vis: { pose: 'wing', gear: 'wing', trick: 0.8, kind, wob: 0.5 } }, 1, null, false, snapshot())), 0, o); check(`a wingsuit trick survives, kind ${kind}`, TRICK[o.kind] === kind && near(o.s[S.trick], 0.8, 0.004) && near(o.s[S.wob], 0.5, 0.004) && o.riding === 0); }
+  { const o = Object.assign(snapshot(), { kind: 3 }); o.s[S.trick] = 1; check('a state from before the tricks is still read, as flying level', unpack(bytes.slice(0, FIRST), 0, o) && near(o.x, p.pos.x, 1e-3) && o.riding === 3 && o.kind === 0 && o.s[S.trick] === 0 && o.s[S.wob] === 0); }
   const room = new Uint8Array(BYTES + 1); room[0] = 7; room.set(new Uint8Array(bytes), 1); check('it unpacks behind the number the room adds', unpack(room.buffer, 1, b) && near(b.x, p.pos.x, 1e-3));
   check('short or foreign bytes are refused', !unpack(new ArrayBuffer(20), 0, b) && !unpack(new Uint8Array(BYTES).fill(9).buffer, 0, b));
   check('room names', roomName('  Eiger Nordwand! ') === 'eiger-nordwand' && roomName('Mürren—42') === 'murren-42' && roomName('x') === '' && roomName('a'.repeat(40)).length === 24 && roomName('--ab--') === 'ab');

@@ -2,7 +2,7 @@
 
 **Decisions:** realistic world with game-like movement. Menus based on Swiss maps and yellow hiking signs, with small plates while riding. Everything open from the start; stamps and times are the reward. Target: steady 60 fps on an M3 MacBook Air (16 GB, built-in display) at the default setting.
 
-**Status:** all ten steps are live on `main`, including the opening film and the Bietenhorn start. After them comes `docs/backlog.md`. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
+**Status:** all ten steps are live on `main`, including the opening film and the Bietenhorn start. **The run** (below) is live too: the opening descent on the real Mürren pistes, off the cliff, along the wall and onto the meadow. After it comes version 2 in `docs/backlog.md`. Confirmed on real hardware for steps 1 to 9: 60 fps. Not yet confirmed: heat, sound, gamepad, and the frame rate with step 10. Checks: `node tools/accept.mjs` (handling), `node tools/lines.mjs` (timed lines), `node tools/transit.mjs` (lifts and trains), `node tools/hero.mjs` (Supersonic); `?stats=1` shows frame time and draw calls.
 
 Working order. Detail for each step is in the phase notes below and in `audit-findings.md` and `physics-design.md`.
 
@@ -16,6 +16,23 @@ Working order. Detail for each step is in the phase notes below and in `audit-fi
 8. Forest, water and villages up close
 9. Living valley: rideable lifts and trains, people, animals, weather, clock, sound
 10. Polish: download size, photo mode, sharing
+
+### The run (in progress)
+
+One three-minute descent made extraordinary, as the opening of the game: from the summit, over the Mürren cliff, past Staubbach and down to the valley floor. What works there is then spread over the rest of the map.
+
+- Terrain worth riding, and light that changes with the drama
+- Real pistes, wide and groomed, with markers and joined to the real chairlifts; the Mürren side first
+- Wingsuit: better arms, and backflips
+- Rider: a better face. The hoodies, baggy trousers and beanies built for this did not look better than the first rider and are gone again: he is back in his jacket, trousers and helmet, with a head of his own under it
+- Supersonic on 7, ski shop on 8
+- Only where the run lands: a flat road, a stream in its bed below Staubbach, and a bridge where they cross
+
+A first playable version of all of this is built. It leaves the wall at Winteregg, 1.2 km north of Mürren: from the village cliff a wingsuit does not reach Staubbach. The owner still has to agree to that. On the way down the suit glides to Staubbach by itself, so that steering is enough to reach the meadow; a fall down the wall is not a finish, and R goes back to the edge. `node tools/run.mjs` rides it.
+
+The run follows the real pistes from the lift on the Bietenhorn (piste 6): Kanonenrohr (9) to its first hairpin, piste 25, Dreistern (19) and the forest road of 33. The middle of 2,030 m of its 3,370 m lies on them, and of 330 m more within 6 m of their edge: above the last forest it cuts across a dog-leg of the road, 12 m beside it, because two bends hid each other there. Two parts do not: 720 m in the middle, where the real way (4) is a road that climbs 34 m, so the run falls across the hillside above it, and the last 180 m to the lip. `game/run/course.js` holds the line with its heights and widths, `game/earth/run.js` the ground, `_race` in `game/pistes.js` the poles, nets and boards; the blue lines are painted by the ground shader from `groom.race`.
+
+What a rider is told on the way: two bends' boards are never in sight together (`seen` in `game/pistes.js`); gates of a race on the long even slopes and lights along the wall in the air (`GATES` and `LIGHTS` in `game/run/course.js`), each in a row worth more than the last; under the canopy one hint only, because left alone it flies to the target (`homing` in `game/sports/wingsuit.js`). The gates stand on the inside of bends, away from the jumps, and a line that all but goes through one is bent into it (`lure` in `game/run/tracker.js`); a missed one is said. From 480 m before the lip the screen says that a cliff comes, and the way there. The camera follows the tips of the skis closely: when it came round late, a turn seemed to go on after the key was let go. Space held as far as a lip jumps there by itself, and a flip off the cliff counts although the wingsuit ends it. Points count the moment they are shown and are never lost; a combo sets only the multiplier (`game/flow.js`). A jump that would come down beside the piste is bent back over it (`keep` in `game/run/tracker.js`).
 
 ### Owner's notes for step 10
 
@@ -38,7 +55,7 @@ What was built for them:
 - Valley floor: fields, hedges, roads and bridges (`game/meadow.js`, `game/hedges.js`, `game/crossings.js`)
 - Checkpoints: chosen in the stamp book or on the map, shown on the minimap and by a signpost where they stand
 - The beer: a band that plays at every hour, candles and lamps, guests, and a closer camera
-- Supersonic on key 8, beside the jet wing on key 5
+- Supersonic on key 7, beside the jet wing on key 5
 - Five pairs of skis and three boards that ride differently, chosen in a new shop
 - First person keeps clear of the rider's own shoulders and never looks straight down his back
 - The first visit downloads 16 MB instead of 25, behind a map sheet that draws itself as the data arrives
@@ -59,10 +76,17 @@ Limits kept against steps 1 to 9 at Medium, in twelve usual views: at most 25 mo
 For whoever merges next, places where other branches are likely to meet it:
 
 - `game/main.js`: the code that stands the rider on the snow (`drawRider`) moved to `game/stand.js`, which other riders use too. Change it there.
-- `game/net/wire.js`: a new sport, pose or gear name goes at the end of its list there, or friends are seen without it. Raise `VERSION` when a field changes meaning.
+- `game/net/wire.js`: a new sport, pose or gear name goes at the end of its list there, or friends are seen without it. A new field goes behind the last byte, where a game that does not know it yet leaves it unread. Raise `VERSION` when a field changes meaning.
 - `game/village/wardrobe.js`: new pieces of clothing need nothing more. A whole new kind (a new entry in `PARTS`) shifts the order in which outfits are sent, so raise `VERSION` for that as well.
-- `game/character.js`: `twin()` makes the other riders from the same model. After changing the model or its materials, run `together.cjs`.
+- `game/character.js`: `twin()` makes the other riders from the same model. Each has the picture its clothes are dyed in, and a range of triangles of its own for helmet on or off. After changing the model or its materials, run `together.cjs`.
+- `game/run.js`: whatever moves the clock or the snow line by itself asks `together.shares` first, and leaves both alone while it is true.
 - `game/ui/screens.js`: the title and pause posts have a new arm, Ride together.
+
+Joined with the run on the branch `w4-together`, 26 December 2026:
+
+- A friend is seen in the new wingsuit, and folded the right way in its flips and rolls. A state grew from 61 to 64 bytes for that; `VERSION` stays 1, since either game reads the other's.
+- The room server needs no new deployment: it passes on up to 160 bytes unread.
+- In a room the run keeps the room's hour, weather and snow line. Joining in the middle of it gives them back. A room begun during the run gets the snow line the player had set, and the hour they see.
 
 Left out of this version, roughly in order of worth:
 

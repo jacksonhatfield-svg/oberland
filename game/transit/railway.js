@@ -7,6 +7,7 @@ import { Timetable } from './timetable.js';
 import { dressStation, wheelStop } from '../town/station.js';
 import { coach, funicularCar, COACH, FUNICULAR, RISE, roomMaterial, coachPrints, carPrints, leaning } from './stock.js';
 import { artGeometry, artMaterial } from '../art.js';
+import { RIM } from '../run/course.js';
 
 const { clamp } = THREE.MathUtils, stone = [STONE, 0x8b8478, { rough: 0.9 }], coping = [STONE, 0xa39c8f, { rough: 0.9 }], steel = [STEEL, 0x5c6367, { rough: 0.6 }];
 const TIE = 0.65, PIECE = 4 * TIE, NEAR = 120, FAR = 2600, SHADE = 150, MAST = 36, REACH = 2.45; // sleeper spacing; length of one modelled piece of track and how far off it is shown; trains; masts
@@ -63,8 +64,8 @@ export class Railway {
     for (const side of [1, -1]) {
       let run = null; const close = () => { if (run && run.length > 1) { this.wires.push([run, 0.012, 0, 0], [run.flatMap((p, i) => (i ? [p.clone().lerp(run[i - 1], 0.5).setY((p.y + run[i - 1].y) / 2 + 0.35), p.clone().setY(p.y + 1)] : [p.clone().setY(p.y + 1)])), 0.01, 0, 0]); } run = null; };
       for (const s of ends(3, t.length - 3, MAST)) {
-        const w = t.spread(s); if (side < 0 && w < 1.2) { close(); continue; } // one wire over single line, two where there are two tracks
-        const f = frameAt(t, s), wire = new THREE.Vector3(...f.place(side * w, WIRE)); (run ||= []).push(wire);
+        const w = t.spread(s); if (side < 0 && w < 1.2) { close(); continue; } // one wire over single line, two where there are two tracks; none where the run jumps the railway
+        const f = frameAt(t, s); if (Math.hypot(f.x - RIM.x, f.z - RIM.z) < 28) { close(); continue; } const wire = new THREE.Vector3(...f.place(side * w, WIRE)); (run ||= []).push(wire);
         if (!t.inTunnel(s, 5)) { const foot = f.place(side * (w + REACH), -RAIL); this.masts.push(foot[0], foot[1], foot[2], f.yaw + (side > 0 ? 0 : Math.PI)); }
       }
       close();
