@@ -1,6 +1,6 @@
 // Flow and combos. Flow (0-100) is the energy you earn by riding well and spend on boost. The chain is everything
 // done since you last came to rest, and it only sets the multiplier: what a move brings is yours the moment it is shown, and nothing takes it away again.
-const BOOST_MIN = 25, IDLE = 4, CHAIN_MAX = 24, POWERED = new Set(['superman', 'supersonic']); // POWERED: free flight, which earns nothing
+const BOOST_MIN = 25, SOME = 5, IDLE = 4, CHAIN_MAX = 24, POWERED = new Set(['superman', 'supersonic']); // POWERED: free flight, which earns nothing
 
 export class Flow {
   constructor(events) { this.events = events; this.again = 100; this.value = 0; this.total = 0; this.boosting = this.dry = false; this.chain = []; this.sports = new Set(); this.names = new Set(); this.sport = null; this.settle = 0; this.reset(); }
@@ -39,10 +39,10 @@ export class Flow {
   }
   _multiply() { const v = this.names.size - this.links, was = this.multiplier; this.multiplier = Math.min(9, 1 + this.links + (v >= 3 ? 1 : 0) + (v >= 6 ? 1 : 0)); if (this.multiplier > was) this.why = v === 3 || v === 6 ? `${v} different moves` : 'a new sport'; }
 
-  /** Boost: needs a fresh press with Flow above 25, or one still held as it comes back to `again` (a full meter; on the run the same 25, so that Shift held is never dead without a reason on the bar), then runs while held until the meter is empty. */
+  /** Boost: needs a fresh press with Flow above 25, or one still held as it comes back to `again`, a full meter. On the run (`again` 0), where Shift must never be dead without a reason, a fresh press takes whatever Flow there is, and a key still held waits for 25. It then runs while held until the meter is empty. */
   boost(held, cost, dt) {
     const fresh = held && !this._held; this._held = held;
-    const on = held && (this.boosting ? this.value > 0 : fresh ? this.value > BOOST_MIN : this.value >= Math.max(this.again, BOOST_MIN));
+    const on = held && (this.boosting ? this.value > 0 : fresh ? this.value > (this.again ? BOOST_MIN : SOME) : this.value >= Math.max(this.again, BOOST_MIN));
     this.dry = held && !on;
     if (on) this.fill(-cost * dt);
     if (on !== this.boosting) { this.boosting = on; this.events.emit('boost', { on }); }

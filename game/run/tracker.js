@@ -7,12 +7,13 @@ const LOST = 1, GIVE_UP = 55, LONGEST = 1200, SHAKEN = 5, FLYING = 3, MOVING = 1
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), BY_WAY = new Set(['ski', 'board', 'wingsuit', 'walk']);
 
 const WIDE = 5, FIRM = 9; // metres inside the edge of the piste where a jump should come down, and how hard a flight is bent to get there, in m/s2
+const HELP = 7, NEARLY = 7, SOON = 1.5; // how hard, in m/s2, a line that all but goes through the next gate is bent into it; by how many metres it may be out for that; and from how many seconds before
 const ahead = new Course();
 
 export class Tracker {
-  /** `say(what, detail)`: 'start', 'beat', 'gate' or 'light' with how many in a row, 'finish' or 'abort'. */
+  /** `say(what, detail)`: 'start', 'beat', 'gate' or 'light' with how many in a row, 'miss' for a gate that somebody was going for, 'finish' or 'abort'. */
   constructor(say) { this.say = say; this.course = new Course(); this.on = false; this.reset(); }
-  reset() { this.time = this.out = this.busy = this.away = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = this.fell = false; this.hurt = 99; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; this.gate = this.light = this.row = 0; this.off = 0; }
+  reset() { this.time = this.out = this.busy = this.away = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = this.fell = false; this.hurt = 99; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; this.gate = this.light = this.row = 0; this.beside = 0; }
   start(p) { this.reset(); this.on = true; this.y0 = p.pos.y; this.say('start', { height: Math.round(p.pos.y), length: Math.round(this.course.length) }); this._beat(0); }
   stop(why) { if (!this.on) return; this.on = this.offer = this.lost = false; this.say('abort', { why, time: this.time }); }
   _beat(i) { this.beat = i + 1; const { id, title } = BEATS[i]; this.say('beat', { id, title, n: i, time: this.time }); }
@@ -22,9 +23,9 @@ export class Tracker {
     if (!this.on) return; this.time += dt; const { x, y, z } = p.pos, v = p.vel.length(), c = this.course;
     if (!BY_WAY.has(sport)) return this.stop('sport'); if (v > MOVING) this.busy += dt; if (this.busy > LONGEST) return this.stop('time');
     if (!this.flown) {
-      const was = c.s, off = c.off; c.find(x, z, this.out > LOST); this._gates(was, off, c); const beside = c.far - c.point(c.s).half, near = beside < (p.onGround ? BESIDE : FLUNG); if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && beside < 0) this.good = c.s; }
+      const was = c.s, off = c.off; c.find(x, z, this.out > LOST); this._gates(was, off, c); const beside = c.far - c.point(c.s).half, near = beside < (p.onGround ? BESIDE : FLUNG); this.beside = beside; if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && beside < 0) this.good = c.s; }
       if (!p.onGround && (sport === 'wingsuit' || x > RIM.x + 46)) this.flown = true;
-      this.out = near ? 0 : this.out + dt; this.lost = this.offer = this.out > LOST; if (this.lost) this._aim(p.pos); else this.to = null;
+      this.out = near ? 0 : this.out + dt; this.lost = this.offer = this.out > LOST; if (this.lost) { this._aim(p.pos); if (this.to) this.to.far = beside; } else this.to = null;
       this.away = c.far < GONE ? 0 : v > MOVING ? this.away + dt : this.away; if (this.away > GIVE_UP) return this.stop('elsewhere');
     } else {
       // falling down the wall is not a way to finish: whoever comes to the ground out of a crash goes back to the edge. A knock under the canopy is forgiven
@@ -37,7 +38,7 @@ export class Tracker {
   }
   /** Between two flags, or past them on the wrong side. In the air it counts as well. */
   _gates(was, off, { s, off: now }) {
-    while (this.gate < GATES.length && GATES[this.gate][0] <= s) { const [at, mid] = GATES[this.gate++]; if (was > at || s - was > 20) continue; const o = off + (now - off) * ((at - was) / Math.max(1e-6, s - was)), hit = Math.abs(o - mid) < GATE / 2 + 0.4; this.row = hit ? this.row + 1 : 0; if (hit) this.say('gate', { row: this.row }); }
+    while (this.gate < GATES.length && GATES[this.gate][0] <= s) { const [at, mid] = GATES[this.gate++]; if (was > at || s - was > 20) continue; const o = off + (now - off) * ((at - was) / Math.max(1e-6, s - was)), by = Math.abs(o - mid) - GATE / 2 - 0.4, had = this.row; this.row = by < 0 ? had + 1 : 0; if (by < 0) this.say('gate', { row: this.row, n: this.gate }); else if (had || by < NEARLY) this.say('miss', { row: had, n: this.gate }); }
   }
   _lights(x, z) { while (this.light < LIGHTS.length) { const [lx, lz] = LIGHTS[this.light], hit = Math.hypot(lx - x, lz - z) < LIT; if (!hit && z > lz - 20) return; this.light++; if (hit) this.say('light', { n: this.light }); } }
   /** What to make for in the air: the next light along the wall, then the meadow. */
@@ -52,16 +53,22 @@ export class Tracker {
   /** Seconds of fall ahead before the wingsuit is offered, or nothing for what is usual: before the railway only a real cliff counts. */
   suitAt(p) { return this.on && !this.flown && !this.lost && p.pos.x < RIM.x + 14 ? SUIT : undefined; }
   /** What the ride itself goes by while the run is on (game/sports). */
-  tell(world, p) { world.suitAt = this.suitAt(p); world.glideAt = this.glideAt(p); world.onRun = this.on; world.landAt = this.on && this.flown ? LAND : null; world.keep = this.on && !this.flown && !this.lost && this.s < LIP - 60 ? (this._keep ||= (q) => this.keep(q)) : null; world.flow.again = this.on ? 0 : 100; }
+  tell(world, p) { world.suitAt = this.suitAt(p); world.glideAt = this.glideAt(p); world.onRun = this.on; world.landAt = this.on && this.flown ? LAND : null; world.keep = this.on && !this.flown && !this.lost && this.s < LIP - 60 ? (this._keep ||= (q) => this.keep(q)) : null; world.lure = this.on && !this.flown && !this.lost ? (this._lure ||= (q) => this.lure(q)) : null; world.flow.again = this.on ? 0 : 100; }
   /** Which way, and how hard, to bend a jump that would come down beside the piste: m/s2 to the right, or 0. */
   keep(p) {
     const t = clamp(p.landIn, 0, 4); if (t < 0.25) return 0; ahead.s = this.course.s; ahead.find(p.pos.x + p.vel.x * t, p.pos.z + p.vel.z * t); if (ahead.far > 90) return 0;
     const over = Math.abs(ahead.off) - (ahead.point(ahead.s).half - WIDE); return over <= 0 ? 0 : -Math.sign(ahead.off) * Math.min(FIRM, (2 * over) / (t * t));
   }
+  /** The same for the next gate of the race: whoever comes close to it with the hands off the keys, or in the air, is carried between the flags. */
+  lure(p) {
+    const g = this.on && !this.flown && GATES[this.gate]; if (!g) return 0; const c = this.course, left = g[0] - c.s, v = Math.hypot(p.vel.x, p.vel.z); if (v < 8 || left < 1 || left > v * SOON) return 0;
+    const q = ahead.point(g[0]), rx = -Math.cos(q.yaw), rz = Math.sin(q.yaw), along = p.vel.x * Math.sin(q.yaw) + p.vel.z * Math.cos(q.yaw), dx = p.pos.x - q.x, dz = p.pos.z - q.z, t = -(dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw)) / Math.max(along, 1); if (t < 0.12 || t > SOON * 1.3) return 0;
+    const o = (dx + p.vel.x * t) * rx + (dz + p.vel.z * t) * rz - g[1], over = Math.abs(o) - (GATE / 2 - 1.4); return over <= 0 || over > NEARLY + 1.4 ? 0 : -Math.sign(o) * Math.min(HELP, (2 * over) / (t * t));
+  }
   /** The path a suit left alone takes, as an angle, or nothing for its usual one: towards Staubbach, so that who only steers comes past low and fast. It is a little steeper than usual at most, and comes in slowly: more feels like being pulled down. One touch of S and the height is the player's own (wingsuit.js). */
   glideAt(p) { if (!this.on || !this.flown || p.pos.z < GLIDE.z + 60 || !(p.flyTime > 3)) return undefined; const most = -0.3 - 0.075 * Math.min(1, (p.flyTime - 3) / 5); return Math.max(most, Math.atan2(GLIDE.y - p.pos.y, Math.hypot(GLIDE.x - p.pos.x, GLIDE.z - p.pos.z))); }
-  /** What lies ahead: { name, left, part }: the edge while on the snow, then the meadow; metres still to go, and how much of that part is done. */
-  ahead(p) { const a = (this._ahead ||= { name: '', left: 0, part: 0 }); if (!this.flown) { a.name = 'Edge'; a.left = Math.max(0, LIP - this.s); a.part = this.s / LIP; } else { a.name = 'Meadow'; a.left = Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z); a.part = 1 - Math.min(1, a.left / Math.hypot(LAND.x - RIM.x, LAND.z - RIM.z)); } return a; }
+  /** What lies ahead: { name, left, part }: the cliff while on the snow, then the meadow; metres still to go, and how much of that part is done. */
+  ahead(p) { const a = (this._ahead ||= { name: '', left: 0, part: 0 }); if (!this.flown) { a.name = 'Cliff'; a.left = Math.max(0, LIP - this.s); a.part = this.s / LIP; } else { a.name = 'Meadow'; a.left = Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z); a.part = 1 - Math.min(1, a.left / Math.hypot(LAND.x - RIM.x, LAND.z - RIM.z)); } return a; }
   /** Too low to glide as far as the meadow: only S helps. */
   low(p) { const d = Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z); return p.mode === 'fly' && p.flyTime > 6 && d > 250 && p.pos.y - LAND.y < 0.2 * d; }
   /** Time for the canopy: from the fall on. */

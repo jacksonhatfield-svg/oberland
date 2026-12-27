@@ -173,6 +173,7 @@ export const wingsuit = {
     if (p.mode === 'fly' && hs > 3) {
       p.yaw = Math.atan2(p.vel.x, p.vel.z);
       if (p.pos.y - world.terrain.height(p.pos.x, p.pos.z) < 10) { p.vel.y = Math.max(p.vel.y, 0) + 5; p.vel.addScaledVector(fwd(p.yaw, tmp), 5); } // opened right off the lip: leap clear of it
+      else if (world.onRun) p.vel.addScaledVector(fwd(p.yaw, tmp), Math.max(0, Math.min(9, 36 - hs))); // off the cliff of the run the suit catches the air with a push, so that whoever came slowly also clears the ledges
     }
   },
   leave: level,

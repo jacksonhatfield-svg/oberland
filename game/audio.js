@@ -230,6 +230,7 @@ export class GameAudio {
     const f = 392 * 2 ** (SCALE[Math.min(SCALE.length - 1, this.note)] / 12); this.note += step;
     this._tone('sine', f, f, 0.075, 0.008, 0.5, { echo: 0.35 }); this._tone('sine', f * 3, f * 3, 0.012, 0.004, 0.16);
   }
+  miss() { if (this._ready()) this._tone('triangle', 300, 190, 0.05, 0.01, 0.22); }
   bank() { if (!this._ready()) return; for (let i = 0; i < 4; i++) { const f = 392 * 2 ** (SCALE[i * 2 - (i > 2 ? 1 : 0)] / 12); this._tone('sine', f, f, 0.06, 0.008, 0.9, { delay: i * 0.075, echo: 0.5 }); } this.note = 0; }
   carve(quality = 0.5) { if (this._ready()) this._burst('white', 'bandpass', 1700, 3000, 0.035 + 0.05 * clamp(quality), 0.05, 0.16, { q: 1.2 }); }
   rewind() { if (!this._ready()) return; this._burst('pink', 'bandpass', 2000, 300, 0.5, 0.5, 0.12, { q: 1.1 }); this._tone('triangle', 520, 130, 0.06, 0.35, 0.15); }

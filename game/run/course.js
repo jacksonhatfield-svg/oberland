@@ -7,7 +7,7 @@ import { trace } from '../earth/trace.js';
 
 export const START = { x: 1213, z: 4442, yaw: 1.55, sport: 'ski', speed: 5 }, SNOW = 1350; // the snow lies lower than elsewhere, so that the wall is white to its rim
 export const LAND = { x: 4405, z: 2430, y: 800, r: 90 }, RIM = { x: 4006, z: 3967 };
-/** The middle of the piste, every 18 m down to the lip: [x, z, height of the snow]. The middle of the real piste wherever there is one, eased until no bend is tighter than about 90 m, and graded so that it never falls by less than 1 in 7.5. */
+/** The middle of the piste, every 18 m down to the lip: [x, z, height of the snow]. The middle of the real piste wherever there is one, eased until no bend is tighter than about 90 m and bends that hide each other are one (above the last forest it cuts across a dog-leg of the road, 12 m beside it), and graded so that it never falls by less than 1 in 7.5. */
 const WAY = [
   [1186, 4446, 2437.7], [1203.5, 4442.5, 2434.5], [1221.5, 4442.5, 2431.3], [1239.5, 4444.5, 2427.9], [1257.5, 4448, 2424.6], [1275, 4451.5, 2421.4], [1292.5, 4455, 2418.1], [1310, 4458.5, 2414.8], [1327.5, 4462.5, 2411.4], [1345, 4467.5, 2407.6], [1362, 4473, 2402.6], [1379, 4479, 2397.3],
   [1396, 4485, 2391.3], [1413, 4491, 2385.2], [1430, 4497, 2378.8], [1447, 4502.5, 2372.3], [1464.5, 4507, 2365.8], [1482, 4511, 2359.8], [1500, 4514, 2354.1], [1518, 4515.5, 2348.7], [1536, 4514.5, 2343.2], [1553.5, 4511.5, 2337.5], [1571, 4506.5, 2331.3], [1587.5, 4500.5, 2324.5],
@@ -21,12 +21,11 @@ const WAY = [
   [2939, 4713, 1914], [2957, 4712, 1911], [2975, 4710, 1908], [2992.5, 4705.5, 1905], [3009, 4699.5, 1902], [3025.5, 4692, 1899], [3042.5, 4685, 1896], [3059, 4678.5, 1893], [3076, 4672, 1890.1], [3091, 4662.5, 1887.1], [3104, 4650, 1884.2], [3114.5, 4635.5, 1881.4],
   [3122.5, 4619.5, 1878.5], [3130, 4603, 1875.7], [3139.5, 4587.5, 1872.8], [3150.5, 4573.5, 1870], [3161, 4559, 1867.2], [3171, 4544, 1864.4], [3181.5, 4529, 1861.6], [3193.5, 4515.5, 1858.8], [3207, 4504, 1856], [3222.5, 4494.5, 1853], [3238, 4486, 1849.6], [3253, 4475.5, 1845.6],
   [3266.5, 4464, 1841.2], [3279.5, 4451.5, 1836.4], [3292, 4438.5, 1831.7], [3304.5, 4426, 1827.1], [3317.5, 4413.5, 1822.9], [3331.5, 4401.5, 1818.8], [3345, 4390, 1814.7], [3358.5, 4378, 1810.4], [3371, 4365, 1805.7], [3383.5, 4352, 1800.7], [3396, 4339.5, 1795.5], [3409.5, 4327, 1790.4],
-  [3422.5, 4314.5, 1785.4], [3434.5, 4301.5, 1780.9], [3446, 4287.5, 1776.7], [3457.5, 4273.5, 1772.9], [3469, 4260, 1769.4], [3481, 4246.5, 1765.9], [3494, 4233.5, 1762.5], [3507, 4221.5, 1759.2], [3520, 4209, 1755.9], [3533, 4197, 1752.7], [3546, 4184, 1749.5], [3559, 4171.5, 1746.5],
-  [3571.5, 4159, 1743.6], [3584, 4145.5, 1740.7], [3594.5, 4131, 1738], [3602.5, 4115, 1735.2], [3609, 4098.5, 1732.5], [3616, 4082, 1729.8], [3625.5, 4066.5, 1727.1], [3637, 4052.5, 1724.4], [3650, 4040, 1721.7], [3664, 4029, 1719], [3679, 4019, 1716.3], [3695, 4011, 1713.6],
-  [3712, 4005, 1710.9], [3729.5, 4001.5, 1708.2], [3747.5, 4000.5, 1705.5], [3765.5, 4000, 1702.7], [3783.5, 4000.5, 1699.5], [3801.5, 4002, 1695.5], [3819.5, 4003.5, 1690.5], [3837.5, 4005, 1684.4], [3855.5, 4005, 1677.4], [3873.5, 4003, 1670.1], [3891, 4000, 1661.3], [3908.5, 3994.5, 1652.5],
+  [3422.5, 4314.5, 1785.4], [3434.5, 4301.5, 1780.9], [3446, 4287.5, 1776.7], [3457.5, 4273.5, 1772.9], [3469, 4260, 1769.4], [3481, 4246.5, 1765.9], [3494, 4233.5, 1762.5], [3507, 4221.5, 1759.2], [3520, 4209, 1755.9], [3533, 4197, 1752.7], [3545.5, 4184, 1749.5], [3557.5, 4170.5, 1746.5], [3568.5, 4156.5, 1743.6], [3580, 4142, 1740.7], [3591, 4127, 1738], [3602, 4112.5, 1735.2], [3613, 4098, 1732.5], [3624.5, 4084, 1729.8],
+  [3636, 4070.5, 1727.1], [3648, 4057.5, 1724.4], [3660.5, 4046, 1721.7], [3673.5, 4035, 1719], [3687, 4025.5, 1716.3], [3701.5, 4017, 1713.6], [3716, 4010, 1710.9], [3732, 4005, 1708.2], [3748.5, 4001.5, 1705.5], [3765.5, 4000, 1702.7], [3783.5, 4000.5, 1699.5], [3801.5, 4002, 1695.5], [3819.5, 4003.5, 1690.5], [3837.5, 4005, 1684.4], [3855.5, 4005, 1677.4], [3873.5, 4003, 1670.1], [3891, 4000, 1661.3], [3908.5, 3994.5, 1652.5],
   [3925.5, 3989, 1643.9], [3942.5, 3983.5, 1635.8], [3959.5, 3977.5, 1629.6], [3976.5, 3972, 1624.8], [3986, 3969, 1622.5],
 ];
-const HALF = [[0, 16], [300, 17], [800, 16], [960, 14], [1450, 14], [1560, 15], [2300, 16], [2480, 18], [2760, 16], [3050, 14.5], [3200, 14], [3320, 14]]; // half its width, by metres along it
+const HALF = [[0, 16], [300, 17], [800, 16], [960, 14], [1450, 14], [1560, 15], [2300, 16], [2480, 18], [2760, 16], [2880, 17.5], [2980, 16.5], [3050, 14.5], [3200, 14], [3320, 14]]; // half its width, by metres along it
 const WAVES = [[1590, 2330, 1.3, 118, 90], [1998, 2078, 1.15, 40, 12]]; // rollers: from, to, height either way, length, and over how much of it they begin and end. Long ones on the traverse, so that an even slope is not a dull one, and in the middle of it two short ones that throw whoever is quick
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TOP = (s) => (s > 260 ? 1e9 : 2434.4 - 0.245 * s - 0.18 * clamp(s - 104, 0, 46) + 0.113 * Math.max(0, s - 150)); // it falls away from the lift at once, so that the piste lies in sight from the start, and steeper behind the first jump
@@ -46,14 +45,15 @@ export const SUIT = 6;
 /** Where the suit glides by itself on the run: in front of Staubbach, some 130 m above the grass, from where the canopy reaches the meadow. Pulled from PULL on. */
 export const GLIDE = { x: 4390, y: 925, z: 2600 }, PULL = 2640;
 /** The lip, and where a rider who has fallen on the way through the air stands again: metres along the line, with enough way on for the railway. */
-export const LIP = 3303, EDGE = { s: LIP - 150, speed: 25 };
+export const LIP = 3294, EDGE = { s: LIP - 150, speed: 25 };
 
 /** Lights that stand along the wall for whoever flies: from one the next is in sight, while the meadow lies hidden behind the corner of the cliff until the last. Through one: points. [x, z], and LIT metres from the middle still count. */
 export const LIGHTS = [[4284, 3700], [4348, 3370], [4300, 3010], [4330, 2660]], LIT = 45;
-/** The gates of the race, two flags GATE metres apart, on the long even slopes where little else happens: [metres along the line, metres right of its middle]. */
-export const GATE = 10, GATES = [[1496, 6], [1546, -6], [1596, 6], [1646, -6], [1696, 5], [1850, -6], [1900, 6], [1950, -6], [2000, 5], [2236, -5], [2286, 6], [2336, -6], [2386, 0], [2646, 5], [2696, -5]];
+/** The gates of the race, two flags GATE metres apart, on the long even slopes where little else happens: [metres along the line, metres right of its middle]. They stand on the inside of the bends, some 60 m from one to the next, and none
+    just behind a jump or on the way to one, so that nobody has to choose between the two. */
+export const GATE = 13, GATES = [[1500, 7], [1560, -2], [1622, -7], [1690, 6], [1862, -7], [1925, 7], [1988, -7], [2236, -5], [2296, 7], [2354, -6]];
 /** Banners over the piste: metres along the line, and what they say. */
-export const BANNERS = [[62, 'The edge  3.2 km'], [LIP - 2000, 'The edge  2 km'], [LIP - 1000, 'The edge  1 km'], [LIP - 500, 'The edge  500 m'], [LIP - 200, 'The edge  200 m']];
+export const BANNERS = [[62, 'Cliff jump  3.2 km'], [LIP - 2000, 'Cliff jump  2 km'], [LIP - 1000, 'Cliff jump  1 km'], [LIP - 500, 'Cliff jump  500 m'], [LIP - 200, 'Cliff jump  200 m']];
 
 /** The way through the air after the rim: [x, z, height]. Past Buechenbach's fall, along the wall and out in front of Staubbach. */
 export const FLIGHT = [[4290, 3720, 1480], [4338, 3400, 1285], [4330, 3080, 1160], [4375, 2760, 1040], [4395, 2540, 950], [4380, 2380, 900], [4380, 2000, 800]];
@@ -61,7 +61,7 @@ export const FLIGHT = [[4290, 3720, 1480], [4338, 3400, 1285], [4330, 3080, 1160
 /** Where something happens: `s` metres along the line, or `z` once the rider is in the air. */
 export const BEATS = [
   { id: 'start', s: 0, title: 'Bietenhorn' }, { id: 'bowl', s: 400, title: 'Into the bowl' }, { id: 'barrel', s: 960, title: 'Kanonenrohr' }, { id: 'sweep', s: 1300, title: 'The sweep' }, { id: 'bench', s: 1590, title: 'The rollers' },
-  { id: 'winteregg', s: 2290, title: 'Above Winteregg' }, { id: 'dreistern', s: 2550, title: 'Dreistern' }, { id: 'lane', s: 3110, title: 'The lane' }, { id: 'exit', s: LIP - 20, title: 'Off the wall' },
+  { id: 'winteregg', s: 2290, title: 'Above Winteregg' }, { id: 'dreistern', s: 2550, title: 'Dreistern' }, { id: 'lane', s: 3101, title: 'The lane' }, { id: 'exit', s: LIP - 20, title: 'Off the wall' },
   { id: 'buechenbach', z: 3420, title: 'Buechenbach' }, { id: 'staubbach', z: 2640, title: 'Staubbach' },
 ];
 /** One hour for the whole run, and it stands still: a little after noon the sun stands square to the right of the start, ahead and to the side in the Kanonenrohr, and behind the shoulder from the sweep to the lip.

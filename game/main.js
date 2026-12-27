@@ -329,7 +329,7 @@ async function run(host, params, game, data, need) {
     const cam = game.sport.camera, v = player.vel, hs = Math.hypot(v.x, v.z), auto = cam.follow && hs > 4;
     for (const k in hints) hints[k] = undefined;
     Object.assign(hints, cam, world.riding?.camera);
-    hints.autoYaw = auto ? Math.atan2(v.x, v.z) : null; hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
+    const way = Math.atan2(v.x, v.z), slides = game.sport.id === 'ski' || game.sport.id === 'board'; hints.autoYaw = auto ? way + (slides && player.onGround && !player.halt ? 0.8 * clamp(Math.atan2(Math.sin(player.yaw - way), Math.cos(player.yaw - way)), -0.2, 0.2) : 0) : null; /* on the snow it looks where the tips point: what shows when the key is let go is the turn as it stands */ hints.autoRate = cam.follow; hints.autoPitch = auto ? clamp(0.2 - v.y / Math.max(hs, 10) * 0.55, -0.1, 0.9) : null;
     pov.hint(hints, player); chase.update(dt, view, look, hints, world); hero.camera(dt, view); tour.camera(dt, view, camera); pov.update(dt, view, world); views.glide(dt, view.pos);
     village.seats.frame(dt, camera); // before the terrain chooses what to draw
   };

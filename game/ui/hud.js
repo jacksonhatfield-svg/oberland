@@ -8,10 +8,10 @@ import { stampArt } from './stamps.js';
 const MPH = 0.621371, SOUND = 343,  PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
 const RIDE_KEYS = {
   walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Boost'], [['S'], 'Brake']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
-  wingsuit: [[['W'], 'Dive'], [['S'], 'Lift'], [['A', 'D'], 'Turn'], [['C'], 'Backflip']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['Space'], 'Hold, let go to take off'], [['W'], 'Fly'], [['Shift'], 'Faster than sound'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
+  wingsuit: [[['W'], 'Dive'], [['S'], 'Lift'], [['A', 'D'], 'Turn'], [['C'], 'Flip']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['Space'], 'Hold, let go to take off'], [['W'], 'Fly'], [['Shift'], 'Faster than sound'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
 };
 const AIR_KEYS = [[[], 'Press in the air:'], [['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
-const PLATES = 3, STAMP_FOR = 3.4; // plates at once, and seconds a new stamp stays
+const AGAIN = 'Let go, press again', PLATES = 3, STAMP_FOR = 3.4; // plates at once, and seconds a new stamp stays
 const TIMES = 2; // how often each set of keys is shown before it is taken as known
 
 /** The arms of the post beside the ride, in the order of their keys: one for each sport, and the ski shop. */
@@ -21,7 +21,7 @@ export class Hud {
   constructor(host, game) {
     this.game = game; this.known = {};
     this.place = namePlate(); this.speed = new Digits(4); this.unit = el('span', 'unit', 'km/h'); this.flow = new Digits(3); this.bar = el('i', 'fill'); this.agl = new Digits(4);
-    this.flowCell = el('div', 'cell flow', el('div', '', el('span', '', 'Flow'), this.flow.el), el('div', 'bar', this.bar, el('i', 'ticks')));
+    this.flowCell = el('div', 'cell flow', el('div', '', (this.flowName = el('span', '', 'Flow')), this.flow.el), el('div', 'bar', this.bar, el('i', 'ticks')));
     this.machText = el('b'); this.machNote = el('span'); this.machBar = el('i', 'fill'); this.soundCell = el('div', 'cell sound gone', el('div', '', this.machText, this.machNote), el('div', 'bar', this.machBar, el('i', 'barrier')));
     this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
     this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
@@ -38,14 +38,14 @@ export class Hud {
     this.root = el('div', 'ride', this.place, this.clock, this.stamp, this.trick, this.toastEl, el('div', 'low', this.main, this.seat, el('div', 'say', this.prompt, this.keys)), this.switch, this.nook, this.fps); this.root.inert = true;
     this.rock = new RockLine(this.root, game); this.ofRun = new RunPlates(game); this.root.append(this.ofRun.card, this.ofRun.done, (this.side = el('div', 'wayback')));
     this.side.innerHTML = '<svg viewBox="0 0 120 60">' + [0, 1, 2].map((i) => `<path d="M${18 + i * 32} 12l18 18-18 18"/>`).join('') + '</svg>'; host.append(this.root);
-    this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
+    this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = this.stales = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => { this.nearId = this.nearAt = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
     on('trick', (t) => { if (t.name) this.did(t.again ? `${t.name}, ${t.again + 1}${['nd', 'rd'][t.again - 1] || 'th'} time` : t.name, t.got ?? t.points); });
     on('land', (l) => { if (l.chute) this.toast(l.impact > 7 ? 'Hard landing' : l.clean === false ? 'Landed' : 'Down safely'); });
-    on('link', () => this.did('Sport linked', this._newest()));
+    on('link', () => { const got = this._newest(); if (this.trickT > 0.9) this.after = ['Sport linked', got]; else this.did('Sport linked', got); }); // a flip off the cliff is not hidden by the suit that ends it
     on('skimmed', ({ points: n, near }) => this.did(`${near} m from the rock`, n));
-    on('low', () => this.toast('Too low to flip'));
+    on('low', () => this.toast('Too low to flip')); on('late', () => this.toast('Too close to the ground', 1.1));
     on('exit', () => this._teach('wingsuit', RIDE_KEYS.wingsuit, 5.5));
     on('near', (n) => { if (n.kind !== 'rock' && this.trickT < 0.8) this.did('Near miss', this._newest()); });
     on('gate', (g) => { if (g.missed) this._gap('Missed, 3 seconds', true); else if (g.delta != null) this._gap(`${g.delta < 0 ? '−' : '+'}${Math.abs(g.delta).toFixed(1)}`, g.delta > 0); });
@@ -93,9 +93,9 @@ export class Hud {
     if (p.prompt === 'canopy') return ['Space', 'Open the parachute'];
     if (p.prompt === 'wingsuit') return ['F', 'Open the wingsuit'];
     if (mode === 'chute' && world.agl < 12) return ['S', 'Slow down to land'];
-    if (!p.onGround && p.stale > 0.2) return [p.stuck, 'Let go, press again', p.stuck === 'A' || p.stuck === 'D' ? 'to spin' : 'to flip'];
+    if (!p.onGround && p.stale > 0.2 && p.landIn > 0.9 && this.stales > 0) return [p.stuck, AGAIN, p.stuck === 'A' || p.stuck === 'D' ? 'to spin' : 'to flip'];
     const { transit, village, explore, run } = this.game, near = transit?.prompt || village?.prompt || run?.prompt || explore?.prompt; if (near) return near;
-    if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go to jump']; }
+    if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go to jump', 'or hold it to the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
     if (p.parked && p.onGround && p.restT > 1.2) return ['W', 'Push off'];
     if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0 && this.ofRun.on !== 'done') return ['Space', 'Jump off an edge'];
@@ -105,7 +105,7 @@ export class Hud {
   _say(want, dt) {
     const { pad } = this.game.input, text = want ? want.text || want[1] : null, to = want?.to, note = !want ? '' : to ? this._toward(to) : this._worded(want.note ?? want[2] ?? '', pad); if (want && text === this.saying) put(this.promptNote, note);
     if (text !== this.saying) { // a wish has to last a moment before it is shown, and then stays long enough to read
-      this.askT = (this.asked === text ? this.askT : 0) + dt; this.asked = text; this.promptT -= dt; if (this.askT < 0.12 || (this.promptT > 0 && !want)) return;
+      this.askT = (this.asked === text ? this.askT : 0) + dt; this.asked = text; this.promptT -= dt; if (this.saying === AGAIN && !want && this.promptT > -1) { this.promptT = -2; this.stales--; } /* it goes the moment it is done, or the ground is there */ if (this.askT < 0.12 || (this.promptT > 0 && !want)) return;
       this.saying = text; if (want) { this.promptT = 0.7; put(this.promptText, text); put(this.promptNote, note); flag(this.prompt, 'toward', !!to && !want.key); flag(this.prompt, 'both', !!to && !!want.key); this.promptKey.replaceChildren(...(to && !want.key ? [] : [cap(want.key || want[0]), want.key2 ? cap(want.key2) : ''])); labelKeys(this.prompt, pad); }
       flag(this.prompt, 'on', !!want);
     } else { this.asked = text; this.askT = 0; this.promptT -= dt; }
@@ -117,8 +117,8 @@ export class Hud {
   }
   _worded(note, pad) { if (note !== this._note || pad !== this._notePad) { this._note = note; this._notePad = pad; this._noteText = wording(note, pad); } return this._noteText; }
   /** Point the arrow on the prompt at a place, as the camera sees it, and say how far it is. */
-  _toward({ x, z }) {
-    const p = this.game.player.pos, d = Math.max(10, Math.round(Math.hypot(x - p.x, z - p.z) / 10) * 10); this._point(this.promptAim, x, z); if (d !== this._far) { this._far = d; this._farText = length(d); } return this._farText;
+  _toward({ x, z, far }) { // `far`: how far it is, where that is not the way to the place pointed at
+    const p = this.game.player.pos, d = Math.max(10, Math.round((far ?? Math.hypot(x - p.x, z - p.z)) / 10) * 10); this._point(this.promptAim, x, z); if (d !== this._far) { this._far = d; this._farText = length(d); } return this._farText;
   }
   _point(node, x, z) { const p = this.game.player.pos, turn = Math.round((this.game.chase.yaw - Math.atan2(x - p.x, z - p.z)) * 14.324); if (turn !== node._turn) { node._turn = turn; node.style.rotate = `${turn * 4}deg`; } }
   /** A board at the edge of the picture, like those in the bends, for somebody who has the way back beside or behind him. */
@@ -147,7 +147,7 @@ export class Hud {
   update(dt) {
     const g = this.game, p = g.player, flow = g.world.flow, { pad } = g.input;
     const ms = p.vel.length(), shown = ms * 3.6 * (this.mph ? MPH : 1); this.speed.set(shown < 1000 ? shown : Math.round(shown / 10) * 10); if (this.id === 'supersonic') this._sound(ms);
-    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } flag(this.flowCell, 'short', v < 25 && !flow.boosting); }
+    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } flag(this.flowCell, 'short', v < (flow.again ? 25 : 5) && !flow.boosting); const dry = !flow.dry || v > 25 ? 'Flow' : v < 5 ? 'Empty' : 'Low'; if (dry !== this.dry) { this.dry = dry; flag(this.flowCell, 'dry', dry !== 'Flow'); put(this.flowName, dry); } /* Shift is held and nothing is there for it: the bar says so */ }
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt); this.ofRun.update(dt);
 
@@ -156,7 +156,7 @@ export class Hud {
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 3); } if (p.onGround && this.aired) { this.aired = false; this.keysT = Math.min(this.keysT, 0.4); }
     if (pad !== this._pad) { this._pad = pad; g.hud.label(pad); }
     this._say(this._wanted(p, dt), dt);
-    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; if (this.ofRun.on !== 'done') this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0 && this.stampT <= 0 && this.ofRun.on !== 'done');
+    this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; if (this.ofRun.on !== 'done') this.switchT -= dt; this.placeT -= dt; if (this.after && this.trickT < 0.6) { this.did(...this.after); this.after = null; } const keys = this.keysT > 0 && (!this.saying || !!g.run?.track.flown) && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0 && this.stampT <= 0 && this.ofRun.on !== 'done');
     this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing && !this.ofRun.on);
     if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }
     if ((this.slow -= dt) > 0) return; this.slow = 0.25; const near = g.nearest;

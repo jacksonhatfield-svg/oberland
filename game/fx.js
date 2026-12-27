@@ -158,7 +158,7 @@ export class Fx {
     this.grain?.update(player.pos, world.onRoof || vis.gear === 'hero', speed, dt);
     // at speed the edges of the picture stream a little; the way ahead and the rider stay sharp (post.js)
     if (moving && !this.cut && world === this.world && (slide || wing) && !world.riding) {
-      const stir = Math.min(1, (world.weather?.game?.settings.get('shake') ?? 50) / 50) * (still?.matches ? 0 : 1), h = Math.tan(camera.fov * 0.00872665), d = _a.copy(this.vel).applyQuaternion(_q.copy(camera.quaternion).invert()), z = Math.max(-d.z, 0.3 * speed), to = speed > 1 ? (slide ? clamp((speed - 14) / 26, 0, 1) * 0.016 : clamp((speed - 34) / 36, 0, 1) * (0.008 + 0.018 * close)) : 0;
+      const stir = Math.min(1, (world.weather?.game?.settings.get('shake') ?? 50) / 50) * (still?.matches ? 0 : 1), h = Math.tan(camera.fov * 0.00872665), d = _a.copy(this.vel).applyQuaternion(_q.copy(camera.quaternion).invert()), z = Math.max(-d.z, 0.3 * speed), to = speed > 1 ? (slide ? clamp((speed - 14) / 26, 0, 1) * 0.010 : clamp((speed - 34) / 36, 0, 1) * (0.008 + 0.018 * close)) : 0;
       this.smear += ((to + 0.008 * (vis.boost || 0)) * stir - this.smear) * (1 - Math.exp(-5 * dt)); if (this.smear > 0.0005) { shared.uRush.value.set(clamp(0.5 + d.x / z / (2 * h * camera.aspect), 0, 1), clamp(0.5 + d.y / z / (2 * h), 0, 1), this.smear, camera.aspect); shared.uRushFar.value = 900; }
     } else if (this.cut) this.smear = 0;
   }

@@ -4,20 +4,21 @@
 // and it listens for { what: 'again' }. The valley stays open: who rides somewhere else is shown the way back, and after a while left in peace.
 // In a room (together.js) the run is the same ride in the room's light, weather and snow: it changes none of them, for the rider or for anybody else.
 import * as THREE from 'three';
-import { START, SNOW, LAND, RIM, LIP, DAY, HOUR, LIGHTS } from './run/course.js';
+import { START, SNOW, LAND, RIM, LIP, DAY, HOUR, LIGHTS, GATES } from './run/course.js';
 import { Tracker } from './run/tracker.js';
 import { Marks } from './run/marks.js';
 import { shared } from './lighting.js';
 import { load, save, number } from './settings.js';
 
 const { clamp, smoothstep } = THREE.MathUtils, ease = (rate, dt) => 1 - Math.exp(-rate * dt), still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)');
-const STILL = 2.2, NAME = 'Bietenhorn', LINE = 'Follow the blue lines 3.2 km to the edge, then fly down to the meadow'; // how long the rider stands at the start before skiing off unasked
+const FAR_OFF = 45; // metres beside the piste from which on a light stands on it: nearer than that its blue lines are in sight
+const STILL = 2.2, NAME = 'Bietenhorn', TO_LIP = 480, LINE = 'Follow the blue lines 3.2 km to the cliff, jump off it and fly down to the meadow'; // how long the rider stands at the start before skiing off unasked; how far before the lip the screen says what comes
 
 export class Run {
   constructor(game, { scene, world, fx, data }) {
     this.game = game; this.world = world; this.light = null; this.snow = null; this.starting = false; this.left = 9; this.low = this.high = this.down = this.hush = this.wide = this.hold = 0; this.wake = false;
     this.fresh = !game.scripted && load('hour') == null && !new URLSearchParams(location.search).has('t'); // a first visit: the title shows the evening, and riding begins at noon
-    this.track = new Tracker((what, more) => (what === 'gate' || what === 'light' ? this._through(what, more) : this._say(what, more))); this.marks = new Marks(scene, world.terrain, fx);
+    this.track = new Tracker((what, more) => (what === 'gate' || what === 'light' ? this._through(what, more) : what === 'miss' ? this._missed() : this._say(what, more))); this.marks = new Marks(scene, world.terrain, fx);
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => this._spawned()); on('run', (r) => { if (r.what === 'again') this.start(); }); on('restored', () => { this.light = null; }); on('together', () => { if (this.shared) this._ground(null); }); on('rewind', () => { this.track.hurt = 99; }); // the crash it takes back never happened
     on('chute', () => { if (this.on) this.bells = 5; });
@@ -28,12 +29,13 @@ export class Run {
   get shared() { return !!this.game.together?.shares; }
   get prompt() {
     const { track: t } = this, { player: p } = this.game; if (!t.on || (p.stun > 0 && !t.fell)) return null;
-    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Put me back on the piste', note: 'your points stay' });
+    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the cliff', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Put me back on the piste', note: 'your points stay' });
     if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' });
     if (t.flown && p.mode === 'chute') return (this._over ||= { key: 'A', key2: 'D', text: 'Steer', note: 'or let go, and it flies to the target' }); // one thing from the opening to the flare: nothing here may contradict what the wing does by itself
     if (t.race && this.rode < 3 && !(this.game.hud.hud.keysT > 0)) { this._gate ||= { text: 'Ski through the gates', to: { x: 0, z: 0 } }; this._gate.to.x = t.race.x; this._gate.to.z = t.race.z; return this._gate; }
+    if (!t.flown && p.onGround && t.s > LIP - TO_LIP && t.s < LIP) { const w = (this._leap ||= { text: 'Jump off the cliff', to: {} }), q = t.course.point(Math.min(LIP, t.s + 70)); w.to.x = q.x; w.to.z = q.z; w.to.far = LIP - t.s; return w; } // along the piste, not across the wood; and what comes is said before it comes: a drop with nothing behind it looks like a mistake
     if (t.flown && p.mode === 'fly' && t.low(p)) return (this._lift ||= { key: 'S', text: 'Lift', note: 'to reach the meadow' });
-    if (t.flown && p.mode !== 'chute' && (this.turn || !(this.game.hud.hud.keysT > 0))) return t.goal.light ? ((this._light ||= { text: 'Fly through the light', to: null }).to = t.goal, this._light) : (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } }); // the keys may be read first
+    if (t.flown && p.mode !== 'chute') return t.goal.light ? ((this._light ||= { text: 'Fly through the light', to: null }).to = t.goal, this._light) : (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
     return null;
   }
 
@@ -42,9 +44,12 @@ export class Run {
 
   /** Through a gate or a light: each in a row is worth more than the last. */
   _through(what, { row, n }) {
-    const gate = what === 'gate', got = this.world.flow.add(what, gate ? 'Gate' : 'Light', gate ? 50 * Math.min(row, 10) : 250 * n, gate ? 6 : 10); if (gate) this.rode++;
-    this.game.hud.hud.did(gate ? (row > 1 ? `${row} gates in a row` : 'Gate') : `Light ${n} of ${LIGHTS.length}`, got); this.game.audio?.chime(gate ? 1 : 2);
+    const gate = what === 'gate', got = this.world.flow.add(what, gate ? 'Gate' : 'Light', gate ? 100 * Math.min(row, 10) : 250 * n, gate ? 6 : 10); if (gate) this.rode++;
+    this.game.hud.hud.did(gate ? `Gate ${n} of ${GATES.length}${row > 1 ? `, ${row} in a row` : ''}` : `Light ${n} of ${LIGHTS.length}`, got); this.game.audio?.chime(gate ? 1 : 2);
   }
+
+  /** Said once, plainly: a count that only starts again leaves people guessing. */
+  _missed() { this.game.hud.hud.toast('Gate missed'); this.game.audio?.miss(); }
 
   /** Behind the loading sheet: the light of the run, ready to be put up in one frame. */
   prepare() { const { sky } = this.game, now = sky.keep(); sky.setHour(HOUR, true); this.light = sky.keep(); sky.recall(now); sky.forget(now); }
@@ -81,7 +86,7 @@ export class Run {
   }
   /** Per frame while riding. The clock stands still on the run, see HOUR. */
   update(dt, p) {
-    const t = this.track, { world } = this; this.game.hud?.store?.setRace(t.on); this.marks.update(p, !t.on ? null : t.flown ? (p.onGround || p.pos.y < 1150 && Math.hypot(p.pos.x - LAND.x, p.pos.z - LAND.z) < 60 ? null : t.goal) : t.lost ? t.to : null, dt, t.flown);
+    const t = this.track, { world } = this; this.game.hud?.store?.setRace(t.on); this.marks.update(p, !t.on ? null : t.flown ? (p.onGround || p.pos.y < 1150 && Math.hypot(p.pos.x - LAND.x, p.pos.z - LAND.z) < 60 ? null : t.goal) : t.lost && t.beside > FAR_OFF ? t.to : null, dt, t.flown);
     // the air goes quiet at the top of a long jump, for a moment off the wall, and under the canopy
     const flying = t.on && !p.onGround, top = flying && !t.flown && (p.air ?? 0) > 0.45 ? 0.75 * (1 - smoothstep(Math.abs(p.vel.y), 2, 11)) : 0, out = flying && this.left < 1.6 ? 0.85 * (1 - smoothstep(this.left, 0.7, 1.6)) : 0;
     this.hush += (Math.max(top, out, flying && p.mode === 'chute' ? 0.45 : 0) - this.hush) * ease(6, dt); world.hush = this.hush;
