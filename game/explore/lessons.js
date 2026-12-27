@@ -7,9 +7,10 @@ const SLIDE = new Set(['ski', 'board']), FLIES = new Set(['wingsuit', 'superman'
 const bar = (g) => g.village?.spots.find((s) => s.id === 'bar'), far = (p, at) => (at ? Math.hypot(at.x - p.pos.x, at.z - p.pos.z) : 1e9), slow = (p, v) => p.onGround && p.vel.length() < v;
 const LESSONS = [
   { id: 'carve', key: 'A', key2: 'D', text: 'Carve', note: 'keeps your speed', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 7, done: (p, inp) => Math.abs(inp.moveX) > 0.5, hold: 0.7 },
-  { id: 'jump', key: 'Space', text: 'Hold, then let go', note: 'to jump', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 11, done: (p, inp) => inp.released.has('jump'), hold: 0 },
-  { id: 'tuck', key: 'Shift', text: 'Boost', note: 'uses up Flow, which turns and tricks fill', when: (p, g) => SLIDE.has(p.sport) && p.onGround && g.world.flow.value > 30, done: (p, inp) => inp.boost, hold: 0.4 },
-  { id: 'wide', key: 'Shift', text: 'Let go of Shift', note: 'to turn tighter', when: (p, g) => SLIDE.has(p.sport) && p.onGround && p.tuck > 0.6 && Math.abs(p.steer) > 0.8 && p.vel.length() > 24, done: (p, inp) => !inp.boost && Math.abs(inp.moveX) > 0.5 && p.vel.length() > 24, hold: 0.5 },
+  { id: 'jump', key: 'Space', text: 'Hold, then let go', note: 'to jump', when: (p) => SLIDE.has(p.sport) && p.onGround && !(p.charge > 0) && p.vel.length() > 11, done: (p) => SLIDE.has(p.sport) && p.popped, hold: 0, any: true },
+  { id: 'tuck', key: 'Shift', text: 'Boost', note: 'uses up Flow, which turns and tricks fill', when: (p, g) => SLIDE.has(p.sport) && p.onGround && g.world.flow.value > 30, done: (p, inp, g) => g.world.flow.boosting, hold: 0.4 },
+  { id: 'empty', key: 'Shift', text: 'Flow is used up', note: 'turns, gates and tricks fill it; from 25 it boosts', when: (p, g) => SLIDE.has(p.sport) && p.onGround && g.world.flow.dry && g.world.flow.value < 25, done: () => false, hold: 0 },
+  { id: 'wide', key: 'Shift', text: 'Let go of Shift', note: 'to turn tighter', when: (p, g) => SLIDE.has(p.sport) && p.onGround && p.tuck > 0.6 && Math.abs(p.steer) > 0.8 && p.vel.length() > 24, done: (p, inp) => !inp.boost && Math.abs(inp.moveX) > 0.5 && p.vel.length() > 24, hold: 0.3, now: true },
   { id: 'brake', key: 'S', text: 'Brake', note: 'before a tight bend', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 34, done: (p, inp) => inp.moveY < -0.5 || inp.brake, hold: 0.4 },
   { id: 'push', key: 'W', text: 'Push', note: 'on the flat', when: (p, g) => SLIDE.has(p.sport) && slow(p, 3) && far(p, bar(g)) > 130, done: (p, inp) => inp.moveY > 0.5, hold: 0.6 },
   { id: 'walk', key: '1|LB', text: 'Skis off', note: 'go on foot', when: (p, g) => SLIDE.has(p.sport) && slow(p, 9) && far(p, bar(g)) < 130, done: (p) => p.sport === 'walk', hold: 0 },
@@ -28,7 +29,7 @@ const GOALS = [
 
 export class Lessons {
   constructor(game) {
-    this.game = game; const text = load('lessons'); this.known = new Set((text || '').split(' ')); this.now = null; this.t = 0; this.wait = 4.3; this.played = 0; this.held = 0; this.goal = null; this.sign = { text: '', to: null }; this.here = false; this.best = Infinity; this.idle = this.shown = 0; this.below = null;
+    this.game = game; const text = load('lessons'); this.known = new Set((text || '').split(' ')); this.now = null; this.seen = {}; this.t = this.gone = 0; this.wait = 4.3; this.played = 0; this.held = 0; this.goal = null; this.sign = { text: '', to: null }; this.here = false; this.best = Infinity; this.idle = this.shown = 0; this.below = null;
     if (text && !this.known.has('new')) for (const g of [...GOALS, { id: 'push' }, { id: 'walk' }, { id: 'run' }]) this.known.add(g.id); // someone who was here before there were pointers knows the way
     else if (!text) this.learn('new');
     for (const e of ['board', 'spawn']) game.events.on(e, (d) => { if (e === 'spawn') this.best = Infinity; for (const g of GOALS) if (g.event?.(e, d?.kind)) this.learn(g.id); });
@@ -39,9 +40,10 @@ export class Lessons {
   /** The lesson to show now, or null. `inp` is the step's own input. */
   step(p, dt, inp) {
     this.played += dt; const { game: g } = this;
-    for (const l of LESSONS) if (!this.known.has(l.id) && l.when(p, g, this) && l.done(p, inp)) { if ((this.held += dt) >= l.hold) { this.held = 0; this.learn(l.id); } } // found out without being told
-    if (this.now) { if ((this.t += dt) > LONGEST) this.learn(this.now.id); return this.now; }
-    if ((this.wait -= dt) > 0 || p.stun > 0) return this._point(p, dt); for (const l of LESSONS) if (!this.known.has(l.id) && l.when(p, g, this)) { this.now = l; this.t = 0; return l; }
+    for (const l of LESSONS) if (!this.known.has(l.id) && (l.any || l === this.now || !l.now && l.when(p, g, this)) && l.done(p, inp, g)) { if ((this.held += dt) >= l.hold) { this.held = 0; this.learn(l.id); } } // found out without being told
+    if (this.now) { // it goes with the moment it was for; seen for long enough, or twice, it is known
+      const l = this.now; this.gone = l.when(p, g, this) ? 0 : (this.gone || 0) + dt; if ((this.t += dt) > LONGEST) this.learn(l.id); else if (this.gone > 0.5 && this.t > 1.4) { if (this.t > 3.5 || (this.seen[l.id] = (this.seen[l.id] || 0) + 1) > 1) this.learn(l.id); this.now = null; this.wait = 2; } return this.now; }
+    if ((this.wait -= dt) > 0 || p.stun > 0) return this._point(p, dt); for (const l of LESSONS) if (!this.known.has(l.id) && l.when(p, g, this)) { this.now = l; this.t = this.gone = 0; return l; }
     this.wait = 0.5; return this._point(p, dt);
   }
   /** The next place to go, as a prompt with an arrow, once there is nothing more pressing to say. From the valley floor the way there starts at the cable car. */

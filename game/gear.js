@@ -131,7 +131,7 @@ export function buildGear() {
     return mesh(b); };
   gear.bootL = boot(); gear.bootR = boot();
   // poles run down -Z of the hand frame
-  const pole = () => { const b = new Builder(); b.tube([0, 0, 0.075], [0, 0, -0.075], 0.0165, 0.0145, BLACK, 0.8, 9).tube([0, 0, 0.09], [0, 0, 0.07], 0.012, 0.021, RED, 0.4, 9).tube([0, 0, -0.07], [0, 0, -0.62], 0.0085, 0.0078, BONE, 0.3).tube([0, 0, -0.62], [0, 0, -POLE + 0.03], 0.0078, 0.006, CARBON, 0.35).tube([0, 0, -POLE + 0.035], [0, 0, -POLE - 0.02], 0.006, 0.0025, STEEL, 1.25);
+  const pole = () => { const b = new Builder(); b.tube([0, 0, 0.075], [0, 0, -0.075], 0.0165, 0.0145, BLACK, 0.8, 9).tube([0, 0, 0.09], [0, 0, 0.07], 0.012, 0.021, RED, 0.4, 9).tube([0, 0, -0.07], [0, 0, -0.62], 0.0085, 0.0078, RED, 0.3).tube([0, 0, -0.62], [0, 0, -POLE + 0.03], 0.0078, 0.006, CARBON, 0.35).tube([0, 0, -POLE + 0.035], [0, 0, -POLE - 0.02], 0.006, 0.0025, STEEL, 1.25);
     b.grid(14, 1, (u, v) => { const a = -u * Math.PI * 2, r = v ? 0.044 + 0.004 * Math.cos(a * 6) : 0.008; return [Math.cos(a) * r, Math.sin(a) * r, -POLE + 0.045 - v * 0.012]; }, RED, 0.5).grid(14, 1, (u, v) => { const a = u * Math.PI * 2, r = v ? 0.044 + 0.004 * Math.cos(a * 6) : 0.008; return [Math.cos(a) * r, Math.sin(a) * r, -POLE + 0.043 - v * 0.012]; }, RED, 0.5);
     return mesh(b); };
   gear.poleL = pole(); gear.poleR = pole();

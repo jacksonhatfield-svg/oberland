@@ -1,5 +1,5 @@
 // The nets beside the run: where they stand, for whoever draws them (game/pistes.js), and what they do to somebody who rides into one. No three.js.
-import { Course, LIP } from './course.js';
+import { BANNERS, Course, LIP } from './course.js';
 
 const BEND = 210, HOLDS = 330, BEFORE = 24, AFTER = 78, OUT = 4.5, TOP = 1.5, CELL = 16; // a bend tighter than this has boards; one tighter than HOLDS has nets on its outside, from so many metres BEFORE it to so many AFTER, because nobody leaves the piste in a bend, but behind it; metres they stand outside the edge; the height that clears them
 export { BEND };
@@ -9,7 +9,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export function netting(H) {
   const c = new Course(), on = (s, side, out) => { const q = c.point(s), w = side * (q.half + out); return [q.x - Math.cos(q.yaw) * w, q.z + Math.sin(q.yaw) * w]; }, bend = (s) => wrap(c.point(s + 14).yaw - c.point(s - 14).yaw) / 28, at = (s, side) => { const [x, z] = on(s, side, OUT); return [x, H(x, z), z]; }, out = [];
   for (let s = 30; s < LIP - 60; s += 6) for (const side of [1, -1]) { // round the outside of a bend, and wherever a fall would not stop beside the run
-    const k = Math.max(...[-AFTER, -52, -26, 0, BEFORE].map((d) => bend(s + d) * side)), [a, b, d] = [2, 16, 35].map((o) => on(s, side, o)), y = H(...a), drop = y - H(...b) > 7 && y - H(...d) > 14; if (k > 1 / HOLDS || drop || side > 0 && s < 420) out.push({ a: at(s, side), b: at(s + 6, side), side, s });
+    const k = Math.max(...[-AFTER, -52, -26, 0, BEFORE].map((d) => bend(s + d) * side)), [a, b, d] = [2, 16, 35].map((o) => on(s, side, o)), y = H(...a), drop = y - H(...b) > 7 && y - H(...d) > 14; if (k > 1 / HOLDS || BANNERS.some(([at]) => Math.abs(at - s) < 16) || drop || side > 0 && s < 420) out.push({ a: at(s, side), b: at(s + 6, side), side, s });
   }
   return out;
 }

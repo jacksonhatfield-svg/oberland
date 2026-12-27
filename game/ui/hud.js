@@ -1,6 +1,5 @@
 // What shows while you ride. Plates are small, white and brief; numbers change by moving digits, never by laying out text.
 import { SPORTS } from '../sports/index.js';
-import { LAND } from '../run/course.js';
 import { Digits, arm, cap, el, flag, labelKeys, length, metres, namePlate, points, post, put, wording } from './dom.js';
 import { RockLine } from './rock.js';
 import { RunPlates } from './runPlates.js';
@@ -45,6 +44,7 @@ export class Hud {
     on('trick', (t) => { if (t.name) this.did(t.again ? `${t.name}, ${t.again + 1}${['nd', 'rd'][t.again - 1] || 'th'} time` : t.name, t.got ?? t.points); });
     on('land', (l) => { if (l.chute) this.toast(l.impact > 7 ? 'Hard landing' : l.clean === false ? 'Landed' : 'Down safely'); });
     on('link', () => this.did('Sport linked', this._newest()));
+    on('skimmed', ({ points: n, near }) => this.did(`${near} m from the rock`, n));
     on('low', () => this.toast('Too low to flip'));
     on('exit', () => this._teach('wingsuit', RIDE_KEYS.wingsuit, 5.5));
     on('near', (n) => { if (n.kind !== 'rock' && this.trickT < 0.8) this.did('Near miss', this._newest()); });
@@ -147,11 +147,11 @@ export class Hud {
   update(dt) {
     const g = this.game, p = g.player, flow = g.world.flow, { pad } = g.input;
     const ms = p.vel.length(), shown = ms * 3.6 * (this.mph ? MPH : 1); this.speed.set(shown < 1000 ? shown : Math.round(shown / 10) * 10); if (this.id === 'supersonic') this._sound(ms);
-    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } flag(this.flowCell, 'low', v < 25 && !flow.boosting); }
+    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } flag(this.flowCell, 'short', v < 25 && !flow.boosting); }
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt); this.ofRun.update(dt);
 
-    this._riding(g.world.riding); this._line(g.explore, dt); this._way(g.run, p); this._side(g.run?.on && (g.run.track.flown ? p.mode === 'fly' || p.mode === 'chute' ? LAND : null : g.run.track.lost ? g.run.track.to : null));
+    this._riding(g.world.riding); this._line(g.explore, dt); this._way(g.run, p); this._side(g.run?.on && (g.run.track.flown ? p.mode === 'fly' || p.mode === 'chute' ? (p.mode === 'fly' ? g.run.track.goal : null) : null : g.run.track.lost ? g.run.track.to : null));
     this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 0.4) - dt : 0.4; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 3); } if (p.onGround && this.aired) { this.aired = false; this.keysT = Math.min(this.keysT, 0.4); }
     if (pad !== this._pad) { this._pad = pad; g.hud.label(pad); }

@@ -10,6 +10,7 @@ const DEG = Math.PI / 180, NEUTRAL = -17 * DEG, DIVE = -60 * DEG, CLIMB = 30 * D
 const V_NEUTRAL = 45, K0 = 0.00036, KI = 3 * K0 * V_NEUTRAL ** 4, K_DIVE = 0.00085, K_OVER = 0.006;
 const FLOAT = 28, LEVEL = 2 * DEG; // m/s and path once a long pull has used up the speed
 const EASE = 0.17, LIGHT = 36, GENTLE = -23 * DEG; // S let go: how fast the nose may come down again (radians a second), the speed the suit finds back by itself, and the steepest it goes to find it
+const ROUND = 30; // metres from the target at which a canopy left alone circles
 const FLIP = 0.86, ROLLS = 1.2, LATE = 0.24; // turns a second, and how much of a turn too far still counts as letting go late
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null };
 const b = new THREE.Vector3(), u = new THREE.Vector3(), r0 = new THREE.Vector3(), tmp = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -31,12 +32,13 @@ function skim(p, dt, world) {
     p.proxT += 1 / 30; const all = p.flyTime < 1.5 ? FEEL : rockDistance(world, p.pos), d = Math.min(SKIM, all), was = p.rockD; p.rockD = d; p.felt = 1 - all / FEEL;
     if (d < p.rockMin) p.rockMin = d;
     else if (p.rockMin < 14 && d > p.rockMin + 3) { if (p.callT <= 0) { world.flow.near('rock', p.rockMin); p.callT = 1.5; } p.rockMin = SKIM; } // report each pass at its closest point
-    if (d < SKIM && was < SKIM && !p.trick) { const k = 1 - d / SKIM; p.skimmed = (p.skimT > 0 ? p.skimmed : 0) + world.flow.add('skim', 'Skim', (620 * k ** 1.5) / 30, (20 * k * k) / 30, true); }
+    if (d < SKIM && was < SKIM && !p.trick) { const k = 1 - d / SKIM; p.skimmed += world.flow.add('skim', 'Skim', (620 * k ** 1.5) / 30, (20 * k * k) / 30, true); p.skimT = 1.2; p.skimNear = Math.min(p.skimNear, d); }
     // seconds to impact on the present course
     p.landIn = 6; for (let t = 0.25; t <= 6; t += 0.25) if (p.pos.y + p.vel.y * t < world.surface.height(p.pos.x + p.vel.x * t, p.pos.z + p.vel.z * t)) { p.landIn = t; break; }
     // suggest the canopy once the ground has been in the way for 0.4 s, and stop once it has been clear for as long; the first seconds off an edge always point at the ground
     p.low = p.flyTime < 5 ? 0 : clamp(p.low + (p.landIn < 4 ? 1 / 30 : p.landIn > 5 ? -1 / 30 : 0), 0, 0.41); if (p.low >= 0.4) p.pull = true; else if (p.low <= 0) p.pull = false;
   }
+  if (p.skimT > 0 && (p.skimT -= dt) <= 0) { if (p.skimmed >= 60) world.events.emit('skimmed', { points: p.skimmed, near: Math.max(1, Math.round(p.skimNear)) }); p.skimmed = 0; p.skimNear = SKIM; } // the rock has been left behind: what it brought
   p.callT -= dt; p.prox += (clamp(1 - p.rockD / SKIM, 0, 1) - p.prox) * damp(6, dt);
   p.feel += (p.felt * clamp((p.vel.length() - 15) / 30, 0, 1) - p.feel) * damp(5, dt);
 }
@@ -85,7 +87,7 @@ function fly(p, inp, dt, world) {
   let V = Math.max(vel.length(), 0.5), hs = Math.hypot(vel.x, vel.z); if (hs > 1.5) p.yaw = Math.atan2(vel.x, vel.z);
   let path = Math.asin(clamp(vel.y / V, -1, 1));
   goOver(p, inp, dt, world, V); const busy = p.trick && !p.settling, f = p.fold;
-  p.stick += ((busy ? 0 : inp.moveY) - p.stick) * damp(inp.moveY < 0 ? 13 : 7, dt); p.roll += ((busy ? 0 : inp.moveX * ROLL) + p.wob * 1.1 * Math.sin(p.flyTime * 8.5) - p.roll) * damp(4.5, dt);
+  p.stick += ((busy ? 0 : inp.moveY) - p.stick) * damp(inp.moveY < 0 ? 13 : 7, dt); p.roll += ((busy ? 0 : inp.moveX * ROLL) + p.wob * 1.1 * Math.sin(p.flyTime * 8.5) - p.roll) * damp(Math.abs(inp.moveX) < 0.1 || inp.moveX * p.roll < 0 ? 8.5 : 4.5, dt); // it levels out as soon as the key is let go
   const dive = Math.max(0, p.stick), flare = Math.max(0, -p.stick), bank = Math.abs(p.roll) / ROLL, boost = world.flow.boost(inp.boost, 20, dt), open = clamp((p.flyTime / 1.4) * (1 + 2.4 * flare), 0, 1); // who wants up right after the leap gets the wing at once
 
   const settled = Math.min(1, p.flyTime / 5), load = (p.gload < 1 ? Math.max(0.2, p.gload * p.gload) : 1) + 0.4 * bank * bank, // unloading the wing in a dive sheds drag
@@ -132,9 +134,16 @@ function fly(p, inp, dt, world) {
   const cam = wingsuit.camera, over = busy ? 1 : 0; cam.dist = CAM.dist - 1.6 * p.feel - 0.9 * fast + 0.8 * over; cam.height = CAM.height - 0.22 * p.feel + 0.1 * p.feel * Math.sin(p.flyTime * 5.3); cam.fov = CAM.fov + 6 * p.feel + 3 * fast + 2 * over;
 }
 
+/** Hands off on the run, the canopy flies to the target: straight there, round it while it is too high, and in. Returns the pull on the lines, -1 to 1. */
+function homing({ pos, yaw }, to, floor) {
+  const dx = to.x - pos.x, dz = to.z - pos.z, d = Math.hypot(dx, dz), high = pos.y - floor, there = Math.atan2(dx, dz), side = Math.sin(yaw - there) < 0 ? 1 : -1, round = high < d * 0.48 + 5 ? 0 : clamp(1.75 - (d - ROUND) / 22, 0, 2.1); // round: how far off the direct way, a quarter turn on the circle itself
+  const e = yaw - there - side * -round; return clamp(Math.atan2(Math.sin(e), Math.cos(e)) * 1.6, -0.85, 0.85);
+}
+
 function canopy(p, inp, dt, world) {
   const { pos, vel } = p, x0 = pos.x, z0 = pos.z, y0 = pos.y;
-  p.flyTime += dt; p.yaw -= inp.moveX * 0.95 * dt; p.roll += (inp.moveX * 0.5 - p.roll) * damp(3, dt); p.stick += (inp.moveY - p.stick) * damp(4, dt);
+  p.free = Math.abs(inp.moveX) > 0.1 ? 0 : p.free + dt; const own = !world.landAt || p.free <= 0.4, turn = own ? inp.moveX : homing(p, world.landAt, g.d);
+  p.flyTime += dt; p.yaw -= turn * 0.95 * dt; p.roll += (turn * 0.5 - p.roll) * damp(3, dt); p.stick += ((own || inp.moveY ? inp.moveY : clamp(((world.agl || 0) - 55) / 40, 0, 0.9)) - p.stick) * damp(4, dt); // left alone high up, it dives, so that nobody waits for the ground
   // the flare is a one-off: it cuts the sink for a second or two, then has to be let up to recover
   const hands = Math.max(0, -p.stick), dive = Math.max(0, p.stick); p.flareLeft = clamp(p.flareLeft + (hands > 0.5 ? -0.45 : 0.3) * dt, 0, 1); const flare = hands * Math.min(1, p.flareLeft * 3), hs0 = Math.hypot(vel.x, vel.z); // high up it flies fast and sinks fast, so that nobody hangs there waiting
   const high = clamp(((world.agl || 0) - 18) / 45, 0, 1), fs = 11 + 6 * high - 5 * hands + 7 * dive, sink = -4.8 - 2.4 * high + 3.8 * flare - 1.4 * (hands - flare) - 3.5 * dive - 2 * Math.abs(p.roll), k = damp(hs0 > fs + 4 ? 0.75 : 1.8, dt), hs = Math.hypot(vel.x, vel.z);
@@ -152,13 +161,13 @@ function canopy(p, inp, dt, world) {
   const v = p.vis; v.pose = 'chute'; v.anchor = 'feet'; v.gear = 'chute'; v.anim = null; p.params.lean = -p.roll; v.edge = clamp(p.roll / 0.5, -1, 1); v.load = 0.5; v.airTime = p.flyTime; v.brake = hands;
 }
 
-const CAM = { dist: 7.8, height: 0.6, fov: 68, fovKick: 0.22, follow: 3.2 }; // the camera on a quiet glide; `fly` moves its own copy
+const CAM = { dist: 7.8, height: 0.6, fov: 68, fovKick: 0.22, follow: 3.8 }; // the camera on a quiet glide; `fly` moves its own copy
 export const wingsuit = {
   id: 'wingsuit', name: 'Wingsuit', key: '4',
   hint: 'On a cliff: Space to jump · W dive for speed · S lift · A/D bank · C backflip, with W a front flip, with A or D a barrel roll · Shift boost · Space or E canopy',
   camera: { ...CAM },
   enter(p, world) {
-    p.sportId = 'wingsuit'; level(p); p.feel = p.felt = p.chuteT = 0; p.vis.gear = 'wing'; p.stun = 0; p.roll = p.stick = p.flyTime = p.prox = p.proxT = p.callT = p.air = p.low = 0; p.pull = p.own = false; p.rockD = p.rockMin = SKIM; p.flareLeft = 1; p.landIn = 6; p.gload = 1; world.carve = 0;
+    p.sportId = 'wingsuit'; level(p); p.feel = p.felt = p.chuteT = 0; p.vis.gear = 'wing'; p.stun = 0; p.roll = p.stick = p.flyTime = p.prox = p.proxT = p.callT = p.air = p.low = 0; p.pull = p.own = false; p.rockD = p.rockMin = SKIM; p.flareLeft = 1; p.landIn = 6; p.gload = 1; p.skimT = p.skimmed = p.free = 0; p.skimNear = SKIM; world.carve = 0;
     p.mode = !p.onGround && (p.pos.y - world.terrain.height(p.pos.x, p.pos.z) > 6 || fallTime(world, p.pos.x, Math.max(p.pos.y, world.surface.height(p.pos.x, p.pos.z)) + 0.5, p.pos.z, p.vel, p.vel.y, 3) > 1.5) ? 'fly' : 'ground';
     const hs = Math.hypot(p.vel.x, p.vel.z);
     if (p.mode === 'fly' && hs > 3) {

@@ -280,9 +280,10 @@ async function run(host, params, game, data, need) {
   events.on('boost', (b) => audio.boost(b.on));
   events.on('roll', (r) => audio.roll(r.side));
   events.on('buffet', (b) => shake(b.power));
+  events.on('net', (n) => { shake(Math.min(1.1, 0.3 + n.power * 0.07)); audio.land(Math.min(10, 3 + n.power * 0.7), 1); });
   events.on('carve', (c) => audio.carve(c.quality));
   events.on('link', () => audio.chime(2));
-  events.on('bank', (b) => { if (b.points > 0) audio.bank(); });
+  events.on('run', (r) => { if (r.what === 'finish') audio.bank(); });
   events.on('rewind', () => audio.rewind());
   events.on('want', (w) => { wanted = w.sport; }); // a sport asks for another: F in a long fall opens the wingsuit
 

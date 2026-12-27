@@ -4,7 +4,7 @@
 // and it listens for { what: 'again' }. The valley stays open: who rides somewhere else is shown the way back, and after a while left in peace.
 // In a room (together.js) the run is the same ride in the room's light, weather and snow: it changes none of them, for the rider or for anybody else.
 import * as THREE from 'three';
-import { START, SNOW, LAND, RIM, LIP, DAY, HOUR } from './run/course.js';
+import { START, SNOW, LAND, RIM, LIP, DAY, HOUR, LIGHTS } from './run/course.js';
 import { Tracker } from './run/tracker.js';
 import { Marks } from './run/marks.js';
 import { shared } from './lighting.js';
@@ -17,7 +17,7 @@ export class Run {
   constructor(game, { scene, world, fx, data }) {
     this.game = game; this.world = world; this.light = null; this.snow = null; this.starting = false; this.left = 9; this.low = this.high = this.down = this.hush = this.wide = this.hold = 0; this.wake = false;
     this.fresh = !game.scripted && load('hour') == null && !new URLSearchParams(location.search).has('t'); // a first visit: the title shows the evening, and riding begins at noon
-    this.track = new Tracker((what, more) => this._say(what, more)); this.marks = new Marks(scene, world.terrain, fx);
+    this.track = new Tracker((what, more) => (what === 'gate' || what === 'light' ? this._through(what, more) : this._say(what, more))); this.marks = new Marks(scene, world.terrain, fx);
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => this._spawned()); on('run', (r) => { if (r.what === 'again') this.start(); }); on('restored', () => { this.light = null; }); on('together', () => { if (this.shared) this._ground(null); }); on('rewind', () => { this.track.hurt = 99; }); // the crash it takes back never happened
     on('chute', () => { if (this.on) this.bells = 5; });
@@ -29,15 +29,22 @@ export class Run {
   get prompt() {
     const { track: t } = this, { player: p } = this.game; if (!t.on || (p.stun > 0 && !t.fell)) return null;
     if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Put me back on the piste', note: 'your points stay' });
-    if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' }); if (t.flown && p.mode === 'chute' && this.world.agl > 12 && !t.over(p)) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
-    if (t.flown && p.mode === 'chute' && t.over(p)) return (this._over ||= { key: 'A', key2: 'D', text: 'Circle down', note: 'onto the target below you' });
+    if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' });
+    if (t.flown && p.mode === 'chute') return (this._over ||= { key: 'A', key2: 'D', text: 'Steer', note: 'or let go, and it flies to the target' }); // one thing from the opening to the flare: nothing here may contradict what the wing does by itself
+    if (t.race && this.rode < 3 && !(this.game.hud.hud.keysT > 0)) { this._gate ||= { text: 'Ski through the gates', to: { x: 0, z: 0 } }; this._gate.to.x = t.race.x; this._gate.to.z = t.race.z; return this._gate; }
     if (t.flown && p.mode === 'fly' && t.low(p)) return (this._lift ||= { key: 'S', text: 'Lift', note: 'to reach the meadow' });
-    if (t.flown && p.mode !== 'chute' && (this.turn || !(this.game.hud.hud.keysT > 0))) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } }); // the keys may be read first
+    if (t.flown && p.mode !== 'chute' && (this.turn || !(this.game.hud.hud.keysT > 0))) return t.goal.light ? ((this._light ||= { text: 'Fly through the light', to: null }).to = t.goal, this._light) : (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } }); // the keys may be read first
     return null;
   }
 
   /** What this run has brought so far. */
   get points() { const f = this.world.flow; return Math.round(f.total - this.had); }
+
+  /** Through a gate or a light: each in a row is worth more than the last. */
+  _through(what, { row, n }) {
+    const gate = what === 'gate', got = this.world.flow.add(what, gate ? 'Gate' : 'Light', gate ? 50 * Math.min(row, 10) : 250 * n, gate ? 6 : 10); if (gate) this.rode++;
+    this.game.hud.hud.did(gate ? (row > 1 ? `${row} gates in a row` : 'Gate') : `Light ${n} of ${LIGHTS.length}`, got); this.game.audio?.chime(gate ? 1 : 2);
+  }
 
   /** Behind the loading sheet: the light of the run, ready to be put up in one frame. */
   prepare() { const { sky } = this.game, now = sky.keep(); sky.setHour(HOUR, true); this.light = sky.keep(); sky.recall(now); sky.forget(now); }
@@ -46,7 +53,7 @@ export class Run {
   _spawned() {
     const { game, track } = this, p = game.player; if (this.moving) return; this.hold = 0; const here = this.starting || (track.on || this.done) && Math.hypot(p.pos.x - START.x, p.pos.z - START.z) < 2; this.starting = false; track.stop('left'); this.done = false;
     if (!here) { this._ground(null); if (this.shared) { /* the room has its own time */ } else if (this.wake) game.setHour(DAY.from); else if (this.fresh && game.state !== 'loading') game.setHour(DAY.play); else return; this.wake = this.fresh = false; return; }
-    if (!this.shared) { this._ground(SNOW); this._sun(); } this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.down = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.world.flow.value = 0; this.had = this.world.flow.total; track.start(p); this.hold = STILL; game.chase.pitch = 0.62; game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
+    if (!this.shared) { this._ground(SNOW); this._sun(); } this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.down = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.rode = 0; this.world.flow.value = 0; this.had = this.world.flow.total; track.start(p); this.hold = STILL; game.chase.pitch = 0.62; game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
   }
   _sun() { const { sky } = this.game; if (this.light && sky.grey < 0.02) sky.recall(this.light); else this.game.setHour(HOUR); }
   /** The snow lies lower for the run. What the player has set comes back with the next start somewhere else, never while they look. */
@@ -69,12 +76,12 @@ export class Run {
       p.pos.x = START.x; p.pos.z = START.z; p.pos.y = this.world.terrain.height(START.x, START.z); p.onGround = true; p.vel.set(Math.sin(START.yaw) * go, 0, Math.cos(START.yaw) * go); p.yaw = START.yaw; return;
     }
     if (t.on) t.step(p, dt, this.game.sport.id); t.tell(this.world, p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > LIP - 40 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
-    if (t.flown) { const to = Math.atan2(LAND.x - p.pos.x, LAND.z - p.pos.z), way = Math.atan2(p.vel.x, p.vel.z), off = Math.abs(Math.atan2(Math.sin(to - way), Math.cos(to - way))); this.turn = p.flyTime > 1.5 && (this.turn ? off > 0.35 : off > 0.9); }
+    if (t.flown) { const at = t.goal, to = Math.atan2(at.x - p.pos.x, at.z - p.pos.z), way = Math.atan2(p.vel.x, p.vel.z), off = Math.abs(Math.atan2(Math.sin(to - way), Math.cos(to - way))); this.turn = p.flyTime > 1.5 && (this.turn ? off > 0.35 : off > 0.9); }
     if (this.bells > 0 && (this.bells -= dt) <= 0) this.game.events.emit('bells', {});
   }
   /** Per frame while riding. The clock stands still on the run, see HOUR. */
   update(dt, p) {
-    const t = this.track, { world } = this; this.game.hud?.store?.setRace(t.on); this.marks.update(p, !t.on ? null : t.flown ? (p.onGround || p.pos.y < 1150 && Math.hypot(p.pos.x - LAND.x, p.pos.z - LAND.z) < 60 ? null : LAND) : t.lost ? t.to : null, dt, t.flown);
+    const t = this.track, { world } = this; this.game.hud?.store?.setRace(t.on); this.marks.update(p, !t.on ? null : t.flown ? (p.onGround || p.pos.y < 1150 && Math.hypot(p.pos.x - LAND.x, p.pos.z - LAND.z) < 60 ? null : t.goal) : t.lost ? t.to : null, dt, t.flown);
     // the air goes quiet at the top of a long jump, for a moment off the wall, and under the canopy
     const flying = t.on && !p.onGround, top = flying && !t.flown && (p.air ?? 0) > 0.45 ? 0.75 * (1 - smoothstep(Math.abs(p.vel.y), 2, 11)) : 0, out = flying && this.left < 1.6 ? 0.85 * (1 - smoothstep(this.left, 0.7, 1.6)) : 0;
     this.hush += (Math.max(top, out, flying && p.mode === 'chute' ? 0.45 : 0) - this.hush) * ease(6, dt); world.hush = this.hush;
@@ -85,9 +92,9 @@ export class Run {
     if (!(this.hold > 0)) this.wide = Math.max(0, this.wide - dt / 2.6); const notch = t.on && !t.flown ? smoothstep(t.s, 940, 1020) * (1 - smoothstep(t.s, 1340, 1420)) : 0, out = t.on && this.left < 4 ? smoothstep(this.left, 0, 0.7) * (1 - smoothstep(this.left, 1.6, 4)) : 0; this.low += (notch - this.low) * ease(3, dt); this.high += (out - this.high) * ease(5, dt); const { player: p } = game, down = t.flown && p.mode === 'chute' ? smoothstep(this.world.agl, 14, 50) * (1 - smoothstep(Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z), 130, 330)) : 0; this.down += (down - this.down) * ease(1.6, dt);
     const w = this.wide * this.wide * (3 - 2 * this.wide); if (much === 0 || w + this.low + this.high + this.down < 0.004) return; const T = this.world.terrain, pos = cam.position;
     if (w > 0.002) { _d.subVectors(pos, view.pos).setY(0).normalize(); pos.addScaledVector(_d, 7 * w * much); pos.y += 2.2 * w * much; } pos.y -= 0.4 * this.low * much;
-    pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6 + 2.4 * w * much); cam.rotateX((-0.2 * this.high - 0.36 * this.down) * much); /* over the meadow it looks down to the target */ cam.fov += (10 * this.high - 4 * this.low) * much; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6 + 2.4 * w * much); { const e = this.down > 0.01 ? Math.atan2(LAND.x - pos.x, LAND.z - pos.z) - game.chase.yaw : 0, to = this.down * clamp(Math.atan2(Math.sin(e), Math.cos(e)), -0.5, 0.5) * smoothstep(Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z), 6, 22); this.aside = (this.aside || 0) + (to - (this.aside || 0)) * ease(1.8, dt); cam.rotateOnWorldAxis(UP, this.aside * much); } cam.rotateX((-0.2 * this.high - 0.36 * this.down) * much); /* over the meadow it looks down and round to the target */ cam.fov += (10 * this.high - 4 * this.low) * much; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   /** What the clock on the wall should say next, when it runs by itself. In the evening it waits, and the next start somewhere is in the morning. */
   tick(h) { const next = h + 1 / 60; if (h <= DAY.to && next > DAY.to) { this.wake = true; return h; } return next > 22 ? 5 : next; }
 }
-const _d = new THREE.Vector3();
+const _d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);

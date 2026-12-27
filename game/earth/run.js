@@ -12,7 +12,7 @@ const barrel = part(935, 1330, 2), lane = part(3133, LIP - 4, 2), wall = part(20
 
 /** Jumps stand where the way runs straight on for two seconds behind them. Most are a wedge in the middle of the piste, narrow enough that the blue lines and the snow behind it show on either side from far off, and that whoever does not want it rides past; the first is as wide as the piste, so that everybody has flown before he has steered, and at 2752 the whole road drops away.
     A line is sprayed across each lip and a pair of flags stands beside it (game/pistes.js). */
-export const JUMPS = [{ s: 104, height: 4.6, length: 20, width: 36, side: 9, curve: 2, drop: 12 }, { s: 1112, height: 2.4, length: 20 }, { s: 1768, height: 2.7, length: 22 }, { s: 2402, height: 3.4, length: 26 }, { s: 2566, height: 2.6, length: 22 }, { s: 2752, height: 2.3, length: 34, width: 34, curve: 1.2, drop: 9 }, { s: 3050, height: 2.7, length: 22 }];
+export const JUMPS = [{ s: 104, height: 4.6, length: 20, width: 36, side: 9, curve: 2, drop: 12 }, { s: 1112, height: 2.4, length: 20 }, { s: 1768, height: 2.7, length: 22 }, { s: 2432, height: 3.4, length: 26 }, { s: 2566, height: 2.6, length: 22 }, { s: 2752, height: 2.3, length: 34, width: 34, curve: 1.2, drop: 9 }, { s: 3076, height: 2.7, length: 22 }];
 
 export default function shapes() {
   const line = part(0, LIP + 0.5);

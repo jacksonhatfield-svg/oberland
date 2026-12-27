@@ -32,6 +32,8 @@ A first playable version of all of this is built. It leaves the wall at Wintereg
 
 The run follows the real pistes from the lift on the Bietenhorn (piste 6): Kanonenrohr (9) to its first hairpin, piste 25, Dreistern (19) and the forest road of 33. 2,136 m of its 3,380 m lie on them. Two parts do not: 720 m in the middle, where the real way (4) is a road that climbs 34 m, so the run falls across the hillside above it, and the last 180 m to the lip. `game/run/course.js` holds the line with its heights and widths, `game/earth/run.js` the ground, `_race` in `game/pistes.js` the poles, nets and boards; the blue lines are painted by the ground shader from `groom.race`.
 
+What a rider is told on the way: two bends' boards are never in sight together (`seen` in `game/pistes.js`); gates of a race on the long even slopes and lights along the wall in the air (`GATES` and `LIGHTS` in `game/run/course.js`), each in a row worth more than the last; under the canopy one hint only, because left alone it flies to the target (`homing` in `game/sports/wingsuit.js`). Points count the moment they are shown and are never lost; a combo sets only the multiplier (`game/flow.js`). A jump that would come down beside the piste is bent back over it (`keep` in `game/run/tracker.js`).
+
 ### Owner's notes for step 10
 
 The owner plays at a steady 60 fps on an M3 MacBook Air (steps 1 to 9), so there is room for more detail.
