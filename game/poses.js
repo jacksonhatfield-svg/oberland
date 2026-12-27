@@ -174,3 +174,10 @@ export function poleAxis(out, side, h, s, plant) {
   if (s.air > 0) { out.x = mix(out.x, side * -0.3, s.air); out.y = mix(out.y, 0.72, s.air); out.z = mix(out.z, 0.62, s.air); }
   return out.normalize();
 }
+
+/** Down under the canopy: the knees take it, a fist goes up, and comes down again to standing at ease. s.trick runs from 0 to 1 over it. */
+POSES.landed = (t, s) => {
+  POSES.stand(t, s); const g = clamp(s.trick, 0, 1), give = Math.sin(Math.PI * clamp(g / 0.3, 0, 1)), q = clamp((g - 0.14) / 0.16, 0, 1) * clamp((0.92 - g) / 0.22, 0, 1), up = q * q * (3 - 2 * q);
+  t[K.hip + 1] -= 0.14 * give; t[K.hip + 2] -= 0.04 * give; t[K.hipR] += 0.18 * give; t[K.chest] += 0.16 * give - 0.1 * up; t[K.head] += 0.1 * give - 0.16 * up;
+  set(t, K.hR, mix(t[K.hR], -0.26, up), mix(t[K.hR + 1], 0.5, up), mix(t[K.hR + 2], 0.12, up)); set(t, K.eR, mix(t[K.eR], -0.95, up), mix(t[K.eR + 1], -0.25, up), mix(t[K.eR + 2], 0.05, up)); t[K.curl + 1] = mix(t[K.curl + 1], 1, up);
+};

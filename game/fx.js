@@ -146,6 +146,9 @@ export class Fx {
   update(dt, player, world, sky, camera) {
     const vis = player.vis || {}, T = world.terrain, P = world.particles, rider = link.rider; this.time += dt; if (!rider) return;
     snowLight(sky, this.light.uSun.value, this.light.uAmb.value);
+    { // down under the canopy (vis.down: seconds since): it falls over backwards in a second and lies on the grass behind, crumpled, until the rider walks off and it is gathered up
+      const c = vis.down >= 0 && rider.gear?.chute, furl = vis.furl || 0; if (c && furl < 0.98) { const q = clamp(vis.down / 1.1, 0, 1), fall = q * q, lie = clamp((vis.down - 0.8) / 0.7, 0, 1), y = player.yaw, back = 5.0 * (1 - 0.25 * fall), rise = T.height(player.pos.x - Math.sin(y) * back, player.pos.z - Math.cos(y) * back) - player.pos.y + 0.5;
+        c.visible = true; c.rotation.set(-(Math.PI / 2 - Math.asin(clamp(rise / back, -0.5, 0.5))) * (fall + 0.05 * Math.sin(q * Math.PI) * (1 - lie)), 0, 0.12 * fall); c.scale.set(1 - 0.22 * fall + 0.03 * Math.sin(this.time * 19) * (1 - lie), 1 - 0.25 * fall, 1 - 0.72 * lie * lie - 0.1 * fall).multiplyScalar(1 - furl); rider.gear.canopy?.scale.setScalar(1 + 0.03 * Math.sin(this.time * 23) * (1 - lie)); } }
     // motion comes from the drawn position, so nothing sprays while the game is paused
     _v.subVectors(player.pos, this.pos); this.pos.copy(player.pos); if (this.fresh || _v.length() > Math.max(12, dt * (vis.gear === 'hero' ? 1700 : 500))) { _v.set(0, 0, 0); this.fresh = false; this.cut = true; } else this.cut = false;
     const moved = _v.length(); this.vel.copy(_v).multiplyScalar(1 / Math.max(dt, 1e-3)); const speed = this.vel.length(), moving = moved > 1e-4;

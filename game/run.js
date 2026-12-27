@@ -94,12 +94,20 @@ export class Run {
   /** A little on top of the chase camera: further back at the start, lower through the gun barrel, wide and tipped over the edge as the wall falls away. */
   camera(dt, view, cam) {
     const t = this.track, { game } = this, much = still?.matches ? 0 : clamp(game.settings.get('shake') / 100, 0.4, 1); if (game.scripted && !t.on) return;
-    if (!(this.hold > 0)) this.wide = Math.max(0, this.wide - dt / 2.6); const notch = t.on && !t.flown ? smoothstep(t.s, 940, 1020) * (1 - smoothstep(t.s, 1340, 1420)) : 0, out = t.on && this.left < 4 ? smoothstep(this.left, 0, 0.7) * (1 - smoothstep(this.left, 1.6, 4)) : 0; this.low += (notch - this.low) * ease(3, dt); this.high += (out - this.high) * ease(5, dt); const { player: p } = game, down = t.flown && p.mode === 'chute' ? smoothstep(this.world.agl, 14, 50) * (1 - smoothstep(Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z), 130, 330)) : 0; this.down += (down - this.down) * ease(1.6, dt);
-    const w = this.wide * this.wide * (3 - 2 * this.wide); if (much === 0 || w + this.low + this.high + this.down < 0.004) return; const T = this.world.terrain, pos = cam.position;
+    if (!(this.hold > 0)) this.wide = Math.max(0, this.wide - dt / 2.6); const notch = t.on && !t.flown ? smoothstep(t.s, 940, 1020) * (1 - smoothstep(t.s, 1340, 1420)) : 0, out = t.on && this.left < 4 ? smoothstep(this.left, 0, 0.7) * (1 - smoothstep(this.left, 1.6, 4)) : 0; this.low += (notch - this.low) * ease(3, dt); this.high += (out - this.high) * ease(5, dt); const { player: p } = game, T = this.world.terrain;
+    this._target(dt, cam, t.on && t.flown && p.mode === 'chute', T);
+    const w = this.wide * this.wide * (3 - 2 * this.wide); if (much === 0 || w + this.low + this.high < 0.004) return; const pos = cam.position;
     if (w > 0.002) { _d.subVectors(pos, view.pos).setY(0).normalize(); pos.addScaledVector(_d, 7 * w * much); pos.y += 2.2 * w * much; } pos.y -= 0.4 * this.low * much;
-    pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6 + 2.4 * w * much); { const e = this.down > 0.01 ? Math.atan2(LAND.x - pos.x, LAND.z - pos.z) - game.chase.yaw : 0, to = this.down * clamp(Math.atan2(Math.sin(e), Math.cos(e)), -0.5, 0.5) * smoothstep(Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z), 6, 22); this.aside = (this.aside || 0) + (to - (this.aside || 0)) * ease(1.8, dt); cam.rotateOnWorldAxis(UP, this.aside * much); } cam.rotateX((-0.2 * this.high - 0.36 * this.down) * much); /* over the meadow it looks down and round to the target */ cam.fov += (10 * this.high - 4 * this.low) * much; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6 + 2.4 * w * much); cam.rotateX(-0.2 * this.high * much); cam.fov += (10 * this.high - 4 * this.low) * much; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+  /** Under the canopy the target stays in the picture, wherever the canopy points and however steeply it comes down: the camera turns and tips by as much as that takes, and no more. It is where to look, not a movement of the picture for its own sake, so it does not go by the setting for that. */
+  _target(dt, cam, under, T) {
+    this.down += ((under ? 1 : 0) - this.down) * ease(under ? 4 : 1.6, dt); if (this.down < 0.004) { this.aside = this.tip = 0; return; }
+    cam.updateMatrixWorld(); _d.set(LAND.x, T.height(LAND.x, LAND.z), LAND.z); cam.worldToLocal(_d); const side = Math.atan2(_d.x, -_d.z), up = Math.atan2(_d.y, Math.hypot(_d.x, _d.z));
+    this.aside = (this.aside || 0) + ((side - clamp(side, -SIDE, SIDE)) * this.down - (this.aside || 0)) * ease(5, dt); this.tip = (this.tip || 0) + ((up - clamp(up, -BELOW, ABOVE)) * this.down - (this.tip || 0)) * ease(5, dt);
+    cam.rotateOnWorldAxis(UP, -this.aside); cam.rotateX(this.tip); cam.updateMatrixWorld();
   }
   /** What the clock on the wall should say next, when it runs by itself. In the evening it waits, and the next start somewhere is in the morning. */
   tick(h) { const next = h + 1 / 60; if (h <= DAY.to && next > DAY.to) { this.wake = true; return h; } return next > 22 ? 5 : next; }
 }
-const _d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const _d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), SIDE = 0.42, BELOW = 0.18, ABOVE = 0.3; // how far from the middle of the picture the target may stand, in radians: clear of the plates along the bottom
