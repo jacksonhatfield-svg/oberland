@@ -1,5 +1,5 @@
 // Other people on the snow: linked turns down the runs from the lifts, giving way to you and to each other.
-import { Course } from '../run/course.js';
+import { Course, GATES } from '../run/course.js';
 import { JUMPS } from '../earth/run.js';
 import { ink, dress, dice, blocked, clearWay, clamp, ease, wrap, TAU } from './stage.js';
 
@@ -7,10 +7,11 @@ const SKIS = 256, BOARD = 512, PACK = 128, RANGE = 1100, FROM = 180, TO = 2690, 
 export const SKIER_LIMIT = { low: 12, medium: 18, high: 25 };
 const JACKETS = [0xb5402a, 0x2a5f8a, 0xd0a030, 0x2f6a4f, 0x6a3a6a, 0xc8c4b8, 0x30343c, 0x1f7a80, 0xc0602c, 0x7f8f3a].map(ink), TROUSERS = [0x1b1d22, 0x2b3648, 0x4a4a48, 0x6a5a40, 0x8a8a84].map(ink), HELMET = [0x1c1d20, 0xd8d6d0, 0x3a4a5a, 0x7a2a24].map(ink), SKI = [0x1f5f9a, 0xc0392b, 0xe0b030, 0x2c2f33, 0x2f8a6a, 0xd8d4c8].map(ink), SKIN = ink(0xd2a084);
 
-/** The run as other people ride it: from below the first jump to the big wedge, round the jumps on the right, and off beside the poles at the end. */
+/** The run as other people ride it: from below the first jump to the big wedge, round the jumps on the right, past the gates of the race on the side they leave free, and off beside the poles at the end. */
 function race() {
   const c = new Course(), n = Math.floor((TO - FROM) / STEP), out = { x: new Float32Array(n), z: new Float32Array(n), ax: new Float32Array(n), az: new Float32Array(n), w: new Float32Array(n), n }, near = (d, flat, end) => 1 - Math.max(0, Math.min(1, (d - flat) / (end - flat)));
-  for (let i = 0; i < n; i++) { const s = FROM + i * STEP, q = c.point(s), by = Math.max(0, ...JUMPS.map((j) => near(Math.abs(s - j.s), 30, 80))), off = by * (q.half - 3), end = near(TO - s, 0, 70), r = off + (q.half + 5 - off) * end; out.x[i] = q.x - Math.cos(q.yaw) * r; out.z[i] = q.z + Math.sin(q.yaw) * r; out.w[i] = q.half - 3 - (q.half - 5) * Math.max(by, end); }
+  for (let i = 0; i < n; i++) { const s = FROM + i * STEP, q = c.point(s), by = Math.max(0, ...JUMPS.map((j) => near(Math.abs(s - j.s), 30, 80))), off = by * (q.half - 3), end = near(TO - s, 0, 70), r0 = off + (q.half + 5 - off) * end; let sum = 0, to = 0, gate = 0; for (const [at, mid] of GATES) { const d = Math.abs(s - at), k = Math.max(0, 1 - d / 70) ** 2; sum += k; to += k * -Math.sign(mid) * (q.half - 4.5); gate = Math.max(gate, near(d, 45, 95)); } // and past each gate of the race on the side it leaves free, in a narrow file: its lane is the player's
+    const r = r0 + ((sum ? to / sum : 0) - r0) * gate * (1 - end); out.x[i] = q.x - Math.cos(q.yaw) * r; out.z[i] = q.z + Math.sin(q.yaw) * r; out.w[i] = (q.half - 3 - (q.half - 5) * Math.max(by, end)) * (1 - gate) + 3 * gate; }
   for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(out.x[b] - out.x[a], out.z[b] - out.z[a]) || 1; out.ax[i] = (out.x[b] - out.x[a]) / l; out.az[i] = (out.z[b] - out.z[a]) / l; } return out;
 }
 

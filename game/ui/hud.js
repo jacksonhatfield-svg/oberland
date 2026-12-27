@@ -4,6 +4,7 @@ import { Digits, arm, cap, el, flag, labelKeys, length, metres, namePlate, point
 import { RockLine } from './rock.js';
 import { RunPlates } from './runPlates.js';
 import { stampArt } from './stamps.js';
+import { BANNERS } from '../run/course.js';
 
 const MPH = 0.621371, SOUND = 343,  PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
 const RIDE_KEYS = {
@@ -66,7 +67,7 @@ export class Hud {
   did(name, worth) {
     const flow = this.game.world.flow, times = flow?.multiplier || 1; put(this.trickName, name); put(this.trickPoints, worth ? `+${points(Math.round(worth))}` : '');
     flag(this.trickMult, 'none', times < 2); if (times > 1) { put(this.trickTimes, `×${times}`); put(this.trickTotal, times > (this.times || 1) ? flow.why : ''); } this.times = times; // why everything counts so many times from here on is said once, as it begins
-    this.trickT = 1.9; this._replay(this.trick);
+    this.trickT = 1.5; this._replay(this.trick);
   }
   /** Flip a plate over again when its text changes while it is already up. */
   _replay(node) { flag(node, 'on', true); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) node.animate([{ transform: 'perspective(700px) rotateX(-62deg)' }, { transform: 'perspective(700px) rotateX(9deg)', offset: 0.7 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
@@ -94,7 +95,7 @@ export class Hud {
     if (p.prompt === 'wingsuit') return ['F', 'Open the wingsuit'];
     if (mode === 'chute' && world.agl < 12) return ['S', 'Slow down to land'];
     if (!p.onGround && p.stale > 0.2 && p.landIn > 0.9 && this.stales > 0) return [p.stuck, AGAIN, p.stuck === 'A' || p.stuck === 'D' ? 'to spin' : 'to flip'];
-    const { transit, village, explore, run } = this.game, near = transit?.prompt || village?.prompt || run?.prompt || explore?.prompt; if (near) return near;
+    const { transit, village, explore, run } = this.game, lost = run?.on && run.track.offer, near = transit?.prompt || village?.prompt || (explore?.lesson?.over && !lost && this.ofRun.on !== 'done' ? explore.lesson : null) || run?.prompt || explore?.prompt; if (near) return near; // riding tail first comes before where to go
     if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go to jump', 'or hold it to the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
     if (p.parked && p.onGround && p.restT > 1.2) return ['W', 'Push off'];
@@ -134,8 +135,9 @@ export class Hud {
   }
   /** How far it still is to the edge or the meadow while the run is on, and what it has brought so far. */
   _way(run, p) {
-    const on = !!run?.on; flag(this.wayCell, 'gone', !on); flag(this.totalCell, 'gone', !on); if (!on) return; const { name, left, part } = run.track.ahead(p), to = Math.round(left / 10) * 10, f = Math.round(part * 200) / 200; put(this.wayName, name); if (to !== this._to) { this._to = to; put(this.wayLeft, length(to)); } if (f !== this._part) { this._part = f; this.wayBar.style.transform = `scaleX(${f})`; }
-    this.total.set(Math.min(99999, run.points)); const times = this.game.world.flow.multiplier; if (times !== this._times) { this._times = times; put(this.totalNote, times > 1 ? `Points ×${times}` : 'Points'); if (times < 2) this.times = 1; }
+    const on = !!run?.on; flag(this.wayCell, 'gone', !on); flag(this.totalCell, 'gone', !on); if (!on) { flag(this.root, 'under', false); if (this._times > 1) { this._times = 1; put(this.totalNote, 'Points'); } return; } const { name, left, part } = run.track.ahead(p), to = Math.round(left / 10) * 10, f = Math.round(part * 200) / 200; put(this.wayName, name); if (to !== this._to) { this._to = to; put(this.wayLeft, length(to)); } if (f !== this._part) { this._part = f; this.wayBar.style.transform = `scaleX(${f})`; }
+    this.total.set(Math.min(99999, run.points)); const times = this.game.world.flow.multiplier; if (times !== this._times) { const was = this._times; this._times = times; put(this.totalNote, times > 1 ? `Points ×${times}` : 'Points'); if (times < 2) this.times = 1; if (was > 1 && times < 2) this.toast(`×${was} is over: ${this.crashT > 4 ? 'lost in the fall' : 'no new move in time'}`, 2.4); } // it never goes without a word
+    flag(this.root, 'under', !run.track.flown && BANNERS.some(([at]) => at - run.track.s < 10 && at - run.track.s > -6)); // for the moment a banner fills the top of the picture, what is said there is said below it
   }
   /** The clock of a timed line, or how far The Descent has come. */
   _line(x, dt) {
@@ -147,7 +149,7 @@ export class Hud {
   update(dt) {
     const g = this.game, p = g.player, flow = g.world.flow, { pad } = g.input;
     const ms = p.vel.length(), shown = ms * 3.6 * (this.mph ? MPH : 1); this.speed.set(shown < 1000 ? shown : Math.round(shown / 10) * 10); if (this.id === 'supersonic') this._sound(ms);
-    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } flag(this.flowCell, 'short', v < (flow.again ? 25 : 5) && !flow.boosting); const dry = !flow.dry || v > 25 ? 'Flow' : v < 5 ? 'Empty' : 'Low'; if (dry !== this.dry) { this.dry = dry; flag(this.flowCell, 'dry', dry !== 'Flow'); put(this.flowName, dry); } /* Shift is held and nothing is there for it: the bar says so */ }
+    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } flag(this.flowCell, 'short', v < (flow.again ? 25 : 5) && !flow.boosting); const dry = !flow.dry || v > 25 ? 'Flow' : v < 5 ? 'Empty: carve to fill' : 'Low: carve to fill'; if (dry !== this.dry) { this.dry = dry; flag(this.flowCell, 'dry', dry !== 'Flow'); put(this.flowName, dry); } /* Shift is held and nothing is there for it: the bar says so, and what fills it */ }
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt); this.ofRun.update(dt);
 
@@ -155,7 +157,7 @@ export class Hud {
     this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 0.4) - dt : 0.4; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 3); } if (p.onGround && this.aired) { this.aired = false; this.keysT = Math.min(this.keysT, 0.4); }
     if (pad !== this._pad) { this._pad = pad; g.hud.label(pad); }
-    this._say(this._wanted(p, dt), dt);
+    { const want = this._wanted(p, dt), l = g.explore?.lessons; if (l) l.covered = !!l.now && want !== l.now; this._say(want, dt); } // a lesson that something more pressing covers has not been offered
     this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; if (this.ofRun.on !== 'done') this.switchT -= dt; this.placeT -= dt; if (this.after && this.trickT < 0.6) { this.did(...this.after); this.after = null; } const keys = this.keysT > 0 && (!this.saying || !!g.run?.track.flown) && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0 && this.stampT <= 0 && this.ofRun.on !== 'done');
     this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing && !this.ofRun.on);
     if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }

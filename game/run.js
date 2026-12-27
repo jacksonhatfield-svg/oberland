@@ -33,7 +33,7 @@ export class Run {
     if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' });
     if (t.flown && p.mode === 'chute') return (this._over ||= { key: 'A', key2: 'D', text: 'Steer', note: 'or let go, and it flies to the target' }); // one thing from the opening to the flare: nothing here may contradict what the wing does by itself
     if (t.race && this.rode < 3 && !(this.game.hud.hud.keysT > 0)) { this._gate ||= { text: 'Ski through the gates', to: { x: 0, z: 0 } }; this._gate.to.x = t.race.x; this._gate.to.z = t.race.z; return this._gate; }
-    if (!t.flown && p.onGround && t.s > LIP - TO_LIP && t.s < LIP) { const w = (this._leap ||= { text: 'Jump off the cliff', to: {} }), q = t.course.point(Math.min(LIP, t.s + 70)); w.to.x = q.x; w.to.z = q.z; w.to.far = LIP - t.s; return w; } // along the piste, not across the wood; and what comes is said before it comes: a drop with nothing behind it looks like a mistake
+    if (!t.flown && p.onGround && t.s > LIP - TO_LIP && t.s < LIP) { const w = (this._leap ||= { text: 'Jump off the cliff', to: {} }), q = t.course.point(t.s + 70); w.to.x = q.x; w.to.z = q.z; w.to.far = LIP - t.s; return w; } // along the piste, not across the wood, and in the last metres out over the edge rather than across to its middle; and what comes is said before it comes: a drop with nothing behind it looks like a mistake
     if (t.flown && p.mode === 'fly' && t.low(p)) return (this._lift ||= { key: 'S', text: 'Lift', note: 'to reach the meadow' });
     if (t.flown && p.mode !== 'chute') return t.goal.light ? ((this._light ||= { text: 'Fly through the light', to: null }).to = t.goal, this._light) : (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
     return null;
