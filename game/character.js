@@ -12,9 +12,9 @@ import { Ragdoll } from './ragdoll.js';
 /** Shared with the effects: the world the rider touches and the rider itself (contact points, wing tips, nozzles). */
 export const link = { world: null, rider: null, warm: { dir: new THREE.Vector3(0, 1, 0), col: new THREE.Color(0, 0, 0) } }; // warm: lamplight falling on the rider, set by whoever owns the lamps
 
-const V = THREE.Vector3, Q = THREE.Quaternion, E = THREE.Euler, clamp = THREE.MathUtils.clamp, UP = new V(0, 1, 0);
+const V = THREE.Vector3, Q = THREE.Quaternion, E = THREE.Euler, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, UP = new V(0, 1, 0);
 const LEG = ['UpLeg', 'Leg', 'Foot'], ARM = ['Arm', 'ForeArm', 'Hand'], SIDES = [['Left', 1], ['Right', -1]];
-const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _f = new V(), _p = new V(), _x = new V(), _y = new V(), _z = new V(), _m = new THREE.Matrix4(), _q = new Q(), _r = new Q(), _u = new Q(), _eu = new E();
+const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _f = new V(), _p = new V(), _x = new V(), _y = new V(), _z = new V(), _m = new THREE.Matrix4(), _q = new Q(), _r = new Q(), _u = new Q(), _w = new Q(), _eu = new E();
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 const euler = (out, p, k) => out.setFromEuler(_eu.set(p[k], p[k + 1], p[k + 2], 'YXZ'));
 /** Rotation whose Y axis is `dir` and whose Z axis is as close as possible to `pole`. */
@@ -227,10 +227,14 @@ export class Character {
     for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder']) R[n].premultiply(_q.setFromAxisAngle(_a.set(1, 0, 0), lean));
     this.hip.x -= 0.024 * ease; this.hip.y -= 0.008 * Math.abs(ease); R.Hips.premultiply(_q.setFromAxisAngle(_a.set(0, 0, 1), 0.045 * ease)); R.Spine.premultiply(_q.setFromAxisAngle(_a, 0.02 * ease)); for (const n of ['Neck', 'Head']) R[n].premultiply(_q.setFromAxisAngle(UP, (n === 'Head' ? 0.26 : 0.13) * still * Math.sin(T * 0.23)));
     for (const n of UPPER) if (n !== 'Neck' && n !== 'Head') R[n].premultiply(_q.setFromAxisAngle(UP, twist * (n === 'Spine' ? 0.35 : n === 'Spine1' ? 0.7 : 1)));
-    // arms swing from the shoulder, each with the other side's leg, and the elbow gives as the hand comes forward; at rest they hang a little bent and clear of the body
-    SIDES.forEach(([S, sg], i) => { const f = (0.5 - 0.3 * run) * going * swing[1 - i], bend = 0.2 * still + going * (1 - run) * (0.12 + 0.45 * Math.max(0, f));
-      _q.setFromAxisAngle(_a.set(1, 0, 0), -f - 0.05 * still).multiply(_u.setFromAxisAngle(_b.set(0, 0, 1), sg * 0.07 * still)); _u.setFromAxisAngle(_a, -bend).multiply(_q); R[S + 'Arm'].premultiply(_q); R[S + 'ForeArm'].premultiply(_u); R[S + 'Hand'].premultiply(_u); });
     if (this._turn(dt, 0.85)) for (const n of UPPER) R[n].premultiply(_q.setFromAxisAngle(UP, this.twist * (n === 'Spine' ? 0.35 : n === 'Spine1' ? 0.7 : 1)));
+    // arms: at rest the clip's own, hung a little bent and clear of the body. On the move they are not the clip's, whose swing a longer stride cannot scale: each is set from the other side's leg.
+    // Walking the hand stays below the belt, with the elbow a little bent all the way and more in front; running the elbow is square and the hand goes between hip and chest
+    SIDES.forEach(([S, sg], i) => {
+      _q.setFromAxisAngle(_a.set(1, 0, 0), -0.05 * still).multiply(_u.setFromAxisAngle(_b.set(0, 0, 1), sg * 0.07 * still)); _u.setFromAxisAngle(_a, -0.2 * still).multiply(_q); R[S + 'Arm'].premultiply(_q); R[S + 'ForeArm'].premultiply(_u); R[S + 'Hand'].premultiply(_u); if (going < 0.01) return;
+      const a = clamp(lerp(0.3, 0.45, run) * (swing[1 - i] - swing[i]), -lerp(0.24, 0.5, run), lerp(0.28, 0.45, run)) + lerp(0.02, -0.12, run), front = clamp(a / 0.28, -1, 1), b = a + lerp(0.44 + 0.08 * front, 1.5 + 0.15 * front, run), out = lerp(0.09, 0.16, run);
+      aim(_u, _a.set(sg * out, -Math.cos(a), Math.sin(a)), _c.set(sg * 0.3, 0, -1)).multiply(this.aimRest[S + 'Arm']); aim(_w, _b.set(sg * (out * 0.4 - lerp(0.05, 0.28, run) * (0.5 + 0.5 * front)), -Math.cos(b), Math.sin(b)), _c).multiply(this.aimRest[S + 'ForeArm']);
+      _q.setFromAxisAngle(UP, twist + this.twist); R[S + 'Arm'].slerp(_u.premultiply(_q), going); _w.premultiply(_q); R[S + 'ForeArm'].slerp(_w, going); R[S + 'Hand'].slerp(_w, going); });
     P.Hips.copy(this.hip); for (const n of BODY) if (this.parent[n]) this._joint(n);
     // put each foot on the slope instead of a flat floor
     const dy = this.tread.map((p) => clamp(-(s.nx * p.x + s.nz * p.z), -0.3, 0.3)), drop = Math.min(dy[0], dy[1], 0);
