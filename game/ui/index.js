@@ -6,7 +6,8 @@ import { Prefs } from './prefs.js';
 import { Loading } from './loading.js';
 import { Run } from './run.js';
 import { Hud } from './hud.js';
-import { Title, Pause, Sports, Keys, Credits, Result, photoTips } from './screens.js';
+import { Title, Pause, Sports, Credits, Result, photoTips } from './screens.js';
+import { Controls } from './controls.js';
 import { Journal } from './journal.js';
 import { Shop } from './shop.js';
 import { Settings } from './settings.js';
@@ -25,7 +26,7 @@ export class Ui {
   constructor(host, game) {
     this.game = game; this.settings = game.settings = new Prefs(game); this.store = new SheetStore(); this.loading = Loading.on(host); this.muted = false; this.from = 'title'; this.sub = null; this.screen = null;
     this.root = el('div', 'ui'); this.root.dataset.state = 'loading'; host.insertBefore(this.root, this.loading.root); this.run = new Run(game); this.hud = new Hud(this.root, game);
-    this.screens = { title: new Title(this), paused: new Pause(this), map: new MapScreen(this), sports: new Sports(this), settings: new Settings(this), keys: new Keys(this), credits: new Credits(this), stamps: new Journal(this), result: new Result(this), shop: new Shop(this), together: new TogetherScreen(this) };
+    this.screens = { title: new Title(this), paused: new Pause(this), map: new MapScreen(this), sports: new Sports(this), settings: new Settings(this), keys: new Controls(this), credits: new Credits(this), stamps: new Journal(this), result: new Result(this), shop: new Shop(this), together: new TogetherScreen(this) };
     for (const s of Object.values(this.screens)) { s.root.hidden = true; this.root.append(s.root); }
     this.root.append(photoTips()); this.message = el('div', 'screen message paper'); this.message.setAttribute('role', 'alertdialog'); this.message.hidden = true; this.root.append(this.message);
     game.events.on('line', (r) => setTimeout(() => { if (r.id === 'descent' && this.hud.ofRun.ends) return; game.pause(); this.screens.result.set(r); this.open('result'); })); // after the physics step that finished it
@@ -65,7 +66,7 @@ export class Ui {
   /** Open a screen that belongs to the interface alone: sports, settings, keys or a result. */
   open(name) { this.under ||= []; if (!this.sub) this.under.length = 0; this.under.push([this.sub, document.activeElement]); this.sub = name; this._put(this.screens[name]); }
   /** One step back within the interface. False when there was nothing of its own to close, or the screen says `back = true`, so the game should act. */
-  back() { if (!this.sub || this.sub === 'result' || this.screens[this.sub].back === true) return false; const [sub, from] = this.under.pop(); this.sub = sub; this._put(this.screens[sub || this.game.state] || null); if (this.screen?.root.contains(from)) from.focus({ preventScroll: true }); return true; }
+  back() { if (!this.sub || this.sub === 'result' || this.screens[this.sub].back === true) return false; const [sub, from] = this.under.pop(); this.sub = sub; if (!sub && this.fromRide) { this.fromRide = false; if (this.game.state === 'paused') { this.game.play(); return true; } } this._put(this.screens[sub || this.game.state] || null); if (this.screen?.root.contains(from)) from.focus({ preventScroll: true }); return true; }
   closeMap() { this.game.closeMap(); }
   start() { this.game.run.start(); this.game.play(); }
   leave() { const g = this.game; this.setContinue(g.nearest?.name || `${metres(g.player.pos.y)} up`); g.toTitle(); }
@@ -90,13 +91,13 @@ export class Ui {
 
   // --- moving around without a mouse
   /** Name every key, everywhere, the way it is called on what is in the player's hands: false for keys, or the kind of gamepad. */
-  label(pad) { this.root.classList.toggle('pad', !!pad); labelKeys(this.root, pad); }
+  label(pad) { this.root.classList.toggle('pad', !!pad); labelKeys(this.root, pad); this.screens?.keys.relabel(pad); }
   _key(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.root.classList.contains('pad')) this.label(false); const typing = e.target instanceof HTMLInputElement && e.target.type === 'text'; if (e.code === 'KeyJ' && !e.repeat && !typing) return this._book(); if (!this.screen) return; this.screen.key?.(e);
+    if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.root.classList.contains('pad')) this.label(false); const typing = e.target instanceof HTMLInputElement && e.target.type === 'text'; if ((e.code === 'KeyJ' || e.code === 'KeyH') && !e.repeat && !typing) return this._peek(e.code === 'KeyJ' ? 'stamps' : 'keys'); if (!this.screen) return; this.screen.key?.(e);
     if (ARROWS[e.key]) this._arrow(e); else if (this.sub === 'sports') this.screens.sports.arms.find((a) => a.key === e.key)?.click(); else if (this.sub === 'result' && e.code === 'KeyR') this.screens.result.again.click();
   }
-  /** J opens the stamp book from anywhere, and closes it again: straight back to the ride if that is where it was opened. */
-  _book() { const g = this.game; if (this.sub === 'stamps') { this.back(); if (this.fromRide && g.state === 'paused') g.play(); return; } if (this.sub || !['playing', 'paused', 'title', 'map'].includes(g.state) || !this.message.hidden) return; this.fromRide = g.state === 'playing'; if (this.fromRide) g.pause(); this.open('stamps'); }
+  /** J opens the stamp book from anywhere and H the controls, and the same key closes them again. Opened from the ride, any way of closing them leads straight back to it: see `back`. */
+  _peek(name) { const g = this.game; if (this.sub === name) return void this.back(); if (this.sub || !['playing', 'paused', 'title', 'map'].includes(g.state) || !this.message.hidden) return; this.fromRide = g.state === 'playing'; if (this.fromRide) g.pause(); if (name === 'keys') g.explore?.lessons.learn('keys'); this.open(name); }
   _arrow(e) { const at = document.activeElement, sideways = e.key === 'ArrowLeft' || e.key === 'ArrowRight'; if (sideways && at instanceof HTMLInputElement) return; e.preventDefault(); this._move(ARROWS[e.key]); }
   /** Commands from the gamepad: menuUp, menuDown, menuLeft, menuRight and menuOk. */
   nav(cmd) {
