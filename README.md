@@ -98,7 +98,6 @@ game/
   collision.js        walls, roofs and trunks, for the sports and the camera
   flow.js, rewind.js  flow meter and combo chain; the last 30 seconds, to step back into
   character.js        the rider: springs and IK (poses.js), gear (gear.js), wipeouts (ragdoll.js)
-  dress.js            what the rider wears: garments as parts of one mesh, dyes, weave, goggles, blinking and loose ends
   fx.js, particles.js tracks, spray, contact shadow, wing-tip trails; the snow particle pool
   sports/             one module per sport + shared helpers; sports/index.js is the registry
   hero.js             what Supersonic looks and sounds like: cape, blast, camera
@@ -163,7 +162,7 @@ The same list is in the game, under Settings and on the title page.
   AWS. EU-DEM was produced using Copernicus data and information funded by the European Union; SRTM and GMTED2010 courtesy of the
   U.S. Geological Survey
 - The rider, the people and the animals: adapted from the Microsoft Rocketbox avatar library, © 2020 Microsoft, MIT licence (notices in
-  `public/models` and `public/life`). `tools/build_rider.mjs` and `tools/build_life.mjs` rebuild them. Poses, gear and crashes are
+  `public/models` and `public/life`). `tools/build_rider.mjs`, `tools/build_rider/join.mjs` and `tools/build_life.mjs` rebuild them. Poses, gear and crashes are
   procedural; birds, paragliders and wingsuits are modelled in code
 - Fonts: Old Standard, © 2011 The Old Standard Project Authors, and Istok Web, © 2008 to 2014 Andrey V. Panov, both SIL Open Font
   Licence 1.1 (in `public/fonts`)

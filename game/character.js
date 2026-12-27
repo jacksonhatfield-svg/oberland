@@ -8,7 +8,6 @@ import { assetUrl } from './data.js';
 import { buildGear, BOARD_STAND } from './gear.js';
 import { POSES, K, SIZE, OMEGA, TABLE, poleAxis } from './poses.js';
 import { Ragdoll } from './ragdoll.js';
-import { Dress } from './dress.js';
 
 /** Shared with the effects: the world the rider touches and the rider itself (contact points, wing tips, nozzles). */
 export const link = { world: null, rider: null, warm: { dir: new THREE.Vector3(0, 1, 0), col: new THREE.Color(0, 0, 0) } }; // warm: lamplight falling on the rider, set by whoever owns the lamps
@@ -24,27 +23,28 @@ function aim(out, dir, pole) {
   _z.normalize(); _x.crossVectors(_y, _z); return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 }
 
-/** The same corners and a list of triangles of its own: which garments are drawn is decided by rewriting that list (dress.js). */
-function own(from) { const g = new THREE.BufferGeometry(); for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); g.setIndex(from.index.clone()); g.boundingSphere = from.boundingSphere; g.boundingBox = from.boundingBox; return g; }
-const copyOf = (scene) => { const c = cloneSkinned(scene); c.traverse((o) => { if (o.isMesh) o.geometry = own(o.geometry); }); return c; };
-
 /** The rider, with an untouched copy of the model put by for anyone who joins: see `twin`. */
-export async function loadCharacter() { const gltf = await new GLTFLoader().loadAsync(assetUrl('/models/rider.glb')), scene = copyOf(gltf.scene), rider = new Character(gltf); rider.spare = { scene, animations: gltf.animations }; return rider; }
+export async function loadCharacter() { const gltf = await new GLTFLoader().loadAsync(assetUrl('/models/rider.glb')), spare = cloneSkinned(gltf.scene), rider = new Character(gltf); rider.spare = { scene: spare, animations: gltf.animations }; return rider; }
 /**
- * Another rider of the same make, for somebody else to be. It shares the model's corners and pictures and builds everything that can differ from one
- * rider to the next: bones, gear, the dyes, and which garments are drawn. `link.rider` stays the player's own.
+ * Another rider of the same make, for somebody else to be. It shares the model's mesh and builds everything that can differ from one rider to the
+ * next: bones, gear, the picture its clothes are dyed in, and how much of the helmet is drawn. `link.rider` stays the player's own.
  */
-export function twin(rider) { const mine = link.rider, other = new Character({ scene: copyOf(rider.spare.scene), animations: rider.spare.animations }); link.rider = mine; return other; }
+export function twin(rider) {
+  const mine = link.rider, scene = cloneSkinned(rider.spare.scene);
+  scene.traverse((o) => { if (!o.isSkinnedMesh) return; const from = o.geometry, g = new THREE.BufferGeometry(); for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); g.setIndex(from.index); g.userData = { ...from.userData }; g.boundingSphere = from.boundingSphere; g.boundingBox = from.boundingBox; o.geometry = g; });
+  const other = new Character({ scene, animations: rider.spare.animations }); link.rider = mine;
+  const map = other.skin.material.map, own = map.clone(); own.source = new THREE.Source(map.image); own.needsUpdate = true; other.skin.material.map = own;
+  return other;
+}
 
 export class Character {
   constructor(gltf) {
     this.root = new THREE.Group(); this.model = new THREE.Group(); this.model.add(gltf.scene); this.root.add(this.model);
     this.bones = {}; this.names = []; this.parent = {}; gltf.scene.updateMatrixWorld(true);
-    const small = {}, nodes = {}; gltf.scene.traverse((o) => { if (o.isBone && o.name[0] === '_') small[o.name] = o; else if (o.isBone) { this.bones[o.name] = o; this.names.push(o.name); this.parent[o.name] = o.parent.isBone ? o.parent.name : null; } });
-    gltf.scene.traverse((o) => { if (!o.isMesh) return; nodes[o.name] = o; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; });
+    gltf.scene.traverse((o) => { if (o.isBone) { this.bones[o.name] = o; this.names.push(o.name); this.parent[o.name] = o.parent.isBone ? o.parent.name : null; } });
+    gltf.scene.traverse((o) => { if (!o.isSkinnedMesh) return; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this._material(o); if (o.material.map) this.skin = o; else this.lens = o; });
     const B = this.bones, at = (n) => B[n].getWorldPosition(new V());
     this.rest = Object.fromEntries(this.names.map((n) => [n, at(n)]));
-    this.dress = new Dress(nodes, small, this.rest, WARM, patchLit(new THREE.MeshPhysicalMaterial({ color: 0xffa04a, roughness: 0.05, metalness: 1, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 260 }), { key: 'lens' })); B.Head.add(this.dress.goggles);
     this.len = {}; this.aimRest = {}; // limb lengths and rest frames for the IK
     for (const [S] of SIDES) for (const [list, pole] of [[LEG, new V(0, 0, 1)], [ARM, new V(0, 0, -1)]]) for (const i of [0, 1]) { const n = S + list[i], d = this.rest[S + list[i + 1]].clone().sub(this.rest[n]); this.len[n] = d.length(); this.aimRest[n] = aim(new Q(), d, pole).invert(); }
     this.gripRest = {}; this.fingerDir = {};
@@ -54,10 +54,17 @@ export class Character {
     this.old = Object.fromEntries(this.names.map((n) => [n, new Q()])); this.oldHip = new V(); this.hip = new V(); this.oldHipQ = new Q(); this.worldHip = new V(); this.worldHipQ = new Q(); this.blend = 0; this.blendTime = 0.25; this.source = ''; this.fresh = true;
     this.x = new Float32Array(SIZE); this.v = new Float32Array(SIZE); this.t = new Float32Array(SIZE);
     this.clips = {}; for (const c of gltf.animations) this.clips[c.name] = { dur: c.duration, tracks: c.tracks.map((k) => { const [bone, prop] = k.name.split('.'); return { bone, hip: prop === 'position', at: k.createInterpolant() }; }) };
-    this.weights = { idle: 1, walk: 0, run: 0 }; this.phase = 0; this.idleTime = 0;
+    this.weights = { idle: 1, walk: 0, run: 0 }; this.phase = 0; this.idleTime = 0; this.stride = 1; this.tread = [new V(), new V()];
     this.s = { time: 0, speed: 0, crouch: 0.3, lean: 0, extra: 0, edge: 0, nx: 0, nz: 0, load: 1, tuck: 0, brake: 0, air: 0, reach: 0, grab: 0, look: 0, sw: 0, trick: 0, kind: 0, wob: 0, prox: 0, rough: 0, dip: 0, ax: 0, az: 0, spread: 1, flare: 0, boost: 0, sole: 0.5, pop: 0, track: 0, sip: 0, clink: 0, hold: 1, airTime: 0, fixL: new V(), fixR: new V(), fix: 0 };
     this.normal = new V(0, 1, 0); this.snow = new V(0, 1, 0); this.last = new V(); this.vel = new V(); this.acc = new V(); this.ground = 0; this.dip = 0; this.dipV = 0; this.plant = { side: 1, t: 1 }; this.open = 0; this.inflate = 0; this.fold = 1; this.power = 0; this.gaze = null; this.twist = 0;
     this.LEG = LEG; this.ARM = ARM; this.ragdoll = new Ragdoll(this); this._mount(); link.rider = this;
+  }
+
+  _material(o) {
+    if (o.material.name === 'lens') { o.material = patchLit(new THREE.MeshPhysicalMaterial({ color: 0xffa04a, roughness: 0.05, metalness: 1, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 260 }), { key: 'lens' }); return; }
+    const { map, normalMap, normalScale, roughnessMap } = o.material; for (const t of [map, normalMap]) t.anisotropy = 4;
+    // a soft fabric sheen at grazing angles keeps the folds readable against snow
+    o.material = patchLit(new THREE.MeshStandardMaterial({ map, normalMap, normalScale, roughnessMap, metalness: 0 }), { key: 'rider', ...WARM, fragmentRough: 'diffuseColor.rgb += diffuseColor.rgb * 0.35 * pow( clamp( 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), 0.0, 1.0 ), 3.0 );' });
   }
 
   _mount() {
@@ -72,8 +79,13 @@ export class Character {
     this.loose = [g.skiL, g.skiR, g.board, g.poleL, g.poleR].map((o) => ({ o, home: o.parent, pos: new V(), quat: new Q(), vel: new V(), spin: new V(), len: o === g.board ? 0.7 : 0.8, free: false, back: 0 }));
     this.joints = Object.fromEntries(['LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'].map((n) => [n, new V()])); this.back = new V(0, 0, -1);
     this.glass = beerGlass(); this.palm.Right.add(this.glass);
+    // for the bar the helmet comes off. The model's triangles come in three runs (tools/build_rider/join.mjs): the head under the helmet, everything else, and the helmet
+    this.shell = this.skin.geometry; g.hat.geometry.translate(-this.rest.Head.x, -this.rest.Head.y, -this.rest.Head.z); B.Head.add(g.hat); this.helmet(true);
     for (const o of [g.skiL, g.skiR, g.bootL, g.bootR, g.poleL, g.poleR, g.board, g.pogo, g.chute, g.jet, g.wing.mesh, this.glass]) o.visible = false;
   }
+
+  /** On, or off with a knitted hat in its place. Seen through the rider's own eyes there is no head to draw at all (pov.js), and the list of triangles is another. */
+  helmet(on) { const G = this.shell, { head, helmet, body } = G.userData; if (G.index === body) G.setDrawRange(0, Infinity); else G.setDrawRange(on ? head : 0, G.index.count - (on ? head : helmet)); this.gear.hat.visible = !on; this.lens.visible = on; }
 
   /** vis: see the contract in sports/. Everything is optional; missing values fall back to calm defaults. */
   update(dt, vis) {
@@ -111,7 +123,7 @@ export class Character {
     toward('air', flying ? 1 : 0, flying ? 9 : 16); const left = (vis.predictedAir ?? air + 9) - air; toward('reach', flying && left < 0.32 ? 1 : 0, 12); s.pop = flying && air < 0.35 ? 1 : 0;
     if (!flying && this.ground < 0) this.dipV += Math.min(9, 2.5 - this.ground * 5); this.ground = flying ? -Math.min(air, 1.2) : 1; // landing: throw the body into its suspension
     this.dipV += (-140 * this.dip - 17 * this.dipV) * Math.min(dt, 0.03); this.dip = clamp(this.dip + this.dipV * Math.min(dt, 0.03), -0.25, 1); s.dip = Math.max(0, this.dip);
-    toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max((p.crouch ?? 0.3) + (vis.pose === 'ski' || vis.pose === 'board' ? 0.2 * clamp(s.speed / 16, 0, 1) + 0.12 * clamp((s.speed - 16) / 20, 0, 1) : 0), s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
+    toward('tuck', vis.tuck ?? clamp(((p.crouch ?? 0.3) - 0.45) * 2, 0, 1), 8); toward('crouch', clamp(Math.max((p.crouch ?? 0.3) + (vis.pose === 'ski' || vis.pose === 'board' ? 0.2 * clamp(s.speed / 16, 0, 1) : 0), s.tuck * 0.95), 0, 1.1), 14); toward('load', clamp(vis.load ?? 1, 0, 1.6), 16); toward('brake', vis.brake ?? 0, 9);
     toward('grab', vis.grab ?? 0, 9); toward('sw', vis.switch ? 1 : 0, 6); s.eyes ??= 0; toward('eyes', vis.eyes ? 1 : 0, 14); toward('spread', p.spread ?? 1, 6); toward('flare', vis.pose === 'chute' || vis.pose === 'wing' ? vis.brake ?? 0 : 0, 5); toward('boost', vis.boost ?? 0, 6); toward('rough', flying ? 0 : clamp(s.speed / 34 - 0.15, 0, 1), 5); s.sole = vis.sole ?? 0.48; s.fix = 0; s.sip = vis.sip || 0; s.clink = vis.clink || 0; s.hold = vis.hold ?? 1;
 
     s.trick = vis.trick || 0; s.kind = vis.kind || 0; s.wob = vis.wob || 0; s.prox = vis.prox || 0; // the wingsuit's own
@@ -199,19 +211,31 @@ export class Character {
   }
 
   _clip(dt, vis) {
-    const w = vis.anim || IDLE, W = this.weights, R = this.rot, s = this.s; let sum = 0; for (const n in W) { W[n] += ((w[n] || 0) - W[n]) * damp(9, dt); sum += W[n]; }
-    const move = W.walk + W.run, speed = Math.hypot(this.vel.x, this.vel.z), base = move > 0.01 ? (W.walk * STRIDE.walk + W.run * STRIDE.run) / move : STRIDE.walk, big = clamp(speed / (base * 1.75), 1, 1.42); // longer strides, not frantic ones, at a sprint
-    this.phase = (this.phase + speed * dt / (base * big)) % 1; this.idleTime += dt; for (const n of BODY) R[n].set(0, 0, 0, 0); this.hip.set(0, 0, 0);
+    const w = vis.anim || IDLE, W = this.weights, R = this.rot, P = this.pos, s = this.s; let sum = 0; for (const n in W) { W[n] += ((w[n] || 0) - W[n]) * damp(9, dt); sum += W[n]; }
+    const move = W.walk + W.run, speed = Math.hypot(this.vel.x, this.vel.z), base = move > 0.01 ? (W.walk * STRIDE.walk + W.run * STRIDE.run) / move : STRIDE.walk, going = Math.min(1, move / Math.max(sum, 1e-4)), run = W.run / Math.max(sum, 1e-4), still = 1 - going, T = this.idleTime;
+    // longer strides, not frantic ones, at a sprint; short ones on a slope, uphill most of all, and never quicker than legs go
+    const up = clamp(-s.nz, -1, 1), short = 1 / (1 + (up > 0 ? 1.7 : 1) * Math.abs(up) + 0.5 * Math.abs(s.nx)); this.stride += (clamp(speed / (base * 1.75), 1, 1.42) * short - this.stride) * damp(7, dt); const big = this.stride;
+    this.phase = (this.phase + Math.min(speed / (base * big), 2.1 + 0.8 * run) * dt) % 1; this.idleTime += dt; for (const n of BODY) R[n].set(0, 0, 0, 0); this.hip.set(0, 0, 0);
     for (const n in W) { const c = this.clips[n], k = W[n] / Math.max(sum, 1e-4); if (k < 0.002) continue; const at = n === 'idle' ? this.idleTime % c.dur : this.phase * c.dur;
       for (const tr of c.tracks) { const r = tr.at.evaluate(at); if (tr.hip) { this.hip.x += r[0] * k; this.hip.y += r[1] * k; this.hip.z += r[2] * k; continue; } const q = R[tr.bone], sg = q.x * r[0] + q.y * r[1] + q.z * r[2] + q.w * r[3] < 0 ? -k : k; q.set(q.x + r[0] * sg, q.y + r[1] * sg, q.z + r[2] * sg, q.w + r[3] * sg); } }
-    for (const n of BODY) { const q = R[n].normalize(); if (big > 1 && /UpLeg|Arm$/.test(n)) q.slerp(_q.identity(), 1 - big); const p = this.parent[n]; if (p) q.premultiply(R[p]); } // clips are bone-local
-    this.hip.y -= s.dip * 0.2; const lean = clamp(speed / 60, 0, 0.12); for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder']) R[n].premultiply(_q.setFromAxisAngle(_a.set(1, 0, 0), lean));
+    for (const n of BODY) { const q = R[n].normalize(); if (/UpLeg$/.test(n)) q.slerp(_q.identity(), 1 - big); const p = this.parent[n]; if (p) q.premultiply(R[p]); } // clips are bone-local
+    // where the clip puts the feet is where they tread. A stride made longer or shorter would leave the walker floating or wading, so the lower foot goes back on the floor and the hips with it
+    this.hip.y -= s.dip * 0.2; P.Hips.copy(this.hip); for (const n of BODY) if (this.parent[n]) this._joint(n);
+    const ankle = this.rest.LeftFoot.y, off = (Math.min(P.LeftFoot.y, P.RightFoot.y) - ankle) * going * (1 - run), swing = SIDES.map(([S], i) => { this.tread[i].copy(P[S + 'Foot']).y = Math.max(ankle * 0.85, P[S + 'Foot'].y - off); _a.set(0, -1, 0).applyQuaternion(R[S + 'UpLeg']); return Math.atan2(_a.z, -_a.y); }); this.hip.y -= off;
+    // the trunk leans into the speed and into the hill, the shoulders turn against the hips, and standing still the weight goes from one leg to the other
+    const lean = clamp(speed / 60, 0, 0.12) + clamp((up > 0 ? 0.45 : 0.18) * up, -0.1, 0.36) * (0.35 + 0.65 * going), twist = 0.2 * (swing[0] - swing[1]) * going * (1 - 0.5 * run), ease = still * clamp(1.4 * (Math.sin(T * 0.42) + 0.35 * Math.sin(T * 0.97 + 1)), -1, 1);
+    for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder']) R[n].premultiply(_q.setFromAxisAngle(_a.set(1, 0, 0), lean));
+    this.hip.x -= 0.024 * ease; this.hip.y -= 0.008 * Math.abs(ease); R.Hips.premultiply(_q.setFromAxisAngle(_a.set(0, 0, 1), 0.045 * ease)); R.Spine.premultiply(_q.setFromAxisAngle(_a, 0.02 * ease)); for (const n of ['Neck', 'Head']) R[n].premultiply(_q.setFromAxisAngle(UP, (n === 'Head' ? 0.26 : 0.13) * still * Math.sin(T * 0.23)));
+    for (const n of UPPER) if (n !== 'Neck' && n !== 'Head') R[n].premultiply(_q.setFromAxisAngle(UP, twist * (n === 'Spine' ? 0.35 : n === 'Spine1' ? 0.7 : 1)));
+    // arms swing from the shoulder, each with the other side's leg, and the elbow gives as the hand comes forward; at rest they hang a little bent and clear of the body
+    SIDES.forEach(([S, sg], i) => { const f = (0.5 - 0.3 * run) * going * swing[1 - i], bend = 0.2 * still + going * (1 - run) * (0.12 + 0.45 * Math.max(0, f));
+      _q.setFromAxisAngle(_a.set(1, 0, 0), -f - 0.05 * still).multiply(_u.setFromAxisAngle(_b.set(0, 0, 1), sg * 0.07 * still)); _u.setFromAxisAngle(_a, -bend).multiply(_q); R[S + 'Arm'].premultiply(_q); R[S + 'ForeArm'].premultiply(_u); R[S + 'Hand'].premultiply(_u); });
     if (this._turn(dt, 0.85)) for (const n of UPPER) R[n].premultiply(_q.setFromAxisAngle(UP, this.twist * (n === 'Spine' ? 0.35 : n === 'Spine1' ? 0.7 : 1)));
-    const P = this.pos; P.Hips.copy(this.hip); for (const n of BODY) if (this.parent[n]) this._joint(n);
+    P.Hips.copy(this.hip); for (const n of BODY) if (this.parent[n]) this._joint(n);
     // put each foot on the slope instead of a flat floor
-    const dy = SIDES.map(([S]) => clamp(-(s.nx * P[S + 'Foot'].x + s.nz * P[S + 'Foot'].z), -0.3, 0.3)), drop = Math.min(dy[0], dy[1], 0);
+    const dy = this.tread.map((p) => clamp(-(s.nx * p.x + s.nz * p.z), -0.3, 0.3)), drop = Math.min(dy[0], dy[1], 0);
     this.hip.y += drop; for (const n of BODY) P[n].y += drop;
-    SIDES.forEach(([S], i) => { const foot = R[S + 'Foot']; _a.copy(P[S + 'Foot']); _a.y += dy[i] - drop; _c.set(0, 0, 1).applyQuaternion(R[S + 'UpLeg']); _u.copy(foot); this._ik(S, LEG, _a, _c); foot.copy(_u); if (_a.y < 0.16) foot.premultiply(_q.setFromEuler(_eu.set(Math.atan(s.nz) * 0.8, 0, -Math.atan(s.nx) * 0.8))); });
+    SIDES.forEach(([S], i) => { const foot = R[S + 'Foot'], low = this.tread[i].y < 0.16; _a.copy(this.tread[i]); _a.y += dy[i]; _c.set(0, 0, 1).applyQuaternion(R[S + 'UpLeg']); _u.copy(foot); this._ik(S, LEG, _a, _c); foot.copy(_u); if (low) foot.premultiply(_q.setFromEuler(_eu.set(Math.atan(s.nz) * 0.8, 0, -Math.atan(s.nx) * 0.8))); });
     for (const [S, sg] of SIDES) { R[S + 'Toe'].copy(R[S + 'Foot']); this.x[K.grip] = this.x[K.grip + 1] = 0; this.x[K.curl] = this.x[K.curl + 1] = 0.3 + 0.4 * W.run; _u.copy(R[S + 'Hand']); this._hand(S, sg); const d = _u.multiply(_q.copy(R[S + 'Hand']).invert()); for (const n of ['Hand', 'Fingers', 'FingerTips', 'Thumb', 'ThumbTip']) R[S + n].premultiply(d); }
   }
 
@@ -235,7 +259,7 @@ export class Character {
   _gear(dt, vis) {
     const g = this.gear, kind = vis.gear, s = this.s, model = this.model, local = (o, out) => model.worldToLocal(o.getWorldPosition(out)), ski = kind === 'ski', suit = kind === 'wing' || kind === 'chute', jet = kind === 'cape' || kind === 'jet';
     g.skiL.visible = g.skiR.visible = g.bootL.visible = g.bootR.visible = g.poleL.visible = g.poleR.visible = ski; g.board.visible = kind === 'board'; g.pogo.visible = kind === 'pogo'; g.wing.mesh.visible = suit; g.jet.visible = jet; g.pack.visible = !jet && !vis.eyes && vis.pose !== 'drink' && vis.pose !== 'sit'; const bar = vis.pose === 'drink'; this.glass.visible = bar;
-    this.dress.put(suit, bar, g.pack.visible); this.dress.update(dt, { up: this.source === 'clip' || bar || vis.pose === 'stand' || vis.pose === 'sit', chest: this.rot.Spine2, acc: _e.set(s.ax, this.acc.y, s.az), speed: s.speed, time: s.time });
+    if (bar !== g.hat.visible) this.helmet(!bar);
     if (bar) { const held = s.hold > 0.99, home = held ? this.palm.Right : model, o = this.glass; o.fill(clamp(vis.level ?? 1, 0, 1)); if (o.parent !== home) { home.add(o); if (held) o.position.set(0, 0, 0); else o.position.copy(GLASS); o.rotation.x = held ? Math.PI / 2 : 0; } } // it stands on the table until a hand is round it
     this._loose(dt);
     if (g.board.visible && !this.loose[2].free) { // across the two soles
