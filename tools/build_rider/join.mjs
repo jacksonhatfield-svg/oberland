@@ -1,6 +1,6 @@
 // Puts a head on the rider: node tools/build_rider/join.mjs   (writes public/models/rider.glb)
 // The body is tools/build_life/skier.glb, as tools/build_rider.mjs makes it: a helmet, goggles and a neck tube with next to no face between them. The head is head.glb beside this
-// file: Rocketbox Male_Adult_06 with the m011 pictures, a short beard and a winter's tan, on the same skeleton. Here the body's strip of face and the plugs that closed its hollow
+// file (see head.mjs): Rocketbox Male_Adult_06 with the m011 pictures, a short beard and a winter's tan, on the same skeleton. Here the body's strip of face and the plugs that closed its hollow
 // helmet go, the tube comes down from the mouth to the neck, and the head's corners and pictures join the body's, so it is still one mesh and one sheet. The sheet grows a column:
 // the body's pictures keep their 1536 points of width, the head's stand to the right of them, 512 wide.
 // The triangles are put in three runs, told in the mesh's extras: `head` (what helmet and goggles hide: drawn only when the helmet is off), everything else, and `helmet` (drawn only when it is on).
@@ -38,7 +38,7 @@ const order = [...under, ...rest, ...shown, ...helmet], used = new Map(), list =
 console.log(`body ${tris.length} triangles, ${tris.length - kept.length} of face and plugs dropped; head ${skull.length}, of which ${under.length} under the helmet; with the helmet on ${rest.length + shown.length + helmet.length}, off ${under.length + rest.length + shown.length}; ${list.length} corners`);
 
 // ---------------------------------------------------------------- the sheet
-const raw = async (buf, w, h, ch) => sharp(buf).resize(w, h, { fit: 'fill' }).toColourspace('srgb').removeAlpha().raw().toBuffer().then((d) => (ch === 3 ? d : d));
+const raw = (buf, w, h) => sharp(buf).resize(w, h, { fit: 'fill' }).toColourspace('srgb').removeAlpha().raw().toBuffer();
 const images = []; for (const [k, scale, quality] of [[0, 1, 90], [1, 1, 86], [2, 0.5, 74]]) {
   const W = WIDE * scale, H = HIGH * scale, w = OLD * scale, a = await raw(body.bytes(body.j.images[k].bufferView), w, H), b = await raw(head.bytes(head.j.images[k].bufferView), W - w, H), out = Buffer.alloc(W * H * 3);
   for (let y = 0; y < H; y++) { a.copy(out, y * W * 3, y * w * 3, (y + 1) * w * 3); b.copy(out, (y * W + w) * 3, y * (W - w) * 3, (y + 1) * (W - w) * 3); }
