@@ -31,7 +31,7 @@ function skim(p, dt, world) {
     p.proxT += 1 / 30; const all = p.flyTime < 1.5 ? FEEL : rockDistance(world, p.pos), d = Math.min(SKIM, all), was = p.rockD; p.rockD = d; p.felt = 1 - all / FEEL;
     if (d < p.rockMin) p.rockMin = d;
     else if (p.rockMin < 14 && d > p.rockMin + 3) { if (p.callT <= 0) { world.flow.near('rock', p.rockMin); p.callT = 1.5; } p.rockMin = SKIM; } // report each pass at its closest point
-    if (d < SKIM && was < SKIM) { const k = 1 - d / SKIM; world.flow.add('skim', 'Skim', (120 * k * k) / 30, (20 * k * k) / 30, true); }
+    if (d < SKIM && was < SKIM && !p.trick) { const k = 1 - d / SKIM; p.skimmed = (p.skimT > 0 ? p.skimmed : 0) + world.flow.add('skim', 'Skim', (620 * k ** 1.5) / 30, (20 * k * k) / 30, true); }
     // seconds to impact on the present course
     p.landIn = 6; for (let t = 0.25; t <= 6; t += 0.25) if (p.pos.y + p.vel.y * t < world.surface.height(p.pos.x + p.vel.x * t, p.pos.z + p.vel.z * t)) { p.landIn = t; break; }
     // suggest the canopy once the ground has been in the way for 0.4 s, and stop once it has been clear for as long; the first seconds off an edge always point at the ground
@@ -74,8 +74,8 @@ function goOver(p, inp, dt, world, V) {
 }
 function caught(p, world, late) {
   const n = p.goal, round = Math.abs(p.trick) === 2, name = `${['', '', 'Double ', 'Triple '][n] ?? n + 'x '}${round ? 'Barrel roll' : p.trick > 0 ? 'Frontflip' : 'Backflip'}`, close = 1 - p.nearest / SKIM;
-  const points = Math.round((round ? 150 : 300) * n * (0.75 + 0.25 * n) * (1 + 1.5 * close * close) * (late ? 0.5 : p.stuck ? 1.25 : 1));
-  world.flow.add('trick', name, points, Math.min(30, points / 20)); world.events.emit('trick', { name: late ? `Wobbly ${name.toLowerCase()}` : p.nearest < 15 ? `${name}, ${Math.max(1, Math.round(p.nearest))} m from the rock` : name, points, flips: round ? 0 : n, rolls: round ? n : 0, spin: 0, air: p.turnT, clean: !late });
+  const again = world.flow.times(name), points = Math.round((round ? 150 : 300) * n * (0.75 + 0.25 * n) * (1 + 2.5 * close) * (late ? 0.5 : p.stuck ? 1.25 : 1) / (1 + 0.6 * again)); // beside the rock it is worth over three times as much
+  const got = world.flow.add('trick', name, points, Math.min(30, points / 20)); world.events.emit('trick', { got, again, name: late ? `Wobbly ${name.toLowerCase()}` : p.nearest < 15 ? `${name}, ${Math.max(1, Math.round(p.nearest))} m from the rock` : name, points, flips: round ? 0 : n, rolls: round ? n : 0, spin: 0, air: p.turnT, clean: !late });
   p.turned -= n; p.settling = true; p.wob = late ? 1 : 0.12; if (late) world.events.emit('buffet', { power: 0.3 });
 }
 

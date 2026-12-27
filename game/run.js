@@ -28,7 +28,7 @@ export class Run {
   get shared() { return !!this.game.together?.shares; }
   get prompt() {
     const { track: t } = this, { player: p } = this.game; if (!t.on || (p.stun > 0 && !t.fell)) return null;
-    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Put me back on the piste' });
+    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Put me back on the piste', note: 'your points stay' });
     if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' }); if (t.flown && p.mode === 'chute' && this.world.agl > 12 && !t.over(p)) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
     if (t.flown && p.mode === 'chute' && t.over(p)) return (this._over ||= { key: 'A', key2: 'D', text: 'Circle down', note: 'onto the target below you' });
     if (t.flown && p.mode === 'fly' && t.low(p)) return (this._lift ||= { key: 'S', text: 'Lift', note: 'to reach the meadow' });
@@ -36,8 +36,8 @@ export class Run {
     return null;
   }
 
-  /** What this run has brought so far: what is banked, and the chain that is still open. */
-  get points() { const f = this.world.flow; return Math.round(f.total - this.had + f.points * f.multiplier); }
+  /** What this run has brought so far. */
+  get points() { const f = this.world.flow; return Math.round(f.total - this.had); }
 
   /** Behind the loading sheet: the light of the run, ready to be put up in one frame. */
   prepare() { const { sky } = this.game, now = sky.keep(); sky.setHour(HOUR, true); this.light = sky.keep(); sky.recall(now); sky.forget(now); }

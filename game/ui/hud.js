@@ -26,7 +26,7 @@ export class Hud {
     this.machText = el('b'); this.machNote = el('span'); this.machBar = el('i', 'fill'); this.soundCell = el('div', 'cell sound gone', el('div', '', this.machText, this.machNote), el('div', 'bar', this.machBar, el('i', 'barrier')));
     this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
     this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
-    this.wayName = el('span'); this.wayLeft = el('b'); this.wayBar = el('i', 'fill'); this.wayCell = el('div', 'cell flow ahead gone', el('div', '', this.wayName, this.wayLeft), el('div', 'bar', this.wayBar)); this.total = new Digits(5); this.totalCell = el('div', 'cell total gone', this.total.el, el('span', '', 'Points'));
+    this.wayName = el('span'); this.wayLeft = el('b'); this.wayBar = el('i', 'fill'); this.wayCell = el('div', 'cell flow ahead gone', el('div', '', this.wayName, this.wayLeft), el('div', 'bar', this.wayBar)); this.total = new Digits(5); this.totalNote = el('span', '', 'Points'); this.totalCell = el('div', 'cell total gone', this.total.el, this.totalNote);
     this.main = el('div', 'plate main', (this.speedCell = el('div', 'cell speed', this.speed.el, this.unit)), this.flowCell, this.soundCell, this.aglCell, this.downCell, this.wayCell, this.totalCell);
     this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), (this.trip = el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar))));
     this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), (this.aim = el('i', 'aim')), this.gate, this.gap);
@@ -42,13 +42,12 @@ export class Hud {
     this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => { this.nearId = this.nearAt = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
-    on('trick', (t) => { if (t.name) this.did(t.name, t.points); });
+    on('trick', (t) => { if (t.name) this.did(t.again ? `${t.name}, ${t.again + 1}${['nd', 'rd'][t.again - 1] || 'th'} time` : t.name, t.got ?? t.points); });
     on('land', (l) => { if (l.chute) this.toast(l.impact > 7 ? 'Hard landing' : l.clean === false ? 'Landed' : 'Down safely'); });
     on('link', () => this.did('Sport linked', this._newest()));
     on('low', () => this.toast('Too low to flip'));
     on('exit', () => this._teach('wingsuit', RIDE_KEYS.wingsuit, 5.5));
     on('near', (n) => { if (n.kind !== 'rock' && this.trickT < 0.8) this.did('Near miss', this._newest()); });
-    on('bank', (b) => { if (b.points > 0) this.did(b.multiplier > 1 ? `Combo ×${b.multiplier}` : 'Combo', b.points, true); });
     on('gate', (g) => { if (g.missed) this._gap('Missed, 3 seconds', true); else if (g.delta != null) this._gap(`${g.delta < 0 ? '−' : '+'}${Math.abs(g.delta).toFixed(1)}`, g.delta > 0); });
     on('stamp', ({ stamp }) => this._found(stamp));
     on('boost', (b) => flag(this.flowCell, 'spending', b.on)); on('setting', () => this.settings()); this.settings();
@@ -64,9 +63,9 @@ export class Hud {
   settings() { const s = this.game.settings; this.mph = s.get('units') === 'mph'; put(this.unit, s.get('units')); this.root.dataset.size = s.get('plateSize'); flag(this.root, 'off', !s.get('plates')); this.showFps = s.get('frameRate'); flag(this.fps, 'on', this.showFps); flag(this.root, 'counts', this.showFps); }
 
   /** Name something just done, with what it is worth. It goes again in under two seconds. */
-  did(name, worth, final = false) {
-    const flow = this.game.world.flow, times = final ? 1 : flow?.multiplier || 1; put(this.trickName, name); put(this.trickPoints, worth ? (final ? `+${points(worth)} points` : points(worth)) : '');
-    flag(this.trickMult, 'none', times < 2); if (times > 1) { put(this.trickTimes, `×${times}`); put(this.trickTotal, points((flow.points || worth) * times)); }
+  did(name, worth) {
+    const flow = this.game.world.flow, times = flow?.multiplier || 1; put(this.trickName, name); put(this.trickPoints, worth ? `+${points(Math.round(worth))}` : '');
+    flag(this.trickMult, 'none', times < 2); if (times > 1) { put(this.trickTimes, `×${times}`); put(this.trickTotal, times > (this.times || 1) ? flow.why : ''); } this.times = times; // why everything counts so many times from here on is said once, as it begins
     this.trickT = 1.9; this._replay(this.trick);
   }
   /** Flip a plate over again when its text changes while it is already up. */
@@ -136,7 +135,7 @@ export class Hud {
   /** How far it still is to the edge or the meadow while the run is on, and what it has brought so far. */
   _way(run, p) {
     const on = !!run?.on; flag(this.wayCell, 'gone', !on); flag(this.totalCell, 'gone', !on); if (!on) return; const { name, left, part } = run.track.ahead(p), to = Math.round(left / 10) * 10, f = Math.round(part * 200) / 200; put(this.wayName, name); if (to !== this._to) { this._to = to; put(this.wayLeft, length(to)); } if (f !== this._part) { this._part = f; this.wayBar.style.transform = `scaleX(${f})`; }
-    this.total.set(Math.min(99999, run.points));
+    this.total.set(Math.min(99999, run.points)); const times = this.game.world.flow.multiplier; if (times !== this._times) { this._times = times; put(this.totalNote, times > 1 ? `Points ×${times}` : 'Points'); if (times < 2) this.times = 1; }
   }
   /** The clock of a timed line, or how far The Descent has come. */
   _line(x, dt) {
@@ -148,7 +147,7 @@ export class Hud {
   update(dt) {
     const g = this.game, p = g.player, flow = g.world.flow, { pad } = g.input;
     const ms = p.vel.length(), shown = ms * 3.6 * (this.mph ? MPH : 1); this.speed.set(shown < 1000 ? shown : Math.round(shown / 10) * 10); if (this.id === 'supersonic') this._sound(ms);
-    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } }
+    if (FLOW.has(this.id)) { const v = Math.round(Math.max(0, Math.min(100, flow?.value || 0))); this.flow.set(v); if (v !== this._fill) { this._fill = v; this.bar.style.transform = `scaleX(${v / 100})`; } flag(this.flowCell, 'low', v < 25 && !flow.boosting); }
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt); this.ofRun.update(dt);
 

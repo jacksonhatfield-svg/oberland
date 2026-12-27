@@ -7,7 +7,7 @@ const SURE = 0.3, REAL = 0.9; // seconds: flying off a bump, a key counts as ask
 
 export function startAir(p) {
   p.air = 0; p.flipReady = p.spinReady = p.flipOn = p.spinOn = p.grabbing = false;
-  p.stale = 0; p.flipT = 1; p.flipDir = 1; p.flipA = 0; p.flips = 0; p.spinA = p.spinTo = p.spinV = p.flipAsk = p.spinAsk = 0; p.grabT = 0; p.grab ||= 0;
+  p.stale = 0; p.flipT = 1; p.flipDir = 1; p.flipA = 0; p.flips = 0; p.spinA = p.spinTo = p.spinV = p.flipAsk = p.spinAsk = p.sideX = p.sideY = 0; p.grabT = 0; p.grab ||= 0;
 }
 
 /** Advance flips (W/S), spins (A/D) and grabs (E). p.landIn is the time left before touch-down; `rate` is the spin in radians a second, `flip` how much quicker than usual it goes over.
@@ -17,6 +17,9 @@ export function airTricks(p, inp, dt, rate, flip = 1, bump = false) {
   p.flipAsk = Math.abs(my) > 0.5 && p.flipReady ? p.flipAsk + dt : 0; p.spinAsk = Math.abs(mx) > 0.5 && p.spinReady ? p.spinAsk + dt : 0; const flips = !bump || real && p.flipAsk > SURE, spins = !bump || real && p.spinAsk > SURE;
   if (Math.abs(my) < 0.3) { p.flipReady = true; p.flipOn = false; }
   if (Math.abs(mx) < 0.3) { p.spinReady = true; p.spinOn = false; }
+
+  const sx = Math.abs(mx) > 0.5 ? Math.sign(mx) : 0, sy = Math.abs(my) > 0.5 ? Math.sign(my) : 0; // straight from one key to the other is a press of its own
+  if (p.sideX && sx === -p.sideX) { p.spinReady = true; p.spinOn = false; } if (p.sideY && sy === -p.sideY) { p.flipReady = true; p.flipOn = false; } p.sideX = sx; p.sideY = sy;
 
   p.stale = !bump && left > MIN_SPIN && (Math.abs(mx) > 0.5 && !p.spinReady && !p.spinOn || Math.abs(my) > 0.5 && !p.flipReady && !p.flipOn) ? p.stale + dt : 0; if (p.stale) p.stuck = Math.abs(mx) > 0.5 && !p.spinReady && !p.spinOn ? (mx > 0 ? 'D' : 'A') : my > 0 ? 'W' : 'S'; // held since the snow, and he may well be waiting for something to happen
 

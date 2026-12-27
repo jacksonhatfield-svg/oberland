@@ -37,7 +37,7 @@ export function afterStep(p, world, dt) {
 /** Passing a trunk or a wall at speed: reported once, at the closest point, if it was not a hit. */
 function nearMiss(p, world, dt) {
   p.nearWait = Math.max(0, (p.nearWait || 0) - dt);
-  if (p.touch > 0 || p.stun > 0) { p.nearWait = 0.5; p.nearD = 9; return; }
+  if (p.touch > 0 || p.stun > 0 || p.mode === 'chute') { p.nearWait = 0.5; p.nearD = 9; return; }
   if (p.sportId === 'superman' || p.sportId === 'supersonic' || p.nearWait > 0 || p.vel.lengthSq() < 121) { p.nearD = 9; return; }
   world.collision.nearest(p.pos, 2.1, near); const d = near.id < 0 ? 9 : near.distance - 0.35;
   if (d < p.nearD) { p.nearD = d; p.nearKind = near.kind; }

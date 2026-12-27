@@ -4,7 +4,10 @@ import { BEATS, Course, EDGE, GLIDE, LAND, LIP, PULL, RIM, START, SUIT } from '.
 const BESIDE = 6, FLUNG = 25, GONE = 400; // metres outside the edge of the piste that still count as being on it, on the snow and in the air, and from the line where somebody is taken to be on a way of their own
 const REACH = 170; // how far the way back may be; nobody is sent further than that, nor uphill: R is quicker
 const LOST = 1, GIVE_UP = 55, LONGEST = 1200, SHAKEN = 5, FLYING = 3, MOVING = 1.2; // seconds: off the piste until the way back is shown, far away and moving until the run ends by itself, moving on the snow until it ends; how long after a crash coming to the ground is still that fall; in the air again for so long, it is forgotten; m/s below which somebody is standing: nothing ends because they stopped to look
-const BY_WAY = new Set(['ski', 'board', 'wingsuit', 'walk']);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), BY_WAY = new Set(['ski', 'board', 'wingsuit', 'walk']);
+
+const WIDE = 5, FIRM = 9; // metres inside the edge of the piste where a jump should come down, and how hard a flight is bent to get there, in m/s2
+const ahead = new Course();
 
 export class Tracker {
   /** `say(what, detail)`: 'start', 'beat', 'finish' or 'abort'. */
@@ -35,12 +38,17 @@ export class Tracker {
   /** Where R puts back a rider who has left the line or come to rest: the last place on it, with some way on. */
   back() {
     if (this.fell) { this.flown = this.fell = this.offer = this.lost = false; this.hurt = 99; this.out = this.idle = this.down = 0; this.course.s = this.good = EDGE.s; const q = this.course.point(EDGE.s); return { x: q.x, z: q.z, yaw: q.yaw, sport: START.sport, speed: EDGE.speed }; }
-    const q = this.course.point(Math.max(0, this.good - 15)); this.course.s = this.good; this.out = this.idle = this.away = 0; this.to = null; this.offer = this.lost = false; return { x: q.x, z: q.z, yaw: q.yaw, sport: START.sport, speed: Math.min(14, q.v * 0.5) };
+    const q = this.course.point(Math.max(0, this.good - 15)); this.course.s = this.good; this.s = Math.max(0, this.good - 15); this.out = this.idle = this.away = 0; this.to = null; this.offer = this.lost = false; return { x: q.x, z: q.z, yaw: q.yaw, sport: START.sport, speed: Math.min(22, q.v * 0.7) };
   }
   /** Seconds of fall ahead before the wingsuit is offered, or nothing for what is usual: before the railway only a real cliff counts. */
   suitAt(p) { return this.on && !this.flown && !this.lost && p.pos.x < RIM.x + 14 ? SUIT : undefined; }
   /** What the ride itself goes by while the run is on (game/sports). */
-  tell(world, p) { world.suitAt = this.suitAt(p); world.glideAt = this.glideAt(p); world.onRun = this.on; world.flow.again = this.on ? 45 : 100; }
+  tell(world, p) { world.suitAt = this.suitAt(p); world.glideAt = this.glideAt(p); world.onRun = this.on; world.keep = this.on && !this.flown && !this.lost && this.s < LIP - 60 ? (this._keep ||= (q) => this.keep(q)) : null; world.flow.again = this.on ? 0 : 100; }
+  /** Which way, and how hard, to bend a jump that would come down beside the piste: m/s2 to the right, or 0. */
+  keep(p) {
+    const t = clamp(p.landIn, 0, 4); if (t < 0.25) return 0; ahead.s = this.course.s; ahead.find(p.pos.x + p.vel.x * t, p.pos.z + p.vel.z * t); if (ahead.far > 90) return 0;
+    const over = Math.abs(ahead.off) - (ahead.point(ahead.s).half - WIDE); return over <= 0 ? 0 : -Math.sign(ahead.off) * Math.min(FIRM, (2 * over) / (t * t));
+  }
   /** The path a suit left alone takes, as an angle, or nothing for its usual one: towards Staubbach, so that who only steers comes past low and fast. It is a little steeper than usual at most, and comes in slowly: more feels like being pulled down. One touch of S and the height is the player's own (wingsuit.js). */
   glideAt(p) { if (!this.on || !this.flown || p.pos.z < GLIDE.z + 60 || !(p.flyTime > 3)) return undefined; const most = -0.3 - 0.075 * Math.min(1, (p.flyTime - 3) / 5); return Math.max(most, Math.atan2(GLIDE.y - p.pos.y, Math.hypot(GLIDE.x - p.pos.x, GLIDE.z - p.pos.z))); }
   /** What lies ahead: { name, left, part }: the edge while on the snow, then the meadow; metres still to go, and how much of that part is done. */

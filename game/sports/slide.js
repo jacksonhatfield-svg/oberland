@@ -8,7 +8,7 @@ import { startAir, airTricks, scoreAir } from './tricks.js';
 const PI = Math.PI, DEG = PI / 180, STEP_BACK = 1.5;
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null }, up = new THREE.Vector3();
 const LEAN = 0.62, LEAN_RATE = 6.5; // the most the body tips into a turn (36 degrees), and how briskly it gets there: a tap is a shift of weight, not a full carve
-const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, AIR_STEER = 4.5, HARD = 24, BACKWARDS = 2.5, STEEP = 1.3, ACROSS = 1.5, SWING = 6, HALT = 4.5; // seconds skied tail first before the rider turns round again; the grade on which edges still hold somebody standing; how far from the fall line they stand; how fast the body swings across for a stop, in radians a second; the speed below which a stop, once begun, finishes itself
+const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, AIR_STEER = 4.5, HARD = 24, BACKWARDS = 2.5, WITH = 0.35, STEEP = 1.3, ACROSS = 1.5, SWING = 6, HALT = 4.5; // seconds skied tail first before the rider turns round again; the grade on which edges still hold somebody standing; how far from the fall line they stand; how fast the body swings across for a stop, in radians a second; the speed below which a stop, once begun, finishes itself; WITH: seconds before the jump in which a trick key may already go down
 
 // What sets one pair apart from another, as factors on the handling below. Two figures are for hard snow and for deep snow. Grat and Plangge are 1 throughout.
 // turn: rate at low speed. lat: hold at high speed. edge: how briskly it goes over. grip: how soon the travel follows the tips. mu, drag: glide. push: skating and climbing.
@@ -86,8 +86,8 @@ function makeSlide(cfg) {
     // steering: heading first, then the edges bring the direction of travel round to it
     const grade = Math.hypot(g.sx, g.sz), steering = Math.abs(inp.moveX) >= 0.1, groomed = (world.groomed = g.roof || !world.terrain.groomed ? 0 : world.terrain.groomed(x0, z0) * snow), deep = g.roof ? 0 : deepAt(world, x0, z0, pos.y, grade) * (1 - groomed);
     const most = Math.min(cfg.turn * k.turn * back * (brake ? 1.45 : 1) * (inp.boost ? 0.8 : 1), (cfg.lat * k.lat * (brake ? 1.3 : 1)) / Math.max(v, 1));
-    p.steer += (assist(p, world, inp.moveX, dir, v, most, dt) - p.steer) * damp(12 * k.edge, dt);
-    const rate = p.steer * most; p.yaw -= rate * dt;
+    const want = assist(p, world, inp.moveX, dir, v, most, dt), own = Math.abs(inp.moveX) >= 0.1 && inp.moveX * p.steer >= 0; p.endT = own ? 0.35 : p.endT - dt; const ends = !own && p.endT > 0; p.steer += (want - p.steer) * damp((ends ? 26 : 12) * k.edge, dt); // a turn ends when the key does, far quicker than it began
+    const rate = p.steer * most; p.yaw -= rate * dt; if (ends && !brake && v > 8) p.yaw += wrap(dir - p.yaw) * damp(8, dt); // and the tips come back to the way he is going, instead of drawing it further round
     const climbs = k.skins && inp.moveY > 0 && g.sx * Math.sin(p.yaw) + g.sz * Math.cos(p.yaw) > 0.05;
     if (v < 4 && !climbs && (!steering || p.touch > 0) && grade > 0.04 && !brake) { // at rest, let the tips drift downhill so you always get going
       let to = Math.atan2(-g.sx, -g.sz);
@@ -123,7 +123,7 @@ function makeSlide(cfg) {
     const behind = (S.height(x0, z0) - S.height(x0 - dx * STEP_BACK, z0 - dz * STEP_BACK)) / STEP_BACK, lip = g.roof ? rise : behind, cb = 1 / Math.hypot(1, lip);
     p.rideT += dt; vel.set(dx * v * cb, v * lip * cb, dz * v * cb);
     if (inp.jump) p.charge = Math.min(1, p.charge + dt * 1.7);
-    const pop = inp.released.has('jump'); if (!inp.jump && !pop) p.charge = 0; // focus lost mid-charge: forget it
+    const pop = inp.released.has('jump'); if (inp.jump) p.jumpT += dt; else if (!pop) p.jumpT = 0; if (!inp.jump && !pop) p.charge = 0; // focus lost mid-charge: forget it
     let go = pop;
     if (!go && !g.roof && v > 7 && p.rideT > 0.25) go = fallTime(world, x0, g.h, z0, vel, vel.y, 4) >= 0.4 && peak.clear >= 0.3;
     if (go) { if (pop) hop(p, world); launch(p, inp, world); return; }
@@ -150,14 +150,17 @@ function makeSlide(cfg) {
   }
 
   /** The nets beside the run give, and turn him back along the piste. */
-  function caught(p, world, x0, z0) { const into = world.collision.nets?.hold(x0, z0, p.pos, p.vel); if (!into) return false; if (into > 1.5 && !(p.touch > 0)) world.events.emit('buffet', { power: Math.min(0.5, into * 0.04) }); p.touch = 0.3; const v = Math.hypot(p.vel.x, p.vel.z) || 1; p.wallX = -p.vel.z / v; p.wallZ = p.vel.x / v; return true; }
+  function caught(p, world, x0, z0) { const into = world.collision.nets?.hold(x0, z0, p.pos, p.vel, p.netT > 0); if (!into) return false; if (into > 1 && !(p.netT > 0)) world.events.emit('net', { power: into }); p.netT = p.touch = 0.4; const v = Math.hypot(p.vel.x, p.vel.z) || 1; p.wallX = -p.vel.z / v; p.wallZ = p.vel.x / v; return true; }
 
   /** Pop: from 4 m/s for a tap to the full height after a 0.6 s charge. */
   function hop(p, world) { p.vel.y += (cfg.pop[0] + (cfg.pop[1] - cfg.pop[0]) * p.charge) * feel(world).pop; p.popped = true; p.charge = 0; world.events.emit('jump', {}); }
 
+  /** How long the keys have been pressed the way they are now. */
+  function hands(p, inp, dt) { const x = Math.abs(inp.moveX) > 0.5 ? Math.sign(inp.moveX) : 0, y = Math.abs(inp.moveY) > 0.5 ? Math.sign(inp.moveY) : 0; if (x !== p.keyX) { p.keyX = x; p.keyXT = 0; } else p.keyXT += dt; if (y !== p.keyY) { p.keyY = y; p.keyYT = 0; } else p.keyYT += dt; }
+
   function launch(p, inp, world) {
     p.onGround = false; p.parked = p.halt = false; p.sy = g.h; p.wasSwitch = p.switch; p.landT = 0.15; p.charge = 0; p.meant = inp.jump; startAir(p);
-    p.flipReady = Math.abs(inp.moveY) < 0.3; p.spinReady = Math.abs(inp.moveX) < 0.3; p.edgeT = p.edgeSkid = 0; p.stop = 0;
+    p.flipReady = Math.abs(inp.moveY) < 0.3 || p.popped && p.keyYT < Math.min(WITH, p.jumpT - 0.08); p.spinReady = Math.abs(inp.moveX) < 0.3 || p.popped && p.keyXT < Math.min(WITH, p.jumpT - 0.08); // a trick key that goes down at the end of the charge, by a hand a little early, is meant for the trick p.edgeT = p.edgeSkid = 0; p.stop = 0;
     p.landIn = fallTime(world, p.pos.x, p.sy, p.pos.z, p.vel, p.vel.y, 12, G, 0.02);
   }
 
@@ -170,6 +173,8 @@ function makeSlide(cfg) {
     if (inp.pressed.has('jump') || inp.pressed.has('action')) p.meant = true; if (p.grabbing || inp.pressed.has('action')) p.flipReady = p.spinReady = p.flipReady || p.spinReady || p.air > 0.12; // who grabs, or presses Space off a natural lip, wants tricks, and with E a key held since the snow counts too
     airTricks(p, inp, dt, cfg.spin * k.spin, k.flip, !p.popped && !p.meant);
     if (world.onRun && Math.abs(inp.moveX) > 0.5 && !p.spinOn && !p.spinTo) { const hs = Math.hypot(vel.x, vel.z), a = (inp.moveX * AIR_STEER * dt) / Math.max(hs, 8), c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c - vel.z * s; vel.z = vel.z * c + vx * s; } // on the run a key that is no trick still bends the flight a little: nobody has to watch himself sail off the piste
+    if (world.keep && (p.keepT = (p.keepT || 0) - dt) <= 0) { p.keepT = 0.1; p.keepA = world.keep(p); } // on the run a flight that would come down beside the piste is bent back over it
+    if (world.keep && p.keepA && !(inp.moveX * p.keepA < 0 && p.keyXT > 0.5)) { const hs = Math.max(8, Math.hypot(vel.x, vel.z)), a = (p.keepA * dt) / hs, c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c - vel.z * s; vel.z = vel.z * c + vx * s; }
     if (p.landIn < 1.6 && pos.y - g.d < 14) { // lean the flight away from trunks as well, more gently than on snow
       const hs = Math.hypot(vel.x, vel.z), rate = AIR_DODGE / Math.max(hs, 5), a = -assist(p, world, 0, Math.atan2(vel.x, vel.z), hs, rate, dt) * rate * dt, c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c + vel.z * s; vel.z = vel.z * c - vx * s;
     }
@@ -200,14 +205,14 @@ function makeSlide(cfg) {
     p.yaw = travel; p.landYaw = spinErr; p.landFlip = flipErr; p.squat = clamp(impact / 8, 0.1, 1.15); p.force = clamp(impact / 9, 0.3, 1.5); p.wobble = clean ? 0 : 1;
     if (p.air > 0.25) {
       world.events.emit('land', { impact, air: p.air, clean }); if (impact > 3) world.events.emit('buffet', { power: Math.min(0.35, impact * 0.026) });
-      const t = scoreAir(p, clean, p.wasSwitch); if (t) { const again = world.flow.chain.filter((m) => m.label === t.name).length; t.points = Math.round(t.points / (1 + 0.6 * again)); /* the same trick over and over is worth less each time */ world.flow.add('trick', t.name, t.points, t.flow); world.events.emit('trick', t); }
+      const t = scoreAir(p, clean, p.wasSwitch); if (t) { t.again = world.flow.times(t.name); t.points = Math.round(t.points / (1 + 0.6 * t.again)); t.got = world.flow.add('trick', t.name, t.points, t.flow); world.events.emit('trick', t); }
     }
     startAir(p);
   }
 
   function present(p, inp, dt, world) {
     const v = p.vis, q = p.params, air = !p.onGround;
-    if (!cfg.drift) { p.about = Math.max(0, p.about - dt / 0.5); p.backT = p.switch && !air ? p.backT + dt : 0; if (p.backT > BACKWARDS) { p.switch = false; p.about = 1; } }
+    if (!cfg.drift) { p.about = Math.max(0, p.about - dt / 0.5); p.backT = p.switch && !air ? p.backT + (inp.jump || Math.abs(inp.moveX) > 0.1 ? 0 : dt) : 0; /* not in the middle of a turn or while he gathers himself for a jump */ if (p.backT > BACKWARDS) { p.switch = false; p.about = 1; } }
     p.tuck += ((inp.boost && !inp.brake ? 1 : 0) - p.tuck) * damp(7, dt); p.squat *= 1 - damp(6, dt); p.landYaw *= 1 - damp(10, dt); p.landFlip *= 1 - damp(12, dt); p.wobble *= 1 - damp(3, dt); p.grab *= air ? 1 : 1 - damp(14, dt);
     p.crouch += (clamp((air ? 0.4 : 0.28) + p.tuck * 0.6 + (inp.jump ? 0.2 + p.charge * 0.45 : 0) + p.squat * 0.6 + (p.grab || 0) * 0.5, 0, 1) - p.crouch) * damp(12, dt);
     const flip = p.flipT < 1 ? p.flipA : p.landFlip, spin = p.spinA + p.landYaw; p.turnAbout += ((air && (flip || Math.abs(spin) > 0.1) ? 0.95 : 0) - p.turnAbout) * damp(air ? 14 : 25, dt);
@@ -226,21 +231,21 @@ function makeSlide(cfg) {
   return {
     ...cfg,
     enter(p, world) {
-      p.sportId = cfg.id; p.vis.gear = cfg.gear; p.stun = 0; p.upV ||= new THREE.Vector3(0, 1, 0); p.upV.set(0, 1, 0);
-      p.steer = p.lean = p.leanV = p.charge = p.slip = p.stop = p.stopYaw = p.tuck = p.squat = p.landYaw = p.landFlip = p.wobble = p.turnAbout = 0; p.stopSide = 1; p.crouch = 0.3; p.force = 0.5;
+      p.netT = p.keepA = p.keepT = p.endT = p.jumpT = 0; p.sportId = cfg.id; p.vis.gear = cfg.gear; p.stun = 0; p.upV ||= new THREE.Vector3(0, 1, 0); p.upV.set(0, 1, 0);
+      p.keyX = p.keyY = p.keyXT = p.keyYT = p.steer = p.lean = p.leanV = p.charge = p.slip = p.stop = p.stopYaw = p.tuck = p.squat = p.landYaw = p.landFlip = p.wobble = p.turnAbout = 0; p.stopSide = 1; p.crouch = 0.3; p.force = 0.5;
       p.edgeSide = p.edgeT = p.edgeSkid = p.dodge = p.dodgeK = p.hemmed = p.lookT = p.wallX = p.wallZ = p.rideT = 0; p.lastVy = p.vel.y; p.switch = p.wasSwitch = p.popped = p.parked = p.rolled = p.halt = false; p.across = 0; p.about = p.backT = 0; p.ask = null; p.drawY = NaN;
       startAir(p); p.landT = 0; p.landIn = 0; p.flipReady = p.spinReady = false; world.carve = 0;
       if (Math.hypot(p.vel.x, p.vel.z) > 1) p.yaw = Math.atan2(p.vel.x, p.vel.z);
     },
     update(p, inp, dt, world) {
-      resetVis(p, dt);
+      resetVis(p, dt); p.netT = Math.max(0, p.netT - dt);
       if (p.stun > 0) { world.carve = 0; p.rolled = p.parked = false; if (tumble(p, inp, dt, world)) return; }
       if (p.pos.y !== p.drawY) { // someone else moved us: pick up the smooth surface again
         groundUnder(world, p.pos.x, p.pos.z, p.pos.y + 0.6, g); const c = p.pos.y - g.d; if (p.onGround && c > 0.6) { p.onGround = false; startAir(p); p.landT = 0; }
         p.sy = g.roof ? p.pos.y : g.h + Math.max(0, c); normalOf(g, p.normal); p.lastVy = p.vel.y;
         if (p.onGround) { const vn = p.vel.dot(p.normal); p.vel.addScaledVector(p.normal, -vn); }
       }
-      if (p.onGround) ride(p, inp, dt, world); else fly(p, inp, dt, world);
+      hands(p, inp, dt); if (p.onGround) ride(p, inp, dt, world); else fly(p, inp, dt, world);
       if (p.stun > 0) { tumble(p, inp, 0, world); return; }
       present(p, inp, dt, world);
       if (p.ask) { const s = p.ask; p.ask = null; want(world, s); }
@@ -249,7 +254,7 @@ function makeSlide(cfg) {
   };
 }
 
-const camera = { dist: 6.4, height: 1.5, fov: 62, fovKick: 0.3, follow: 2.6 };
+const camera = { dist: 6.4, height: 2.15, fov: 62, fovKick: 0.3, follow: 3.4 }; // high enough to see over his head where the next bend goes
 export const ski = makeSlide({
   id: 'ski', name: 'Ski', key: '2', gear: 'ski', pose: 'ski', stanceYaw: 0, camera,
   hint: 'A/D carve · Space hold and release to jump · Shift tuck, then boost with Flow · S brake · in the air W/S flip, A/D spin, E grab, F opens the wingsuit',
