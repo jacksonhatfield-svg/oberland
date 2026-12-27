@@ -83,7 +83,7 @@ export class Ui {
   offerRewind() { this.hud.crashT = 5; }
   setHold(f) { this.hud.setHold(f); }
   /** Give the sheet its survey data the first time; after that, tell it where the snow lies now. */
-  buildMapImage(data, terrain) { if (this.store.worker) return this.store.setSnow(terrain.snowLine); this.store.load(data, terrain); const names = collectNames(PLACES, data.features), race = LINE.slice(0, -9); names.unshift({ kind: 'water', id: 'run', text: 'To Lauterbrunnen', parts: [{ p: race.map(([x, z]) => [x, z]), len: LIP }], size: 17 }); for (const s of Object.values(this.screens)) if (s.sheet) s.sheet.names = s === this.screens.map ? names : names.slice(1); this.screens.title.show(); }
+  buildMapImage(data, terrain) { if (this.store.worker) return this.store.setSnow(terrain.snowLine); this.store.load(data, terrain); const names = collectNames(PLACES, data.features), race = LINE.slice(0, -9); names.unshift({ kind: 'water', id: 'run', loose: true, text: 'To Lauterbrunnen', parts: [{ p: race.map(([x, z]) => [x, z]), len: LIP }], size: 17 }); for (const s of Object.values(this.screens)) if (s.sheet) s.sheet.names = s === this.screens.map ? names : names.slice(1); this.screens.title.show(); }
   redrawMap() { this.store.setSnow(this.game.terrain.snowLine); }
   unit(kmh) { const mph = this.settings.get('units') === 'mph'; return `${Math.round(kmh * (mph ? 0.621371 : 1))} ${mph ? 'mph' : 'km/h'}`; }
   update(dt) { this.run.update(dt); this.hud.update(dt); }

@@ -22,12 +22,12 @@ export class Marks {
     this.beacon = new THREE.Mesh(shaft, m); this.beacon.visible = false; this.beacon.renderOrder = 5; this.scene.add(this.beacon);
     const behind = m.clone(); behind.depthFunc = THREE.GreaterDepth; behind.uniforms = { ...m.uniforms, uK: { value: 0.45 } }; const b = new THREE.Mesh(shaft, behind); b.renderOrder = 4; this.beacon.add(b);
   }
-  /** Rings on the grass, orange and white, as on a landing field: 26 m from the middle to the edge, seen from the wall. */
+  /** Rings on the grass, orange and white, as on a landing field: 21 m from the middle to the edge, seen from the wall. */
   _target() {
-    const at = [], col = [], idx = [], N = 40, R = [[0, 4], [4, 9.5], [9.5, 15], [15, 20.5], [20.5, 26]], O = new THREE.Color('#ff5a00').toArray(), W = [0.95, 0.95, 0.92];
+    const at = [], col = [], idx = [], N = 40, R = [[0, 3.2], [3.2, 7.6], [7.6, 12], [12, 16.4], [16.4, 20.8]], O = new THREE.Color('#ff5a00').toArray(), W = [0.95, 0.95, 0.92];
     R.forEach((r, i) => { for (let k = 0; k <= N; k++) for (const d of r) { const a = (k / N) * 2 * Math.PI, x = LAND.x + d * Math.sin(a), z = LAND.z + d * Math.cos(a); at.push(x, this.terrain.height(x, z) + 0.22, z); col.push(...(i % 2 ? W : O)); if (d === r[1] && k < N) { const o = at.length / 3 - 2; idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); } } });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    this.target = new THREE.Mesh(g, patchLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, transparent: true, depthWrite: false }), { key: 'run-target', fragmentColor: 'float n_ = vnoise( vWPos.xz * 2.3 ), r_ = distance( vWPos.xz, vec2( ' + LAND.x.toFixed(1) + ', ' + LAND.z.toFixed(1) + ' ) ); diffuseColor.a = mix( 0.30 + 0.45 * n_, 0.92, smoothstep( 12.0, 80.0, distance( vWPos, cameraPosition ) ) ) * ( 1.0 - smoothstep( 24.8 + n_, 26.0, r_ ) );' })); /* chalk on the grass: from near by the blades show through */ this.target.receiveShadow = true; this.target.visible = false; this.scene.add(this.target);
+    this.target = new THREE.Mesh(g, patchLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, transparent: true, depthWrite: false }), { key: 'run-target', fragmentColor: 'float n_ = vnoise( vWPos.xz * 2.3 ), r_ = distance( vWPos.xz, vec2( ' + LAND.x.toFixed(1) + ', ' + LAND.z.toFixed(1) + ' ) ); diffuseColor.a = mix( 0.10 + 0.40 * n_, 0.92, smoothstep( 12.0, 80.0, distance( vWPos, cameraPosition ) ) ) * ( 1.0 - smoothstep( 19.4 + n_, 20.8, r_ ) );' })); /* chalk on the grass: from near by the blades show through */ this.target.receiveShadow = true; this.target.visible = false; this.scene.add(this.target);
   }
   _tracks() {
     const t = new Track(this.fx.light, 4200); let n = 0;

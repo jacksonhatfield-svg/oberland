@@ -35,7 +35,7 @@ export function letter(ctx, names, s, size, { k = 1, only, marks = [], avoid = [
     if (only && !only(n)) continue;
     const px = Math.max(14, n.size * k), font = `${n.kind === 'water' ? 'italic ' : ''}400 ${px}px ${SERIF}`; ctx.font = font;
     const w = ctx.measureText(n.text).width, h = px * 0.8;
-    if (n.kind === 'water') { for (const part of n.parts) along(part, w, px, n.text, font); continue; }
+    if (n.kind === 'water') { for (const part of n.parts) along(part, w, px, n.text, font, n.loose); continue; }
     const x = n.x * s, y = n.z * s, gap = n.kind === 'peak' ? 11 : 15;
     if (n.kind === 'peak' && hits([x - 6, y - 7, x + 6, y + 5], taken)) continue;
     const spots = (gap) => [[x + gap, y], [x - gap - w, y], [x - w / 2, y - gap - h / 2], [x - w / 2, y + gap + h / 2], [x + gap * 0.6, y - gap - h / 4], [x + gap * 0.6, y + gap + h / 4], [x - gap * 0.6 - w, y - gap - h / 4], [x - gap * 0.6 - w, y + gap + h / 4]];
@@ -49,15 +49,15 @@ export function letter(ctx, names, s, size, { k = 1, only, marks = [], avoid = [
   return out;
 
   /** Stream names sit just above a straight enough stretch of the stream, turned with it, and repeat on long ones. */
-  function along({ p, len }, w, px, text, font) {
+  function along({ p, len }, w, px, text, font, loose) { // `loose`: it must be named, so a bent stretch will do, and either side of it
     if (len * s < w * 1.5) return;
     const d = [0]; for (let i = 1; i < p.length; i++) d.push(d[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
     const at = (m) => { let i = 1; while (i < d.length - 1 && d[i] < m) i++; const t = (m - d[i - 1]) / (d[i] - d[i - 1] || 1); return [(p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t) * s, (p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t) * s]; };
     const span = (w + 8) / s, twins = placed.get(text) || [];
-    for (let m = Math.min(len * 0.12, 200); m + span < len; m += 40) {
-      const a = at(m), b = at(m + span), chord = Math.hypot(b[0] - a[0], b[1] - a[1]); if (chord < w * 0.93) continue;
+    for (let m = Math.min(len * 0.12, 200); m + span < len; m += 40) for (const side of loose ? [1, -1] : [1]) {
+      const a = at(m), b = at(m + span), chord = Math.hypot(b[0] - a[0], b[1] - a[1]); if (chord < w * (loose ? 0.8 : 0.93)) continue;
       let angle = Math.atan2(b[1] - a[1], b[0] - a[0]); if (angle > Math.PI / 2) angle -= Math.PI; else if (angle <= -Math.PI / 2) angle += Math.PI;
-      const c = at(m + span / 2), off = px * 0.95, x = c[0] + Math.sin(angle) * off, y = c[1] - Math.cos(angle) * off;
+      const c = at(m + span / 2), off = px * (loose ? 1.25 : 0.95) * side, x = c[0] + Math.sin(angle) * off, y = c[1] - Math.cos(angle) * off;
       // boxes strung along the text follow a slanted name far better than one box around all of it
       if (twins.some((t) => Math.hypot(t[0] - x, t[1] - y) < 800)) continue;
       const boxes = [], n = Math.max(2, Math.ceil(w / px)); for (let i = 0; i <= n; i++) { const t = (i / n - 0.5) * w, bx = x + Math.cos(angle) * t, by = y + Math.sin(angle) * t; boxes.push([bx - px * 0.5, by - px * 0.5, bx + px * 0.5, by + px * 0.5]); }
