@@ -20,6 +20,13 @@ const arms = (t, x, y, z, ex = 0.5, ey = -0.6, ez = -0.6) => { set(t, K.hL, x, y
 const hand = (t, k, p, y, X, Y, Z) => { const x = X * Math.cos(y) - Z * Math.sin(y), z = X * Math.sin(y) + Z * Math.cos(y); set(t, k, x, Y * Math.cos(p) + z * Math.sin(p) - 0.12, z * Math.cos(p) - Y * Math.sin(p)); };
 const base = (t) => { t.fill(0); set(t, K.hip, 0, 0.89, 0); set(t, K.fL, 0.1, 0, 0); set(t, K.fR, -0.1, 0, 0); set(t, K.kL, 0.12, 0, 1); set(t, K.kR, -0.12, 0, 1); arms(t, 0.3, -0.42, 0.06); set(t, K.gL, 0, 1, 0); set(t, K.gR, 0, 1, 0); t[K.curl] = t[K.curl + 1] = 0.25; };
 
+/** How much a rider is simply sliding straight on: not turning, tucked, braking, tail first, in the air or standing. Only then does the relaxed stance below show. */
+const straight = (s, sw = s.sw) => (1 - s.air) * (1 - s.tuck) * (1 - s.brake) * (1 - sw) * (1 - clamp(Math.abs(s.lean) / 0.22, 0, 1)) * clamp(s.speed / 2.5, 0, 1);
+/** The weight going from one foot to the other and back, -1..1 (+ = onto the right): briskly while sliding, every few seconds while standing. */
+const shift = (s, st, rest) => st * 0.7 * (Math.sin(s.time * 1.9) + 0.45 * Math.sin(s.time * 3.7 + 1)) + rest * 0.8 * clamp(1.4 * (Math.sin(s.time * 0.42) + 0.35 * Math.sin(s.time * 0.97 + 1)), -1, 1);
+/** Metres the hips give to the ground passing under a rider going straight: ripples of the piste met faster the faster he goes, and whatever his own suspension felt (bob). */
+const give = (s, st) => st * (0.35 + 0.65 * clamp(s.speed / 22, 0, 1)) * (0.03 * Math.sin(s.dist * 0.5) + 0.018 * Math.sin(s.dist * 1.3 + 2)) + st * 0.014 * Math.sin(s.time * 0.9 + 2) - 0.12 * Math.max(0, -s.bob) * (1 - s.air);
+
 /** Shoulder to wrist with a straight arm. */
 const ARM_LEN = 0.557;
 /**
@@ -45,32 +52,41 @@ function airArms(s) {
  */
 export const POSES = {
   ski(t, s) {
-    base(t); const L = s.lean, l = Math.abs(L), side = Math.sign(L), a = s.air, c = clamp(s.crouch + s.dip * 0.5, 0, 1.15), ground = 1 - a;
-    const h = mix(0.8, 0.52, c) + SKI_STAND - 0.075 * (s.load - 1) * ground + a * 0.03, half = mix(0.115, 0.13, Math.min(1, l * 1.4)), lift = a * (1 - s.reach) * (0.17 + 0.2 * s.grab), up = 1 - 0.75 * s.sw * ground; // tail first he stands up to look over his shoulder: bent low and twisted, one arm would stick out behind him
-    // feet on the snow plane; the inside ski leads a little and both skis roll onto the edge
+    base(t); const L = s.lean, l = Math.abs(L), side = Math.sign(L), a = s.air, ground = 1 - a, T = s.time;
+    // what keeps him from being a statue: st, sliding straight on, a little lower the faster he goes; rest, standing on his skis; the weight going from ski to ski; the knees giving to the ground; and in the air g, a grab, rise, the first moment after the lip, and bal, arms that keep the balance
+    const st = straight(s), c = clamp(s.crouch + s.dip * 0.5 + 0.1 * st * clamp((s.speed - 12) / 22, 0, 1), 0, 1.15), rest = ground * (1 - s.tuck) * (1 - s.brake) * (1 - s.sw) * (1 - clamp(s.speed / 2.5, 0, 1)), v = clamp(s.speed / 22, 0, 1), sway = shift(s, st, rest), bob = give(s, st), breath = rest * Math.sin(T * 1.5);
+    const g = s.grab * a, rise = a * clamp(1 - s.airTime / 0.4, 0, 1), bal = a * (1 - s.grab) * (0.6 + 0.4 * clamp(s.airTime / 1.2, 0, 1)), see = Math.sin(T * 2.4) + 0.4 * Math.sin(T * 4.1 + 2);
+    const h = mix(0.8, 0.52, c) + SKI_STAND - 0.075 * (s.load - 1) * ground + a * 0.03 - bob, half = mix(0.115, 0.13, Math.min(1, l * 1.4)), lift = a * (1 - s.reach) * (0.21 + 0.16 * s.grab) * (1 - 0.45 * rise) * (1 + 0.14 * bal * Math.sin(T * 1.7 + 1)), up = 1 - 0.75 * s.sw * ground; // tail first he stands up to look over his shoulder: bent low and twisted, one arm would stick out behind him
+    // feet on the snow plane; the inside ski leads a little and both skis roll onto the edge. In a grab both legs are kicked out to the right and up, to where the right hand is
     for (const [f, r, k, sg] of [[K.fL, K.fLR, K.kL, 1], [K.fR, K.fRR, K.kR, -1]]) {
-      const x = sg * half, z = -sg * side * 0.09 * l, inside = Math.max(0, -sg * side) * l;
-      set(t, f, x + s.grab * sg * 0.03, SKI_STAND - (s.nx * x + s.nz * z) * ground + lift + s.rough * 0.008 * Math.sin(s.time * 31 + sg * 0.4), z + lift * 0.25);
-      set(t, r, Math.atan(s.nz) * ground - a * 0.16 * (1 - s.reach) + s.grab * 0.42 * sg, sg * a * 0.05, -Math.atan(s.nx) * ground + s.edge * ground - sg * s.grab * 0.45);
+      const x = sg * half, z = -sg * side * 0.09 * l + sg * 0.04 * sway * st, inside = Math.max(0, -sg * side) * l;
+      set(t, f, x + s.grab * sg * 0.03 - 0.17 * g, SKI_STAND - (s.nx * x + s.nz * z) * ground + lift + s.rough * 0.008 * Math.sin(s.time * 31 + sg * 0.4) + (sg < 0 ? 0.05 * g : 0), z + lift * 0.25 + sg * 0.035 * bal * Math.sin(T * 1.3));
+      set(t, r, Math.atan(s.nz) * ground - a * 0.16 * (1 - s.reach) + s.grab * 0.3 * sg, sg * a * 0.05 + 0.32 * g, -Math.atan(s.nx) * ground + s.edge * ground - sg * s.grab * 0.2 - 0.5 * g + 0.03 * sway * st);
       set(t, k, sg * (0.1 + 0.2 * inside) - Math.sin(L) * 0.35 * ground, 0, 1);
     }
     const E = s.extra, in_ = Math.sin(L) * 0.07 * ground; // hips drop inside the turn, shoulders stay level over the outside ski
-    set(t, K.hip, -Math.sin(E) * h - in_, Math.cos(E) * h - l * 0.05 * ground, mix(-0.07, -0.2, c) + s.nz * -0.12 * ground + lift * 0.4);
-    set(t, K.hipR, mix(0.32, 0.62, c) - a * 0.1, L * 0.22, E - L * 0.12);
-    set(t, K.chest, mix(0.62, 1.16, c * up) - 0.18 * s.reach * a - s.az * 0.012 + a * 0.05 + s.grab * 0.12, L * 0.5 + s.sw * mix(0.45, 0.7, a), E - L * 0.62 - s.grab * 0.5);
-    set(t, K.head, mix(0.12, 0.2, c), -L * 0.55 + s.sw * 2.1 + s.look * 0.2, E - L * 0.75);
+    set(t, K.hip, -Math.sin(E) * h - in_ - 0.04 * sway + 0.05 * g, Math.cos(E) * h - l * 0.05 * ground, mix(-0.07, -0.2, c) + s.nz * -0.12 * ground + lift * 0.4);
+    set(t, K.hipR, mix(0.32, 0.62, c) - a * 0.1, L * 0.22, E - L * 0.12 + 0.07 * sway);
+    set(t, K.chest, mix(0.62, 1.16, c * up) - 0.18 * s.reach * a - s.az * 0.012 + a * 0.05 - 0.38 * g + bob * 1.5 + 0.012 * breath, L * 0.5 + s.sw * mix(0.45, 0.7, a) + 0.06 * sway * st + 0.06 * bal * Math.sin(T * 1.1), E - L * 0.62 - s.grab * 0.5 - 0.05 * sway + 0.08 * bal * see);
+    set(t, K.head, mix(0.12, 0.2, c), -L * 0.55 + s.sw * 2.1 + s.look * 0.2 + 0.07 * st * Math.sin(T * 0.8 + 0.5) + 0.2 * rest * Math.sin(T * 0.23), E - L * 0.75);
     if (s.eyes) { t[K.chest] -= 0.5 * s.eyes; t[K.hip + 2] -= 0.12 * s.eyes; } // seen from inside: a taller back, so the skis are ahead of the eyes and not under them
-    // hands: wide and forward, dropped low together in a tuck, thrown out in the air
-    const k = s.tuck * (1 - a) * (1 - 0.9 * s.sw), o = l * side; // tail first he looks over his shoulder, and hands held together would end up behind his back. // o > 0 leaning right: left (outside) hand reaches forward, right hand stays low
-    set(t, K.hL, mix(0.37, 0.12, k) + a * 0.16 - s.ax * 0.006, mix(-0.17, -0.05, k) + a * 0.13 - o * 0.1 + 0.02 * Math.sin(s.time * 2.3) + s.grab * a * 0.38, mix(0.37, 0.43, k) - a * 0.1 + o * 0.12 - s.grab * a * 0.2); // in a grab the free arm is thrown up and back, so that it reads from behind
-    set(t, K.hR, -mix(0.37, 0.12, k) - a * 0.16 - s.ax * 0.006, mix(-0.17, -0.05, k) + a * 0.13 + o * 0.1 + 0.02 * Math.sin(s.time * 2.1 + 1), mix(0.37, 0.43, k) - a * 0.1 - o * 0.12);
+    // hands: wide and forward in a turn; going straight they come in, forward and lower, the more the faster he goes, and are never quite still; dropped low together in a tuck.
+    // In the air they are carried in front of him and work against each other for balance: up off the lip, wide and low for the landing
+    const k = s.tuck * (1 - a) * (1 - 0.9 * s.sw), o = l * side, r = st * (0.4 + 0.6 * v); // tail first he looks over his shoulder, and hands held together would end up behind his back. // o > 0 leaning right: left (outside) hand reaches forward, right hand stays low
+    for (const [H, sg, n] of [[K.hL, 1, 0], [K.hR, -1, 1]]) set(t, H,
+      sg * (mix(0.37, 0.12, k) - 0.09 * r + a * (0.09 + 0.08 * s.reach + 0.03 * rise)) - s.ax * 0.006 + 0.03 * bal * Math.sin(T * 1.6 + n * 2),
+      mix(-0.17, -0.05, k) + a * (0.03 + 0.11 * rise - 0.02 * s.reach) - sg * o * 0.1 + 0.02 * Math.sin(T * (2.3 - 0.2 * n) + n) + st * (0.035 * Math.sin(T * 3.1 + n * 2) + sg * 0.05 * sway) + sg * 0.12 * bal * see,
+      mix(0.37, 0.43, k) + 0.08 * r - a * 0.1 * s.reach + sg * o * 0.12 + st * 0.04 * Math.sin(T * 2.1 + n * 3) + 0.06 * bal * Math.sin(T * 1.9 + n * 2.5));
+    if (g > 0) { const q = [0, 0, 0]; hand(q, 0, t[K.chest], t[K.chest + 1], 0.52, 0.36, -0.02); for (let i = 0; i < 3; i++) t[K.hL + i] = mix(t[K.hL + i], q[i], g); } // in a grab the free arm is thrown out to the side and up, where it is seen from behind
+    const bt = s.sw * s.tuck * ground; if (bt > 0) { const q = [0, 0, 0]; for (const [H, sg] of [[K.hL, 1], [K.hR, -1]]) { hand(q, 0, t[K.chest], t[K.chest + 1], sg * 0.17, -0.3, 0.27); for (let i = 0; i < 3; i++) t[H + i] = mix(t[H + i], q[i], bt); } } // tucked tail first the hands rest over the knees, in front of him whichever way the shoulders are turned, and no arm is left out behind
     if (s.eyes) for (const h of [K.hL, K.hR]) { t[h + 1] += 0.21 * s.eyes; t[h + 2] += 0.22 * s.eyes; }
-    set(t, K.eL, 0.5, -0.8, -0.4); set(t, K.eR, -0.5, -0.8, -0.4);
+    const wide = a * (1 - s.grab); set(t, K.eL, 0.5 + 0.4 * wide, -0.8 + 0.6 * g + 0.25 * wide, -0.4); set(t, K.eR, -0.5 - 0.4 * wide, -0.8 + 0.25 * wide, -0.4); // in the air the elbows are out, as on somebody keeping his balance
     t[K.grip] = t[K.grip + 1] = 1; t[K.curl] = t[K.curl + 1] = 1; t[K.load] = s.load;
   },
   board(t, s) {
     base(t); const L = s.lean, l = Math.abs(L), a = s.air, ground = 1 - a, c = clamp(s.crouch + s.dip * 0.5, 0, 1.15), toe = Math.max(0, L), heel = Math.max(0, -L);
-    const h = mix(0.82, 0.55, c) + BOARD_STAND - 0.075 * (s.load - 1) * ground, lift = a * (1 - s.reach) * (0.2 + 0.12 * s.grab), pop = a * s.pop * 0.14;
+    const st = straight(s, 0), rest = ground * (1 - s.brake) * (1 - clamp(s.speed / 2.5, 0, 1)), sway = shift(s, st, rest), see = a * (1 - s.grab) * (Math.sin(s.time * 2.4) + 0.4 * Math.sin(s.time * 4.1 + 2)); // going straight the knees give to the ground and the weight wanders between nose and tail; in the air the arms work against each other
+    const h = mix(0.82, 0.55, c) + BOARD_STAND - 0.075 * (s.load - 1) * ground - give(s, st), lift = a * (1 - s.reach) * (0.2 + 0.12 * s.grab), pop = a * s.pop * 0.14;
     const p = Math.atan(s.nz) * ground + s.edge * ground, r = -Math.atan(s.nx) * ground + pop * 1.4;
     for (const [f, q, k, sg, turn] of [[K.fL, K.fLR, K.kL, 1, BOARD_ANGLE[0]], [K.fR, K.fRR, K.kR, -1, BOARD_ANGLE[1]]]) {
       const x = sg * BOARD_STANCE; set(t, f, x, BOARD_STAND - s.nx * x * ground + lift + sg * pop, s.track * -x * 0.9);
@@ -78,9 +94,9 @@ export const POSES = {
     }
     const E = s.extra;
     // toeside: hips pressed over the edge, chest up. Heelside: sit into the turn like a chair
-    set(t, K.hip, 0.02 + a * 0.02, Math.cos(E) * h - heel * 0.12 * ground, Math.sin(E) * h + toe * 0.12 * ground - heel * 0.2 * ground - mix(0.05, 0.12, c));
+    set(t, K.hip, 0.02 + a * 0.02 + 0.03 * sway, Math.cos(E) * h - heel * 0.12 * ground, Math.sin(E) * h + toe * 0.12 * ground - heel * 0.2 * ground - mix(0.05, 0.12, c));
     set(t, K.hipR, mix(0.18, 0.4, c) - toe * 0.3 + heel * 0.35, 0.3 + s.sw * -0.6 + s.grab * 0.1, 0);
-    set(t, K.chest, mix(0.36, 0.72, c) + E * 0.6 - toe * 0.25 + heel * 0.42 + s.grab * 0.35, 0.62 + L * -0.2 + s.sw * -1.24, 0.06 - s.grab * 0.35);
+    set(t, K.chest, mix(0.36, 0.72, c) + E * 0.6 - toe * 0.25 + heel * 0.42 + s.grab * 0.35, 0.62 + L * -0.2 + s.sw * -1.24, 0.06 - s.grab * 0.35 - 0.04 * sway + 0.05 * see);
     set(t, K.head, 0.16 - E * 0.3, 1.18 + s.sw * -2.3 - L * 0.15, 0);
     if (s.eyes) { t[K.hip] -= 0.22 * s.eyes * (1 - 2 * s.sw); t[K.chest] -= 0.12 * s.eyes; } // weight over the tail, so the nose shows
     // arms: low and loose. The leading hand rides forward over the nose, the trailing one lower and a little behind; a toeside turn brings both to the front and the leading hand down to the
@@ -89,7 +105,7 @@ export const POSES = {
     for (const [h, e, sg, n] of [[K.hL, K.eL, 1, 0], [K.hR, K.eR, -1, 1.7]]) {
       const lead = clamp(0.5 + sg * (0.5 - s.sw), 0, 1), live = (0.012 + 0.022 * v) * ground, w = Math.sin(T * 2.3 + n) + 0.5 * Math.sin(T * 5.1 + n * 2);
       hand(t, h, P, Y, sg * (mix(0.44, 0.48, lead) + 0.12 * a + 0.03 * heel) - s.ax * 0.004 + live * 0.6 * Math.cos(T * 1.7 + n),
-        mix(-0.31, -0.25, lead) + 0.26 * a - toe * mix(0.03, 0.3, lead) * ground + heel * mix(-0.26, 0.1, lead) * ground + 0.05 * c * lead + live * w,
+        mix(-0.31, -0.25, lead) + 0.26 * a + sg * 0.07 * see - toe * mix(0.03, 0.3, lead) * ground + heel * mix(-0.26, 0.1, lead) * ground + 0.05 * c * lead + live * w,
         mix(-0.03, 0.13, lead) + toe * mix(0.12, 0.24, lead) + heel * mix(-0.26, 0.14, lead) + 0.08 * a - s.az * 0.004 + live * Math.sin(T * 1.9 + n * 3));
       set(t, e, sg * 0.5, -0.7, -0.55 + 0.25 * lead);
     }
@@ -170,8 +186,11 @@ export function poleAxis(out, side, h, s, plant) {
   const reach = clamp((h - 0.03 - 0.07 * (1 - plant)) / POLE, 0.12, 1), back = Math.sqrt(1 - reach * reach); // on the ground the tip hangs just clear, or touches when planting
   const swing = mix(1, -0.55, plant);
   out.set(side * -0.12, reach, back * swing).normalize();
+  const r = straight(s) * (1 - plant); if (r > 0) { out.x = mix(out.x, side * 0.04, r); out.y *= 1 - 0.3 * r * clamp(s.speed / 22, 0, 1); } // going straight they lie back along the forearms, the tips behind him and not out to the sides, and clear of the snow at speed
   if (s.tuck > 0) { out.x = mix(out.x, 0, s.tuck); out.y = mix(out.y, 0.16, s.tuck); out.z = mix(out.z, 1, s.tuck); }
-  if (s.air > 0) { out.x = mix(out.x, side * -0.3, s.air); out.y = mix(out.y, 0.72, s.air); out.z = mix(out.z, 0.62, s.air); }
+  if (s.air > 0) { // in the air they trail behind the hands, and come down for the landing; the hand that holds a ski lays its pole along that ski
+    const land = s.reach, g = side < 0 ? s.grab : 0; out.x = mix(out.x, mix(side * mix(0.02, -0.14, land), -0.1, g), s.air); out.y = mix(out.y, mix(mix(0.5, 0.78, land), 0.22, g), s.air); out.z = mix(out.z, mix(mix(0.86, 0.6, land), 0.97, g), s.air);
+  }
   return out.normalize();
 }
 
