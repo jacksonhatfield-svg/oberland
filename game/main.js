@@ -144,7 +144,7 @@ async function run(host, params, game, data, need) {
   const life = (game.life = new Life(scene, world, data, game)), weather = (game.weather = new Weather(scene, world, sky, game));
   const explore = (game.explore = new Explore(game, data, scene)); game.lines = explore.lines; game.startLine = (id) => explore.start(id);
   const tour = (game.run = new Run(game, { scene, world, fx })); // the run: Start on the title
-  const minimap = new Minimap(hud.hud.nook, game);
+  const minimap = (game.minimap = new Minimap(hud.hud.nook, game));
   for (const _ of makeNoise()) await nextTask();
   await built(0.03);
   // what is drawn: the player, with position and orientation interpolated between the last two physics steps

@@ -89,7 +89,8 @@ export class Water {
     const flush = () => { if (rows.length > 2) this._ribbon(rows, river, ribbon, rocks); rows = []; prev = null; since = 99; };
     for (let i = 0; i < n; i++) {
       if (gap[i]) { flush(); foot = i; continue; }
-      const q = raw[i]; if (own && nearWay([own], q.x, q.z, 7).way) break; // from here on it has a bed if (prev) since = Math.hypot(q.x - prev.x, q.z - prev.z, q.y - prev.y);
+      const q = raw[i]; if (T.groomed(q.x, q.z) > 0.2) { flush(); continue; } // under a piste it runs in a pipe
+      if (own && nearWay([own], q.x, q.z, 7).way) break; // from here on it has a bed if (prev) since = Math.hypot(q.x - prev.x, q.z - prev.z, q.y - prev.y);
       if (since < step && i < n - 1) continue;
       const a = raw[Math.max(0, i - 3)], b = raw[Math.min(n - 1, i + 3)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, bank = this._banks(q.x, q.z, nx, nz);
       const slope = Math.max(0, a.y - b.y) / l; if (prev) tau += since / Math.min(8, 0.9 + 7 * Math.sqrt(slope));
