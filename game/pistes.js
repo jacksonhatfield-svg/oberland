@@ -1,6 +1,6 @@
-// How a piste is marked, the Swiss way: poles in its colour along both edges, those on the right of the rider with an orange head; its number on a disc now and then;
-// arrow boards where runs begin; and nets with crossed poles only where the ground drops away beside the snow. The run (game/run/course.js) is marked as for a race:
-// pairs of tall blue poles, boards with arrows round the outside of every bend, and nets behind them. All of it is five draws, filled with what is near.
+// How a piste is marked, the Swiss way: pairs of poles in its colour, facing each other across the snow and standing exactly where the grooming ends, those on the right of the
+// rider with an orange head, and between them the low heap of snow that the blade pushes out; its number on round discs, a pair of large ones where it begins or parts from another and a smaller one now and then; arrow boards where runs begin; and nets with crossed poles only where the ground drops away beside the snow. The run (game/run/course.js) is marked as for a race:
+// pairs of tall blue poles, boards with arrows round the outside of every bend, and nets behind them. All of it is six draws, filled with what is near.
 import * as THREE from 'three';
 import { Kit, kitMaterial, PAINT, STEEL } from './kit.js';
 import { patchLit } from './lighting.js';
@@ -9,14 +9,15 @@ import { trace } from './earth/trace.js';
 import { Course, LIP } from './run/course.js';
 
 export const COLOURS = ['#1f5fae', '#cf1f26', '#17181a']; // blue, red, black
-const TINT = COLOURS.map((c) => new THREE.Color(c)), ORANGE = '#f26a1b', NET = new THREE.Color(0xe8481c), WARN = new THREE.Color(0xf6c400), RACE = new THREE.Color('#0d3fc4');
-const RANGE = 460, SPACING = 28, DISC = 170, MOVED = 12, SHEET = 2048, ROW = 80; // metres seen, between poles and between discs, and before the lists are filled again; pixels
+const TINT = ['#1a6fe0', '#dc1f28', '#121214'].map((c) => new THREE.Color(c)), ORANGE = '#f26a1b', NET = new THREE.Color(0xe8481c), WARN = new THREE.Color(0xf6c400), RACE = new THREE.Color('#0d3fc4');
+const RANGE = 460, SPACING = 15, DISC = 180, MOVED = 12, SHEET = 2048, ROW = 80; // metres seen, between pairs of poles and between discs, and before the lists are filled again; pixels
+const HEAP = 250; // metres as far as the heaps beside a piste are drawn
 const PAIRS = 24, BEND = 210, TURN = 3; // metres from one pair of poles of the run to the next; a bend tighter than this has boards and nets on its outside; the number of rows an arrow board of a bend takes on the sheet
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 function pole(right) {
-  const k = new Kit().mat(PAINT, 0xffffff, { rough: 0.5, snow: false, paint: true }).tube([0, -0.4, 0], [0, right ? 1.5 : 1.95, 0], 0.034, 0.03, 7, !right);
-  if (right) k.mat(PAINT, ORANGE, { rough: 0.45, snow: false }).tube([0, 1.5, 0], [0, 2.05, 0], 0.036, 0.034, 7); return k.build();
+  const paint = [0xffffff, { rough: 0.5, snow: false, paint: true }], white = [0xf4f5f2, { rough: 0.4, snow: false }], k = new Kit().mat(PAINT, ...paint).tube([0, -0.4, 0], [0, 1.85, 0], 0.075, 0.069, 7, false).mat(PAINT, ...white).tube([0, 1.85, 0], [0, 2.07, 0], 0.076, 0.075, 7, false); // the white band is what shows a blue or black pole against dark trees
+  return (right ? k.mat(PAINT, ORANGE, { rough: 0.45, snow: false }) : k.mat(PAINT, ...paint)).tube([0, 2.07, 0], [0, 2.9, 0], right ? 0.078 : 0.069, 0.068, 7).build();
 }
 const post = () => new Kit().mat(STEEL, 0x8e9396, { snow: false }).tube([0, -0.5, 0], [0, 1, 0], 0.03, 0.03, 7).build(); // stretched to the height its sign needs
 
@@ -33,7 +34,7 @@ class Print {
   bend(way) { return [way < 0 ? 0.25 : 0, 1 - (this.bends + ROW * TURN) / this.h, 1 / 4, ROW * TURN / this.h]; }
   draw() {
     const g = this.canvas.getContext('2d'), face = (px) => `700 ${px}px "Oberland Plate", "Helvetica Neue", Arial, sans-serif`; g.clearRect(0, 0, SHEET, this.h); g.textBaseline = 'middle';
-    this.discs.forEach(({ number, grade }, i) => { const x = (i % 16) * 128 + 64, y = (i >> 4) * 128 + 64; for (const [r, c] of [[62, '#f7f7f4'], [55, COLOURS[grade]]]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = face(66); g.fillText(number, x, y + 4); });
+    this.discs.forEach(({ number, grade }, i) => { const x = (i % 16) * 128 + 64, y = (i >> 4) * 128 + 64; for (const [r, c] of [[62, '#f7f7f4'], [55, COLOURS[grade]]]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = face(80); g.fillText(number, x, y + 5); });
     for (const way of [1, -1]) { // three arrows pointing round the bend, white on blue
       g.save(); g.translate(way < 0 ? 1024 : 0, this.bends); g.scale(way, 1); const H = ROW * TURN; g.fillStyle = '#f7f7f4'; g.fillRect(2, 2, 508, H - 4); g.fillStyle = '#0d3fc4'; g.fillRect(14, 14, 484, H - 28); g.fillStyle = '#ffffff';
       for (let i = 0; i < 3; i++) { const x = 46 + i * 146; g.beginPath(); g.moveTo(x, 34); g.lineTo(x + 62, 34); g.lineTo(x + 128, H / 2); g.lineTo(x + 62, H - 34); g.lineTo(x, H - 34); g.lineTo(x + 66, H / 2); g.fill(); } g.restore();
@@ -50,15 +51,24 @@ class Print {
 
 export class Pistes {
   constructor(data, terrain) {
-    this.terrain = terrain; this.group = new THREE.Group(); this.poles = []; this.signs = []; this.nets = []; const T = terrain, earth = data.earth, H = (x, z) => T.height(x, z), runs = pisteRuns(), discs = [], boards = [], starts = [];
+    this.terrain = terrain; this.group = new THREE.Group(); this.poles = []; this.signs = []; this.nets = []; this.heaps = []; const T = terrain, earth = data.earth, H = (x, z) => T.height(x, z), runs = pisteRuns(), discs = [], boards = [], starts = [];
+    const near = new Map(), key = (x, z) => (x >> 5) * 4096 + (z >> 5); runs.forEach((run) => { const t = trace(run.line, 4, 12); for (let k = 0; k < t.n; k++) { const c = key(t.x[k], t.z[k]), q = [run, t.x[k], t.z[k], run.half[t.own[k] | 0] + 5]; if (near.has(c)) near.get(c).push(q); else near.set(c, [q]); } });
+    const shared = (run, x, z) => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) for (const q of near.get(key(x + i * 32, z + j * 32)) || []) if (q[0] !== run && (q[1] - x) ** 2 + (q[2] - z) ** 2 < q[3] ** 2) return true; return false; }; // on the snow of another piste as well
     runs.forEach((run) => {
       const t = trace(run.line, 4, 4), wide = (k) => { const f = t.own[k], i = f | 0; return run.half[i] + ((run.half[i + 1] ?? run.half[i]) - run.half[i]) * (f - i); }, on = (k, o) => [t.x[k] - t.tz[k] * o, t.z[k] + t.tx[k] * o]; if (t.length < 60) return; // +o is to the right going down: x is east and z south
       const free = (x, z, by = 6) => earth.raced(x, z) <= -by; // where the run goes only its own marks stand
-      const print = run.number ? discs.findIndex((d) => d.number === run.number && d.grade === run.grade) : -1, disc = run.number && print < 0 ? discs.push(run) - 1 : print; let next = 40;
-      for (const side of [1, -1]) for (let s = side > 0 ? 6 : 6 + SPACING / 2; s < t.length - 4; s += SPACING) {
-        const k = Math.min(t.n - 1, Math.round(s / t.gap)), w = wide(k), [x, z] = on(k, side * (w + 0.6)); if (!T.inside(x, z, 40) || !free(x, z) || earth.groomed(x, z) > 0.9 || earth.groomed(...on(k, side * (w - 3))) < 0.5) continue; // not in the middle of another run, nor against a house
-        const lean = Math.sin(x * 12.9 + z * 78.2) * 0.05; this.poles.push({ x, y: H(x, z), z, tint: TINT[run.grade], right: side > 0, lean });
-        if (side > 0 && disc >= 0 && s > next) { next = s + DISC; const a = Math.atan2(-t.tx[k], -t.tz[k]), [u, v] = on(k, w + 1.3); this._sign(u, H(u, v), v, a, 1.75, [{ disc, w: 0.62, h: 0.62, y: 2.0 }]); }
+      const print = run.number ? discs.findIndex((d) => d.number === run.number && d.grade === run.grade) : -1, disc = run.number && print < 0 ? discs.push(run) - 1 : print;
+      /** Where the grooming ends abreast of sample k, metres out from the middle; nothing where another piste joins, the run passes, or it ends against a house. */
+      const edge = (k, side) => { const w = wide(k); let was = earth.groomed(...on(k, side * (w - 5))); if (was < 0.5) return null; for (let o = w - 3; o <= w + 7; o += 2) { const e = earth.groomed(...on(k, side * o)); if (e <= 0) return o - (2 * e) / (e - was); was = e; } return null; };
+      const rims = [1, -1].map((side) => Array.from({ length: t.n }, (_, k) => edge(k, side))), rim = (k, side) => rims[side > 0 ? 0 : 1][k];
+      const mark = (k, side, size) => { const o = rim(k, side); if (o == null) return false; const [x, z] = on(k, side * (o + 1.3)); if (!T.inside(x, z, 40) || !free(x, z) || earth.groomed(x, z) > 0) return false; this._sign(x, H(x, z), z, Math.atan2(-t.tx[k], -t.tz[k]), 2.4 + size / 2, [{ disc, w: size, h: size, y: 2.5 }]); return true; };
+      for (let s = 6; s < t.length - 4; s += SPACING) for (const side of [1, -1]) { const k = Math.min(t.n - 1, Math.round(s / t.gap)), o = rim(k, side); if (o == null) continue; const [x, z] = on(k, side * (o + 0.7)); if (!T.inside(x, z, 40) || !free(x, z)) continue;
+        this.poles.push({ x, y: H(x, z), z, tint: TINT[run.grade], right: side > 0, lean: Math.sin(x * 12.9 + z * 78.2) * 0.03 }); }
+      if (disc >= 0) { let next = 0, want = [1, -1], since = 0; for (let k = 2; k < t.n - 6; k++) { const s = k * t.gap; // a pair at the start and past every fork, as soon as either edge is its own again
+        if (shared(run, t.x[k], t.z[k])) { want = [1, -1]; since = s; continue; } if (want.length && s - since < 90) { const left = want.filter((side) => !mark(k, side, 1.15)); if (left.length < want.length) next = s + DISC; want = left; } else if (s > next && mark(k, 1, 0.8)) next = s + DISC; } }
+      for (const side of [1, -1]) { // the heap, from one sample to the next as far as the edge goes on without a jump
+        const own = rims[side > 0 ? 0 : 1], here = own.map((o, k) => { if (o == null || !free(...on(k, side * o), 7.5) || !T.inside(...on(k, side * o), 40)) return null; const a = on(k, side * (o - 0.4)), b = on(k, side * (o + 2)); return [...on(k, side * o), H(...a), H(...b), -t.tz[k] * side, t.tx[k] * side]; }), goes = (k) => here[k] && here[k + 1] && Math.abs(own[k + 1] - own[k]) < 2.5, tall = (k) => (goes(k - 1) && goes(k) ? 1 : 0.02);
+        for (let k = 0; k < t.n - 1; k++) if (goes(k)) { const a = here[k], b = here[k + 1], p = tall(k), q = tall(k + 1); this.heaps.push({ x: a[0], y: a[2], z: a[1], d: [a[0], a[1], b[0], b[1], a[2], a[3], b[2], b[3], a[4] * p, a[5] * p, b[4] * q, b[5] * q] }); }
       }
       for (const side of [1, -1]) { // a net wherever a fall would not stop beside the run
         let from = null; for (let k = 0; k < t.n; k += 2) { const w = wide(k), a = on(k, side * (w + 1)), b = on(k, side * (w + 16)), c = on(k, side * (w + 35)), y = H(...a), bad = T.inside(...c, 40) && free(...a, 7.5) && y - H(...b) > 13 && y - H(...c) > 24 && earth.groomed(...on(k, side * (w + 6))) < 0 && earth.groomed(...on(k, side * (w - 3))) > 0.5, at = on(k, side * (w + 1.6));
@@ -81,7 +91,7 @@ export class Pistes {
   /** The run: both its edges, and on the outside of its bends what stops you and what tells you in time. */
   _race(earth, H) {
     const c = new Course(), on = (s, side, out) => { const q = c.point(s), w = side * (q.half + out); return [q.x - Math.cos(q.yaw) * w, q.z + Math.sin(q.yaw) * w, q]; }, bend = (s) => { const d = c.point(s + 14).yaw - c.point(s - 14).yaw; return Math.atan2(Math.sin(d), Math.cos(d)) / 28; };
-    for (let s = 4; s < LIP - 4; s += PAIRS) for (const side of [1, -1]) { const [x, z] = on(s, side, 0.5); this.poles.push({ x, y: H(x, z), z, tint: RACE, right: side > 0, lean: 0, big: 1.6 }); }
+    for (let s = 4; s < LIP - 4; s += PAIRS) for (const side of [1, -1]) { const [x, z] = on(s, side, 0.5); this.poles.push({ x, y: H(x, z), z, tint: RACE, right: side > 0, lean: 0, big: 1.15 }); }
     const net = (s, side, out) => { const [x, z] = on(s, side, out); return [x, H(x, z), z]; }, stop = new Map();
     for (let s = 30; s < LIP - 60; s += 6) for (const side of [1, -1]) { // round the outside of a bend, and wherever a fall would not stop beside the run
       const k = Math.max(...[-24, 0, 24].map((d) => bend(s + d) * side)), [a, b, d] = [2, 16, 35].map((o) => on(s, side, o)), y = H(a[0], a[1]), drop = y - H(b[0], b[1]) > 7 && y - H(d[0], d[1]) > 14; if (k > 1 / BEND || drop) stop.set(`${s} ${side}`, [s, side]);
@@ -98,12 +108,27 @@ export class Pistes {
   _meshes() {
     const tinted = kitMaterial({ tint: true }), make = (geo, mat, n, cast) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m); return m; };
     const some = 900, tint = (m) => { m.geometry.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3).setUsage(THREE.DynamicDrawUsage)); return m; };
-    this.left = tint(make(pole(false), tinted, some, true)); this.right = tint(make(pole(true), tinted, some, true)); this.posts = make(post(), kitMaterial(), 160, false);
+    this.left = tint(make(pole(false), tinted, some, true)); this.right = tint(make(pole(true), tinted, some, true)); this.posts = make(post(), kitMaterial(), 240, false);
     const face = new THREE.PlaneGeometry(1, 1); this.faces = make(face, patchLit(new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, alphaTest: 0.5 }), { key: 'piste-sign', uniforms: { tPrint: { value: this.print.texture } }, vertexPars: 'attribute vec4 aSheet; varying vec2 vSheet;', vertex: 'vSheet = aSheet.xy + uv * aSheet.zw;',
-      fragmentPars: 'uniform sampler2D tPrint; varying vec2 vSheet;', fragmentColor: 'vec4 t_ = texture2D( tPrint, vSheet ); diffuseColor = vec4( gl_FrontFacing ? t_.rgb : vec3( 0.32, 0.34, 0.36 ), t_.a );' }), 200, false); face.setAttribute('aSheet', new THREE.InstancedBufferAttribute(new Float32Array(200 * 4), 4).setUsage(THREE.DynamicDrawUsage));
+      fragmentPars: 'uniform sampler2D tPrint; varying vec2 vSheet;', fragmentColor: 'vec4 t_ = texture2D( tPrint, vSheet ); diffuseColor = vec4( gl_FrontFacing ? t_.rgb : vec3( 0.32, 0.34, 0.36 ), t_.a );' }), 260, false); face.setAttribute('aSheet', new THREE.InstancedBufferAttribute(new Float32Array(260 * 4), 4).setUsage(THREE.DynamicDrawUsage));
     const net = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0); this.mesh = make(net, patchLit(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), { key: 'piste-net', vertexPars: 'varying vec2 vNet;', vertex: 'vNet = uv * vec2( length( instanceMatrix[0].xyz ), 1.7 );', fragmentPars: 'varying vec2 vNet;',
       fragmentColor: `vec2 g_ = vec2( vNet.x + vNet.y, vNet.x - vNet.y ) / 0.11, w_ = max( fwidth( g_ ), vec2( 0.01 ) ), l_ = 1.0 - smoothstep( vec2( 0.05 ), vec2( 0.05 ) + w_, abs( fract( g_ ) - 0.5 ) ); float far_ = clamp( max( w_.x, w_.y ) * 1.4 - 0.2, 0.0, 1.0 ), rope_ = step( 1.62, vNet.y ) + step( vNet.y, 0.05 );
-        diffuseColor = vec4( ${NET.toArray().map((v) => v.toFixed(3)).join(', ')}, max( mix( max( l_.x, l_.y ), 0.42, far_ ), min( rope_, 1.0 ) ) );` }), 260, false);
+        diffuseColor = vec4( ${NET.toArray().map((v) => v.toFixed(3)).join(', ')}, max( mix( max( l_.x, l_.y ), 0.42, far_ ), min( rope_, 1.0 ) ) );` }), 260, false); this.heap = this._heap();
+  }
+
+  /** The heaps: every piece runs from one sample of the edge to the next, and its shape across is that of snow pushed aside: steep towards the piste, lumpy on top, running out behind. */
+  _heap() {
+    const g = new THREE.InstancedBufferGeometry(), at = [], idx = [], across = [[-0.45, 0, -0.25], [-0.05, 0.55, -0.8], [0.45, 1, 0.05], [1.05, 0.72, 0.5], [2, 0, 0.35]], n = across.length, max = 1100; // metres out from the edge, height, and which way it faces
+    for (let i = 0; i < 3; i++) for (const [o, h, f] of across) at.push(i / 2, h, o, f); for (let i = 0; i < 2; i++) for (let k = 0; k < n - 1; k++) { const a = i * n + k; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    const v = new THREE.InterleavedBuffer(new Float32Array(at), 4); g.setAttribute('position', new THREE.InterleavedBufferAttribute(v, 3, 0)); g.setAttribute('aFace', new THREE.InterleavedBufferAttribute(v, 1, 3)); g.setIndex(idx);
+    const d = (this.heapData = new THREE.InstancedInterleavedBuffer(new Float32Array(max * 12), 12)).setUsage(THREE.DynamicDrawUsage); ['aSeg', 'aLow', 'aOut'].forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(d, 4, i * 4))); g.instanceCount = 0;
+    const m = new THREE.Mesh(g, patchLit(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }), { key: 'piste-heap', vertexPars: `attribute vec4 aSeg, aLow, aOut; attribute float aFace; uniform vec3 uFocus; varying vec2 vHeap; varying vec3 vUp;
+        float lump( vec2 p ) { vec2 i = floor( p ), f = p - i; f *= f * ( 3.0 - 2.0 * f ); vec4 h = fract( sin( vec4( dot( i, vec2( 12.99, 78.23 ) ), dot( i + vec2( 1, 0 ), vec2( 12.99, 78.23 ) ), dot( i + vec2( 0, 1 ), vec2( 12.99, 78.23 ) ), dot( i + 1.0, vec2( 12.99, 78.23 ) ) ) ) * 43758.5 ); return mix( mix( h.x, h.y, f.x ), mix( h.z, h.w, f.x ), f.y ); }`,
+      vertex: `{ vec2 out_ = mix( aOut.xy, aOut.zw, position.x ), w_ = mix( aSeg.xy, aSeg.zw, position.x ); float tall_ = length( out_ ); out_ /= max( tall_, 0.001 ); w_ += out_ * position.z; float l_ = lump( w_ * 0.45 ), g_ = mix( mix( aLow.x, aLow.z, position.x ), mix( aLow.y, aLow.w, position.x ), clamp( ( position.z + 0.4 ) / 2.4, 0.0, 1.0 ) );
+        tall_ *= smoothstep( ${HEAP.toFixed(1)}, ${(HEAP * 0.7).toFixed(1)}, distance( w_, cameraPosition.xz ) ) * smoothstep( 0.8, 3.0, distance( w_, uFocus.xz ) ); /* it gives way where the rider goes through */ transformed = vec3( w_.x, g_ - 0.22 + position.y * tall_ * ( 0.70 + 0.60 * l_ ), w_.y ); vHeap = vec2( position.y, l_ ); vUp = normalize( vec3( out_.x * aFace, 0.75, out_.y * aFace ) ); }`,
+      fragmentPars: 'varying vec2 vHeap; varying vec3 vUp;', fragmentNormal: 'normal = normalize( mat3( viewMatrix ) * vUp );',
+      fragmentColor: 'if ( vWPos.y < uSnowLine - 140.0 ) discard; diffuseColor.rgb = vec3( 0.86, 0.885, 0.915 ) * ( 0.90 + 0.12 * vHeap.y ) * mix( vec3( 0.50, 0.59, 0.72 ), vec3( 1.0 ), smoothstep( 0.25, 0.85, vHeap.x ) );' }));
+    m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m); return m;
   }
 
   /** Everything within sight goes into the lists; far poles are drawn a little thicker so that they do not flicker, and grow in at the end of the range. */
@@ -111,11 +136,12 @@ export class Pistes {
     const line = this.terrain.snowLine; if (this.at.distanceToSquared(eye) < MOVED * MOVED && line === this.line) return; this.at.copy(eye); this.line = line; let a = 0, b = 0, c = 0, d = 0, e = 0;
     const off = (p) => { const x = p.x - eye.x, y = p.y - eye.y, z = p.z - eye.z, r = x * x + y * y + z * z; return r > RANGE * RANGE || p.y + 160 < line ? 0 : Math.sqrt(r) || 1; }, put = (mesh, i, x, y, z, w, h) => mesh.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(w, h, w)));
     for (const p of this.poles) { const r = off(p); if (!r) continue; const mesh = p.right ? this.right : this.left, i = p.right ? a : b; if (i >= mesh.instanceMatrix.count) continue; if (p.right) a++; else b++;
-      if (p.cross) _q.setFromEuler(_e.set(0, p.yaw, p.cross, 'YXZ')); else _q.setFromEuler(_e.set(p.lean, 0, p.lean * 0.7)); const grow = Math.min(1, (RANGE - r) / 60); put(mesh, i, p.x - (p.cross ? Math.cos(p.yaw) * -p.cross * 1.1 : 0), p.y, p.z + (p.cross ? Math.sin(p.yaw) * -p.cross * 1.1 : 0), Math.max(p.big ? 2.6 : 1, r / (p.big ? 45 : 75)), grow * (p.big || 1)); p.tint.toArray(mesh.geometry.attributes.aTint.array, i * 3); }
+      if (p.cross) _q.setFromEuler(_e.set(0, p.yaw, p.cross, 'YXZ')); else _q.setFromEuler(_e.set(p.lean, 0, p.lean * 0.7)); const grow = Math.min(1, (RANGE - r) / 60); put(mesh, i, p.x - (p.cross ? Math.cos(p.yaw) * -p.cross * 1.1 : 0), p.y, p.z + (p.cross ? Math.sin(p.yaw) * -p.cross * 1.1 : 0), Math.max(p.big ? 1.25 : 1, r / (p.big ? 46 : 60)), grow * (p.big || 1)); p.tint.toArray(mesh.geometry.attributes.aTint.array, i * 3); }
     for (const s of this.signs) { const r = off(s); if (!r) continue; _q.setFromAxisAngle(_s.set(0, 1, 0), s.yaw); const cos = Math.cos(s.yaw), sin = Math.sin(s.yaw);
-      for (const q of s.apart ? [-1, 1] : [0]) if (c < 160) put(this.posts, c++, s.x + cos * s.apart * q - sin * 0.05, s.y, s.z - sin * s.apart * q - cos * 0.05, Math.max(1, r / 110), s.tall);
-      for (const f of s.faces) if (d < 200) { this.faces.setMatrixAt(d, _m.compose(_p.set(s.x, s.y + f.y, s.z), _q, _s.set(f.w, f.h, 1))); this.faces.geometry.attributes.aSheet.array.set(f.disc != null ? this.print.disc(f.disc) : f.bend ? this.print.bend(f.bend) : this.print.board(f.board), d++ * 4); } }
+      for (const q of s.apart ? [-1, 1] : [0]) if (c < 240) put(this.posts, c++, s.x + cos * s.apart * q - sin * 0.05, s.y, s.z - sin * s.apart * q - cos * 0.05, Math.max(1, r / 110), s.tall);
+      for (const f of s.faces) if (d < 260) { this.faces.setMatrixAt(d, _m.compose(_p.set(s.x, s.y + f.y, s.z), _q, _s.set(f.w, f.h, 1))); this.faces.geometry.attributes.aSheet.array.set(f.disc != null ? this.print.disc(f.disc) : f.bend ? this.print.bend(f.bend) : this.print.board(f.board), d++ * 4); } }
     for (const { a: [x, y, z], b: [u, v, w] } of this.nets) { if (e >= 260 || !off({ x, y, z })) continue; const l = Math.hypot(u - x, w - z) || 1; this.mesh.setMatrixAt(e++, _m.set(u - x, 0, -(w - z) / l, x, v - y, 1.7, 0, y - 0.05, w - z, 0, (u - x) / l, z, 0, 0, 0, 1)); }
+    { const to = this.heapData.array, R = (HEAP + MOVED) ** 2, max = to.length / 12; let n = 0; for (const h of this.heaps) if (n < max && h.y + 130 > line && (h.x - eye.x) ** 2 + (h.z - eye.z) ** 2 < R && Math.abs(h.y - eye.y) < HEAP) to.set(h.d, n++ * 12); this.heap.geometry.instanceCount = n; this.heap.visible = n > 0; this.heapData.clearUpdateRanges(); this.heapData.addUpdateRange(0, n * 12); this.heapData.needsUpdate = true; }
     for (const [m, n, extra] of [[this.right, a, 'aTint'], [this.left, b, 'aTint'], [this.posts, c], [this.faces, d, 'aSheet'], [this.mesh, e]]) { m.count = n; m.visible = n > 0; if (!n) continue; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; if (extra) m.geometry.attributes[extra].needsUpdate = true; }
   }
 }

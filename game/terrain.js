@@ -429,7 +429,7 @@ const TERRAIN_FRAG = /* glsl */ `
 #ifndef FAR_TERRAIN
   // --- turf, soil and forest floor, coloured by the aerial photo
   float near = 1.0 - smoothstep(18.0, 75.0, dist), turfH = 0.5, peb = 0.4, worn = dist < 700.0 ? mix(textureGrad(uFbm, vWPos.xz / 105.0, px.xz / 105.0, py.xz / 105.0).b, 0.5, smoothstep(450.0, 700.0, dist)) : 0.5;
-  float groom = smoothstep(0.0, 1.6, texture2D(tGroom, uv).r + (worn - 0.5) * 1.2 + (nB.g - 0.5)), onRun = groom * smoothstep(uSnowLine - 185.0, uSnowLine - 95.0, vWPos.y + (nB.b - 0.5) * 60.0 + (worn - 0.5) * 130.0); // pistes are made, so they reach further down than the snow that lies
+  float rim = texture2D(tGroom, uv).r, rimW = fwidth(rim), groom = smoothstep(-0.25, 0.45, rim + (worn - 0.5) * 0.5), onRun = groom * smoothstep(uSnowLine - 185.0, uSnowLine - 95.0, vWPos.y + (nB.b - 0.5) * 60.0 + (worn - 0.5) * 130.0); // pistes are made, so they reach further down than the snow that lies
   float pix = max(length(px.xz), length(py.xz)), broadLod = max(4.0, log2(max(pix, 0.01)) - 1.0), canopy = smoothstep(0.30, 0.62, cov.r + (worn - 0.5) * 0.55 + (nB.g - 0.5) * 0.25) * step(0.02, cov.r) * (1.0 - 0.8 * smoothstep(0.3, 0.8, cov.g)) * (1.0 - groom); // the mask is 8 m coarse: give the edge of the wood its bays back
   bool hidden = rock >= 0.99 || onRun >= 0.99 || rock <= 0.0 && canopy <= 0.0 && lines.r + lines.g + lines.b < 0.02 && nW.y + (nB.g - 0.5) * 0.12 > 0.73 && vWPos.y > uSnowLine + (nA.g - 0.5) * 520.0 + (nB.b - 0.5) * 150.0 + nW.z * 130.0 + 90.0; // under bare rock or full snow: the most of any view, and none of the turf would show
   Sward S = Sward(alb, 0.0, 0.0, 0.0, 0.0); if (!hidden) S = sward(vWPos.xz, vWPos.y, nW.y, alb, textureLod(tAlbedo, uv, broadLod).rgb, lines.rgb, textureLod(tLines, uv, max(3.6, broadLod)).g, cov, nA, nB, worn, pix);
@@ -546,11 +546,17 @@ const TERRAIN_FRAG = /* glsl */ `
       sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
 #ifndef FAR_TERRAIN
     vec3 comb = vec3(0.0); if (onRun > 0.01) { sg *= 1.0 - 0.8 * onRun; lean *= 1.0 - onRun; sc = mix(sc, 0.56, 0.75 * onRun); if (dist < 1200.0) comb = groomAt(vWPos.xz, dist, pix, worn, nB) * onRun * (1.0 - smoothstep(500.0, 1200.0, dist)); sg += comb.xy; sc += comb.z; }
+    // where the grooming ends: the blade leaves a small step, seen as a line of shade that never gets thinner than a pixel and a half, and beside it the snow lies as it fell, in soft heaps
+    float stepW = max(0.22, rimW * 0.8), step_ = (1.0 - smoothstep(stepW * 0.4, stepW * 1.4, abs(rim + 0.15))) * min(1.0, 0.35 + 0.14 / stepW) * (1.0 - smoothstep(500.0, 1100.0, dist)), loose = smoothstep(-8.0, -2.5, rim) * (1.0 - onRun) * (1.0 - smoothstep(150.0, 500.0, dist));
+    sg *= 1.0 + 1.3 * loose; sc += (sc - 0.5) * 0.9 * loose + 0.06 * loose;
 #endif
     vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x + lean.x, 0.0, sg.y + lean.y));
     // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach
     float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - 0.7 * lmSun);
     col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15), snow);
+#ifndef FAR_TERRAIN
+    col *= mix(vec3(1.0), vec3(0.89, 0.925, 0.96), onRun) * mix(vec3(1.0), vec3(0.58, 0.66, 0.78), step_ * snow); // pressed snow is a shade darker
+#endif
     tN = unit(mix(tN, sN, snow)); tRough = mix(tRough, 0.52, snow); ao = mix(ao, 0.88 + 0.24 * min(sc, 0.5), snow);
   }
   tSnow = snow; tLeaf = 0.0;
