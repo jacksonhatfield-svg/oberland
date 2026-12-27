@@ -11,7 +11,7 @@ const { LineRun } = await import('../game/explore/run.js'), { LINES } = await im
 
 const [server = 'ws://127.0.0.1:8787', room = 'test', count = '6', only = ''] = process.argv.slice(2), STEP = 1 / 120, EVERY = 125, REST = 4; // ms between states; seconds at the bottom before the next run
 const NAMES = ['Anna', 'Beat', 'Corinne', 'Dario', 'Elsa', 'Fritz', 'Greta', 'Hans', 'Ida', 'Jonas', 'Klara', 'Luca', 'Mia', 'Noah', 'Olga'];
-const JACKETS = ['clay', 'ochre', 'pine', 'spruce', 'oat', 'glacier', 'plum', 'snow', 'coal', 'heather', 'ember', 'signal'], TROUSERS = ['tar', 'ink', 'dune', 'slate', 'olive', 'moss', 'stone', 'sand', 'brick', 'night', 'chalk'], HELMETS = ['soot', 'bone', 'mustard', 'coal', 'rust', 'red', 'fjord', 'yellow', 'ice', 'green'];
+const JACKETS = ['ochre', 'spruce', 'glacier', 'snow', 'heather', 'ember', 'signal'], TROUSERS = ['ink', 'slate', 'moss', 'sand', 'brick', 'night', 'chalk'], HELMETS = ['bone', 'coal', 'red', 'yellow', 'ice', 'green'];
 const lines = LINES.filter((l) => !only || only.split(',').includes(l.id)); if (!lines.length) { console.log(`No such line. There are: ${LINES.map((l) => l.id).join(', ')}`); process.exit(1); }
 const V = await valley(decode()), n = Math.max(1, Math.min(15, +count || 6));
 

@@ -141,8 +141,19 @@ export function buildGear() {
     const b = new Builder(); b.loft(7, (v) => { const k = Math.sin(Math.PI * (0.1 + 0.8 * v)) ** 0.35; return { at: [0, -0.3 + v * 0.45, -0.205 - 0.03 * Math.sin(v * Math.PI) + (v - 0.5) * 0.03], r: [0.138 * k, 0.062 * k + 0.012] }; }, INK, 0.72, { axis: 'y', seg: 20, sq: 3.2, tint: (u, v) => (v > 0.76 ? RED : undefined) });
     b.box(0, -0.13, -0.302, 0.18, 0.17, 0.03, SLATE, 0.75, 0.5); for (const x of [0.085, -0.085]) b.box(x, -0.075, -0.292, 0.018, 0.39, 0.016, BLACK, 0.6).box(x, 0.02, -0.304, 0.026, 0.02, 0.012, BONE, 0.4);
     b.tube([0.115, 0.13, -0.2], [0.13, -0.26, -0.23], 0.009, 0.009, STEEL, 1.35); // ice axe down the side
-    b.box(0.112, 0.15, -0.225, 0.012, 0.024, 0.15, STEEL, 1.3); gear.pack = mesh(b); gear.pack.position.set(0, -0.065, 0.042); // low and close, so neck and shoulders are seen above it
+    b.box(0.112, 0.15, -0.225, 0.012, 0.024, 0.15, STEEL, 1.3); gear.pack = mesh(b);
   }
+
+  { // for the bar: a knitted hat, in the rider's own standing frame. It sits on the head as the helmet's shell does, a size smaller
+    const b = new Builder(), TAU = Math.PI * 2, mid = 1.712, front = (t) => Math.abs(Math.atan2(Math.sin(t), Math.cos(t))), mix = (p, q, k) => p + (q - p) * k;
+    const shell = (t, y, off) => { const s = Math.min(1, Math.abs(y - mid) / (y > mid ? 0.146 : 0.2)), r = Math.sqrt(1 - s ** 2.15), c = Math.cos(t), n = Math.sin(t), q = (Math.abs(n / (0.108 + off)) ** 2.25 + Math.abs(c / ((c > 0 ? 0.122 : 0.12) + off)) ** 2.25) ** (-1 / 2.25); return [n * q * r, y, 0.008 + c * q * r]; };
+    const hem = (t) => { const a = front(t); return mix(mix(1.746, 1.708, step(0.5, 1.5, a)), 1.682, step(1.6, 3, a)); };
+    const rib = (t, d) => d * Math.abs(Math.cos(t * 26)) ** 0.7, CUFF = [[0.004, -0.003], [0.001, 0.003], [0.008, 0.011], [0.024, 0.0125], [0.04, 0.011], [0.047, -0.001]]; // height above the hem, distance from the shell
+    b.grid(208, 14, (u, v) => { const t = u * TAU, y = hem(t) + 0.036, k = Math.max(0, Math.cos(v * Math.PI / 2)) ** 0.55, w = shell(t, y, 0.003 + rib(t, 0.004) * (1 - v)); return [w[0] * k, y + (1.874 - y) * Math.sin(v * Math.PI / 2), 0.008 + (w[2] - 0.008) * k - 0.012 * v * v]; }, BONE, 0.95, { tint: (u, v) => (v > 0.27 && v < 0.35 || v > 0.42 && v < 0.5 ? RED : undefined) });
+    b.grid(208, CUFF.length - 1, (u, v) => { const t = u * TAU, [h, off] = CUFF[Math.round(v * (CUFF.length - 1))]; return shell(t, hem(t) + h, off + (off > 0 ? rib(t, 0.004) : 0)); }, BONE, 0.95);
+    b.grid(26, 14, (u, v) => { const a = u * TAU, e = v * Math.PI, r = 0.03 * (1 + 0.1 * Math.sin(a * 7 + v * 19) + 0.08 * Math.sin(a * 12 - v * 31)); return [Math.sin(e) * Math.cos(a) * r, 1.888 + Math.cos(e) * r, -0.004 + Math.sin(e) * Math.sin(a) * r]; }, RED, 0.95); gear.hat = mesh(b);
+  }
+
 
   { // pogo: origin at the pegs, everything that slides is a separate mesh
     const g = (gear.pogo = new THREE.Group()), body = new Builder(), rod = new Builder(), coil = new Builder();

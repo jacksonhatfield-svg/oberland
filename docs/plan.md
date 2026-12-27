@@ -24,7 +24,7 @@ One three-minute descent made extraordinary, as the opening of the game: from th
 - Terrain worth riding, and light that changes with the drama
 - Real pistes, wide and groomed, with markers and joined to the real chairlifts; the Mürren side first
 - Wingsuit: better arms, and backflips
-- Rider: a better face, hoodies, baggy pants and beanies
+- Rider: a better face. The hoodies, baggy trousers and beanies built for this did not look better than the first rider and are gone again: he is back in his jacket, trousers and helmet, with a head of his own under it
 - Supersonic on 7, ski shop on 8
 - Only where the run lands: a flat road, a stream in its bed below Staubbach, and a bridge where they cross
 
@@ -76,13 +76,13 @@ For whoever merges next, places where other branches are likely to meet it:
 - `game/main.js`: the code that stands the rider on the snow (`drawRider`) moved to `game/stand.js`, which other riders use too. Change it there.
 - `game/net/wire.js`: a new sport, pose or gear name goes at the end of its list there, or friends are seen without it. A new field goes behind the last byte, where a game that does not know it yet leaves it unread. Raise `VERSION` when a field changes meaning.
 - `game/village/wardrobe.js`: new pieces of clothing need nothing more. A whole new kind (a new entry in `PARTS`) shifts the order in which outfits are sent, so raise `VERSION` for that as well.
-- `game/character.js`: `twin()` makes the other riders from the same model. Each has a triangle list of its own, because `dress.js` rewrites it to draw only what is worn. After changing the model or its materials, run `together.cjs`.
+- `game/character.js`: `twin()` makes the other riders from the same model. Each has the picture its clothes are dyed in, and a range of triangles of its own for helmet on or off. After changing the model or its materials, run `together.cjs`.
 - `game/run.js`: whatever moves the clock or the snow line by itself asks `together.shares` first, and leaves both alone while it is true.
 - `game/ui/screens.js`: the title and pause posts have a new arm, Ride together.
 
 Joined with the run on the branch `w4-together`, 26 December 2026:
 
-- A friend is seen in the new hoodies, baggy trousers and beanies, in the new wingsuit, and folded the right way in its flips and rolls. A state grew from 61 to 64 bytes for that; `VERSION` stays 1, since either game reads the other's.
+- A friend is seen in the new wingsuit, and folded the right way in its flips and rolls. A state grew from 61 to 64 bytes for that; `VERSION` stays 1, since either game reads the other's.
 - The room server needs no new deployment: it passes on up to 160 bytes unread.
 - In a room the run keeps the room's hour, weather and snow line. Joining in the middle of it gives them back. A room begun during the run gets the snow line the player had set, and the hour they see.
 
