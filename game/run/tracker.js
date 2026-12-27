@@ -47,6 +47,8 @@ export class Tracker {
   ahead(p) { const a = (this._ahead ||= { name: '', left: 0, part: 0 }); if (!this.flown) { a.name = 'Edge'; a.left = Math.max(0, LIP - this.s); a.part = this.s / LIP; } else { a.name = 'Meadow'; a.left = Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z); a.part = 1 - Math.min(1, a.left / Math.hypot(LAND.x - RIM.x, LAND.z - RIM.z)); } return a; }
   /** Too low to glide as far as the meadow: only S helps. */
   low(p) { const d = Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z); return p.mode === 'fly' && p.flyTime > 6 && d > 250 && p.pos.y - LAND.y < 0.2 * d; }
+  /** Above the target with height still to lose. */
+  over(p) { return Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z) < 75 && p.pos.y - LAND.y > 38; }
   /** Time for the canopy: from the fall on. */
   pull(p) { return this.on && this.flown && p.mode === 'fly' && !(p.stun > 0) && p.pos.z < PULL && p.pos.y < 1300; }
   /** A place on the piste to make for: ahead of the nearest one, not far, and downhill from here, so that it can be reached without climbing. It stays put until it has been passed or has become a bad one. Nothing where there is no such place. */

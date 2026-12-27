@@ -15,7 +15,7 @@ const STILL = 2.2, NAME = 'Bietenhorn', LINE = 'Follow the blue lines 3.2 km to 
 
 export class Run {
   constructor(game, { scene, world, fx, data }) {
-    this.game = game; this.world = world; this.light = null; this.snow = null; this.starting = false; this.left = 9; this.low = this.high = this.hush = this.wide = this.hold = 0; this.wake = false;
+    this.game = game; this.world = world; this.light = null; this.snow = null; this.starting = false; this.left = 9; this.low = this.high = this.down = this.hush = this.wide = this.hold = 0; this.wake = false;
     this.fresh = !game.scripted && load('hour') == null && !new URLSearchParams(location.search).has('t'); // a first visit: the title shows the evening, and riding begins at noon
     this.track = new Tracker((what, more) => this._say(what, more)); this.marks = new Marks(scene, world.terrain, fx);
     const on = (type, fn) => game.events.on(type, fn);
@@ -29,7 +29,8 @@ export class Run {
   get prompt() {
     const { track: t } = this, { player: p } = this.game; if (!t.on || (p.stun > 0 && !t.fell)) return null;
     if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Put me back on the piste' });
-    if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' }); if (t.flown && p.mode === 'chute' && this.world.agl > 12) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
+    if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' }); if (t.flown && p.mode === 'chute' && this.world.agl > 12 && !t.over(p)) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
+    if (t.flown && p.mode === 'chute' && t.over(p)) return (this._over ||= { key: 'A', key2: 'D', text: 'Circle down', note: 'onto the target below you' });
     if (t.flown && p.mode === 'fly' && t.low(p)) return (this._lift ||= { key: 'S', text: 'Lift', note: 'to reach the meadow' });
     if (t.flown && p.mode !== 'chute' && (this.turn || !(this.game.hud.hud.keysT > 0))) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } }); // the keys may be read first
     return null;
@@ -45,7 +46,7 @@ export class Run {
   _spawned() {
     const { game, track } = this, p = game.player; if (this.moving) return; this.hold = 0; const here = this.starting || (track.on || this.done) && Math.hypot(p.pos.x - START.x, p.pos.z - START.z) < 2; this.starting = false; track.stop('left'); this.done = false;
     if (!here) { this._ground(null); if (this.shared) { /* the room has its own time */ } else if (this.wake) game.setHour(DAY.from); else if (this.fresh && game.state !== 'loading') game.setHour(DAY.play); else return; this.wake = this.fresh = false; return; }
-    if (!this.shared) { this._ground(SNOW); this._sun(); } this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.world.flow.value = 0; this.had = this.world.flow.total; track.start(p); this.hold = STILL; game.chase.pitch = 0.62; game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
+    if (!this.shared) { this._ground(SNOW); this._sun(); } this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.down = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.world.flow.value = 0; this.had = this.world.flow.total; track.start(p); this.hold = STILL; game.chase.pitch = 0.62; game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
   }
   _sun() { const { sky } = this.game; if (this.light && sky.grey < 0.02) sky.recall(this.light); else this.game.setHour(HOUR); }
   /** The snow lies lower for the run. What the player has set comes back with the next start somewhere else, never while they look. */
@@ -81,10 +82,10 @@ export class Run {
   /** A little on top of the chase camera: further back at the start, lower through the gun barrel, wide and tipped over the edge as the wall falls away. */
   camera(dt, view, cam) {
     const t = this.track, { game } = this, much = still?.matches ? 0 : clamp(game.settings.get('shake') / 100, 0.4, 1); if (game.scripted && !t.on) return;
-    if (!(this.hold > 0)) this.wide = Math.max(0, this.wide - dt / 2.6); const notch = t.on && !t.flown ? smoothstep(t.s, 940, 1020) * (1 - smoothstep(t.s, 1340, 1420)) : 0, out = t.on && this.left < 4 ? smoothstep(this.left, 0, 0.7) * (1 - smoothstep(this.left, 1.6, 4)) : 0; this.low += (notch - this.low) * ease(3, dt); this.high += (out - this.high) * ease(5, dt);
-    const w = this.wide * this.wide * (3 - 2 * this.wide); if (much === 0 || w + this.low + this.high < 0.004) return; const T = this.world.terrain, pos = cam.position;
+    if (!(this.hold > 0)) this.wide = Math.max(0, this.wide - dt / 2.6); const notch = t.on && !t.flown ? smoothstep(t.s, 940, 1020) * (1 - smoothstep(t.s, 1340, 1420)) : 0, out = t.on && this.left < 4 ? smoothstep(this.left, 0, 0.7) * (1 - smoothstep(this.left, 1.6, 4)) : 0; this.low += (notch - this.low) * ease(3, dt); this.high += (out - this.high) * ease(5, dt); const { player: p } = game, down = t.flown && p.mode === 'chute' ? smoothstep(this.world.agl, 14, 50) * (1 - smoothstep(Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z), 130, 330)) : 0; this.down += (down - this.down) * ease(1.6, dt);
+    const w = this.wide * this.wide * (3 - 2 * this.wide); if (much === 0 || w + this.low + this.high + this.down < 0.004) return; const T = this.world.terrain, pos = cam.position;
     if (w > 0.002) { _d.subVectors(pos, view.pos).setY(0).normalize(); pos.addScaledVector(_d, 7 * w * much); pos.y += 2.2 * w * much; } pos.y -= 0.4 * this.low * much;
-    pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6 + 2.4 * w * much); cam.rotateX(-0.2 * this.high * much); cam.fov += (10 * this.high - 4 * this.low) * much; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6 + 2.4 * w * much); cam.rotateX((-0.2 * this.high - 0.36 * this.down) * much); /* over the meadow it looks down to the target */ cam.fov += (10 * this.high - 4 * this.low) * much; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   /** What the clock on the wall should say next, when it runs by itself. In the evening it waits, and the next start somewhere is in the morning. */
   tick(h) { const next = h + 1 / 60; if (h <= DAY.to && next > DAY.to) { this.wake = true; return h; } return next > 22 ? 5 : next; }
