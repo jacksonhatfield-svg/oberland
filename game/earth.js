@@ -44,15 +44,15 @@ function design(s, step, ground) {
 
 /** Sums for one patch of ground on a grid of its own: weights, heights, how firmly each cell is held, and the furthest a shape may cut or fill there. */
 class Patch {
-  constructor(cell, n, x0, z0, x1, z1, limits) {
+  constructor(cell, n, x0, z0, x1, z1, limits, pool) {
     this.cell = cell; this.i0 = clamp(Math.floor(x0 / cell), 0, n - 2); this.j0 = clamp(Math.floor(z0 / cell), 0, n - 2); this.w = clamp(Math.ceil(x1 / cell), this.i0 + 2, n) - this.i0; this.h = clamp(Math.ceil(z1 / cell), this.j0 + 2, n) - this.j0;
-    const m = this.w * this.h; this.sum = new Float32Array(m); this.top = new Float32Array(m); this.hold = new Float32Array(m); this.limits = limits; this.cut = limits ? null : new Float32Array(m); this.fill = limits ? null : new Float32Array(m); // one pair for all, or summed like the heights
+    const m = this.w * this.h; this.pool = pool.find((q) => q[0].length >= m) || [0, 1, 2].map(() => new Float32Array(m)); [this.sum, this.top, this.hold] = this.pool; this.limits = limits; this.cut = limits ? null : new Float32Array(m); this.fill = limits ? null : new Float32Array(m); // one pair for all, or summed like the heights
     this.tw = (this.w >> 4) + 1; this.busy = new Uint8Array(this.tw * ((this.h >> 4) + 1)); // squares of 16 x 16 cells that anything touches
   }
   /** `kept`: what stays, on the 4 m grid. `open` and `groom` are only for grids of that size. */
   lay(d, kept, open, groom) {
     const { cell, i0, j0, w, h, sum, top, hold, cut, fill, busy, tw } = this, { s } = d, coarse = cell > 2, soft = coarse ? 1 / 180 : 1 / 16, maxCut = s.cut ?? 3, maxFill = s.fill ?? 3, near = d.gap / 2;
-    const M = kept?.length ? Math.sqrt(kept.length) : 0, edge = groom?.edge, side = groom?.side, run = groom?.run, c = open ? s.clear ?? 2 : false, tell = open ? OUT : 0;
+    const M = kept?.length ? Math.sqrt(kept.length) : 0, edge = groom?.edge, side = groom?.side, run = groom?.run, c = open ? s.clear ?? 2 : false, tell = open ? OUT : 0, far = open ? OUT + (c || 0) : -Infinity, deep = edge && s.run === RACE ? new Float32Array(sum.length) : null; // the run is groomed as one piece, over any piste it shares its snow with
     for (let k = 0; k < d.n; k++) {
       const half = d.half[k], left = 1 / Math.max(cell, d.left[k]), right = 1 / Math.max(cell, d.right[k]), R = half + Math.max(Math.max(d.left[k], d.right[k]) + cell * 1.6, tell), X = d.x[k], Z = d.z[k], tx = d.tx[k], tz = d.tz[k], g = d.fall[k], q0 = d.tilt[k], y = d.mid[k] - BASE, R2 = R * R, all = s.ends ? 0.15 + 0.85 * ease(Math.min(k, d.n - 1 - k) * d.gap / s.ends) : 1;
       const ja = Math.max(0, Math.ceil((Z - R) / cell - 0.5) - j0), jb = Math.min(h - 1, Math.floor((Z + R) / cell - 0.5) - j0);
@@ -60,15 +60,17 @@ class Patch {
         const dz = (j + j0 + 0.5) * cell - Z, r = Math.sqrt(R2 - dz * dz) || 0, ia = Math.max(0, Math.ceil((X - r) / cell - 0.5) - i0), ib = Math.min(w - 1, Math.floor((X + r) / cell - 0.5) - i0); if (ib < ia) continue;
         const row = (j >> 4) * tw; for (let i = ia >> 4; i <= ib >> 4; i++) busy[row + i] = 1;
         for (let i = ia, o = j * w + ia, dx = (ia + i0 + 0.5) * cell - X, G = (j + j0) * M + ia + i0; i <= ib; i++, o++, G++, dx += cell) {
-          const u = dx * tx + dz * tz, v = dz * tx - dx * tz, a = u > near ? u - near : u < -near ? -u - near : 0; let q = 1 / (1 + (u * u + v * v) * soft); q *= q; q *= q; sum[o] += q; top[o] += q * (y + g * u + q0 * v); if (cut) { cut[o] += q * maxCut; fill[o] += q * maxFill; }
+          const v = dz * tx - dx * tz; const u = dx * tx + dz * tz, a = u > near ? u - near : u < -near ? -u - near : 0; let q = 1 / (1 + (u * u + v * v) * soft); q *= q; q *= q; sum[o] += q; top[o] += q * (y + g * u + q0 * v); if (cut) { cut[o] += q * maxCut; fill[o] += q * maxFill; }
           const e = half - (a ? Math.sqrt(v * v + a * a) : v < 0 ? -v : v); let m = 1; if (e < 0) { m = 1 + e * (v < 0 ? left : right); m = m > 0 ? m * m * (3 - 2 * m) : 0; } m *= all;
           if (m > 0 && kept) m *= 1 - (coarse ? kept[G] : between(kept, M, (i + i0 + 0.5) * cell, (j + j0 + 0.5) * cell)); if (m > hold[o]) hold[o] = m;
-          if (c !== false && e + c + OUT > open[G]) open[G] = e + c + OUT;
-          if (edge) { const at = (kept && e > 0 ? Math.min(e, 7 - 14 * kept[G]) : e) + OUT; if (at > edge[G]) { edge[G] = at; side[G] = v; run[G] = s.run + 1; } } // it also ends short of what stands there
+          if (e <= -far) continue; if (c !== false && e + c + OUT > open[G]) open[G] = e + c + OUT;
+          if (edge) { const at = (kept && e > 0 ? Math.min(e, 7 - 14 * kept[G]) : e) + OUT; if (deep && e > deep[o]) { deep[o] = e; side[G] = v; run[G] = s.run + 1; if (at > edge[G]) edge[G] = at; } else if (at > edge[G]) { edge[G] = at; if (!deep) { side[G] = v; run[G] = s.run + 1; } } } // it also ends short of what stands there
         }
       }
     }
   }
+  /** Hand the sheets back clean: a new one each time would keep the memory manager busy for longer than the work itself. */
+  free(pool) { const { w, h, tw, busy } = this; for (let bj = 0; bj < (h >> 4) + 1; bj++) for (let bi = 0; bi < tw; bi++) if (busy[bj * tw + bi]) for (let j = bj << 4; j < Math.min(h, (bj << 4) + 16); j++) for (const f of this.pool) f.fill(0, j * w + (bi << 4), j * w + Math.min(w, (bi << 4) + 16)); if (!pool.includes(this.pool)) pool.push(this.pool); }
   /** Bring the ground to what the sums say. */
   settle(H, n, cell) {
     const { w, h, sum, top, hold, cut, fill, i0, j0, limits } = this, k = this.cell / cell;
@@ -76,13 +78,15 @@ class Patch {
     for (let bj = 0; bj < (h >> 4) + 1; bj++) for (let bi = 0; bi < this.tw; bi++) {
       if (!this.busy[bj * this.tw + bi]) continue;
       if (k === 1) { for (let j = bj << 4; j < Math.min(h, (bj << 4) + 16); j++) for (let i = bi << 4, o = j * w + i; i < Math.min(w, (bi << 4) + 16); i++, o++) if (hold[o] > 0) { const c = (j + j0) * n + i + i0; H[c] += hold[o] * clamp(top[o] - H[c], cut ? -cut[o] : -limits[0], cut ? fill[o] : limits[1]); } continue; }
-      // from the coarse grid to the fine one; a square reaches half a cell into the next, so each fine cell is taken by the square its own coarse cell lies in
-      for (let r = (bj << 4) * k; r < Math.min(h, (bj << 4) + 16) * k; r++) { const v = (r + 0.5) / k - 0.5, j = clamp(Math.floor(v), 0, h - 2), b = clamp(v - j, 0, 1);
-        for (let c = (bi << 4) * k; c < Math.min(w, (bi << 4) + 16) * k; c++) {
-          const u = (c + 0.5) / k - 0.5, i = clamp(Math.floor(u), 0, w - 2), a = clamp(u - i, 0, 1), o = j * w + i, A = (1 - a) * (1 - b), B = a * (1 - b), C = (1 - a) * b, D = a * b, m = hold[o] * A + hold[o + 1] * B + hold[o + w] * C + hold[o + w + 1] * D; if (m <= 0) continue;
-          const p0 = sum[o] ? A : 0, p1 = sum[o + 1] ? B : 0, p2 = sum[o + w] ? C : 0, p3 = sum[o + w + 1] ? D : 0, S = 1 / (p0 + p1 + p2 + p3), mix = (f) => (f[o] * p0 + f[o + 1] * p1 + f[o + w] * p2 + f[o + w + 1] * p3) * S;
-          const q = (r + j0 * k) * n + c + i0 * k; H[q] += m * clamp(mix(top) - H[q], cut ? -mix(cut) : -limits[0], cut ? mix(fill) : limits[1]);
-        }
+      // from the coarse grid to the fine one: between four coarse cells lie k x k fine ones, and most of a square is out of reach of any strip
+      for (let j = bj << 4; j < Math.min(h - 1, (bj << 4) + 16); j++) for (let i = bi << 4, o = j * w + i; i < Math.min(w - 1, (bi << 4) + 16); i++, o++) {
+        const h0 = hold[o], h1 = hold[o + 1], h2 = hold[o + w], h3 = hold[o + w + 1]; if (!(h0 + h1 + h2 + h3)) continue;
+        const s0 = sum[o] ? 1 : 0, s1 = sum[o + 1] ? 1 : 0, s2 = sum[o + w] ? 1 : 0, s3 = sum[o + w + 1] ? 1 : 0, t0 = top[o], t1 = top[o + 1], t2 = top[o + w], t3 = top[o + w + 1];
+        for (let r = 0; r < k; r++) { const b = (r + 0.5) / k; for (let c = 0; c < k; c++) {
+          const a = (c + 0.5) / k, A = (1 - a) * (1 - b), B = a * (1 - b), C = (1 - a) * b, D = a * b, m = h0 * A + h1 * B + h2 * C + h3 * D; if (m <= 0) continue;
+          const p0 = s0 * A, p1 = s1 * B, p2 = s2 * C, p3 = s3 * D, S = 1 / (p0 + p1 + p2 + p3), q = ((j + j0 + 0.5) * k + r) * n + (i + i0 + 0.5) * k + c, y = (t0 * p0 + t1 * p1 + t2 * p2 + t3 * p3) * S - H[q];
+          H[q] += m * (cut ? clamp(y, -(cut[o] * p0 + cut[o + 1] * p1 + cut[o + w] * p2 + cut[o + w + 1] * p3) * S, (fill[o] * p0 + fill[o + 1] * p1 + fill[o + w] * p2 + fill[o + w + 1] * p3) * S) : clamp(y, -limits[0], limits[1]));
+        } }
       }
     }
   }
@@ -109,7 +113,8 @@ class Standing {
       const [x, z, c, s, w, d, wet] = b, R = Math.hypot(w, d) + KEEP + EASE; let near = false; for (let j = Math.max(0, (z - R) / 64 | 0); j <= Math.min(127, (z + R) / 64 | 0); j++) for (let i = Math.max(0, (x - R) / 64 | 0); i <= Math.min(127, (x + R) / 64 | 0); i++) if (touched[j * 128 + i]) near = true;
       if (!near) { this.things[left++] = b; continue; }
       for (let j = Math.max(0, Math.ceil((z - R) / cell - 0.5)); j <= Math.min(m - 1, (z + R) / cell - 0.5); j++) for (let i = Math.max(0, Math.ceil((x - R) / cell - 0.5)); i <= Math.min(m - 1, (x + R) / cell - 0.5); i++) {
-        const dx = (i + 0.5) * cell - x, dz = (j + 0.5) * cell - z, a = Math.max(0, Math.abs(dx * c + dz * s) - w), e = Math.max(0, Math.abs(dz * c - dx * s) - d), v = 1 - ease((Math.sqrt(a * a + e * e) - KEEP) / EASE), o = j * m + i; if (v > all[o]) all[o] = v; if (!wet && v > built[o]) built[o] = v; }
+        const o = j * m + i; if (built[o] === 1 || wet && all[o] === 1) continue; // rails are many boxes, one over the next
+        const dx = (i + 0.5) * cell - x, dz = (j + 0.5) * cell - z, a = Math.max(0, Math.abs(dx * c + dz * s) - w), e = Math.max(0, Math.abs(dz * c - dx * s) - d), q = a * a + e * e; if (q >= (KEEP + EASE) * (KEEP + EASE)) continue; const v = q <= KEEP * KEEP ? 1 : 1 - ease((Math.sqrt(q) - KEEP) / EASE); if (v > all[o]) all[o] = v; if (!wet && v > built[o]) built[o] = v; }
     }
     this.things.length = left; touched.fill(0);
   }
@@ -130,7 +135,7 @@ const FORMS = {
 /** Shape data.heights once, in pieces: it stops now and then, so that the loading screen can keep moving. Leaves data.earth behind: `cleared(x, z)` where trees make way, `fell(trees)` to take them out, `groom` for the pistes and `ms`, the time it took. */
 function* shaping(data, layers) {
   let t0 = performance.now(), ms = 0; const rest = () => { ms += performance.now() - t0; }, { n, cell, size } = data.meta, H = data.heights, ground = sampler(H, n, cell), m = n >> 1, big = cell * 2;
-  let kept = null;
+  let kept = null; const pool = [];
   const open = new Float32Array(m * m), groom = { n: m, cell: big, edge: new Float32Array(m * m), side: new Float32Array(m * m), run: new Uint8Array(m * m), out: OUT }; // `open`: metres inside the ground that is cleared of trees, plus OUT; `edge` the same for the nearest piste
   const clear = (x, z, r, test) => { for (let j = Math.max(0, Math.ceil((z - r) / big - 0.5)); j <= Math.min(m - 1, (z + r) / big - 0.5); j++) for (let i = Math.max(0, Math.ceil((x - r) / big - 0.5)); i <= Math.min(m - 1, (x + r) / big - 0.5); i++) { const e = test((i + 0.5) * big - x, (j + 0.5) * big - z) + OUT, o = j * m + i; if (e > open[o]) open[o] = e; } };
   const rows = []; // trees to be set along a line, once those in the way are gone
@@ -146,7 +151,7 @@ function* shaping(data, layers) {
     for (const set of new Set(strips.map((d) => d.s.set || 0))) for (const thin of [false, true]) {
       const some = strips.filter((d) => d.thin === thin && (d.s.set || 0) === set); if (!some.length) continue; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       for (const d of some) for (let k = 0; k < d.n; k++) { const r = d.half[k] + d.reach; x0 = Math.min(x0, d.x[k] - r); z0 = Math.min(z0, d.z[k] - r); x1 = Math.max(x1, d.x[k] + r); z1 = Math.max(z1, d.z[k] + r); }
-      const own = (d) => [d.s.cut ?? 3, d.s.fill ?? 3], first = own(some[0]), patch = new Patch(thin ? cell : big, thin ? n : m, x0, z0, x1, z1, some.every((d) => own(d).join() === first.join()) && first); for (const d of some) patch.lay(d, guard(d.s), thin ? null : open, !thin && d.s.run != null ? groom : null); rest(); yield; t0 = performance.now(); patch.settle(H, n, cell);
+      const own = (d) => [d.s.cut ?? 3, d.s.fill ?? 3], first = own(some[0]), patch = new Patch(thin ? cell : big, thin ? n : m, x0, z0, x1, z1, some.every((d) => own(d).join() === first.join()) && first, pool); for (const d of some) patch.lay(d, guard(d.s), thin ? null : open, !thin && d.s.run != null ? groom : null); rest(); yield; t0 = performance.now(); patch.settle(H, n, cell); patch.free(pool);
       if (thin) for (const d of some) { const c = d.s.clear ?? 2; if (c !== false) for (let k = 0; k < d.n; k++) clear(d.x[k], d.z[k], d.half[k] + c + OUT, (dx, dz) => d.half[k] + c - Math.sqrt(dx * dx + dz * dz)); }
     }
     for (const d of strips) if (d.s.run === RACE) groom.race = dye(d);
@@ -159,9 +164,11 @@ function* shaping(data, layers) {
     const on = new Uint8Array(w * h); for (let k = 0; k < x.length; k++) { const r = half[k] + reach, a = Math.max(0, ((x[k] - r) / cell | 0) - i0), b = Math.min(w, ((x[k] + r) / cell | 0) - i0); for (let j = Math.max(0, ((z[k] - r) / cell | 0) - j0); j < Math.min(h, ((z[k] + r) / cell | 0) - j0); j++) on.fill(1, j * w + a, j * w + b); } return { most: s.slump, i0, j0, w, h, was, on }; }
   /** Banks that came out too steep slide down: two neighbours may have moved apart by `most` metres and as much again as they already were. */
   function slump({ most, i0, j0, w, h, was, on }) {
-    let todo = []; const seen = new Uint8Array(w * h), too = (a, b) => { const ga = (j0 + (a / w | 0)) * n + i0 + a % w, gb = (j0 + (b / w | 0)) * n + i0 + b % w, e = H[ga] - was[a] - H[gb] + was[b], over = Math.abs(e) - Math.abs(was[a] - was[b]) - most; if (over <= 0) return false; const by = Math.sign(e) * over * 0.55; H[ga] -= by; H[gb] += by; return true; };
-    for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) if (on[o]) { const e = H[(j + j0) * n + i + i0] - was[o]; if (e > 0.8 || e < -0.8) { if (i < w - 1 && Math.abs(e - H[(j + j0) * n + i + i0 + 1] + was[o + 1]) > most || j < h - 1 && Math.abs(e - H[(j + j0 + 1) * n + i + i0] + was[o + w]) > most) todo.push(o); } }
-    for (let pass = 0; pass < 160 && todo.length; pass++) { const next = []; seen.fill(0); for (const o of todo) { const i = o % w, j = o / w | 0; if (i < 1 || j < 1 || i > w - 2 || j > h - 2) continue; let moved = false; for (const q of [o + 1, o + w, o - 1, o - w]) if (too(o, q)) { moved = true; if (!seen[q]) { seen[q] = 1; next.push(q); } } if (moved && !seen[o]) { seen[o] = 1; next.push(o); } } todo = next; }
+    const by = new Float32Array(w * h), moved = new Uint8Array(w * h), seen = new Uint8Array(w * h); let todo = []; for (let j = 0, o = 0; j < h; j++) for (let i = 0, g = (j + j0) * n + i0; i < w; i++, o++, g++) by[o] = H[g] - was[o]; // how far each place has moved
+    const steep = (a, b) => { const e = by[a] - by[b]; return e > most || e < -most; }, too = (a, b) => { const e = by[a] - by[b], d = was[a] - was[b], over = (e < 0 ? -e : e) - (d < 0 ? -d : d) - most; if (over <= 0) return false; const s = (e < 0 ? -0.55 : 0.55) * over; by[a] -= s; by[b] += s; moved[a] = moved[b] = 1; return true; };
+    for (let j = 1, o = w; j < h - 1; j++) for (let i = 0; i < w; i++, o++) if (on[o] && i && i < w - 1 && (by[o] > 0.8 || by[o] < -0.8) && (steep(o, o + 1) || steep(o, o + w))) todo.push(o);
+    for (let pass = 1; pass <= 160 && todo.length; pass++) { const next = []; for (const o of todo) { const i = o % w; if (i < 1 || i > w - 2 || o < w || o >= w * (h - 1)) continue; let any = false; for (let k = 0; k < 4; k++) { const q = k === 0 ? o + 1 : k === 1 ? o + w : k === 2 ? o - 1 : o - w; if (too(o, q)) { any = true; if (seen[q] !== pass) { seen[q] = pass; next.push(q); } } } if (any && seen[o] !== pass) { seen[o] = pass; next.push(o); } } todo = next; }
+    for (let o = 0; o < moved.length; o++) if (moved[o]) H[(j0 + (o / w | 0)) * n + i0 + o % w] = was[o] + by[o];
   }
   /** Metres inside the edge of the run, down to -OUT, in a box of its own on the 4 m grid. */
   function dye(d) {

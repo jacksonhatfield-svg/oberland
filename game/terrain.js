@@ -14,6 +14,7 @@ const LOD_ERROR = 1 / 620; // height error a coarser LOD may have, per metre of 
 const FAR_CHUNK = 1024, FAR_CELLS = [32, 16, 8], FAR_DIST = [4200, 9000], FAR_RES = 2048;
 /** Solid things are drawn roughly front to back, so that ground behind a house or a tree is never shaded. */
 export const ORDER = { houses: -9, trees: -8, ground: -7, farTrees: -5 };
+const SEAM = 3.2; // metres, see _groomTexture and groomAt
 const STRIPS = 8; // a light bake can be spread over this many frames
 const _foot = new Float32Array(6);
 const QUAD_VERT = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -168,10 +169,10 @@ export class Terrain {
     for (let pass = 0; pass < 10; pass++) { // the line is made of short pieces: evened out, or the ridges would show each joint
       for (let k = 0; k < inner.length; k++) { const i = inner[k], j = joined[k]; let s = was[i] * 2, c = 2; if (j & 1) { s += was[i + 1] + was[i - 1]; c += 2; } if (j & 2) { s += was[i + n] + was[i - n]; c += 2; } if (j & 4) { s += was[i + n + 1] + was[i - n - 1]; c += 2; } if (j & 8) { s += was[i + n - 1] + was[i - n + 1]; c += 2; } next[k] = s / c; } swap(was);
     }
-    // where two runs meet the ridges would cross, so they thin out before that: past 2 m in from the edge, what is stored is how clear the snow is of such a seam
+    // where two runs meet the ridges would cross, so they thin out before that: past SEAM metres in from the edge, what is stored is how clear the snow is of such a seam. SEAM is more than the ragged edge can eat away, or the ground shows through it
     const around = [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1]; for (const i of inner) if (around.some((o) => edge[i + o] > 0 && (run[i + o] !== run[i] || Math.abs(was[i + o] - was[i]) > 6))) clear[i] = 0;
     for (let pass = 0; pass < 2; pass++) { for (let k = 0; k < inner.length; k++) { const i = inner[k]; let v = clear[i]; for (const o of around) if (edge[i + o] > 0) v = Math.min(v, clear[i + o] + 0.5); next[k] = v; } swap(clear); }
-    for (const i of on) { d[i * 4] = to(Math.min(edge[i] - out, 2 + 3 * clear[i])); d[i * 4 + 1] = to(was[i]); }
+    for (const i of on) { d[i * 4] = to(Math.min(edge[i] - out, SEAM + 3 * clear[i])); d[i * 4 + 1] = to(was[i]); }
     this.groomMs = performance.now() - t0;
     const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
@@ -387,15 +388,16 @@ ${MEADOW_GLSL}
     vec2 aa = textureLod(tLines, a, 0.0).rb, ba = textureLod(tLines, vec2(b.x, a.y), 0.0).rb, ab = textureLod(tLines, vec2(a.x, b.y), 0.0).rb, bb = textureLod(tLines, b, 0.0).rb, m = mix(mix(aa, ba, g1.x), mix(ab, bb, g1.x), g1.y);
     return vec4(m.x, vec2(mix(ba.x - aa.x, bb.x - ab.x, g1.y), mix(ab.x - aa.x, bb.x - ba.x, g1.x)) * 0.35, m.y);
   }
-  /** What the groomer leaves on a piste, as a slope per metre in xz and a change of brightness in z: the comb's ridges along the run, a seam between one pass and the next, and the snow pushed out at the edge. */
-  vec3 groomAt(vec2 w, float dist, float pix, float worn, vec4 nB){
-    vec2 t = w / 4.0 - 0.5; ivec2 i = ivec2(floor(t)); vec2 f = fract(t); // read by hand: the card blends in steps of 1.6 cm, which shows in ridges this fine
+  /** What the groomer leaves on a piste, as a slope per metre in xz and a change of brightness in z: the comb's fine grooves along the run, lost with distance in soft streaks, a low seam between one pass and the next, and the snow pushed out at the edge. */
+  vec3 groomAt(vec2 w, float dist, vec2 dx, vec2 dy, float worn, vec4 nB){
+    vec2 t = w / 4.0 - 0.5; ivec2 i = ivec2(floor(t)); vec2 f = fract(t); // read by hand: the card blends in steps of 1.6 cm, which shows in grooves this fine
     vec2 a = texelFetch(tGroom, i, 0).rg, b = texelFetch(tGroom, i + ivec2(1, 0), 0).rg, c = texelFetch(tGroom, i + ivec2(0, 1), 0).rg, d = texelFetch(tGroom, i + ivec2(1, 1), 0).rg, m = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
     vec4 g = vec4(mix(b - a, d - c, f.y), mix(c - a, d - b, f.x)) / 4.0; vec2 out_ = g.xz, over = g.yw; float len = length(over), one = smoothstep(0.45, 0.8, len) * smoothstep(1.5, 1.2, max(max(length(b - a), length(d - c)), max(length(c - a), length(d - b))) / 4.0); // where two runs meet the ridges break off
-    over /= max(len, 0.01); float in_ = smoothstep(2.0, 3.6, m.x), s = m.y + (nB.r - 0.5) * 0.4, comb = s / 0.13, pass = s / 5.4, q = (fract(pass) - 0.5) * 5.4;
-    float keen = (1.0 - smoothstep(0.20, 0.75, pix / 0.13)), ridge = cos(comb * 6.2832) * 0.70 * keen * smoothstep(0.70, 0.52, worn), seam = -q / 0.05 * exp(-q * q / 0.03) * 0.15 * (1.0 - smoothstep(60.0, 220.0, dist)), turn = clamp(sin(pass * 3.14159) * 5.0, -0.5, 0.5);
-    float e = m.x - 0.1 + (worn - 0.5) * 1.2, heap = exp(-e * e / 0.35) * (1.0 - smoothstep(80.0, 260.0, dist));
-    return vec3((over * (ridge + seam) * one + over * turn * 0.03 * one) * in_ - out_ * e / 0.35 * heap * 0.34, (turn * 0.06 - (0.5 + 0.5 * sin(comb * 6.2832)) * 0.24 * keen * smoothstep(0.70, 0.52, worn) - 0.12 * exp(-q * q / 0.012) * (1.0 - smoothstep(60.0, 220.0, dist))) * one * in_ + 0.05 * heap); }
+    over /= max(len, 0.01); float in_ = smoothstep(3.2, 4.8, m.x) * one, s = m.y + (nB.r - 0.5) * 0.4, pass = s / 5.4, q = (fract(pass) - 0.5) * 5.4, across = abs(dot(over, dx)) + abs(dot(over, dy)); // metres of snow from one groove to the next that a pixel spans
+    float comb = s / 0.06 * 6.2832, keen = (1.0 - smoothstep(0.012, 0.030, across)) * (0.55 + 0.45 * worn), lane = 1.0 - smoothstep(0.05, 0.30, across), far = 1.0 - smoothstep(90.0, 320.0, dist);
+    vec2 along = vec2(s / 2.6, (w.x + w.y) / 260.0), ax = vec2(dot(over, dx) / 2.6, 0.0), ay = vec2(dot(over, dy) / 2.6, 0.0); float streak = lane > 0.0 ? (textureGrad(uFbm, along, ax, ay).g - 0.5) * lane : 0.0; // no two teeth press alike
+    float seam = -q / 0.22 * exp(-q * q / 0.10) * 0.09 * far * smoothstep(0.30, 0.62, nB.b + 0.15), turn = clamp(sin(pass * 3.14159) * 5.0, -0.5, 0.5), e = m.x - 0.1 + (worn - 0.5) * 1.2, heap = exp(-e * e / 0.35) * (1.0 - smoothstep(80.0, 260.0, dist));
+    return vec3(over * (cos(comb) * 0.34 * keen + seam + turn * 0.03) * in_ - out_ * e / 0.35 * heap * 0.34, (turn * 0.05 + sin(comb) * 0.055 * keen + streak * 0.42 - 0.035 * exp(-q * q / 0.05) * far) * in_ + 0.05 * heap); }
 #endif
   vec3 unpackN(vec2 e){ e = e * 2.0 - 1.0; vec2 t = vec2(e.x + e.y, e.x - e.y) * 0.5; return normalize(vec3(t.x, max(1.0 - abs(t.x) - abs(t.y), 0.004), t.y)); }`;
 
@@ -546,7 +548,7 @@ const TERRAIN_FRAG = /* glsl */ `
         float crust = (1.0 - smoothstep(12.0, 40.0, dist)) * day; if (crust > 0.0) { vec4 s3 = textureGrad(tSnowD, w1 / 1.7 + 0.7, a / 1.7, b / 1.7); sg += (s3.rg * 2.0 - 1.0) * 0.75 * crust * smoothstep(0.25, 0.55, nB.g); sc = mix(sc, s3.b, 0.3 * crust); } } // the crust at one's feet: hand-high ripples, in patches
       sg = vec2(0.86 * sg.x + 0.51 * sg.y, -0.51 * sg.x + 0.86 * sg.y); }
 #ifndef FAR_TERRAIN
-    vec3 comb = vec3(0.0); if (onRun > 0.01) { sg *= 1.0 - 0.8 * onRun; lean *= 1.0 - onRun; sc = mix(sc, 0.56, 0.75 * onRun); if (dist < 1200.0) comb = groomAt(vWPos.xz, dist, pix, worn, nB) * onRun * (1.0 - smoothstep(500.0, 1200.0, dist)); sg += comb.xy; sc += comb.z; }
+    vec3 comb = vec3(0.0); if (onRun > 0.01) { sg *= 1.0 - 0.8 * onRun; lean *= 1.0 - onRun; sc = mix(sc, 0.56, 0.75 * onRun); if (dist < 1200.0) comb = groomAt(vWPos.xz, dist, px.xz, py.xz, worn, nB) * onRun * (1.0 - smoothstep(500.0, 1200.0, dist)); sg += comb.xy; sc += comb.z; }
 #endif
     vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x + lean.x, 0.0, sg.y + lean.y));
     // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach; in the sun their far sides turn towards blue
