@@ -89,7 +89,7 @@ export class Session {
     this.hands.exposure = this.expo; this.hands.update(dt, c, camera);
     if (running) this._air(dt, c);
     this.props?.update(dt, { lamp: this.glow, dread: this.dread, camera, expo: this.expo }); this.water?.update(dt, this.t, camera, c);
-    this.air.update(running ? dt : 0, camera, renderer.domElement.height);
+    this.air.material.uniforms.uOpen.value = this.expo; this.air.update(running ? dt : 0, camera, renderer.domElement.height);
     if (this.eyes.update(running ? dt : 0, camera, renderer.domElement.height, { dread: this.dread, lamp: this.glow, passage: c.passage, open: this.expo }) && c.breath === 'tidal') c.phase = 0; // the breath catches
     if (this.beams) { this.beams.material.uniforms.uOpen.value = Math.max(this.expo, 0.05); this.beams.material.uniforms.uTime.value = this.t; }
     // rock a long way off is behind other rock: only what is near, or along the same passage, is drawn
@@ -131,11 +131,11 @@ export class Session {
     for (const d of this.drips) {
       if ((d.t -= dt) > 0) continue; d.t = d.every * (0.7 + 0.6 * Math.random());
       const pass = d.pass; if (pass !== c.passage) continue; const q = pass.at(d.s), top = pass.point(d.s, d.u, q.h * 0.92), dx = top[0] - camera.position.x, dz = top[2] - camera.position.z, dist = Math.hypot(dx, dz, top[1] - camera.position.y); if (dist > 30) continue;
-      this.air.drop(top[0], top[1], top[2]); this.water?.ripple(top[0], top[1] - q.h * 0.92, top[2], 0.5);
+      this.air.drop(top[0], top[1], top[2]);
       const pan = clamp((dx * this.dir.z - dz * this.dir.x) / Math.max(dist, 0.5), -1, 1), fall = Math.sqrt(2 * q.h * 0.92 / 9.8); // heard when it lands
-      this.pending.push({ t: fall, pan: -pan, dist, pool: d.pool ?? Math.random() < 0.5 });
+      this.pending.push({ t: fall, pan: -pan, dist, pool: d.pool ?? Math.random() < 0.5, at: [top[0], top[1] - q.h * 0.92, top[2]] });
     }
-    for (let i = this.pending.length - 1; i >= 0; i--) if ((this.pending[i].t -= dt) <= 0) { this.sound?.event('drip', this.pending[i]); this.pending.splice(i, 1); }
+    for (let i = this.pending.length - 1; i >= 0; i--) if ((this.pending[i].t -= dt) <= 0) { const p = this.pending[i]; if (this.water?.ripple(p.at[0], p.at[1], p.at[2], 0.5)) p.pool = true; this.sound?.event('drip', p); this.pending.splice(i, 1); } // a drop that lands in water rings it, and sounds like it
   }
 
   /** After a few seconds held up by the same thing, say which key deals with it. Never sooner: working it out is the game. */

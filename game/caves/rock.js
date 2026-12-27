@@ -68,13 +68,15 @@ export function buildRock(cave, material, { around: usual = 72 } = {}) {
   const group = new THREE.Group(); let triangles = 0; const q = {}, q2 = {}, days = cave.site.daylight || [{ s: 0, reach: 5 }];
   for (const pass of cave.passages) {
     const around = Math.round(usual * (pass.def.around || 1)), cols = around + 1, mine = days.filter((d) => (d.in || cave.main.id) === pass.id);
+    const pools = (cave.water || []).filter((w) => w.pass === pass); // the rock is told how high water stands against it
     const others = cave.links.filter((l) => l.from === pass || l.to === pass).map((l) => ({ pass: l.from === pass ? l.to : l.from, at: l.from === pass ? l.s : l.end ? 0 : l.enter, far: (l.end ? 4 : 2.5) + Math.max(l.to.at(l.enter, q2).w, l.to.at(l.enter, q2).h) }));
     // rings closer together where the passage is small, since that is where the rock is a hand's width from the lens
     const rings = []; for (let s = 0; s < pass.len;) { rings.push(s); const a = pass.at(s, q); s += clamp((a.w + a.h) * 2.6 / around, 0.02, 0.6); } rings.push(pass.len); // as fine along the passage as round it
-    const n = rings.length, pos = new Float32Array(n * cols * 3), rock = new Float32Array(n * cols * 4), light = new Float32Array(n * cols), gone = new Uint8Array(n * cols);
+    const n = rings.length, pos = new Float32Array(n * cols * 3), rock = new Float32Array(n * cols * 4), light = new Float32Array(n * cols), level = new Float32Array(n * cols).fill(-1e4), gone = new Uint8Array(n * cols);
     for (let r = 0; r < n; r++) {
       const s = rings[r], a = pass.at(s, q), hh = a.h / 2, cr = Math.cos(a.roll), sr = Math.sin(a.roll), size = Math.min(a.w, a.h), near = others.filter((o) => Math.abs(s - o.at) < o.far);
       const bx = a.pos[0] + a.U[0] * hh, by = a.pos[1] + a.U[1] * hh, bz = a.pos[2] + a.U[2] * hh; let day = 0; for (const d of mine) day = Math.max(day, Math.exp(-Math.abs(s - d.s) / d.reach));
+      const pool = pools.find((w) => s >= w.s0 - 3 && s <= w.s1 + 3), wy = pool ? (pool.follow ? a.pos[1] + pool.level : pool.y) : -1e4;
       for (let c = 0; c < cols; c++) {
         const th = (c % around) / around * TAU, ct = Math.cos(th), st = Math.sin(th), rad = reach(a, ct, st), down = clamp(-st, 0, 1);
         const lx = ct * cr - st * sr, ly = ct * sr + st * cr; // rolled, about the middle of the section
@@ -84,7 +86,7 @@ export function buildRock(cave, material, { around: usual = 72 } = {}) {
         // aRock: deep pockets are dark (a dimple is not), then mud, wetness and the size of the passage
         const mud = clamp(a.mud * (step01(-0.15, -0.75, st) * 1.25 + 0.12) + (fbm(x0 * 1.7, y0 * 1.7, z0 * 1.7, 2) - 0.5) * 0.5 * a.mud, 0, 1);
         rock[i * 4] = clamp(1 - d / 0.3, 0.2, 1); rock[i * 4 + 1] = mud; rock[i * 4 + 2] = a.wet; rock[i * 4 + 3] = size / 2;
-        light[i] = day;
+        light[i] = day; level[i] = wy;
         for (const o of near) if (inAir(o.pass, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], q2)) { gone[i] = 1; break; }
       }
     }
@@ -100,7 +102,7 @@ export function buildRock(cave, material, { around: usual = 72 } = {}) {
     for (let from = 0; from < n - 1; from += per) {
       const to = Math.min(n - 1, from + per), a = from * cols, b = (to + 1) * cols, g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos.slice(a * 3, b * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(a * 3, b * 3), 3));
-      g.setAttribute('aRock', new THREE.BufferAttribute(rock.slice(a * 4, b * 4), 4)); g.setAttribute('aDay', new THREE.BufferAttribute(light.slice(a, b), 1));
+      g.setAttribute('aRock', new THREE.BufferAttribute(rock.slice(a * 4, b * 4), 4)); g.setAttribute('aDay', new THREE.BufferAttribute(light.slice(a, b), 1)); g.setAttribute('aWater', new THREE.BufferAttribute(level.slice(a, b), 1));
       const index = all.slice(from * around * 6, to * around * 6); for (let k = 0; k < index.length; k++) index[k] -= a;
       g.setIndex(new THREE.BufferAttribute(index, 1)); g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, material); mesh.matrixAutoUpdate = false; group.add(mesh); triangles += index.length / 3;
@@ -132,7 +134,7 @@ export function buildBlocks(cave, material) {
       for (const v of p) { pos.set([v[0], v[1], v[2]], i * 3); nor.set([nx, ny, nz], i * 3); rock.set([clamp(0.35 + v[3] * 1.2, 0.3, 1), clamp(0.55 - v[3] * 1.4, 0, 0.6) * a.mud * 2, a.wet, size / 2], i * 4); light[i++] = lit; }
     }
   });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aRock', new THREE.BufferAttribute(rock, 4)); g.setAttribute('aDay', new THREE.BufferAttribute(light, 1)); g.computeBoundingSphere();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aRock', new THREE.BufferAttribute(rock, 4)); g.setAttribute('aDay', new THREE.BufferAttribute(light, 1)); g.setAttribute('aWater', new THREE.BufferAttribute(new Float32Array(n).fill(-1e4), 1)); g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, material); mesh.matrixAutoUpdate = false; return mesh;
 }
 
@@ -189,17 +191,17 @@ export const LAMP_GLSL = /* glsl */ `
   }`;
 
 const VERT = /* glsl */ `
-  attribute vec4 aRock; attribute float aDay;
-  varying vec3 vPos, vNormal, vView; varying vec4 vRock; varying float vDay;
+  attribute vec4 aRock; attribute float aDay, aWater;
+  varying vec3 vPos, vNormal, vView; varying vec4 vRock; varying float vDay, vWater;
   void main() {
-    vPos = position; vNormal = normal; vRock = aRock; vDay = aDay;
+    vPos = position; vNormal = normal; vRock = aRock; vDay = aDay; vWater = aWater;
     vec4 mv = modelViewMatrix * vec4(position, 1.0); vView = mv.xyz; gl_Position = projectionMatrix * mv;
   }`;
 
 const FRAG = /* glsl */ `
   precision highp float;
   uniform sampler2D uSurface, uFbm; uniform vec3 uRock, uMud, uDayCol, uDayPos; uniform float uWet, uTime;
-  varying vec3 vPos, vNormal, vView; varying vec4 vRock; varying float vDay;
+  varying vec3 vPos, vNormal, vView; varying vec4 vRock; varying float vDay, vWater;
   ${LAMP_GLSL}
   // the baked surface laid on from three sides, so it never stretches round a bend. Returns height, veins; adds its slope to g.
   vec2 lay(vec3 p, vec3 w, float size, float strength, inout vec3 g) {
@@ -227,6 +229,10 @@ const FRAG = /* glsl */ `
     vec3 albedo = mix(rock, dirt, mud);
     // water: a film over most of it that the lamp glares off, dry where the rock stands proud, beads in the scallops
     float wet = smoothstep(0.3, 0.62, vRock.z * uWet * (0.5 + f.r) + (0.5 - height) * 0.45);
+    // where water stands against the rock: wet and dark for a hand above it, pale lines where it has stood before, silt below
+    float over = vPos.y - vWater + (f2.r - 0.5) * 0.04, fringe = smoothstep(0.16, 0.02, over), under = smoothstep(0.0, -0.04, over);
+    float tide = (smoothstep(0.014, 0.0, abs(over - 0.2)) * 0.55 + smoothstep(0.009, 0.0, abs(over - 0.33)) * 0.35) * (1.0 - mud);
+    wet = max(wet, fringe) * (1.0 - under); albedo = mix(albedo, vec3(0.62, 0.6, 0.54), tide) * mix(1.0, 0.72, fringe); albedo = mix(albedo, uMud * 0.9, under * 0.45);
     float rough = mix(mix(0.82, 0.2, wet), mix(0.7, 0.34, wet), mud); albedo *= mix(1.0, 0.66, wet);
     g = mix(g, g * 0.3, mud); n = normalize(n - (g - n * dot(g, n)) * 2.4);
     vec3 N = normalize((viewMatrix * vec4(n, 0.0)).xyz), V = normalize(-vView), l;
@@ -235,6 +241,12 @@ const FRAG = /* glsl */ `
     spec += wet * pow(nh, 1400.0) * 14.0 * step(0.8, c.x + b.x * 0.25) * max(nl, 0.0) / (1.0 + 0.5 * dot(vView, vView)); // beads of water catching the lamp
     float cavity = mix(0.3, 1.0, open) * mix(0.72, 1.0, smoothstep(0.05, 0.35, b.x));
     vec3 col = uLampCol * power * (albedo * dif / 3.14159 * cavity + spec);
+    if (over > 0.0 && over < 0.7) { // the lamp's image in the water, thrown back up as a net of light that never keeps still: on a low roof it plays a hand from the face
+      vec3 lm; float pm = lamp((viewMatrix * vec4(vPos.x, 2.0 * vWater - vPos.y, vPos.z, 1.0)).xyz, lm); vec3 from = (vec4(lm, 0.0) * viewMatrix).xyz; from.y = -from.y;
+      vec2 p = vPos.xz * 1.6 + vPos.y * 0.7; float t = uTime * 0.35, w1 = texture2D(uFbm, p / 4.0 + vec2(t * 0.05, -t * 0.04)).g, w2 = texture2D(uFbm, p / 5.3 + vec2(-t * 0.045, t * 0.055) + 0.4).g;
+      float net = pow(clamp(1.0 - abs(w1 - w2) * 6.0, 0.0, 1.0), 4.0) * 3.0 + 0.2;
+      col += uLampCol * pm * albedo / 3.14159 * max(dot(n, from), 0.0) * net * smoothstep(0.7, 0.1, over) * cavity;
+    }
     // what the lit rock throws back onto the rest of a small space: a glow that a big chamber never returns
     float d = length(vView), near = 1.0 / (1.0 + vRock.w * vRock.w * 3.0);
     col += uLampCol * uLampOn * albedo * cavity * near * 0.05 / (1.0 + d * d * 0.6) * (0.5 + 0.5 * nv);

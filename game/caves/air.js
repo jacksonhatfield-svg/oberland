@@ -13,9 +13,9 @@ export class Air {
     const g = (this.geometry = new THREE.BufferGeometry()); g.setAttribute('position', (this.aPos = new THREE.BufferAttribute(pos, 3))); g.setAttribute('aKind', (this.aKind = new THREE.BufferAttribute(kind, 4)));
     this.material = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { ...lamp, uEye: { value: new THREE.Vector3() }, uTime: { value: 0 }, uPx: { value: 800 }, uCold: { value: look.cold ?? 1 } },
+      uniforms: { ...lamp, uEye: { value: new THREE.Vector3() }, uTime: { value: 0 }, uPx: { value: 800 }, uCold: { value: look.cold ?? 1 }, uOpen: { value: 1 } },
       vertexShader: /* glsl */ `
-        attribute vec4 aKind; uniform vec3 uEye; uniform float uTime, uPx, uCold; varying vec4 vCol; varying float vKind;
+        attribute vec4 aKind; uniform vec3 uEye; uniform float uTime, uPx, uCold, uOpen; varying vec4 vCol; varying float vKind;
         ${LAMP_GLSL}
         void main() {
           vec3 p = position; float kind = aKind.x, age = aKind.z; vKind = kind;
@@ -24,7 +24,7 @@ export class Air {
           float size = kind < 0.5 ? 0.0028 + 0.004 * aKind.w : kind < 1.5 ? 0.05 + 0.3 * age : 0.012;
           float a = kind < 0.5 ? (0.5 + 0.5 * sin(uTime * (0.6 + aKind.y) + aKind.w * 30.0)) * smoothstep(0.06, 0.3, d) * 0.07
             : kind < 1.5 ? uCold * 0.0016 * smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.5, 1.6, age)) * smoothstep(0.05, 0.2, d) : step(age, 3.0) * 0.5;
-          vCol = vec4(uLampCol * power * a, 1.0);
+          vCol = vec4(uLampCol * power * a * min(1.0, 6.0 / uOpen), 1.0); // with the eye wide open in a big dark place, dust must not turn to stars
           gl_PointSize = clamp(size * uPx / d, 1.0, 420.0); gl_Position = projectionMatrix * mv; if (age > 8.0 && kind > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `

@@ -10,6 +10,7 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp 
 const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const RINGS = 14, FALLS = 2, HALF = 22, BOX = 5; // rings alive at once, falls a cave may have, points up each side of a section, metres of air kept full of spray round the eye
 const G = 9.81, VT = 34; // gravity, and the terminal speed of a falling curtain of water
+const SHAFT = 0.03; // a site names the colour of its daylight as a colour; this much of it is light, to an eye wide open in the dark
 const COLS = [-1, -0.82, -0.6, -0.3, 0, 0.3, 0.6, 0.82, 1]; // across a surface, bank to bank; one more beyond each bank goes into the rock
 const fallTime = (h) => VT / G * Math.acosh(Math.exp(Math.min(30, G * h / (VT * VT))));
 const attr = (g, name, list, size) => g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), size));
@@ -24,24 +25,24 @@ const LIGHT = /* glsl */ `
 
 // --- the surface of pools, canals and streams
 const SURF_VERT = /* glsl */ `
-  attribute vec4 aFlow, aBody, aFoot; varying vec3 vPos, vView; varying vec4 vFlow, vBody, vFoot;
-  void main() { vPos = position; vFlow = aFlow; vBody = aBody; vFoot = aFoot; vec4 mv = viewMatrix * vec4(position, 1.0); vView = mv.xyz; gl_Position = projectionMatrix * mv; }`;
+  attribute vec4 aFlow, aBody, aFoot; attribute float aEnd; varying vec3 vPos, vView; varying vec4 vFlow, vBody, vFoot; varying float vEnd;
+  void main() { vPos = position; vFlow = aFlow; vBody = aBody; vFoot = aFoot; vEnd = aEnd; vec4 mv = viewMatrix * vec4(position, 1.0); vView = mv.xyz; gl_Position = projectionMatrix * mv; }`;
 
 const SURF_FRAG = /* glsl */ `
   precision highp float;
   uniform sampler2D uNoise, uFbm; uniform vec3 uRock; uniform vec4 uRing[${RINGS}]; uniform float uRingY[${RINGS}];
-  varying vec3 vPos, vView; varying vec4 vFlow, vBody, vFoot;
+  varying vec3 vPos, vView; varying vec4 vFlow, vBody, vFoot; varying float vEnd;
   ${LIGHT}
   float ggx(float nh, float r) { float a = r * r, a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
   void main() {
-    float hw = max(vFlow.z, 0.3), depth = vBody.x, air = max(vBody.y, 0.05), run = vBody.z, milk = vBody.w, rush = clamp(vFlow.w, 0.0, 1.3), fine = mix(4.2, 2.0, smoothstep(0.6, 4.0, hw));
-    // the texture moves with travel time, as in the valley: patterns stretch where the water runs fast and bunch up where it slows
-    vec2 fl = vec2(vFlow.x * hw, vFlow.y - uTime * run), swell = vec2(0.0); float live = run, boil = 9.0;
+    float hw = max(vFlow.z, 0.3), depth = vBody.x, air = max(vBody.y, 0.05), run = smoothstep(0.1, 1.0, vBody.z), milk = vBody.w, rush = clamp(vFlow.w, 0.0, 1.3), fine = mix(4.2, 2.0, smoothstep(0.6, 4.0, hw));
+    // the texture moves with the water, as in the valley: patterns stretch where it runs fast and bunch up where it slows
+    vec2 fl = vec2(vFlow.x * hw, vFlow.y - uTime * vBody.z), swell = vec2(0.0); float live = run, foamy = smoothstep(0.35, 1.1, vBody.z), boil = 9.0; // slow water is alive long before it is white
     if (vFoot.z > 0.0) {
-      // under a fall everything runs outward from where it lands, slowing as it spreads
+      // under a fall everything runs outward from where it lands, slowing as it spreads, and a few strides out the pool has calmed
       vec2 rel = vPos.xz - vFoot.xy; float d = length(rel) + 1e-3, r0 = vFoot.z, ang = mod(atan(rel.y, rel.x) - vFoot.w + 3.14159, 6.28318) - 3.14159;
-      fl = vec2(ang * r0 * 2.6, (d * r0 + 0.5 * d * d) / (2.2 * r0) - uTime); fine = 2.6; live = 1.0; boil = d / r0;
-      rush = clamp(rush + 1.25 * exp(-d / (r0 * 2.2)), 0.0, 1.3);
+      fl = vec2(ang * r0 * 2.6, (d * r0 + 0.5 * d * d) / (2.2 * r0) - uTime); fine = 2.6; boil = d / r0;
+      live = foamy = min(1.6 * exp(-d / (r0 * 3.0)), 1.0); rush = 1.25 * exp(-d / (r0 * 2.2));
       float lumpy = texture2D(uNoise, vec2(ang * 6.0, d * 0.7 - uTime * 0.6) / 256.0 + 0.5).b; // no two waves off a fall are alike
       swell = rel / d * (0.2 * sin(d * 3.4 - uTime * 5.5 + lumpy * 9.0) + 0.1 * sin(d * 7.5 - uTime * 8.0 + lumpy * 17.0)) * (0.3 + lumpy) * exp(-d / (r0 * 2.2));
     }
@@ -50,11 +51,11 @@ const SURF_FRAG = /* glsl */ `
     float c = texture2D(uFbm, vec2(x * 3.2 + b * 1.5, q * 2.8 - a) / 64.0).r, still = texture2D(uNoise, vPos.xz * 0.45 * fine / 256.0).b;
     vec2 tilt = vec2(texture2D(uNoise, pb + vec2(0.0035, 0.0)).g - b, texture2D(uNoise, pb + vec2(0.0, 0.0035)).g - b);
     // foam: fine lace, gathered into patches by the slow noise and by whatever hurries the water
-    float edge = 1.0 - abs(vFlow.x), patchy = clamp(rush * 0.95 + (a * 0.6 + still * 0.4 - 0.62) * 1.5 * live, 0.0, 1.0);
+    float edge = 1.0 - abs(vFlow.x), patchy = clamp(rush * 0.95 + (a * 0.6 + still * 0.4 - 0.62) * 1.5 * foamy, 0.0, 1.0);
     float white = patchy * smoothstep(0.62 - 0.34 * patchy, 1.0 - 0.25 * patchy, b * 0.55 + c * 0.45 + 0.06);
-    float in_ = min(edge * hw, depth * 10.0) + (still - 0.5) * 0.1;
-    float shore = smoothstep(-0.02, 0.005, depth);
-    white = clamp(white * smoothstep(0.0, 0.07, depth) + run * 0.45 * smoothstep(0.14, 0.03, abs(in_ - 0.08)) * smoothstep(0.44, 0.6, c) + smoothstep(1.7, 0.5, boil + (b - 0.5) * 1.2), 0.0, 1.0) * shore;
+    float in_ = edge * hw + (still - 0.5) * 0.1;
+    float shore = smoothstep(-0.004, 0.012, depth) * vEnd;
+    white = clamp(white * smoothstep(0.0, 0.07, depth) + foamy * 0.45 * smoothstep(0.14, 0.03, abs(in_ - 0.08)) * smoothstep(0.44, 0.6, c) + smoothstep(1.7, 0.5, boil + (b - 0.5) * 1.2), 0.0, 1.0) * shore;
     // the shape of the surface: wavelets where it runs, a slow breathing where it lies still, and rings
     vec4 w1 = texture2D(uFbm, vPos.xz / 7.0 + uTime * vec2(0.011, 0.007)), w2 = texture2D(uFbm, vPos.zx / 5.0 - uTime * vec2(0.009, 0.012));
     vec2 slope = tilt * (0.45 * live + 0.5 * rush) + (w1.gb - w2.gb) * 0.03 + swell;
@@ -66,17 +67,17 @@ const SURF_FRAG = /* glsl */ `
     vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y)), V = normalize(cameraPosition - vPos);
     float nv = clamp(dot(n, V), 0.0, 1.0), F = 0.04 + 0.96 * pow(1.0 - nv, 3.2);
     // the mirror: the roof above, lit by the lamp as the rock itself is
-    vec3 r = reflect(-V, n); r.y = max(r.y, 0.04); float t = min(air / r.y, 30.0); vec3 hit = vPos + r * t, hv = (viewMatrix * vec4(hit, 1.0)).xyz, l;
+    vec3 r = reflect(-V, n); r.y = max(r.y, 0.04); float roof = air / r.y, t = min(roof, 30.0); vec3 hit = vPos + r * t, hv = (viewMatrix * vec4(hit, 1.0)).xyz, l;
     float pw = lamp(hv, l), size = min(hw, 0.5 * (air + max(depth, 0.0)));
     vec4 m1 = texture2D(uFbm, hit.xz / 9.0 + 0.3), m2 = texture2D(uFbm, hit.zx / 2.3);
     vec3 rock = uRock * 0.66 * mix(0.7, 1.2, m2.r) * mix(vec3(1.0), vec3(1.2, 0.98, 0.72), smoothstep(0.42, 0.72, m1.b) * 0.8) * mix(1.0, 0.45, smoothstep(0.66, 0.86, m2.g) * 0.6);
     vec3 rn = normalize(mat3(viewMatrix) * vec3((m2.g - 0.5) * 1.4, -1.0, (m2.b - 0.5) * 1.4));
     vec3 mirror = uLampCol * rock * (pw * max(dot(rn, l) * 0.85 + 0.15, 0.0) / 3.14159 + uLampOn * 0.05 / (1.0 + size * size * 3.0) / (1.0 + dot(hv, hv) * 0.6)) + shaft(hit) * rock * 0.2;
-    // a fall stands in its own pool as a pale streak, broken by whatever moves the water
+    // a fall stands in its own pool as a pale streak, broken by whatever moves the water; under a low roof there is no seeing it
     for (int i = 0; i < ${FALLS}; i++) {
       vec4 ft = uFallTop[i], ff = uFallFoot[i]; if (ff.w <= 0.0) continue;
       vec2 to = ff.xz - vPos.xz; float tt = dot(to, r.xz) / max(dot(r.xz, r.xz), 1e-4), y = vPos.y + r.y * tt, up = (y - ff.y) / (ft.y - ff.y), miss = length(to - r.xz * tt);
-      float seen = step(0.0, tt) * smoothstep(ft.w * 2.0, ft.w * 0.4, miss) * smoothstep(0.0, 0.04, up) * smoothstep(1.0, 0.75, up) * (0.55 + 0.45 * b);
+      float seen = step(0.0, tt) * step(tt, roof * 1.2) * smoothstep(ft.w * 2.0, ft.w * 0.4, miss) * smoothstep(0.0, 0.04, up) * smoothstep(1.0, 0.75, up) * (0.55 + 0.45 * b);
       vec3 fp = vec3(mix(ff.x, ft.x, up), y, mix(ff.z, ft.z, up)), l2;
       mirror = mix(mirror, WHITE * (uLampCol * lamp((viewMatrix * vec4(fp, 1.0)).xyz, l2) * 0.13 + shaft(fp)), seen * 0.85);
     }
@@ -86,15 +87,15 @@ const SURF_FRAG = /* glsl */ `
     float rough = mix(0.12, 0.6, white);
     vec3 spec = uLampCol * min(ps * ggx(max(dot(Nv, h), 0.0), rough) * (0.02 + 0.98 * pow(1.0 - max(dot(Vv, h), 0.0), 5.0)) * max(dot(Nv, ls), 0.0), 30.0);
     vec3 sl = uShaftPos - vPos; float sd = length(sl); sl /= sd;
-    spec += uShaftCol * smoothstep(3.0 * uShaftR, uShaftR, sd) * min(ggx(max(dot(n, normalize(sl + V)), 0.0), max(rough, 0.16)) * 0.03, 6.0) * max(dot(n, sl), 0.0);
+    spec += uShaftCol * smoothstep(3.0 * uShaftR, uShaftR, sd) * step(sd * max(sl.y, 0.04), air * 1.2) * min(ggx(max(dot(n, normalize(sl + V)), 0.0), max(rough, 0.16)) * 0.03, 6.0) * max(dot(n, sl), 0.0);
     // the bed is the rock itself, seen through the water for as long as the water is thin; deeper, a still pool is black and a glacial stream milky
     float thru = exp(-max(depth, 0.0) / sqrt(1.0 - (1.0 - nv * nv) / 1.777) * mix(2.4, 3.4, milk)) * mix(1.0, 0.3, min(max(run, rush), 1.0) * smoothstep(0.0, 0.06, depth));
-    vec3 milky = mix(vec3(0.085, 0.140, 0.135), vec3(0.17, 0.245, 0.235), a * 0.6 + 0.4 * c), body = mix(mix(vec3(0.010, 0.020, 0.018), vec3(0.055, 0.075, 0.07) * (0.7 + 0.6 * b), run), milky, milk) * lit * (1.0 - thru);
+    vec3 milky = mix(vec3(0.085, 0.140, 0.135), vec3(0.17, 0.245, 0.235), a * 0.6 + 0.4 * c), body = mix(mix(vec3(0.004, 0.008, 0.007), vec3(0.055, 0.075, 0.07) * (0.7 + 0.6 * b), run), milky, milk) * lit * (1.0 - thru);
     vec3 col = mirror * F + spec + body * (1.0 - F);
     col = mix(col, vec3(0.80, 0.85, 0.88) * (uLampCol * ps * (0.6 + 0.4 * max(dot(ls, up), 0.0)) / 3.14159 + shaft(vPos) * 0.5) * (0.75 + 0.5 * c), white);
     // a film of mist lies on cold water, and shows where the beam crosses it
     float film = min(0.1 / max(V.y, 0.03), 3.0) * (0.25 + 0.75 * smoothstep(0.3, 0.7, w1.r * 0.5 + w2.r * 0.5));
-    col += (uLampCol * min(ps, 6.0) * 0.1 + shaft(vPos) * 0.4) * film * uMist * 1.5;
+    col += (uLampCol * min(ps, 1.5) * 0.05 + shaft(vPos) * 0.4) * film * uMist * 1.5;
     col *= exp(-length(vView) * uMist * 1.5);
     gl_FragColor = vec4(col, 1.0 - (1.0 - F) * thru * (1.0 - white)) * shore;
   }`;
@@ -140,7 +141,7 @@ const MIST_VERT = /* glsl */ `
   attribute vec4 aSeed; attribute vec3 aShape; uniform float uTime; varying vec2 vQuad; varying vec3 vPuff, vPos, vView;
   void main() {
     float kind = aSeed.w, S = aShape.z, sz = S, flat_ = 1.0, alpha; vec3 c = position;
-    if (kind < 0.5) { c.xz += vec2(sin(uTime * 0.13 + aSeed.x * 40.0), cos(uTime * 0.11 + aSeed.y * 50.0)) * 0.3 * S; sz = S * (0.85 + 0.25 * sin(uTime * 0.2 + aSeed.z * 30.0)); flat_ = 0.3; c.y += sz * 0.2; alpha = 0.5; }
+    if (kind < 0.5) { c.xz += vec2(sin(uTime * 0.13 + aSeed.x * 40.0), cos(uTime * 0.11 + aSeed.y * 50.0)) * 0.3 * S; sz = S * (0.85 + 0.25 * sin(uTime * 0.2 + aSeed.z * 30.0)); flat_ = 0.3; c.y += sz * 0.2; alpha = 0.3; }
     else if (kind < 1.5) {
       float t = fract(uTime * 0.09 * (0.7 + 0.6 * aSeed.x) + aSeed.y), ang = aSeed.z * 6.2832, lift = fract(aSeed.x * 7.3);
       sz = S * (0.9 + 2.6 * t); c += vec3(cos(ang), 0.0, sin(ang)) * S * (0.4 + 3.4 * t * (0.3 + aSeed.x)); c.y += S * (0.3 + 3.0 * t * t * (0.3 + lift)); alpha = sin(t * 3.14159) * 1.1;
@@ -158,7 +159,7 @@ const MIST_FRAG = /* glsl */ `
   void main() {
     float r = length(vQuad), slow = vPuff.z > 0.5 ? 1.0 : 0.3;
     float n = smoothstep(0.25, 0.8, texture2D(uNoise, (vQuad * 2.2 + vPuff.y - vec2(0.0, uTime * 0.25 * slow)) / 256.0).r * 0.65 + texture2D(uNoise, (vQuad * 5.0 + vPuff.y * 2.0 - vec2(0.0, uTime * 0.5 * slow)) / 256.0).r * 0.35);
-    vec3 l; float pw = min(lamp(vView, l), 8.0);
+    vec3 l; float pw = min(lamp(vView, l), vPuff.z < 0.5 ? 1.0 : 8.0); // the film on a pool is thin: close under the lamp it must not turn to cotton wool
     gl_FragColor = vec4(WHITE * (uLampCol * pw * 0.006 + shaft(vPos) * 0.06) * vPuff.x * n * (1.0 - smoothstep(0.15, 1.0, r)) * exp(-length(vView) * uMist * 1.5), 1.0);
   }`;
 
@@ -191,11 +192,11 @@ const SPRAY_FRAG = /* glsl */ `
 /**
  * The surfaces of every body of water in `list`, as one geometry. Each is a strip that follows its passage, as wide at every
  * step as the drawn rock is at the waterline and a little wider, so that the rock itself cuts the shore.
- * Per vertex: aFlow = (across -1..1, travel time, half the width, foam), aBody = (depth, air under the roof, running or not, milk),
- * aFoot = (where a fall lands in it, the radius it boils over, the direction the pool lies in).
+ * Per vertex: aFlow = (across -1..1, metres of pattern along, half the width, foam), aBody = (depth, air under the roof, speed, milk),
+ * aFoot = (where a fall lands in it, the radius it boils over, the direction the pool lies in), aEnd = 0 where it thins away at an end with no shore.
  */
 function surfaces(cave, list, falls) {
-  const pos = [], flow = [], body = [], foot = [], idx = [], bodies = [], sec = new Float32Array((HALF + 1) * 8), q = {}, pt = [0, 0, 0];
+  const pos = [], flow = [], body = [], foot = [], ends = [], idx = [], bodies = [], sec = new Float32Array((HALF + 1) * 8), q = {}, pt = [0, 0, 0];
   // the drawn rock round a section, walked up each side from the lowest point: across, height, and where it is
   const walk = (pass, s) => {
     for (let side = 0; side < 2; side++) for (let k = 0; k <= HALF; k++) {
@@ -224,8 +225,15 @@ function surfaces(cave, list, falls) {
     return sec[b + HALF * 4 + 1];
   };
   for (const w of list) {
-    const pass = cave.by[w.in] || cave.main, s0 = clamp(Math.min(w.s0, w.s1), 0, pass.len), s1 = clamp(Math.max(w.s0, w.s1), 0, pass.len), run = w.flow || 0, way = run < 0 ? -1 : 1;
-    const milk = w.milk ?? (run ? 0.3 : 0.04), base = pass.at(s0, q).pos[1] + w.level, rows = [];
+    const pass = cave.by[w.in] || cave.main, run = w.flow || 0, way = run < 0 ? -1 : 1, speed = Math.abs(run), lively = smooth(speed, 0.1, 1), foamy = smooth(speed, 0.35, 1.1);
+    const milk = w.milk ?? lerp(0.04, 0.3, lively), base = pass.at(clamp(Math.min(w.s0, w.s1), 0, pass.len), q).pos[1] + w.level, rows = [];
+    // level water goes on past either end for as long as the floor keeps rising out of it, so that it ends at a shore and not in mid-air; a lip it pours over stays where it was put
+    const grow = (s, dir) => {
+      s = clamp(s, 0, pass.len); if (w.follow) return s;
+      for (let k = 0, low = pass.at(s, q).pos[1]; k < 60 && low < base; k++) { const t = s + dir * 0.15; if (t <= 0 || t >= pass.len) break; const y = pass.at(t, q).pos[1]; if (y < low - 0.004) break; s = t; low = y; }
+      return s;
+    };
+    const s0 = grow(Math.min(w.s0, w.s1), -1), s1 = grow(Math.max(w.s0, w.s1), 1);
     for (let s = s0; ;) { const a = pass.at(s, q); rows.push({ s, Y: w.follow ? a.pos[1] + w.level : base }); if (s >= s1) break; s = Math.min(s1, s + clamp(Math.min(a.w, a.h * 2) / 9, 0.06, 0.6)); }
     const m = rows.length; if (w.follow) { let low = Infinity; for (let i = way > 0 ? 0 : m - 1; i >= 0 && i < m; i += way) rows[i].Y = low = Math.min(low, rows[i].Y); } // a stream only ever runs down
     for (const r of rows) {
@@ -240,17 +248,23 @@ function surfaces(cave, list, falls) {
       Object.assign(r, { wet: true, cap: true, hw, L: [-hw, a.pos[0] - ax, a.pos[2] - az], R: [hw, a.pos[0] + ax, a.pos[2] + az], depth: COLS.map(() => -0.03), air: n.air, mean: 0 });
     });
     const wet = rows.filter((r) => r.wet), open = wet.filter((r) => !r.cap); if (open.length < 2) continue;
-    // how fast it goes: the same water has to pass every section, so it hurries where the section is small, and down a slope
+    // an end with no shore, where the passage opens into another or the site simply stops the water: let it thin away as if onto one, rather than hang there cut across
+    for (const end of [open[0], open[open.length - 1]]) {
+      if (end.depth[COLS.length >> 1] < 0.06) continue; const reach = Math.min(2, (s1 - s0) * 0.3);
+      for (const r of open) { const k = smooth(Math.abs(r.s - end.s), 0, reach); if (k < 1) { r.depth = r.depth.map((d) => d * k); r.mean *= k; r.end = Math.min(r.end ?? 1, k); } }
+    }
+    // how fast it goes: the same water has to pass every section, so it hurries where the section is small, and down a slope.
+    // Q counts metres of pattern rather than metres of passage: fewer where the water is quick, so that the pattern is drawn out there.
     const ref = open.reduce((a, r) => a + r.hw * Math.max(r.mean, 0.03), 0) / open.length; let Q = 0, area = 0;
     wet.forEach((r, i) => {
       const p = wet[i - 1], ds = p ? r.s - p.s : 0, slope = p && ds > 0 ? Math.max(0, (p.Y - r.Y) * way) / ds : 0;
-      const tight = clamp(ref / (r.hw * Math.max(r.mean, 0.03)), 0.45, 2.6); r.v = run ? Math.abs(run) * tight * (1 + 1.6 * Math.sqrt(slope)) : 1; Q += ds / r.v * way; r.Q = Q; area += ds * r.hw * 2;
-      const rush = run ? clamp(0.36 + smooth(tight, 1.3, 2.6) * 0.35 + smooth(slope, 0.1, 0.8) + (1 - smooth(r.mean, 0.04, 0.14)) * 0.1, 0, 1) : 0; r.foam = COLS.map(() => rush);
+      const tight = clamp(ref / (r.hw * Math.max(r.mean, 0.03)), 0.45, 2.6), quick = tight * (1 + 1.6 * Math.sqrt(slope)); Q += ds / quick * way; r.Q = Q; area += ds * r.hw * 2;
+      const rush = foamy * clamp(0.36 + smooth(tight, 1.3, 2.6) * 0.35 + smooth(slope, 0.1, 0.8) + (1 - smooth(r.mean, 0.04, 0.14)) * 0.1, 0, 1); r.foam = COLS.map(() => rush);
     });
     // a fallen block standing in the current trails white water behind it
-    if (run && pass === cave.main) for (const b of cave.site.blocks || []) for (const r of wet) {
+    if (foamy > 0) for (const b of cave.site.blocks || []) if ((cave.by[b.in] || cave.main) === pass) for (const r of wet) {
       const down = (r.s - b.s) * way; if (down < -b.r || down > b.r * 5) continue;
-      COLS.forEach((c, k) => { if (Math.abs(lerp(r.L[0], r.R[0], (c + 1) / 2) - b.u) < b.r * 1.2) r.foam[k] = Math.min(1.3, r.foam[k] + 0.9 * (1 - Math.max(down, 0) / (b.r * 5))); });
+      COLS.forEach((c, k) => { if (Math.abs(lerp(r.L[0], r.R[0], (c + 1) / 2) - b.u) < b.r * 1.2) r.foam[k] = Math.min(1.3, r.foam[k] + 0.9 * foamy * (1 - Math.max(down, 0) / (b.r * 5))); });
     }
     // does a fall land in it?
     let ft = [0, 0, 0, 0]; const mid = open[open.length >> 1], cx = (mid.L[1] + mid.R[1]) / 2, cz = (mid.L[2] + mid.R[2]) / 2;
@@ -260,14 +274,14 @@ function surfaces(cave, list, falls) {
       if (!r.wet) return; const e = (0.12 + 0.1 * r.hw) / r.hw, cols = [-1 - e, ...COLS, 1 + e], nc = cols.length;
       cols.forEach((c, k) => {
         const t = (c + 1) / 2, j = clamp(k - 1, 0, COLS.length - 1), out = k === 0 || k === nc - 1;
-        pos.push(lerp(r.L[1], r.R[1], t), r.Y, lerp(r.L[2], r.R[2], t)); flow.push(c, r.Q, r.hw, r.foam[j]); body.push(out ? -0.04 : r.depth[j], r.air[j], run ? 1 : 0, milk); foot.push(...ft);
+        pos.push(lerp(r.L[1], r.R[1], t), r.Y, lerp(r.L[2], r.R[2], t)); flow.push(c, r.Q, r.hw, r.foam[j]); body.push(out ? -0.04 : r.depth[j], r.air[j], speed, milk); foot.push(...ft); ends.push(r.end ?? 1);
         if (prev === i - 1 && k) { const b = pos.length / 3 - 1; idx.push(b - nc - 1, b - nc, b - 1, b - nc, b, b - 1); }
       });
       prev = i;
     });
     bodies.push({ pass, s0, s1, rows: open, area });
   }
-  const g = new THREE.BufferGeometry(); attr(g, 'position', pos, 3); attr(g, 'aFlow', flow, 4); attr(g, 'aBody', body, 4); attr(g, 'aFoot', foot, 4); g.setIndex(idx); g.computeBoundingSphere();
+  const g = new THREE.BufferGeometry(); attr(g, 'position', pos, 3); attr(g, 'aFlow', flow, 4); attr(g, 'aBody', body, 4); attr(g, 'aFoot', foot, 4); attr(g, 'aEnd', ends, 1); g.setIndex(idx); g.computeBoundingSphere();
   return { geometry: g, bodies };
 }
 
@@ -326,7 +340,7 @@ export function buildWater(cave, lamp, look = {}) {
   const sh = look.shaft, vec4 = (f, a, w) => new THREE.Vector4(...(f ? [...f[a], w] : [0, 0, 0, 0]));
   const U = {
     ...lamp, uNoise: shared.uNoise, uFbm: shared.uFbm, uTime: { value: 0 },
-    uShaftPos: { value: new THREE.Vector3(...(sh?.pos || [0, 0, 0])) }, uShaftCol: { value: new THREE.Vector3(...(sh?.col || [0, 0, 0])) }, uShaftR: { value: sh?.reach || 1 },
+    uShaftPos: { value: new THREE.Vector3(...(sh?.pos || [0, 0, 0])) }, uShaftCol: { value: new THREE.Vector3(...(sh?.col || [0, 0, 0])).multiplyScalar(SHAFT) }, uShaftR: { value: sh?.reach || 1 },
     uFallTop: { value: Array.from({ length: FALLS }, (_, i) => vec4(falls[i], 'top', falls[i]?.half)) }, uFallFoot: { value: Array.from({ length: FALLS }, (_, i) => vec4(falls[i], 'foot', falls[i]?.power)) },
   };
   const group = new THREE.Group(), made = [], rings = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -99, 0)), ringY = new Float32Array(RINGS), size = new THREE.Vector2();

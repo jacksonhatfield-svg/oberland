@@ -68,14 +68,14 @@ export default {
       { p: [13.2, -11.36, 60.2], w: 1.4, h: 1.0, n: 3.4, nf: 4, mud: 0.8, rough: 0.6, wet: 1 },
       { p: [15.4, -11.36, 62.0], w: 1.4, h: 1.0, n: 3.4, nf: 4, mud: 0.8, rough: 0.6, wet: 1 },
       { p: [18.4, -11.34, 64.2], w: 1.7, h: 1.1, n: 3, nf: 4, mud: 0.7, rough: 0.8, wet: 1 },
-      { p: [20.5, -11.3, 65.7], w: 3.2, h: 2.4, n: 2.6, nf: 4, rough: 1.3, wet: 1 },
-      { p: [22.2, -11.35, 66.9], w: 5.5, h: 4.5, n: 2.4, nf: 4, rough: 1.5, wet: 1 },
+      { p: [20.5, -10.5, 65.7], w: 3.2, h: 2.0, n: 2.6, nf: 4, rough: 1.3, wet: 1 },
+      { p: [22.2, -10.9, 66.9], w: 5.5, h: 4.5, n: 2.4, nf: 4, rough: 1.5, wet: 1 },
     ],
   }, {
     // d Trümmelhalle: the mountain is hollow here, and the Trümmelbach falls through the middle of it
     id: 'halle', deep: [88, 130], around: 1.9,
     st: [
-      { p: [20.5, -11.3, 65.7], w: 3.2, h: 2.4, n: 2.6, nf: 4, rough: 1.3, wet: 1 },
+      { p: [20.5, -10.5, 65.7], w: 3.2, h: 2.0, n: 2.6, nf: 4, rough: 1.3, wet: 1 },
       { p: [23.7, -11.6, 68.1], w: 11, h: 9, n: 2.3, nf: 12, rough: 1.6, wet: 1 },
       { p: [30.2, -12.6, 72.8], w: 23, h: 25, n: 2.2, nf: 12, rough: 1.7, wet: 1 },
       { p: [38.3, -13.6, 78.7], w: 26, h: 30, n: 2.2, nf: 12, rough: 1.7, wet: 1, mud: 0.2 },
@@ -148,7 +148,7 @@ export default {
     { from: 'halle', s: 38, side: 'left', to: 'chemi', reach: 1.8 },
   ],
   // water lying level: where, and how deep over the floor at its near end
-  water: [{ in: 'main', s0: 74.3, s1: 92.6, level: 0.7, flow: 0.05 }, { in: 'halle', s0: 13, s1: 36, level: 0.1, flow: 0.3 }],
+  water: [{ in: 'main', s0: 74.3, s1: 91.2, level: 0.7, flow: 0.05 }, { in: 'halle', s0: 13, s1: 36, level: 0.1, flow: 0.3, milk: 0.25 }],
   falls: [{ top: [41.5, 13.2, 88.2], foot: [41.5, -12.6, 88.2], width: 2.4, power: 1 }],
   // fallen blocks: distance along the passage, metres right of the thread, and size
   blocks: [
