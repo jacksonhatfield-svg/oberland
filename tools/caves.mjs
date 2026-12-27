@@ -1,7 +1,9 @@
 // A scripted caver goes through every cave and back out, in plain Node: node tools/caves.mjs [cave id] [-v]
 // It plays the way a calm person would: gets as low as the roof asks, turns on its side for a slot, breathes out where the
 // chest is held, lets go when it jams, backs down a drop feet first, and takes each side passage to its end. A second,
-// clumsy caver leans on the keys throughout and must still be able to get out.
+// clumsy caver leans on the keys throughout and must still be able to get out. A cave with more mouths than one is also
+// gone through from each of the others. The description of each cave is checked too: nothing placed outside its passage,
+// side passages named where they really leave, water that ends at a shore.
 import { SITES } from '../game/caves/sites.js';
 import { openCave } from '../game/caves/passage.js';
 import { Caver, POSTURES } from '../game/caves/body.js';
@@ -12,7 +14,7 @@ const ok = (name, pass, info = '') => { if (!pass) failed++; console.log(`${pass
 const where = (c) => `${c.passage.id} ${c.s.toFixed(1)} m as ${c.posture}${c.side ? '/side' : ''}${c.block ? ', held by ' + c.block : ''}`;
 
 /**
- * Presses keys until `done(c)` is true or the caver has not moved for 45 s. `aim(c)` says which way along the passage to head
+ * Presses keys until `done(c)` is true or the caver has made no real headway for 25 s (a creep counts as stuck: nobody would wait). `aim(c)` says which way along the passage to head
  * (+1 or -1) and `push(c)` may add a sideways shove. Returns what happened on the way.
  */
 function play(c, aim, done, { calm = true, limit = 900, push = null } = {}) {
@@ -44,7 +46,7 @@ function play(c, aim, done, { calm = true, limit = 900, push = null } = {}) {
     c.step(inp, STEP); log.t += STEP;
     for (const [name] of c.events) { if (name === 'wedge') log.wedges++; if (name === 'gasp') log.gasps++; } c.events.length = 0;
     if (c.c < log.minC) { log.minC = c.c; log.minAt = where(c); }
-    if (c.passage !== lastP || Math.abs(c.s + c.u - lastS) > 1e-5) { still = 0; lastS = c.s + c.u; lastP = c.passage; } else if ((still += STEP) > 45) { log.stuck = true; break; }
+    if (c.passage !== lastP || Math.abs(c.s + c.u - lastS) > 0.25) { still = 0; lastS = c.s + c.u; lastP = c.passage; } else if ((still += STEP) > 25) { log.stuck = true; break; }
     if (loud && Math.floor(log.t) !== Math.floor(log.t - STEP)) console.log(`   ${log.t.toFixed(0).padStart(4)} s  ${c.passage.id.padEnd(6)} ${c.s.toFixed(2).padStart(6)} u ${c.u.toFixed(2).padStart(6)}  ${c.posture}${c.side ? '/side' : ''}  lungs ${c.lungs.toFixed(2)}  c ${(c.c * 100).toFixed(1)} cm  jam ${c.jam.toFixed(2)}  water ${c.water.toFixed(2)}  ${c.block || ''}`);
   }
   log.done = done(c); return log;
@@ -72,13 +74,27 @@ for (const site of SITES) {
   console.log(`\n${def.name}: ${cave.passages.map((p) => `${p.id} ${p.len.toFixed(0)} m`).join(', ')}`);
   let tightest = 9; for (const p of cave.passages) for (let i = 0; i < p.count - 14; i++) tightest = Math.min(tightest, p.w[i], p.h[i]);
   ok('nothing is tighter than a chest breathed right out', tightest > 0.205, `${(tightest * 100).toFixed(1)} cm`);
-  for (const w of cave.water) { let air = 9; for (let s = w.s0; s <= w.s1; s += 0.1) air = Math.min(air, w.pass.at(s).h - cave.depth(w.pass, s)); ok(`there is air over the water in ${w.pass.id}`, air > 0.17, `least ${(air * 100).toFixed(0)} cm`); }
+  for (const w of cave.water) { let air = 9; for (let s = w.a; s <= w.b; s += 0.1) air = Math.min(air, w.pass.at(s).h - cave.depth(w.pass, s)); ok(`there is air over the water in ${w.pass.id}`, air > 0.17, `least ${(air * 100).toFixed(0)} cm`); }
+  // the description itself
+  const wrong = [];
+  for (const [what, list] of [['block', def.blocks], ['prop', def.props], ['drip', def.drips], ['eyes', def.eyes]]) for (const it of list || []) {
+    const p = cave.by[it.in] || main, name = `${what} ${it.kind || ''} in ${p.id} at ${it.s}`;
+    if (!(it.s > 0.2 && it.s < p.len - 0.2)) wrong.push(`${name}: beyond the passage`); else if (it.u != null && !it.wall && Math.abs(it.u) > p.at(it.s).w / 2 - 0.1) wrong.push(`${name}: ${it.u} m to the side, where the passage is ${p.at(it.s).w.toFixed(2)} m wide`);
+  }
+  for (const l of cave.links) if (!l.end) { const q = l.to.at(0), at = l.from.nearest(q.pos[0], q.pos[1] + 0.3, q.pos[2]); if (Math.abs(at - l.s) > 0.6) wrong.push(`${l.to.id} is said to leave ${l.from.id} at ${l.s}, and leaves it at ${at.toFixed(1)}`); }
+  for (const x of [...(def.exits || []), ...(def.daylight || [])]) { const p = cave.by[x.in] || main; if (!(x.s >= 0 && x.s <= p.len + 0.01)) wrong.push(`an exit or daylight at ${x.s} in ${p.id}, which is ${p.len.toFixed(1)} m long`); }
+  for (const w of cave.water) if (!w.follow) for (const [end, at] of [['near', w.a], ['far', w.b]]) if (at > 0.4 && at < w.pass.len - 0.4 && cave.depth(w.pass, at) > 0.15) wrong.push(`water in ${w.pass.id} stops ${cave.depth(w.pass, at).toFixed(2)} m deep at its ${end} end`);
+  ok('everything in it is where the passages are', !wrong.length, wrong.join('; '));
   const c = new Caver(cave), through = follow(c, cave, route);
   ok('a calm caver goes the whole way, side passages and all', !through.failed, through.failed || `${(through.t / 60).toFixed(1)} min, ${through.gasps} gasps, ${through.wedges} wedged, ends in ${where(c)}`);
   ok('never inside the rock', through.minC >= 0, `least clearance ${(through.minC * 100).toFixed(2)} cm, in ${through.minAt}`);
   // from the furthest point of the main way, all the way back to the mouth
   const far = def.far || [{ go: main.len - 1.5 }], d = new Caver(cave), inLog = follow(d, cave, far), back = inLog.failed ? inLog : play(d, () => -1, () => !!d.out || d.s < 1.2);
   ok('and from the far end can come back out of the mouth', !inLog.failed && back.done, inLog.failed || `${(back.t / 60).toFixed(1)} min back, ${back.wedges} wedged${back.done ? '' : ', stopped in ' + where(d)}`);
+  for (const door of site.doors || []) { // in by another mouth, and out by the first
+    const b = new Caver(cave); b.place(cave.by[door.at[0]], door.at[1], door.at[2]); const down = play(b, () => -1, () => (b.passage === main && b.s < 1.2) || (!!b.out && b.passage === main));
+    ok(`in by the mouth in ${door.at[0]}, and out by the first`, down.done, `${(down.t / 60).toFixed(1)} min${down.done ? '' : ', stopped in ' + where(b)}`);
+  }
   const e = new Caver(cave), rough = follow(e, cave, far, { calm: false, limit: 600 }), out = play(e, () => -1, () => !!e.out || (e.passage === main && e.s < 1.2), { calm: true });
   ok('a clumsy caver is slowed, never trapped', out.done, `${rough.failed ? 'gave up in ' + rough.failed.split('stopped in ')[1] : 'got through'}, ${rough.wedges} wedged, then out in ${(out.t / 60).toFixed(1)} min`);
 }

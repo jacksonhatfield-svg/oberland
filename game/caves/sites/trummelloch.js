@@ -59,7 +59,7 @@ export default {
       { p: [2.5, -9.12, 52.53], w: 1.8, h: 1.1, n: 3, mud: 0.6 },
       // Ds Chnöi: a knee of rock, steep and crooked. It is gone down backwards, boots first, looking at where one has been.
       { p: [3.05, -9.25, 52.95], w: 0.62, h: 0.52, n: 3, rough: 0.6 },
-      { p: [3.7, -10.0, 53.9], w: 0.52, h: 0.46, n: 3.2, rough: 0.5 },
+      { p: [3.7, -10.0, 53.9], w: 0.52, h: 0.45, n: 3.2, rough: 0.5 },
       { p: [4.7, -10.8, 54.0], w: 0.54, h: 0.48, n: 3.2, rough: 0.5 },
       { p: [5.5, -11.25, 54.8], w: 1.3, h: 1.1, n: 3, mud: 0.4 },
       // Ds Seeli: black water to the chest and the roof a hand above it
@@ -106,7 +106,7 @@ export default {
       { p: [58.1, -8.2, 78.8], w: 0.72, h: 0.6, n: 3, rough: 0.6 },
       { p: [57.95, -4.6, 78.9], w: 0.78, h: 0.62, n: 3, rough: 0.6 },
       { p: [58.1, -1.6, 78.75], w: 0.74, h: 0.6, n: 3, rough: 0.6 },
-      { p: [58.5, -0.55, 77.9], w: 0.82, h: 0.6, n: 3, rough: 0.7, wet: 0.4 },
+      { p: [58.6, -0.5, 77.7], w: 1.35, h: 0.92, n: 3, rough: 0.8, wet: 0.4 }, // room to turn at the head of the chimney: coming down from the top door it is backed into
       { p: [59.5, -0.3, 75.5], w: 0.76, h: 0.56, n: 3.2, rough: 0.7, mud: 0.3, wet: 0.3 },
       { p: [61.5, -0.1, 72.6], w: 0.8, h: 0.56, n: 3.2, rough: 0.7, mud: 0.3, wet: 0.3 },
       { p: [64.0, 0.2, 70.2], w: 0.95, h: 0.72, n: 3, rough: 0.9, wet: 0.2 },
@@ -143,8 +143,8 @@ export default {
   links: [
     { from: 'main', to: 'halle', enter: 1.5 },
     { from: 'main', s: 25.6, side: 'left', to: 'latt' },
-    { from: 'main', s: 68.9, side: 'left', to: 'gruft' },
-    { from: 'halle', s: 30, side: 'right', to: 'tor', reach: 2 },
+    { from: 'main', s: 68.4, side: 'left', to: 'gruft' },
+    { from: 'halle', s: 29.3, side: 'right', to: 'tor', reach: 2 },
     { from: 'halle', s: 38, side: 'left', to: 'chemi', reach: 1.8 },
   ],
   // water lying level: where, and how deep over the floor at its near end
@@ -152,10 +152,10 @@ export default {
   falls: [{ top: [41.5, 13.2, 88.2], foot: [41.5, -12.6, 88.2], width: 2.4, power: 1 }],
   // fallen blocks: distance along the passage, metres right of the thread, and size
   blocks: [
-    { s: 24.4, u: -1.0, r: 0.5 }, { s: 25.6, u: 1.0, r: 0.6 }, { s: 26.9, u: -0.85, r: 0.4 }, { s: 27.6, u: 0.9, r: 0.34 }, { s: 23.9, u: 1.2, r: 0.3 }, { s: 37.3, u: -0.7, r: 0.45 }, { s: 38.6, u: 0.7, r: 0.4 },
+    { s: 24.3, u: 1.15, r: 0.45 }, { s: 26.4, u: 1.1, r: 0.55 }, { s: 27.7, u: -1.05, r: 0.36 }, { s: 37.2, u: -0.85, r: 0.4 }, { s: 38.5, u: 0.85, r: 0.36 },
     { in: 'halle', s: 6.5, u: -2.8, r: 1.1 }, { in: 'halle', s: 8.2, u: 3.4, r: 1.6 }, { in: 'halle', s: 10.5, u: -5.5, r: 2.2 }, { in: 'halle', s: 12, u: 6.2, r: 1.3 }, { in: 'halle', s: 13.5, u: 1.8, r: 0.8 }, { in: 'halle', s: 15, u: -8.5, r: 2.8 },
     { in: 'halle', s: 16.5, u: -2.6, r: 1.2 }, { in: 'halle', s: 18, u: 8.2, r: 2.4 }, { in: 'halle', s: 20.5, u: -6.4, r: 1.7 }, { in: 'halle', s: 22, u: -10.4, r: 2.6 }, { in: 'halle', s: 23.5, u: 2.4, r: 0.7 }, { in: 'halle', s: 26, u: -4.2, r: 1.4 },
-    { in: 'halle', s: 27.5, u: -9.2, r: 2.1 }, { in: 'halle', s: 31, u: -6.8, r: 1.8 }, { in: 'halle', s: 33, u: 4.6, r: 1.5 }, { in: 'halle', s: 34.5, u: -2.4, r: 1.0 }, { in: 'halle', s: 33.6, u: 8.4, r: 1.6 }, { in: 'halle', s: 41.2, u: 2.2, r: 1.0 }, { in: 'halle', s: 42, u: -1.6, r: 0.8 },
+    { in: 'halle', s: 27.5, u: -9.2, r: 2.1 }, { in: 'halle', s: 31, u: -6.8, r: 1.8 }, { in: 'halle', s: 33, u: 4.6, r: 1.5 }, { in: 'halle', s: 34.5, u: -2.4, r: 1.0 }, { in: 'halle', s: 33.6, u: 5.6, r: 1.6 }, { in: 'halle', s: 41.2, u: 2.2, r: 1.0 }, { in: 'halle', s: 42, u: -1.6, r: 0.8 },
     { in: 'gruft', s: 6.6, u: 0.8, r: 0.4 }, { in: 'gruft', s: 8.2, u: -0.7, r: 0.5 },
   ],
   // what has been left behind, by whoever and whatever came before

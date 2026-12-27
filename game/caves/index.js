@@ -25,7 +25,9 @@ export class Caves {
     this.game = game; this.kit = kit; this.session = null; this.busy = false; this.sites = SITES;
     try { this.found = JSON.parse(load('caves') || '{}'); } catch { this.found = {}; }
     // anything that moves the walker somewhere else (the map, a new run, another sport) ends the visit at once
-    for (const type of ['spawn', 'rewind', 'sport']) game.events.on(type, () => { if (!this.moving) this.abort(); });
+    this.turn = 0; // counts every time the walker is moved or changed from outside, so a cave still loading knows it is no longer wanted
+    for (const type of ['spawn', 'rewind', 'sport']) game.events.on(type, () => { if (!this.moving) { this.turn++; this.abort(); } });
+    game.events.on('restored', () => this.abort()); // the graphics card came back without what the cave had drawn on it: out to the mouth, and in again fresh
     if (typeof document === 'undefined') return;
     document.head.append(el('style', '', CSS)); this.veil = el('div', 'cave-veil'); kit.renderer.domElement.after(this.veil);
     const paused = game.hud.screens?.paused, ride = game.hud.hud;
@@ -87,26 +89,31 @@ export class Caves {
   _fade(to, colour, ms) { const v = this.veil; if (!v) return Promise.resolve(); v.style.transitionDuration = `${ms}ms`; if (colour) v.style.background = colour; v.style.opacity = to; return new Promise((r) => setTimeout(r, ms + 30)); }
 
   async enter(site, door) {
-    if (this.busy || this.session) return; const g = this.game; this.busy = true; g.paused = true;
+    if (this.busy || this.session) return; const g = this.game, turn = this.turn; this.busy = true; g.paused = true; g.input.releaseAll(); let s = null; // nothing held on the way in goes on acting in the valley
     try {
       const [{ Session }, mod] = await Promise.all([import('./runtime.js'), site.load(), this._fade(1, '#000', 380)]);
-      const s = new Session(g, this.kit, site, mod.default, door); await s.build();
-      this.session = s; s.enter(); if (this.arm) this.arm.hidden = false;
-      if (!this.found[site.id]) { this.found[site.id] = new Date().toISOString().slice(0, 10); save('caves', JSON.stringify(this.found)); g.events.emit('cave', { id: site.id, name: site.name, found: true }); }
-      this.title(site.name, g.player.pos.y);
-    } catch (err) { console.error(err); this.session?.dispose(); this.session = null; g.hud.toast('The cave could not be opened'); }
-    g.paused = false; this.busy = false; this._fade(0, null, 900);
+      s = new Session(g, this.kit, site, mod.default, door); await s.build();
+      if (turn !== this.turn) { s.dispose(); s = null; } // the walker went somewhere else while the cave was being made
+      else {
+        this.session = s; s.enter(); if (this.arm) this.arm.hidden = false;
+        if (!this.found[site.id]) { this.found[site.id] = new Date().toISOString().slice(0, 10); save('caves', JSON.stringify(this.found)); g.events.emit('cave', { id: site.id, name: site.name, found: true }); }
+        this.title(site.name, g.player.pos.y);
+      }
+    } catch (err) { console.error(err); this.session = null; try { s?.dispose(); } catch (e) { console.error(e); } g.hud.toast('The cave could not be opened'); }
+    finally { g.paused = false; this.busy = false; this._fade(0, null, 900); }
   }
 
   /** Out: by the way the caver has just walked out of (`exit`, from the cave's own list), or from the pause menu back to where they came in. A white-out, as eyes meet daylight. */
   async leave(exit) {
     const s = this.session, g = this.game; if (!s || this.busy) return; this.busy = true;
-    await this._fade(1, '#f4f6f8', 420);
-    const site = s.door || s.site; this.abort(); this.moving = true; // out by the mouth one came in by, unless the cave has brought one somewhere else
-    const to = exit?.to || (exit && s.door ? { x: s.site.x, z: s.site.z, yaw: s.site.yaw + Math.PI } : null); // walked out somewhere other than where the walker was left standing
-    if (to) g.travelTo(to.x, to.z, undefined, to.yaw); else { g.player.yaw = site.yaw + Math.PI; g.player.vel.set(0, 0, 0); g.chase.yaw = g.player.yaw; g.chase.pitch = 0.1; g.chase.snap(g.view); }
-    this.moving = false; this.busy = false; this._fade(0, null, 1300);
+    try {
+      await this._fade(1, '#f4f6f8', 420);
+      const site = s.door || s.site; this.abort(); this.moving = true; // out by the mouth one came in by, unless the cave has brought one somewhere else
+      const to = exit?.to || (exit && s.door ? { x: s.site.x, z: s.site.z, yaw: s.site.yaw + Math.PI } : null); // walked out somewhere other than where the walker was left standing
+      if (to) g.travelTo(to.x, to.z, undefined, to.yaw); else { g.player.yaw = site.yaw + Math.PI; g.player.vel.set(0, 0, 0); g.chase.yaw = g.player.yaw; g.chase.pitch = 0.1; g.chase.snap(g.view); }
+    } catch (err) { console.error(err); }
+    finally { this.moving = false; this.busy = false; this._fade(0, null, 1300); }
   }
   /** Ends the visit where it stands, without moving anyone. */
-  abort() { const s = this.session; if (!s) return; this.session = null; s.dispose(); if (this.arm) this.arm.hidden = true; this.hint('', ''); }
+  abort() { const s = this.session; if (!s) return; this.session = null; if (this.arm) this.arm.hidden = true; this.hint('', ''); try { s.dispose(); } catch (err) { console.error(err); } }
 }

@@ -20,7 +20,9 @@ const P = {
   flat: { H: 0, eye: 0.15, speed: 0.34, zone: [-0.68, -0.2], stroke: 0.36, turn: 1.25, look: 1.25, work: 0.8 },
   climb: { H: 0.4, eye: 0.2, speed: 0.36, zone: [-1.0, 0.25], stroke: 0.5, turn: 0, look: 9, work: 0.75 }, // in a shaft: back on one wall, feet on the other
 };
-const SLACK = 0.02, SNUG = 0.012; // clearance at which the body slides freely: round the limbs, and round a chest that gives
+const SLACK = 0.02, SNUG = 0.012, SPARE = 0.008; // clearance at which the body slides freely: round the limbs, and round a chest that gives; and the least that bone and helmet need, which do not give
+/** Whether a fit is one the body can move into: a chest may touch, anything rigid needs a little to spare. */
+const goes = (f) => (f.chest ? f.c >= 0 : f.c >= SPARE);
 const TIDAL = [0.38, 0.85], OUT = 1.3, IN = 2.4; // resting breath, and how fast the lungs empty and fill
 const STEEP = 0.72, AIR = 0.16; // how far a passage stands on end before it is climbed; the least air over water that a face fits in
 
@@ -37,13 +39,14 @@ export class Caver {
     this.eyeH = P[this.posture].eye;
     this.flow = 0; this.breath = 'tidal'; this.phase = 0.5; this.hold = 0; this.debt = 0; this.gaspT = 0; this.restricted = false; this.holding = false;
     this.jam = 0; this.wedged = false; this.panic = 0; this.effort = 0; this.stroke = 0; this.hand = 1; this.lastWay = 0; this.sinceTurn = 9;
-    this.strain = 0; this.c = 1; this.tight = 0; this.block = null; this.blockT = 0; this.bumpT = 0; this.out = null; this.t = 0; this.water = 0; this.cold = 0; this.by = 'w';
+    this.strain = 0; this.c = 1; this.tight = 0; this.block = null; this.blockT = 0; this.bumpT = 0; this.out = null; this.t = 0; this.water = 0; this.wet = 0; this.cold = 0; this.by = 'w'; this.lean = 0;
     return this;
   }
   /** The most upright way to be at `s`: climbing where the passage stands on end, otherwise as tall as there is room for. */
   _tallest(s) {
     if (Math.abs(this.passage.at(s, this.qf).T[1]) > STEEP && this.fit(s, 'climb', false, 0.6).c >= 0) return 'climb';
-    for (let i = POSTURES.length - 1; i > 0; i--) if (this.fit(s, POSTURES[i], false, 0.6).c >= 0) return POSTURES[i];
+    for (let i = POSTURES.length - 1; i >= 0; i--) if (this.fit(s, POSTURES[i], false, 0.3).c >= 0) return POSTURES[i];
+    for (const q of ['stand', 'stoop', 'flat']) if (this.fit(s, q, true, 0.3).c >= 0) { this.side = true; return q; } // a rift takes the body only sideways
     return 'flat';
   }
 
@@ -95,11 +98,11 @@ export class Caver {
   /** Which key would get the body past `at`, given that it does not fit as it is: the name of the reason. */
   _why(at) {
     const i = POSTURES.indexOf(this.posture), lower = i > 0 ? POSTURES[i - 1] : null;
-    if (lower && lower !== 'crawl' && this.fit(at, lower, this.side, 0).c >= 0) return 'low';
-    if (lower === 'crawl' && this.fit(at, 'crawl', false, 0).c >= 0) return 'low';
-    if (lower && !this.side && this.fit(at, 'flat', false, 0).c >= 0) return 'low';
-    if (this.posture !== 'climb' && this.fit(at, this.posture === 'crawl' ? 'flat' : this.posture, !this.side, 0).c >= 0) return this.side ? 'wide' : 'narrow';
-    return this.fit(at, 'flat', true, 0).c >= 0 ? 'narrow' : 'end';
+    if (lower && lower !== 'crawl' && goes(this.fit(at, lower, this.side, 0))) return 'low';
+    if (lower === 'crawl' && goes(this.fit(at, 'crawl', false, 0))) return 'low';
+    if (lower && !this.side && goes(this.fit(at, 'flat', false, 0))) return 'low';
+    if (this.posture !== 'climb' && goes(this.fit(at, this.posture === 'crawl' ? 'flat' : this.posture, !this.side, 0))) return this.side ? 'wide' : 'narrow';
+    return goes(this.fit(at, 'flat', true, 0)) ? 'narrow' : 'end';
   }
 
   /** Into another passage at a junction, without the picture jumping: the eye is carried across over the next moment. */
@@ -126,7 +129,7 @@ export class Caver {
     if (inp.pressed?.has('jump')) this._raise();
     if (inp.pressed?.has('brake')) this._turn();
     const p = P[this.posture], mx = inp.moveX || 0, my = inp.moveY || 0, pushing = Math.abs(my) > 0.3 || Math.abs(mx) > 0.3, climbing = this.posture === 'climb';
-    this.water = cave.depth ? cave.depth(pass, this.s) : 0; this.cold += ((this.water > 0.3 ? 1 : 0) - this.cold) * ease(this.water > 0.3 ? 0.25 : 0.05, dt);
+    this.water = cave.depth ? cave.depth(pass, this.s) : 0; this.wet += (this.water - this.wet) * ease(5, dt); this.cold += ((this.water > 0.3 ? 1 : 0) - this.cold) * ease(this.water > 0.3 ? 0.25 : 0.05, dt);
 
     // --- breath. The rock caps how far the chest can rise, so a tight place makes every breath shallow.
     const here = this.fit(this.s, this.posture, this.side, 0), cap = clamp(here.cap, 0, 1), hereW = here.w, was = this.lungs, heart = this.heart, want = inp.boost || inp.boostAmount > 0.3;
@@ -167,22 +170,24 @@ export class Caver {
     this.axis = axis;
 
     // --- moving. The body goes where it fits with the breath it has; anything else stops it, and says why.
-    const way = Math.sign(ds); let k = 1, held = false;
+    const way = Math.sign(ds); let k = 1, held = false, nearly = false;
     if (way) {
       const at = this.s + way * 0.04, ahead = this.fit(at, this.posture, this.side, this.lungs, this.face, this.fitAhead);
-      k = clamp(ahead.c / (ahead.chest ? SNUG : SLACK), 0, 1); if (ahead.chest && k < 0.3) { this.block = 'chest'; this.blockT += dt; } // all but held: the breath is in the way
-      if (ahead.c < 0) {
+      // a chest gives, so the body slows as the rock closes on it; bone does not, so it either goes or it stops and says why
+      k = ahead.chest ? clamp(ahead.c / SNUG, 0, 1) : clamp(ahead.c / SLACK, 0.35, 1); if (ahead.chest && k < 0.3) { this.block = 'chest'; nearly = true; } // all but held: the breath is in the way
+      if (!goes(ahead)) {
+        k = 0;
         // would it go with the lungs empty? then it is the chest that holds; otherwise the body is the wrong shape for what comes next
-        if (this.fit(at, this.posture, this.side, 0).c >= 0) { held = true; this.block = this.wedged || this.jam > 0.5 ? 'jam' : 'chest'; }
-        else if (this.posture === 'stand' && !this.side && this.fit(at, 'stoop', false, 0).c >= 0) { this.posture = 'stoop'; this._say('shift', { posture: 'stoop' }); k = 0.5; } // ducking under a roof needs no thought
+        if (ahead.c < 0 && goes(this.fit(at, this.posture, this.side, 0))) { held = true; this.block = this.wedged || this.jam > 0.5 ? 'jam' : 'chest'; }
+        else if (this.posture === 'stand' && !this.side && goes(this.fit(at, 'stoop', false, 0))) { this.posture = 'stoop'; this._say('shift', { posture: 'stoop' }); k = 0.5; } // ducking under a roof needs no thought
         else {
           this.block = this._why(at);
           if (Math.abs(this.vel) > 0.25 && this.bumpT <= 0) { this._say(ahead.by === 'h' ? 'knock' : 'bump', { force: clamp(Math.abs(this.vel), 0.2, 1), pan: 0 }); this.bumpT = 0.6; }
         }
       } else if (!free && !climbing && this.posture !== 'stoop' && way === this.face && pass.at(this.s + way * 0.5, this.qf).T[1] * this.face < -0.5) { k = 0; this.block = 'feet'; } // nobody goes head first down a drop they cannot turn in
-      else if (cave.depth && pass.at(at, this.qf).h - cave.depth(pass, at) < AIR) { k = 0; this.block = 'end'; } // the roof meets the water
+      else if (cave.depth) { const air = pass.at(at, this.qf).h - cave.depth(pass, at); if (air < AIR && air < pass.at(this.s, this.qf).h - cave.depth(pass, this.s)) { k = 0; this.block = 'end'; } } // the roof meets the water: no further that way, though always back
     }
-    const blocked = way !== 0 && k === 0;
+    const blocked = way !== 0 && (k === 0 || nearly);
     if (blocked && pushing) this.blockT += dt; else if (!blocked) { this.blockT = Math.max(0, this.blockT - dt * 2); if (this.blockT === 0) this.block = null; }
 
     // --- struggle. Pushing while the chest is held, or thrashing to and fro, jams the body; stillness lets it go.
@@ -200,16 +205,24 @@ export class Caver {
     const speed = p.speed * (this.side && !low ? 0.4 : this.side ? 0.8 : 1) * (ds * this.face < 0 && !free ? 0.75 : 1) * lerp(1, 0.6, smooth(this.panic)) * (1 - 0.45 * clamp(this.water / 0.8, 0, 1));
     const aim = clamp(ds, -1, 1) * speed * k * grip * pulse;
     this.vel += (aim - this.vel) * ease(low ? 9 : 12, dt);
+    const from = this.s;
     if (Math.abs(this.vel) > 1e-4) {
       const to = clamp(this.s + this.vel * dt, 0.3, pass.len - 0.3), f = this.fit(to, this.posture, this.side, this.lungs);
       if (f.c >= 0) { const moved = Math.abs(to - this.s); this.s = to; this.stroke += moved / p.stroke; if (this.stroke >= 1) { this.stroke -= 1; this.hand = -this.hand; this._say('stroke', { posture: this.posture, force: clamp(0.4 + this.tight * 0.6, 0, 1), wet: Math.max(this.q.mud || 0, this.water > 0.05 ? 1 : 0), hand: this.hand }); } }
       else this.vel = 0;
     }
     const now = this.fit(this.s, this.posture, this.side, this.lungs), room = now.room;
-    this.u = clamp(this.u + du * p.speed * 0.8 * grip * dt, -room, room);
-    for (const b of cave.site.blocks || []) { // fallen blocks are walked round: the body slides off to whichever side it is already on
+    // to the side as far as there is room; where the room has just shrunk (standing up by a wall, a narrowing) the body is eased in, not thrown
+    this.u += du * p.speed * 0.8 * grip * dt; const kept = clamp(this.u, -room, room); this.u = Math.abs(this.u - kept) > 0.02 && !du ? this.u + (kept - this.u) * ease(10, dt) : kept;
+    for (const b of cave.site.blocks || []) { // fallen blocks are walked round: the body slides off to whichever side it is on, or the other if that one is shut, or stops
       if ((b.in || cave.main.id) !== pass.id) continue; const gap = b.s - this.s, far = b.r + 0.32; if (Math.abs(gap) >= far) continue;
-      const half = Math.sqrt(far * far - gap * gap), off = this.u - b.u; if (Math.abs(off) < half) this.u = clamp(b.u + (off >= 0 ? half : -half), -room, room);
+      const half = Math.sqrt(far * far - gap * gap), off = this.u - b.u; if (Math.abs(off) >= half) continue;
+      const side = off >= 0 ? 1 : -1, near = b.u + side * half;
+      if (Math.abs(b.u + side * far) <= room) { this.u = near; continue; } // that side is open the whole way past, not only at its near end
+      // jammed between block and wall: with the other side open, the body works its way round the face of the block; otherwise it stops
+      if (way * gap <= 0) continue; // on the way off it: let go
+      if (Math.abs(b.u - side * far) <= room) { this.u -= side * p.speed * 0.8 * dt; const o = this.u - b.u; this.s = clamp(b.s - Math.sign(gap) * Math.sqrt(Math.max(0, far * far - o * o)), 0.3, pass.len - 0.3); this.vel = 0; }
+      else { this.s = from; this.vel = 0; }
     }
     this.c = now.c; this.tight = now.chest || now.c < 0.05 ? clamp(1 - now.c / 0.05, 0, 1) : 0; this.by = now.by;
     this.effort += ((Math.abs(this.vel) / p.speed) * p.work + (held && pushing ? 0.5 : 0) - this.effort) * ease(0.5, dt);
@@ -231,6 +244,7 @@ export class Caver {
     // --- the ways out: past the mouth, or wherever else the cave comes to daylight
     this.out = null; for (const x of cave.site.exits || [{ s: cave.site.mouth?.s ?? 0.8, dir: -1 }]) if ((x.in || cave.main.id) === pass.id && (this.s - x.s) * x.dir > 0 && this.vel * x.dir > 0) this.out = x;
     this.eyeH += ((this.posture === 'flat' ? (this.side ? 0.23 : 0.15) : p.eye) - this.eyeH) * ease(7, dt);
+    this.roll += (this.lean - this.roll) * ease(3, dt); // the head comes over with the rock in its own time, whatever the picture's rate
   }
   get heart() { return clamp(0.08 + 0.45 * this.effort + 0.6 * this.panic + (this.holding ? 0.1 + this.hold * 0.03 : 0) + 0.12 * this.cold, 0, 1); }
 
@@ -241,7 +255,7 @@ export class Caver {
     let x = this.u + (low ? 0.012 * swing * clamp(Math.abs(this.vel) * 6, 0, 1) : 0); const sp = span(q, x, this.sp), air = sp[1] - sp[0];
     // the eye rides over the floor as it lies under the body, keeps its head above water, and stays a hand clear of the roof
     let v = sp[0] + (climbing ? air * 0.5 : Math.min(this.eyeH, air - 0.09)) + bob;
-    if (this.water > 0) v = Math.max(v, Math.min(this.water + 0.1, sp[1] - 0.07));
+    if (this.wet > 0.01) v = Math.max(v, Math.min(this.wet + 0.1, sp[1] - 0.07));
     v = clamp(v, sp[0] + 0.085, Math.max(sp[0] + 0.085, sp[1] - 0.085));
     const y = v - q.h / 2, n = y < 0 ? q.nf : q.n, half = (q.w / 2) * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(y) / (q.h / 2)), n)), 1 / n) - 0.085; x = clamp(x, -Math.max(half, 0), Math.max(half, 0));
     // straining against the rock moves the head a finger's width and no more
@@ -249,7 +263,7 @@ export class Caver {
     out.pos[0] += this.hop[0]; out.pos[1] += this.hop[1]; out.pos[2] += this.hop[2];
     // the head leans with the rock: on its side in a slot, and over with a rift that does not stand straight
     const lean = (this.side && this.posture === 'flat' ? -0.16 : 0) + clamp(q.roll * 0.8, -0.42, 0.42) * this.face * (low || this.side || q.w < 1.2 ? 1 : 0.35);
-    out.yaw = this.yaw; out.pitch = this.pitch; out.roll = (this.roll += (lean - this.roll) * 0.05);
+    this.lean = lean; out.yaw = this.yaw; out.pitch = this.pitch; out.roll = this.roll;
     out.above = sp[1] - v; out.clear = Math.min(out.above, half + 0.085 - Math.abs(x), v - sp[0]); // rock overhead, and the nearest rock of all
     return out;
   }
@@ -259,7 +273,7 @@ export class Caver {
     out.lungs = this.lungs; out.flow = this.flow; out.holding = this.holding; out.effort = this.effort; out.panic = this.panic; out.heart = this.heart;
     out.tight = this.tight; out.wedged = this.wedged; out.scrape = clamp(Math.abs(this.vel) / 0.25, 0, 1) * Math.max(this.tight, this.posture === 'flat' ? 0.35 : this.posture === 'crawl' ? 0.15 : this.posture === 'climb' ? 0.3 : 0);
     out.scrapePan = this.by === 'w' ? Math.sign(this.u || 1) * 0.5 : 0; out.size = 0.5 * Math.sqrt(q.w * q.h); out.speed = Math.abs(this.vel); out.posture = this.posture; out.side = this.side;
-    out.wading = this.water; out.cold = this.cold; out.metres = (this.passage.def.deep || 0) + this.s; // how far in, along the way from the mouth
+    out.wading = this.water; out.cold = this.cold;
     return out;
   }
 }

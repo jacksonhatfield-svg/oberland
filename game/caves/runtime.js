@@ -24,7 +24,7 @@ export class Session {
     const { renderer, camera, post } = this.kit, def = this.def;
     this.cave = openCave(def); this.caver = new Caver(this.cave); if (this.door?.at) this.caver.place(this.cave.by[this.door.at[0]], this.door.at[1], this.door.at[2]); // in by another mouth
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x000000);
-    this.lamp = lampUniforms(); this.surface = bakeSurface(renderer, this.game.qualityName === 'low' ? 512 : 1024);
+    this.lamp = lampUniforms(); this.lamp.uMist.value = def.look?.mist ?? 0.02; this.surface = bakeSurface(renderer, this.game.qualityName === 'low' ? 512 : 1024);
     this.material = rockMaterial(this.surface.texture, shared.uFbm, this.lamp, def.look);
     const around = this.game.qualityName === 'low' ? 56 : 80, rock = buildRock(this.cave, this.material, { around }); this.scene.add(rock.group); this.triangles = rock.triangles;
     const blocks = buildBlocks(this.cave, this.material); if (blocks) this.scene.add(blocks);
@@ -86,9 +86,11 @@ export class Session {
     const seen = 1 / (1 / want + this.day / 0.9); // where the day reaches, the eye sets itself by that, and the lamp counts for little
     this.expo += (seen - this.expo) * ease(seen > this.expo ? 0.9 : 2.6, dt || 1);
     post.aerial.uniforms.get('uExposure').value = this.expo * (this.fade ?? 1);
-    this.hands.exposure = this.expo; this.hands.update(dt, c, camera);
+    const live = g.state === 'playing' ? dt : 0; // behind a menu nothing moves
+    this.hands.exposure = this.expo; this.hands.update(live, c, camera);
     if (running) this._air(dt, c);
-    this.props?.update(dt, { lamp: this.glow, dread: this.dread, camera, expo: this.expo }); this.water?.update(dt, this.t, camera, c);
+    if (post.ao?.enabled) { post.ao.enabled = false; post._order(); } // the detail was changed from the menu while underground
+    this.props?.update(live, { lamp: this.glow, dread: this.dread, camera, expo: this.expo }); this.water?.update(live, this.t, camera, c);
     this.air.material.uniforms.uOpen.value = this.expo; this.air.update(running ? dt : 0, camera, renderer.domElement.height);
     if (this.eyes.update(running ? dt : 0, camera, renderer.domElement.height, { dread: this.dread, lamp: this.glow, passage: c.passage, open: this.expo }) && c.breath === 'tidal') c.phase = 0; // the breath catches
     if (this.beams) { this.beams.material.uniforms.uOpen.value = Math.max(this.expo, 0.05); this.beams.material.uniforms.uTime.value = this.t; }
@@ -148,7 +150,7 @@ export class Session {
   leave() {
     if (!this.inside) return; this.inside = false;
     const { camera, post, resolution, applySize } = this.kit, g = this.game, w = this.was;
-    post.composer.setMainScene(this.kit.scene); if (post.ao) { post.ao.enabled = w.ao; post._order(); }
+    post.composer.setMainScene(this.kit.scene); if (post.ao) { post.ao.enabled = g.qualityName === 'high'; post._order(); } // by the detail chosen now, which may not be what it was on the way in
     camera.fov = w.fov; camera.near = w.near; camera.far = w.far; camera.userData.near = w.own; camera.position.copy(w.pos); camera.quaternion.copy(w.quat); camera.updateProjectionMatrix();
     post.grade.uniforms.get('uShadow').value.copy(w.grade[0]); post.grade.uniforms.get('uLight').value.copy(w.grade[1]); post.grade.uniforms.get('uSat').value = w.sat;
     if (w.sky) post.setSky(w.sky);
@@ -157,9 +159,11 @@ export class Session {
     this.sound?.event('leave'); this.sound?.update(0.016, { depth: 0 });
   }
 
+  /** Lets go of everything the visit made. Safe on a visit that never finished building. */
   dispose() {
     this.leave(); this.sound?.dispose();
-    this.scene.traverse((o) => { o.geometry?.dispose(); }); this.material.dispose(); for (const d of this.days) d.mesh.material.dispose(); this.surface.dispose(); this.props?.dispose(); this.water?.dispose(); this.air.dispose(); this.eyes.dispose(); this.beams?.material.dispose(); this.hands.dispose();
+    this.scene?.traverse((o) => { o.geometry?.dispose(); }); this.material?.dispose(); for (const d of this.days || []) d.mesh.material.dispose(); this.surface?.dispose();
+    this.props?.dispose(); this.water?.dispose(); this.air?.dispose(); this.eyes?.dispose(); this.beams?.material.dispose(); this.hands?.dispose();
     this.scene = this.cave = this.caver = null;
   }
 }

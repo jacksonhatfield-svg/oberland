@@ -126,8 +126,12 @@ export function openCave(site) {
     let e = 0.3; for (; e < Math.min(to.len - 1, 16); e += 0.1) { const c = to.at(e, q), s = from.nearest(c.pos[0], c.pos[1] + 0.5, c.pos[2]), a = from.at(s, {}), u = (c.pos[0] - a.pos[0]) * a.R[0] + (c.pos[1] - a.pos[1]) * a.R[1] + (c.pos[2] - a.pos[2]) * a.R[2]; if (Math.abs(u) > a.w / 2 - 0.3 || Math.abs(s - l.s) > a.w) break; }
     k.enter = l.enter ?? Math.max(e, 0.7); k.reach = l.reach ?? Math.max(0.55, to.at(k.enter, q).w * 0.6); k.sign = l.side === 'right' ? 1 : -1; return k;
   });
-  const water = (site.water || []).map((w) => { const pass = by[w.in] || passages[0]; return { ...w, pass, y: pass.at(w.s0, q).pos[1] + w.level }; });
+  // level water lies wherever the floor is under it, so it runs on past the ends given, as far as its shores (`a` to `b`)
+  const water = (site.water || []).map((w) => {
+    const pass = by[w.in] || passages[0], y = pass.at(w.s0, q).pos[1] + w.level, k = { ...w, pass, y, a: w.s0, b: w.s1 }; if (w.follow) return k;
+    while (k.a > 0.1 && pass.at(k.a - 0.1, q).pos[1] < y) k.a -= 0.1; while (k.b < pass.len - 0.1 && pass.at(k.b + 0.1, q).pos[1] < y) k.b += 0.1; return k;
+  });
   /** Depth of water over the floor line of `pass` at `s`, in metres; zero where it is dry. */
-  const depth = (pass, s) => { for (const w of water) if (w.pass === pass && s >= w.s0 && s <= w.s1) return Math.max(0, w.y - pass.at(s, q).pos[1]); return 0; };
+  const depth = (pass, s) => { for (const w of water) if (w.pass === pass && s >= w.a && s <= w.b) return Math.max(0, (w.follow ? w.level : w.y - pass.at(s, q).pos[1])); return 0; };
   return { site, passages, by, main: passages[0], links, water, depth };
 }

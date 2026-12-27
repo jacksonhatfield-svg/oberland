@@ -251,7 +251,7 @@ const FRAG = /* glsl */ `
     float d = length(vView), near = 1.0 / (1.0 + vRock.w * vRock.w * 3.0);
     col += uLampCol * uLampOn * albedo * cavity * near * 0.05 / (1.0 + d * d * 0.6) * (0.5 + 0.5 * nv);
     // daylight from the mouth, as far as it reaches
-    vec3 toDay = normalize(uDayPos - vPos); float sun = max(dot(n, toDay), 0.0); col += uDayCol * albedo * vDay * (0.07 + 0.93 * sun * sqrt(sun)) * cavity;
+    vec3 toDay = normalize(uDayPos - vPos); float sun = max(dot(n, toDay), 0.0); col += uDayCol * albedo * vDay * (0.16 + 0.84 * sun * sqrt(sun)) * cavity;
     // the air: light lost on the way, and the beam itself hanging in damp air
     col *= exp(-d * uMist * 1.5);
     gl_FragColor = vec4(col, 1.0);

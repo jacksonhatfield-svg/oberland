@@ -5,7 +5,7 @@ export default {
   start: { s: 2.6 },
   exits: [{ in: 'main', s: 1.3, dir: -1 }],
   // light also falls down the pot at the far end: no way out, but a place the sky can be seen from
-  daylight: [{ in: 'main', s: 0, reach: 6 }, { in: 'main', s: 36.5, reach: 3.2, card: false, up: 7 }],
+  daylight: [{ in: 'main', s: 0, reach: 6 }, { in: 'main', s: 35.2, reach: 3.2, card: false, up: 7 }],
   look: { rock: [0.56, 0.52, 0.44], mud: [0.34, 0.27, 0.18], wet: 0.25, mist: 0.012, cold: 0.5, shaft: { pos: [0, 7.5, 33.2], col: [0.75, 0.8, 0.85], reach: 9 } },
   beams: [{ top: [0.15, 7.2, 33.3], foot: [-0.25, -1.45, 33.0], r0: 0.35, r1: 0.8, col: [0.9, 0.93, 1.0], power: 1.3 }],
   passages: [{
@@ -35,7 +35,7 @@ export default {
     id: 'nische', deep: [9, 14],
     st: [
       { p: [0.9, -0.42, 7.6], w: 1.0, h: 0.9, n: 3, mud: 0.4 },
-      { p: [-0.6, -0.3, 8.6], w: 0.74, h: 0.62, n: 3.2, mud: 0.5, rough: 0.7 },
+      { p: [-0.6, -0.3, 8.6], w: 0.74, h: 0.66, n: 3.2, mud: 0.5, rough: 0.7 },
       { p: [-2.0, -0.2, 9.4], w: 0.74, h: 0.6, n: 3.2, mud: 0.5, rough: 0.7 },
       { p: [-3.2, -0.2, 10.6], w: 1.7, h: 1.3, n: 2.6, nf: 4, rough: 1.1 },
       { p: [-3.8, -0.15, 11.8], w: 0.3, h: 0.3, n: 2.4 },
