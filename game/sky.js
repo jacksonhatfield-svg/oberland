@@ -117,7 +117,7 @@ export class SkySystem {
 
   _jump() {
     this.plan = { hour: this.hour, grey: this.grey }; this.next = this.to = null; this.light = daylight(this.hour);
-    this._compose(this.light, this.grey, this.look ||= newLook()); this._direct(this.hour); this.maps.bakeNow(this.lightDir); this._environment(this.look); this._show();
+    this._compose(this.light, this.grey, this.look ||= newLook()); this._direct(this.hour); this.maps.bakeNow(this.lightDir); this._environment(this.look); this._show(); this._last?.set(1e9, 0, 0); // and the eye with it: a new hour is not a cloud passing
   }
 
   /** Set the light now on screen aside, baked mountain shadows included. `recall` brings it back within a frame, `forget` frees the memory (about 20 MB). */

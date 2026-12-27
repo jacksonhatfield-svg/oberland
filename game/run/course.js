@@ -56,8 +56,8 @@ export const BEATS = [
   { id: 'winteregg', s: 2300, title: 'Above Winteregg' }, { id: 'dreistern', s: 2560, title: 'Dreistern' }, { id: 'lane', s: 3120, title: 'The lane' }, { id: 'exit', s: LIP - 20, title: 'Off the wall' },
   { id: 'buechenbach', z: 3420, title: 'Buechenbach' }, { id: 'staubbach', z: 2640, title: 'Staubbach' },
 ];
-/** One hour for the whole run, and it stands still: a little after noon the sun comes from the right and slightly behind. The great wall ahead is lit from the first look, the slope below the rider lies in
-    raking light that shows every drift, the valley floor is in the sun all the way across at the leap, and Staubbach's water still catches it. Before noon the start is a blank sheet against a dark wall; from two the upper slope and the falls are in shade. */
+/** One hour for the whole run, and it stands still: a little after noon the sun stands square to the right of the start, ahead and to the side in the Kanonenrohr, and behind the shoulder from the sweep to the lip.
+    All of the piste is lit, and so are the valley floor at the leap, the falls and the meadow. Before noon the start looks into the glare and the great wall is dark; after one the lower snow goes flat, and by half past two the falls are in the shade. */
 export const HOUR = 12.75;
 export const DAY = { from: 7.5, to: 18.5, play: HOUR }; // when the clock runs, evening is followed by the next morning; `play` is where riding without the run begins
 
