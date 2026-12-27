@@ -16,7 +16,7 @@ export const JUMPS = [{ s: 104, height: 4.6, length: 21, width: 36, curve: 2, dr
 export default function shapes() {
   const line = part(0, LIP + 0.5);
   return [
-    { kind: 'strip', set: 2, run: 250, line: line.map(([x, z]) => [x, z]), y: line.map((q) => q[3]), half: line.map((q) => q[4]), bank: lean.slice(0, line.length), cut: 40, fill: 40, round: 0, shoulder: 16, wide: 40, long: 5, slump: 1.1, clear: 12 },
+    { kind: 'strip', set: 2, run: 250, line: line.map(([x, z]) => [x, z]), y: line.map((q) => q[3]), half: line.map((q) => q[4]), bank: lean.slice(0, line.length), cut: 40, fill: 40, round: 0, shoulder: 16, wide: 40, long: 5, slump: 1.1, clear: 18 },
     // a low bank on either side of the first slope, which leans to the right, so that whoever is still learning the keys stays on it
     ...walls(top, 14, 4, 11, { ends: 30 }),
     // the lane before the lip, dark and narrow between its trees
