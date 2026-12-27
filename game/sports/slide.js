@@ -163,7 +163,7 @@ function makeSlide(cfg) {
     world.flow.boost(inp.boost, 0, dt);
     if (inp.released.has('jump') && !p.popped && p.air < 0.2) { hop(p, world); p.landT = 0; } // late off the lip still counts
     p.landT -= dt; if (p.landT <= 0) { p.landT = 0.15; p.landIn = fallTime(world, x0, p.sy, z0, vel, vel.y, 12, G, 0.02); }
-    airTricks(p, inp, dt, cfg.spin * k.spin, k.flip);
+    airTricks(p, inp, dt, cfg.spin * k.spin, k.flip, !p.popped);
     if (p.landIn < 1.6 && pos.y - g.d < 14) { // lean the flight away from trunks as well, more gently than on snow
       const hs = Math.hypot(vel.x, vel.z), rate = AIR_DODGE / Math.max(hs, 5), a = -assist(p, world, 0, Math.atan2(vel.x, vel.z), hs, rate, dt) * rate * dt, c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c + vel.z * s; vel.z = vel.z * c - vx * s;
     }

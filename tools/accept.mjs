@@ -65,10 +65,17 @@ const TESTS = {
     const land = (turns) => { const s = G(plane(15)); s.at(4000, 1000, turns * 2 * Math.PI); s.set('ski'); s.p.yaw = turns * 2 * Math.PI; s.p.vel.set(0, -4.4, 16.4); s.step(1 / 120, { released: ['jump'] }); s.p.vel.y = 6; s.p.landT = 0; s.run(0.3); s.run(3, (t) => (s.p.onGround ? null : t < 0.1 ? { moveX: 1 } : {})); const v = s.p.vel.length(); s.run(1); return [v, s.p.vel.length(), s.p.switch ? 1 : 0, s.ev.length, Math.cos(s.p.yaw)]; };
     const base = land(0), same = [-10, -3, -1, 1, 2, 7, 10].every((k) => land(k).every((x, i) => Math.abs(x - base[i]) < 1e-3));
     ok('switch landing costs nothing', base[2] === 1 && base[1] > base[0], `${(base[0] * 3.6) | 0} then ${(base[1] * 3.6) | 0} km/h, 1 s later`); ok('ten accumulated turns land the same', same, '');
+    { // over bumps nobody has jumped from: turning, braking or tucking, whenever the key goes down, is steering and never a trick; with Space, or in real air, the same keys do it
+      const bump = (tall) => (x, z) => (z > 1200 && z < 1214 ? tall * 0.5 * (1 - Math.cos(((z - 1200) / 14) * 2 * Math.PI)) : 0), fly = (id, tall, v, inp) => { const s = G(plane(14, bump(tall))); s.at(4000, 1160, 0); s.set(id); s.p.vel.set(0, -v * 0.24, v * 0.97); let off = 0; s.run(6, () => { if (!s.p.onGround) off ||= 1; return inp(s.p); }); return { air: Math.max(0, ...s.ev.filter((e) => e.type === 'land').map((e) => e.air)), turned: s.ev.some((e) => e.type === 'trick' && (e.spin || e.flips)), back: s.p.switch, off }; };
+      let hops = 0, turned = 0; for (const id of ['ski', 'board']) for (const tall of [0.5, 0.8, 1.1]) for (const v of [12, 16, 20, 24]) for (const key of [{ moveX: 1 }, { moveX: -1 }, { moveY: -1 }, { moveX: 1, boost: true }]) for (const from of [-9, 0, 0.05, 0.15, 0.3]) { const r = fly(id, tall, v, (p) => (from < 0 ? p.pos.z > 1190 : !p.onGround && p.air >= from) ? key : {}); if (!r.off || r.air > 0.85) continue; hops++; if (r.turned || r.back) turned++; }
+      const held = fly('ski', 1.6, 26, (p) => (p.pos.z > 1185 ? { moveX: 1 } : {})), asked = fly('ski', 1.6, 26, (p) => (!p.onGround && p.air > 0.05 ? { moveX: 1 } : {})), tap = fly('ski', 1.6, 26, (p) => (!p.onGround && p.air > 0.05 && p.air < 0.15 ? { moveX: 1 } : {}));
+      ok('no key held or pressed over a small bump turns anybody round', hops > 100 && !turned, `${hops} hops, ${turned} turned`); ok('in real air a key held from the snow or tapped off the lip steers, and one pressed and held spins', held.air > 0.9 && !held.turned && !tap.turned && asked.turned, `${held.air.toFixed(1)} s of air`);
+    }
     const s = G(plane(12)); s.at(4000, 1000, 0); s.set('ski'); s.p.vel.set(0, -3, 16); s.run(0.5, { jump: true }); s.run(1, {}); s.step(1 / 120, { released: ['jump'] }); ok('a charge does not survive losing focus', s.p.vel.y < 3, `tap launches at ${(s.p.vel.y + 3).toFixed(1)} m/s`);
   },
 
-  start({ G, ok, PLACES }) {
+  async start({ G, ok, PLACES }) {
+    const { Course } = await import('../game/run/course.js');
     const run = (yaw, hz = 120, inp = {}, sec = 75, id = null) => { const s = G(); const q = PLACES.find((p) => p.id === (id || 'below-birg')); s.at(q.x, q.z, q.yaw + yaw); s.set(q.sport); s.p.vel.set(Math.sin(q.yaw + yaw) * (q.speed || 0), 0, Math.cos(q.yaw + yaw) * (q.speed || 0)); let sum = 0, n = 0, air = 0, hop = 9; s.run(sec, inp, hz, () => { sum += s.p.vel.length(); n++; if (!s.p.onGround) air += 1 / hz; }); for (const e of s.ev) if (e.type === 'land') hop = Math.min(hop, e.air); return { avg: (sum / n) * 3.6, air, hop, crash: s.ev.filter((e) => e.type === 'crash').map((e) => e.kind + '@' + e.t.toFixed(0)), s: s.s() }; };
     const r = [-0.1, -0.05, 0, 0.05, 0.1].map((y) => run(y));
     ok('Below Birg: 75 s without input, no crash, 8 s of air, 75 km/h', r.every((x) => !x.crash.length && x.air >= 8 && x.avg >= 75), r.map((x) => `${x.avg | 0} km/h ${x.air.toFixed(1)} s${x.crash.length ? ' ' + x.crash : ''}`).join(' | '));
@@ -81,10 +88,17 @@ const TESTS = {
     for (let k = 1; k < 7; k++) { let g = k * 7919, x = 0, next = 0; ways.push([`random ${k}`, (t) => { if (t >= next) { g = (g * 16807) % 2147483647; x = ((g % 201) / 100 - 1) * 0.8; next = t + 0.5 + (g % 90) / 60; } return { moveX: x }; }, 0]); }
     for (const [name, inp, dy] of ways) {
       const s = G(), yaw = first.yaw + dy; s.at(first.x, first.z, yaw); s.set(first.sport); s.p.vel.set(Math.sin(yaw) * first.speed, 0, Math.cos(yaw) * first.speed); s.run(45, inp);
-      if (s.ev.some((e) => e.type === 'crash')) falls.push(name); if (!s.ev.some((e) => e.type === 'land' && e.air > 1.2 && e.t < 16)) jumps.push(name);
+      if (s.ev.some((e) => e.type === 'crash')) falls.push(name);
     }
     ok(`${first.name}: 45 s from the start, ${ways.length} ways to ride it, at most two falls`, falls.length <= 2 && !falls.includes('no input'), `falls: ${falls.join(', ') || 'none'}`);
-    ok('nearly all of them jump within 16 s', jumps.length <= 4, `no jump: ${jumps.join(', ') || 'none'}`);
+    // and whoever stays on the piste, straight, tucked or carving to both sides, has flown before the first quarter of a minute is over
+    const line = new Course(), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), stay = [-0.2, -0.1, 0, 0.1, 0.2].map((yaw) => [`straight ${yaw}`, () => ({}), yaw]); stay.push(['tuck', () => ({ boost: true }), 0]);
+    for (const deg of [15, 25, 35, 45]) for (const T of [2.4, 3.2, 4, 5]) for (const side of [1, -1]) stay.push([`turns ${deg} degrees ${T} s ${side}`, (t, p) => { const e = wrap(p.yaw - line.point(line.s).yaw - side * deg * DEG * Math.sin((t * 2 * Math.PI) / T) - line.off * 0.03); return { moveX: Math.abs(e) < 0.06 ? 0 : Math.sign(e) * 0.7 }; }, 0]);
+    let on = 0, late = 0; for (const [name, inp, dy] of stay) {
+      const s = G(), yaw = first.yaw + dy; s.at(first.x, first.z, yaw); s.set(first.sport); s.p.vel.set(Math.sin(yaw) * first.speed, 0, Math.cos(yaw) * first.speed); line.s = 0; let out = false; s.run(16, (t) => { line.find(s.p.pos.x, s.p.pos.z); if (Math.abs(line.off) > line.point(line.s).half) out = true; return out ? null : inp(t, s.p); });
+      if (out) continue; on++; const e = s.ev.find((q) => q.type === 'land' && q.air > 1.2); if (e) late = Math.max(late, e.t); else jumps.push(name);
+    }
+    ok('nearly everyone who stays on the piste gets a real jump within 16 s', jumps.length <= 3 && on >= stay.length - 6, `${on} of ${stay.length} stayed on it, the last had landed after ${late.toFixed(1)} s; no jump: ${jumps.join(', ') || 'none'}`);
   },
 
   assist({ G, ok, PLACES }) {
