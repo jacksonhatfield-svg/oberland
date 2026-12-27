@@ -29,6 +29,7 @@ A cave is a set of passages. A passage is a list of stations: a point on the flo
 - `water`: water lying level in a passage. `falls`: water coming down.
 - `blocks`: fallen rock on the floor, which the body walks round. `props`: bones, a lamp, a door. `eyes`: where the beam is sometimes given back.
 - `exits`, `daylight`, `beams`: the ways out, where day reaches in, and where it comes down a hole in the roof.
+- A passage with `opens: '<other passage>'` is a pot: a shaft out of that passage's roof that nobody can get into. The roof is cut open where the two meet. A `daylight` entry at its far end puts the sky there; `glow` makes that a small coin of sky that stays as bright whatever the eye has opened to, and `power` says how much day reaches the rock round it.
 - `route`, `far`: the way the scripted caver is sent.
 
 ## How fit works

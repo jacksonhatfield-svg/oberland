@@ -70,12 +70,17 @@ export function buildRock(cave, material, { around: usual = 72 } = {}) {
     const around = Math.round(usual * (pass.def.around || 1)), cols = around + 1, mine = days.filter((d) => (d.in || cave.main.id) === pass.id);
     const pools = (cave.water || []).filter((w) => w.pass === pass); // the rock is told how high water stands against it
     const others = cave.links.filter((l) => l.from === pass || l.to === pass).map((l) => ({ pass: l.from === pass ? l.to : l.from, at: l.from === pass ? l.s : l.end ? 0 : l.enter, far: (l.end ? 4 : 2.5) + Math.max(l.to.at(l.enter, q2).w, l.to.at(l.enter, q2).h) }));
+    // a pot is a shaft that opens out of another passage's roof and that nobody can get into: each is cut where it hangs in the other, as at a junction
+    for (const p of cave.passages) {
+      const host = p.def.opens && cave.by[p.def.opens]; if (!host) continue; const a = p.at(0, q2);
+      if (p === pass) others.push({ pass: host, at: 0, far: 1e3 }); else if (host === pass) others.push({ pass: p, at: host.nearest(a.pos[0], a.pos[1], a.pos[2]), far: 5 + Math.max(a.w, a.h) });
+    }
     // rings closer together where the passage is small, since that is where the rock is a hand's width from the lens
     const rings = []; for (let s = 0; s < pass.len;) { rings.push(s); const a = pass.at(s, q); s += clamp((a.w + a.h) * 2.6 / around, 0.02, 0.6); } rings.push(pass.len); // as fine along the passage as round it
     const n = rings.length, pos = new Float32Array(n * cols * 3), rock = new Float32Array(n * cols * 4), light = new Float32Array(n * cols), level = new Float32Array(n * cols).fill(-1e4), gone = new Uint8Array(n * cols);
     for (let r = 0; r < n; r++) {
       const s = rings[r], a = pass.at(s, q), hh = a.h / 2, cr = Math.cos(a.roll), sr = Math.sin(a.roll), size = Math.min(a.w, a.h), near = others.filter((o) => Math.abs(s - o.at) < o.far);
-      const bx = a.pos[0] + a.U[0] * hh, by = a.pos[1] + a.U[1] * hh, bz = a.pos[2] + a.U[2] * hh; let day = 0; for (const d of mine) day = Math.max(day, Math.exp(-Math.abs(s - d.s) / d.reach));
+      const bx = a.pos[0] + a.U[0] * hh, by = a.pos[1] + a.U[1] * hh, bz = a.pos[2] + a.U[2] * hh; let day = 0; for (const d of mine) day = Math.max(day, (d.power ?? 1) * Math.exp(-Math.abs(s - d.s) / d.reach));
       const pool = pools.find((w) => s >= w.s0 - 3 && s <= w.s1 + 3), wy = pool ? (pool.follow ? a.pos[1] + pool.level : pool.y) : -1e4;
       for (let c = 0; c < cols; c++) {
         const th = (c % around) / around * TAU, ct = Math.cos(th), st = Math.sin(th), rad = reach(a, ct, st), down = clamp(-st, 0, 1);

@@ -30,9 +30,12 @@ export class Session {
     const blocks = buildBlocks(this.cave, this.material); if (blocks) this.scene.add(blocks);
     // the ways out: nothing of the valley is drawn from in here, only the glare of the day at each mouth
     this.days = (def.daylight || [{ s: 0, reach: 5 }]).map((d) => {
-      const pass = this.cave.by[d.in] || this.cave.main, far = d.s > pass.len / 2, q = pass.at(d.s), out = far ? 1 : -1, day = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(30, 34, 38) }));
-      day.position.set(q.pos[0] + q.T[0] * out * 0.6, q.pos[1] + 1.2, q.pos[2] + q.T[2] * out * 0.6); day.lookAt(q.pos[0] - q.T[0] * out, q.pos[1] + 1.2, q.pos[2] - q.T[2] * out); if (d.card !== false) this.scene.add(day); // a hole in the roof lets light in, but is no way out and nothing to look along
-      return { pass, s: d.s, reach: d.reach, at: new THREE.Vector3(q.pos[0], q.pos[1] + (d.up ?? 1.4), q.pos[2]), mesh: day, sky: d.card === false };
+      const pass = this.cave.by[d.in] || this.cave.main, far = d.s > pass.len / 2, q = pass.at(d.s), out = far ? 1 : -1, shaft = Math.abs(q.T[1]) > 0.7, wide = shaft ? Math.max(q.w, q.h) * 2.2 : 9;
+      const day = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(30, 34, 38) }));
+      // at a mouth the day stands upright across the way out; at the head of a shaft it lies across the top, and is looked up at
+      const c = shaft ? [q.pos[0] + q.U[0] * q.h / 2, q.pos[1] + q.U[1] * q.h / 2, q.pos[2] + q.U[2] * q.h / 2] : [q.pos[0], q.pos[1] + 1.2, q.pos[2]], ty = shaft ? q.T[1] : 0;
+      day.position.set(c[0] + q.T[0] * out * 0.6, c[1] + ty * out * 0.6, c[2] + q.T[2] * out * 0.6); day.lookAt(c[0] - q.T[0] * out, c[1] - ty * out, c[2] - q.T[2] * out); if (d.card !== false) this.scene.add(day);
+      return { pass, s: d.s, reach: d.reach, at: new THREE.Vector3(q.pos[0], q.pos[1] + (d.up ?? 1.4), q.pos[2]), mesh: day, sky: d.card === false, glow: d.glow };
     });
     this.material.uniforms.uDayCol.value.setRGB(3.0, 3.35, 3.7);
     this.props = buildProps(this.cave, this.lamp, { ...def.look, around }); if (this.props) this.scene.add(this.props.group);
@@ -86,6 +89,7 @@ export class Session {
     const seen = 1 / (1 / want + this.day / 0.9); // where the day reaches, the eye sets itself by that, and the lamp counts for little
     this.expo += (seen - this.expo) * ease(seen > this.expo ? 0.9 : 2.6, dt || 1);
     post.aerial.uniforms.get('uExposure').value = this.expo * (this.fade ?? 1);
+    for (const d of this.days) if (d.glow) d.mesh.material.color.setRGB(d.glow[0] / this.expo, d.glow[1] / this.expo, d.glow[2] / this.expo); // sky a long way up a shaft: a coin of it, as bright on the eye whatever the eye has opened to
     const live = g.state === 'playing' ? dt : 0; // behind a menu nothing moves
     this.hands.exposure = this.expo; this.hands.update(live, c, camera);
     if (running) this._air(dt, c);

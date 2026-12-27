@@ -18,6 +18,15 @@ const LEGEND = [
   ['Place', '<path d="M20 3l8 8-8 8-8-8z" fill="#FFCB05" stroke="#111"/>'], ['Contours', '<path d="M1 7c12-3 24 2 38-1M1 12c12-3 24 2 38-1M1 17c12-3 24 2 38-1" fill="none" stroke="#B0743C" stroke-width="1.3"/>'],
 ];
 const CLOSE = 0.2; // the scale from which stations are shown; further out they would only hide the sheet
+// What can be shown on the sheet or left off it. Every pin belongs to one of these by what it is for; a timed line open to two sports shows with either.
+const GROUPS = [['snow', 'Ski, board', 'Ski and snowboard: where to start, and the timed lines'], ['village', 'Villages', 'Villages, and the shops in them'], ['air', 'Wingsuit', 'Wingsuit: the exits, and the timed lines'], ['top', 'Summits', 'Summits and viewpoints'], ['pogo', 'Pogo', 'Pogo: where to start, and the timed line'], ['fall', 'Waterfalls', 'Waterfalls'], ['cave', 'Caves', 'The caves you have found'], ['lift', 'Lifts, rail', 'Lift and railway stations']];
+const BY_SPORT = { ski: 'snow', board: 'snow', wingsuit: 'air', superman: 'air', supersonic: 'air', pogo: 'pogo', walk: 'village' }, BY_STAMP = { fall: 'fall', peak: 'top', view: 'top', station: 'lift', village: 'village' }, SIGHT = { staubbach: 'fall', trummelbach: 'fall' };
+const sports = (l) => (l.sports || [l.sport]).map((id) => BY_SPORT[id] || 'village');
+function groupsOf(pin) {
+  const p = pin.place; if (pin.classList.contains('cave')) return ['cave'];
+  return pin.kind === 'place' ? [SIGHT[p.id] || BY_SPORT[p.sport] || 'village'] : pin.kind === 'line' ? sports(p.line) : pin.kind === 'stamp' ? [BY_STAMP[p.kind] || 'top'] : pin.kind === 'station' ? ['lift'] : pin.kind === 'spot' ? ['village'] : null; // a rider is always shown
+}
+const kept = () => { try { return JSON.parse(localStorage.getItem('oberland.map.off') || '[]'); } catch { return []; } };
 
 export class MapScreen {
   constructor(ui) {
@@ -27,10 +36,17 @@ export class MapScreen {
     this.name = namePlate(); this.go = arm('Go here', () => this._go(), { cls: 'go' }); this.mark = arm('Make it my checkpoint', () => this._mark(), { cls: 'mark', size: 's' }); this.hint = el('div', 'plate hint'); this.sign = el('div', 'sign', el('i', 'pole'), this.name, this.hint, this.go, this.mark); this.sign.hidden = true;
     this.goal = el('div', 'goal', el('b'), el('span')); this.goal.hidden = true; this.nextName = el('b'); this.nextWay = el('span'); this.next = mine(this.nextName, this.nextWay); this.clear = arm('Clear it', () => { g.explore.checkpoint.clear(); this._next(); this.near.focus({ preventScroll: true }); }, { size: 's' }); this.near = arm('Nearest', () => { const s = g.explore.checkpoint.nearest(); if (s) this.point(s); }, { size: 's' });
     this.run = arm('Your last run', () => { g.respawn(); g.play(); }, { size: 's' }); this.lines = el('div', 'lines'); this.book = arm('Stamps', () => ui.open('stamps'), { size: 's', key: 'J' }); this.scaleBar = el('div', 'scale-bar', el('i')); this.back = arm('Back', () => ui.closeMap(), { key: 'M|B', left: true, size: 's' });
+    // what to show: a box to tick for each kind of thing, which also says how many of it there are
+    this.off = new Set(kept().filter((id) => GROUPS.some(([g]) => g === id))); this.ticks = new Map();
+    this.boxes = el('ul', 'show', ...GROUPS.map(([id, text, about]) => {
+      const box = el('input'), count = el('em'), label = el('label', '', box, el('span', '', text), count); box.type = 'checkbox'; box.checked = !this.off.has(id); box.setAttribute('aria-label', about); label.title = about; box.addEventListener('change', () => { box.checked ? this.off.delete(id) : this.off.add(id); this._shown(); });
+      label.addEventListener('pointerenter', () => this._point(id)); label.addEventListener('pointerleave', () => this._point(null)); box.addEventListener('focus', () => this._point(id)); box.addEventListener('blur', () => this._point(null)); this.ticks.set(id, { box, count, label }); return el('li', '', label);
+    }));
+    this.all = el('button', 'all'); this.all.type = 'button'; this.all.addEventListener('click', () => { const none = !this.off.size; this.off.clear(); if (none) for (const [id] of GROUPS) this.off.add(id); this._shown(); });
     const zoom = (text, label, f) => { const b = el('button', 'square', text); b.type = 'button'; b.setAttribute('aria-label', label); b.addEventListener('click', () => this.sheet.zoom(f)); return b; };
     this.legend = el('ul', 'legend', ...LEGEND.map(([text, art]) => { const li = el('li'); li.innerHTML = `<svg viewBox="0 0 40 22" aria-hidden="true">${art}</svg><span>${text}</span>`; return li; }));
     this.contours = this.legend.children[LEGEND.findIndex(([text]) => text === 'Contours')]; this.field = el('div', 'field', ...this.pins, this.goal, this.sign); this.root = el('section', 'screen map paper', canvas, this.field, el('div', 'zoom', zoom('+', 'Closer', 1.6), zoom('–', 'Further out', 1 / 1.6)),
-      el('aside', '', el('h2', '', 'Oberland'), el('p', '', 'Lauterbrunnen valley, winter'), el('h3', '', 'Checkpoint'), this.next, el('div', 'two', this.clear, this.near), el('h3', 'stamps-head', 'Stamps'), this.book, this.lines, el('h3', 'legend-head', 'Legend'), this.legend, el('div', 'foot', this.back, this.scaleBar))); this.root.setAttribute('aria-label', 'Map'); this._mouse();
+      el('aside', '', el('h2', '', 'Oberland'), el('p', '', 'Lauterbrunnen valley, winter'), el('h3', '', 'Checkpoint'), this.next, el('div', 'two', this.clear, this.near), el('h3', 'show-head', 'Show', this.all), this.boxes, el('h3', 'stamps-head', 'Stamps'), this.book, this.lines, el('h3', 'legend-head', 'Legend'), this.legend, el('div', 'foot', this.back, this.scaleBar))); this.root.setAttribute('aria-label', 'Map'); this._mouse();
   }
   /** A button on the sheet. `kind` is place, stamp, line, station or spot, and gives its drawing. */
   _pin(at, kind, label) { const b = el('button', `pin ${kind}`, el('i')); b.type = 'button'; b.place = at; b.kind = kind; b.setAttribute('aria-label', label); b.addEventListener('focus', () => this._choose(at, null, kind)); b.addEventListener('click', () => { (this.go.hidden ? this.mark : this.go).focus({ preventScroll: true }); }); return b; }
@@ -60,14 +76,27 @@ export class MapScreen {
   /** Draw the usual opening view ahead of time, so the map opens finished. */
   warm() { if (!this.sheet.visible) this.sheet.warm(); }
   show() {
-    const g = this.ui.game, { run } = this.ui, now = run.summary(), ride = now.distance > 60 ? now : run.last, p = g.player.pos, inPlay = this.ui.from !== 'title'; this.opened = true; this._more(); this._riders(); this.sheet.marks = this.pins.filter((b) => b.kind !== 'station' && b.kind !== 'rider').map((b) => b.place); for (const b of this.pins) if (b.kind === 'stamp') b.classList.toggle('got', !!b.place.got);
+    const g = this.ui.game, { run } = this.ui, now = run.summary(), ride = now.distance > 60 ? now : run.last, p = g.player.pos, inPlay = this.ui.from !== 'title'; this.opened = true; this._more(); this._riders(); for (const b of this.pins) if (b.kind === 'stamp') b.classList.toggle('got', !!b.place.got); this.ride = ride; this._shown(true);
     this.sheet.route = ride ? { points: ride.line, width: 4 } : null; this.sheet.me = inPlay ? { x: p.x, z: p.z, yaw: g.player.yaw } : null; this._next(); this.sheet.lettering = null; this._lines(ride); this._drop(); this.sheet.show(true); this._poll();
     return this.back;
   }
   hide() { this.sheet.show(false); cancelAnimationFrame(this.pad); }
+  /** Whether a pin is left off the sheet by the boxes at the side. */
+  _off(pin) { const g = (pin.groups ??= groupsOf(pin)); return !!g && g.every((id) => this.off.has(id)); }
+  /** Put the sheet, the list of lines and the boxes themselves in step with what is ticked. `opening`: the map is being shown, so nothing has changed that needs keeping. */
+  _shown(opening) {
+    if (!opening) { try { localStorage.setItem('oberland.map.off', JSON.stringify([...this.off])); } catch { /* private window */ } }
+    const n = {}; for (const b of this.pins) for (const id of (b.groups ??= groupsOf(b)) || []) n[id] = (n[id] || 0) + 1;
+    for (const [id, t] of this.ticks) { t.box.checked = !this.off.has(id); t.count.textContent = n[id] || 0; t.label.classList.toggle('none', !n[id]); } this.all.textContent = this.off.size ? 'All' : 'None';
+    this.sheet.marks = this.pins.filter((b) => b.kind !== 'station' && b.kind !== 'rider' && !this._off(b)).map((b) => b.place); // names keep clear only of what is shown
+    if (opening) return; const chosen = this.target?.place && this.pins.find((b) => b.place === this.target.place); if (chosen && this._off(chosen)) this._drop();
+    this.sheet.lettering = null; this.sheet.invalidate(); this._lines(this.ride); this._pins();
+  }
+  /** Pointing at a box picks out its pins on the sheet. */
+  _point(id) { for (const b of this.pins) b.classList.toggle('hint', !!id && !!b.groups?.includes(id)); }
   _lines(ride) {
     const g = this.ui.game, lines = g.lines || []; if (ride) this.run.note.textContent = metres(ride.drop);
-    this.lines.replaceChildren(...(lines.length ? [el('h3', '', 'Lines'), ...lines.map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: l.best ? minutes(l.best) : metres(l.drop), cls: l.medal || '' }))] : []), ...(ride && this.ui.from !== 'title' ? [this.run] : [])); const x = g.explore; if (x) this.book.note.textContent = `${x.stamps.filter((s) => s.got).length} of ${x.stamps.length}`;
+    this.lines.replaceChildren(...(lines.some((l) => sports(l).some((id) => !this.off.has(id))) ? [el('h3', '', 'Lines'), ...lines.filter((l) => sports(l).some((id) => !this.off.has(id))).map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: l.best ? minutes(l.best) : metres(l.drop), cls: l.medal || '' }))] : []), ...(ride && this.ui.from !== 'title' ? [this.run] : [])); const x = g.explore; if (x) this.book.note.textContent = `${x.stamps.filter((s) => s.got).length} of ${x.stamps.length}`;
   }
   _choose(place, spot, kind = 'place') {
     const t = this.ui.game.terrain, at = place || spot; this.target = { place, spot }; this.name.set(place ? place.name : spotName(at.x, at.z), place?.alt || t.height(at.x, at.z)); this.target.kind = kind;
@@ -94,7 +123,7 @@ export class MapScreen {
   /** Keep the buttons on their places. Runs after every redraw of the sheet. */
   _pins() {
     const s = this.sheet, b = s.box; if (!this.m) return;
-    for (const pin of this.pins) { const [u, v] = s.toScreen(pin.place.x, pin.place.z), out = u < b.x || v < b.y || u > b.x + b.w || v > b.y + b.h || (pin.kind === 'station' && s.s < CLOSE); pin.style.transform = `translate(${u - b.x}px, ${v - b.y}px)`; if (pin.out !== out) { pin.out = out; pin.classList.toggle('out', out); } }
+    for (const pin of this.pins) { const [u, v] = s.toScreen(pin.place.x, pin.place.z), out = u < b.x || v < b.y || u > b.x + b.w || v > b.y + b.h || (pin.kind === 'station' && s.s < CLOSE) || this._off(pin); pin.at = out ? null : [u, v]; pin.style.transform = `translate(${u - b.x}px, ${v - b.y}px)`; if (pin.out !== out) { pin.out = out; pin.classList.toggle('out', out); } }
     if (this.sheet.aim && !this.goal.hidden) { const { x, z } = this.sheet.aim, [u, v] = s.toScreen(x, z), w = this.goal.offsetWidth, left = u - b.x + 18 + w > b.w ? u - b.x - 18 - w : u - b.x + 18; this.goal.style.transform = `translate(${left}px, ${v - b.y}px)`; this.goal.classList.toggle('left', left < u - b.x); this.goal.style.visibility = u < b.x || u > b.x + b.w || v < b.y || v > b.y + b.h ? 'hidden' : ''; }
     if (this.target) { // the sign stands up from its spot, or hangs below it near the top of the sheet; it leans away from the right edge
       const at = this.target.place || this.target.spot, [u, v] = s.toScreen(at.x, at.z), w = this.sign.offsetWidth, tall = this.sign.offsetHeight, below = v - b.y < tall + 6, shift = Math.max(6, Math.min(b.w - w - 6, u - b.x - 30 * this.m.u)); this.sign.classList.toggle('below', below);
@@ -102,9 +131,28 @@ export class MapScreen {
     }
     const km = 1000 * s.s, unit = [2000, 1000, 500, 200, 100].find((q) => q * s.s <= 120 * this.m.u) || 100; if (this._km !== `${km.toFixed(1)}`) { this._km = km.toFixed(1); this.scaleBar.firstChild.style.width = `${unit * s.s}px`; this.scaleBar.dataset.text = unit >= 1000 ? `${unit / 1000} km` : `${unit} m`; this.contours.lastChild.textContent = `Contours, ${minor(s.s)} m`; }
   }
+  /**
+   * Which pin a press at (x, y) is meant for. Pins lie on top of one another wherever the valley is busy, so it is the one whose
+   * middle is nearest, not the one drawn last; and pressing the same heap again goes on to the next in it.
+   */
+  _pick(x, y, top) {
+    const near = this.pins.filter((b) => b.at && !b.hidden && Math.hypot(b.at[0] - x, b.at[1] - y) < 18).sort((a, b) => Math.hypot(a.at[0] - x, a.at[1] - y) - Math.hypot(b.at[0] - x, b.at[1] - y)); if (!near.includes(top)) near.push(top);
+    const now = near.findIndex((b) => b.place === this.target?.place); return near[now < 0 || this.sign.hidden ? 0 : (now + 1) % near.length];
+  }
+  /** The arm of the sign that a press at (x, y) lands on or beside (true for the sign but none of its arms), so that a press a hair off an arm is not taken for one on the sheet. */
+  _onSign(x, y) {
+    if (this.sign.hidden) return null; let on = null, best = 9;
+    for (const part of this.sign.children) {
+      if (part.hidden || part.classList.contains('pole')) continue; const r = part.getBoundingClientRect(), dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), d = Math.hypot(dx, dy);
+      if (d < 10) on ||= true; if (part.tagName === 'BUTTON' && d < best) { best = d; on = part; }
+    }
+    return on;
+  }
   _mouse() {
     const f = this.field, touch = new Map(); let from = null, moved = 0, trail = [], gap = 0;
-    f.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; f.setPointerCapture(e.pointerId); touch.set(e.pointerId, [e.clientX, e.clientY]); from = [e.clientX, e.clientY]; moved = 0; trail = []; this.sheet.throwBy(0, 0); gap = 0; });
+    f.addEventListener('mousedown', (e) => { const top = e.target.closest('.pin'); if (!top) return; const pin = this._pick(e.clientX, e.clientY, top); if (pin === top && document.activeElement !== top) return; e.preventDefault(); if (document.activeElement === pin) this._choose(pin.place, null, pin.kind); else pin.focus({ preventScroll: true }); });
+    f.addEventListener('click', (e) => { if (e.target.closest('button')) return; const arm = this._onSign(e.clientX, e.clientY); if (arm && arm !== true) arm.click(); });
+    f.addEventListener('pointerdown', (e) => { if (e.target.closest('button') || this._onSign(e.clientX, e.clientY)) return; f.setPointerCapture(e.pointerId); touch.set(e.pointerId, [e.clientX, e.clientY]); from = [e.clientX, e.clientY]; moved = 0; trail = []; this.sheet.throwBy(0, 0); gap = 0; });
     f.addEventListener('pointermove', (e) => {
       const was = touch.get(e.pointerId); if (!was) return; const dx = e.clientX - was[0], dy = e.clientY - was[1]; touch.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
       if (touch.size === 2) { const [a, b] = [...touch.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.sheet.zoom(d / gap, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); gap = d; return; }

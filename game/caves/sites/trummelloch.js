@@ -11,8 +11,8 @@ export default {
   id: 'trummelloch', name: 'Trümmelloch',
   start: { s: 2.6 },
   exits: [{ in: 'main', s: 1.3, dir: -1 }, { in: 'chemi', s: 30.9, dir: 1, to: { x: 4905, z: 4741, yaw: -1.75 } }],
-  daylight: [{ in: 'main', s: 0, reach: 5 }, { in: 'chemi', s: 32.2, reach: 5 }],
-  look: { rock: [0.5, 0.46, 0.39], mud: [0.26, 0.17, 0.09], wet: 0.8, mist: 0.02, cold: 1, shaft: { pos: [41.5, 15.5, 88.2], col: [0.16, 0.3, 0.5], reach: 34 } },
+  daylight: [{ in: 'main', s: 0, reach: 5 }, { in: 'chemi', s: 32.2, reach: 5 }, { in: 'schlot', s: 29.4, reach: 3, power: 0.04, glow: [1.5, 2.1, 2.9] }],
+  look: { rock: [0.5, 0.46, 0.39], mud: [0.26, 0.17, 0.09], wet: 0.8, mist: 0.02, cold: 1, shaft: { pos: [42.2, 14.5, 89.9], col: [0.16, 0.3, 0.5], reach: 34 } },
   passages: [{
     id: 'main', deep: [0, 88],
     st: [
@@ -84,6 +84,17 @@ export default {
       { p: [57.0, -12.2, 92.2], w: 2.2, h: 2, n: 2.4, rough: 1.2 },
     ],
   }, {
+    // dr Schlot: the shaft the water comes down, leaning back into the mountain, with a coin of sky at the top of it. From the
+    // shore of the lake one looks straight up it. Nobody gets up there.
+    id: 'schlot', opens: 'halle',
+    st: [
+      { p: [40.8, 5.5, 86.85], w: 3.6, h: 3.2, n: 2.3, rough: 1.6, wet: 1 },
+      { p: [42.1, 12, 89.7], w: 3.2, h: 2.8, n: 2.3, rough: 1.6, wet: 1 },
+      { p: [43.5, 19, 92.8], w: 2.6, h: 2.3, n: 2.4, rough: 1.5, wet: 1 },
+      { p: [44.9, 26, 95.9], w: 2.2, h: 2.0, n: 2.4, rough: 1.4, wet: 1 },
+      { p: [46.1, 32, 98.5], w: 2.6, h: 2.3, n: 2.3, rough: 1.5, wet: 1 },
+    ],
+  }, {
     // ds Tor: behind the fall, a way that somebody made
     id: 'tor', deep: [124, 140],
     st: [
@@ -149,7 +160,7 @@ export default {
   ],
   // water lying level: where, and how deep over the floor at its near end
   water: [{ in: 'main', s0: 74.3, s1: 91.2, level: 0.7, flow: 0.05 }, { in: 'halle', s0: 13, s1: 36, level: 0.1, flow: 0.3, milk: 0.25 }],
-  falls: [{ top: [41.5, 13.2, 88.2], foot: [41.5, -12.6, 88.2], width: 2.4, power: 1 }],
+  falls: [{ top: [41.9, 11.4, 89.3], foot: [41.5, -12.6, 88.2], width: 2.4, power: 1 }],
   // fallen blocks: distance along the passage, metres right of the thread, and size
   blocks: [
     { s: 24.3, u: 1.15, r: 0.45 }, { s: 26.4, u: 1.1, r: 0.55 }, { s: 27.7, u: -1.05, r: 0.36 }, { s: 37.2, u: -0.85, r: 0.4 }, { s: 38.5, u: 0.85, r: 0.36 },
@@ -169,7 +180,7 @@ export default {
     { kind: 'rope', in: 'chemi', s: 6.6, wall: 'right', up: 1.3 },
   ],
   // what little day finds its way down the fall from the gorge above
-  beams: [{ top: [41.5, 14.5, 88.2], foot: [41.3, -12.6, 88.0], r0: 0.8, r1: 2.6, col: [0.35, 0.55, 0.9], power: 0.12 }],
+  beams: [{ top: [45.1, 29.4, 96.4], foot: [37.0, -12.9, 77.9], r0: 0.6, r1: 2.3, col: [0.4, 0.6, 0.95], power: 0.16 }],
   // where the beam is sometimes given back from the dark: the far end of the rift, the bone pit, up the chimney, across the hall
   eyes: [{ s: 52.4, up: 0.9, near: 5, far: 14 }, { in: 'gruft', s: 8.6, u: 0.5, up: 0.35, near: 3.5, far: 9 }, { in: 'chemi', s: 17.4, up: 0.3, near: 4, far: 12 }, { in: 'halle', s: 34, u: -7.5, up: 2.6, near: 10, far: 30 }, { in: 'tor', s: 13.6, up: 1.5, near: 4, far: 10 }],
   drips: [{ s: 26.4, u: 0.9, every: 2.3 }, { s: 28.1, u: -1.1, every: 3.7 }, { s: 27.2, u: -0.2, every: 6.1 }, { s: 38.4, u: 0.6, every: 4.4 }, { in: 'gruft', s: 7.4, u: 0.3, every: 5.2 }, { in: 'tor', s: 6, u: 0.2, every: 7.3 }],
