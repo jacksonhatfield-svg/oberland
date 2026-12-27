@@ -124,13 +124,13 @@ const KIT_FRAG = /* glsl */ `
 }`;
 
 /** The one material for kit geometry. `tint` enables a per-instance colour in the attribute aTint, `local` ties the grain to the object instead of the world, `more` adds the surfaces from CUT on. */
-export function kitMaterial({ tint = false, local = false, more = false, ...params } = {}) {
+export function kitMaterial({ tint = false, local = false, more = false, key = '', bend = '', ...params } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0, ...params });
   if (tint) m.defines.KIT_TINT = ''; if (local) m.defines.KIT_LOCAL = ''; if (more) m.defines.KIT_MORE = '';
   return patchLit(m, {
-    key: tint ? 'kit-tint' : 'kit',
-    vertexPars: `attribute vec4 aKit; varying vec4 vKit; ${tint ? ' attribute vec3 aTint; varying vec3 vTint;' : ''}${local ? ' varying vec3 vKPos; varying vec3 vKNrm;' : ''}`,
-    vertex: `vKit = vec4( aKit.rgb / 255.0, aKit.w );${tint ? ' vTint = aTint;' : ''}${local ? ' vKPos = position; vKNrm = normal;' : ''}`,
+    key: (tint ? 'kit-tint' : 'kit') + key,
+    vertexPars: `${bend ? 'uniform vec3 uFocus; ' : ''}attribute vec4 aKit; varying vec4 vKit; ${tint ? ' attribute vec3 aTint; varying vec3 vTint;' : ''}${local ? ' varying vec3 vKPos; varying vec3 vKNrm;' : ''}`,
+    vertex: `vKit = vec4( aKit.rgb / 255.0, aKit.w );${tint ? ' vTint = aTint;' : ''}${local ? ' vKPos = position; vKNrm = normal;' : ''}${bend}`,
     fragmentPars: `varying vec4 vKit; float kRough; float kMetal; vec3 kEmit;${tint ? ' varying vec3 vTint;' : ''}${local ? ' varying vec3 vKPos; varying vec3 vKNrm;' : ''}`,
     fragmentColor: KIT_FRAG, fragmentRough: 'roughnessFactor = kRough;', fragmentNormal: 'metalnessFactor = kMetal;', fragmentEmissive: 'totalEmissiveRadiance += kEmit;',
   });

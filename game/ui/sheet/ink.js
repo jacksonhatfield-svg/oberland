@@ -120,10 +120,10 @@ export function drawPart(ctx, world, { S, px, minor, snow, x0, z0, plain = 0, ra
   stroke(world.streams, WATER, mix(0.7, 1, near)); stroke(world.rivers, `rgb(${PAPER})`, river + 1.6); stroke(world.rivers, WATER, river);
   const lakes = new Path2D(); for (const v of world.lakes) if (seen(v)) { trail(lakes, v.p); lakes.closePath(); } ctx.fillStyle = WATER; ctx.fill(lakes);
   world.pistes.forEach((list, grade) => { stroke(list, `rgb(${PAPER})`, mix(3.4, 6.2, near), 0.85); stroke(list, PISTE[grade], mix(1.9, 3.4, near), 0.95); });
-  if (race) { // the run while it is on: one strong line, a ring where it starts and a flag where it leaves the wall
+  if (race) { // the run while it is on: one strong line, a ring where it starts and an arrow over the edge where it leaves the wall
     stroke(world.race, `rgb(${PAPER})`, 9); stroke(world.race, RACE, 6); const { p } = world.race[0], end = p.length - 2, u = (i) => [(p[i] - x0) * S, (p[i + 1] - z0) * S], [a, b] = u(0), [c, d] = u(end), r = 6.5 * px;
     ctx.lineWidth = 3 * px; ctx.strokeStyle = RACE; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.fillRect(c - r * 1.25, d - r * 1.25, r * 2.5, r * 2.5); ctx.fillStyle = INK; for (let q = 0; q < 9; q += 2) ctx.fillRect(c - r + (q % 3) * r * 0.667, d - r + (q / 3 | 0) * r * 0.667, r * 0.667, r * 0.667);
+    const h = Math.atan2(d - (p[end - 3] - z0) * S, c - (p[end - 4] - x0) * S); ctx.save(); ctx.translate(c, d); ctx.rotate(h); ctx.beginPath(); ctx.moveTo(-0.4 * r, -1.9 * r); ctx.lineTo(-0.4 * r, 1.9 * r); ctx.moveTo(0.3 * r, -1.1 * r); ctx.lineTo(1.7 * r, 0); ctx.lineTo(0.3 * r, 1.1 * r); ctx.lineCap = ctx.lineJoin = 'round'; for (const [colour, w] of [['#fff', 7], [RACE, 3.4]]) { ctx.strokeStyle = colour; ctx.lineWidth = w * px; ctx.stroke(); } ctx.restore();
   }
   if (!plain) stroke(world.tracks, INK, mix(0.45, 0.7, near), 0.8); stroke(world.roads, INK, mix(1.2, 1.7, near));
 

@@ -24,10 +24,11 @@ export class Run {
   }
   get on() { return this.track.on; }
   /** The hour and the snow line are a room's, not this rider's to move. */
+  get best() { return number(load('run.best'), 1, 1e5, null); }
   get shared() { return !!this.game.together?.shares; }
   get prompt() {
     const { track: t } = this, { player: p } = this.game; if (!t.on || (p.stun > 0 && !t.fell)) return null;
-    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Back to the piste', note: 'no way down from here' });
+    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Put me back on the piste' });
     if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' }); if (t.flown && p.mode === 'chute' && this.world.agl > 12) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
     if (t.flown && p.mode === 'fly' && t.low(p)) return (this._lift ||= { key: 'S', text: 'Lift', note: 'to reach the meadow' });
     if (t.flown && p.mode !== 'chute' && (this.turn || !(this.game.hud.hud.keysT > 0))) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } }); // the keys may be read first
@@ -66,7 +67,7 @@ export class Run {
       this.hold = inp && (Math.abs(inp.moveX) + Math.abs(inp.moveY) > 0.2 || inp.boost || inp.jump || inp.brake) ? 0 : this.hold - dt; const go = this.hold > 0 ? 0 : START.speed;
       p.pos.x = START.x; p.pos.z = START.z; p.pos.y = this.world.terrain.height(START.x, START.z); p.onGround = true; p.vel.set(Math.sin(START.yaw) * go, 0, Math.cos(START.yaw) * go); p.yaw = START.yaw; return;
     }
-    if (t.on) t.step(p, dt, this.game.sport.id); this.world.suitAt = t.suitAt(p); this.world.glideAt = t.glideAt(p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > LIP - 40 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
+    if (t.on) t.step(p, dt, this.game.sport.id); t.tell(this.world, p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > LIP - 40 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
     if (t.flown) { const to = Math.atan2(LAND.x - p.pos.x, LAND.z - p.pos.z), way = Math.atan2(p.vel.x, p.vel.z), off = Math.abs(Math.atan2(Math.sin(to - way), Math.cos(to - way))); this.turn = p.flyTime > 1.5 && (this.turn ? off > 0.35 : off > 0.9); }
     if (this.bells > 0 && (this.bells -= dt) <= 0) this.game.events.emit('bells', {});
   }

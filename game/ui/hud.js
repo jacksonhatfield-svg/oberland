@@ -1,5 +1,6 @@
 // What shows while you ride. Plates are small, white and brief; numbers change by moving digits, never by laying out text.
 import { SPORTS } from '../sports/index.js';
+import { LAND } from '../run/course.js';
 import { Digits, arm, cap, el, flag, labelKeys, length, metres, namePlate, points, post, put, wording } from './dom.js';
 import { RockLine } from './rock.js';
 import { RunPlates } from './runPlates.js';
@@ -25,7 +26,7 @@ export class Hud {
     this.machText = el('b'); this.machNote = el('span'); this.machBar = el('i', 'fill'); this.soundCell = el('div', 'cell sound gone', el('div', '', this.machText, this.machNote), el('div', 'bar', this.machBar, el('i', 'barrier')));
     this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
     this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
-    this.wayName = el('span'); this.wayLeft = el('b'); this.wayBar = el('i', 'fill'); this.wayCell = el('div', 'cell flow way gone', el('div', '', this.wayName, this.wayLeft), el('div', 'bar', this.wayBar)); this.total = new Digits(5); this.totalCell = el('div', 'cell total gone', this.total.el, el('span', '', 'Points'));
+    this.wayName = el('span'); this.wayLeft = el('b'); this.wayBar = el('i', 'fill'); this.wayCell = el('div', 'cell flow ahead gone', el('div', '', this.wayName, this.wayLeft), el('div', 'bar', this.wayBar)); this.total = new Digits(5); this.totalCell = el('div', 'cell total gone', this.total.el, el('span', '', 'Points'));
     this.main = el('div', 'plate main', (this.speedCell = el('div', 'cell speed', this.speed.el, this.unit)), this.flowCell, this.soundCell, this.aglCell, this.downCell, this.wayCell, this.totalCell);
     this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), (this.trip = el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar))));
     this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), (this.aim = el('i', 'aim')), this.gate, this.gap);
@@ -36,7 +37,8 @@ export class Hud {
     this.arms = onPost((s) => { const a = arm(s.name, () => {}, { key: s.key, icon: s.id, size: 's', left: true }); a.sport = s.id; return a; }, (this.shop = arm('Ski shop', () => {}, { key: '8', icon: 'shop', size: 's', left: true }))); this.switch = post(...this.arms); this.switch.classList.add('switch');
     this.nook = el('div', 'nook'); // the corner for a small map
     this.root = el('div', 'ride', this.place, this.clock, this.stamp, this.trick, this.toastEl, el('div', 'low', this.main, this.seat, el('div', 'say', this.prompt, this.keys)), this.switch, this.nook, this.fps); this.root.inert = true;
-    this.rock = new RockLine(this.root, game); this.ofRun = new RunPlates(game); this.root.append(this.ofRun.card, this.ofRun.done); host.append(this.root);
+    this.rock = new RockLine(this.root, game); this.ofRun = new RunPlates(game); this.root.append(this.ofRun.card, this.ofRun.done, (this.side = el('div', 'wayback')));
+    this.side.innerHTML = '<svg viewBox="0 0 120 60">' + [0, 1, 2].map((i) => `<path d="M${18 + i * 32} 12l18 18-18 18"/>`).join('') + '</svg>'; host.append(this.root);
     this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
     const on = (type, fn) => game.events.on(type, fn);
     on('spawn', () => { this.nearId = this.nearAt = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
@@ -120,6 +122,8 @@ export class Hud {
     const p = this.game.player.pos, d = Math.max(10, Math.round(Math.hypot(x - p.x, z - p.z) / 10) * 10); this._point(this.promptAim, x, z); if (d !== this._far) { this._far = d; this._farText = length(d); } return this._farText;
   }
   _point(node, x, z) { const p = this.game.player.pos, turn = Math.round((this.game.chase.yaw - Math.atan2(x - p.x, z - p.z)) * 14.324); if (turn !== node._turn) { node._turn = turn; node.style.rotate = `${turn * 4}deg`; } }
+  /** A board at the edge of the picture, like those in the bends, for somebody who has the way back beside or behind him. */
+  _side(to) { let turn = 0; if (to) { const p = this.game.player.pos; turn = this.game.chase.yaw - Math.atan2(to.x - p.x, to.z - p.z); turn = Math.atan2(Math.sin(turn), Math.cos(turn)); } const on = Math.abs(turn) > (this.sideOn ? 0.55 : 0.7); this.sideOn = on; flag(this.side, 'on', on); if (on) flag(this.side, 'left', turn < 0); }
   setHold(f) { if (f !== this._hold) { this._hold = f; this.hold.style.transform = `scaleX(${f})`; if (f > 0) this.crashT = Math.max(this.crashT, 0.3); } }
 
   /** Let a plate be seen if there is room left for it. They are asked in order of importance. */
@@ -148,7 +152,7 @@ export class Hud {
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt); this.ofRun.update(dt);
 
-    this._riding(g.world.riding); this._line(g.explore, dt); this._way(g.run, p);
+    this._riding(g.world.riding); this._line(g.explore, dt); this._way(g.run, p); this._side(g.run?.on && (g.run.track.flown ? p.mode === 'fly' || p.mode === 'chute' ? LAND : null : g.run.track.lost ? g.run.track.to : null));
     this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 0.4) - dt : 0.4; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
     if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 3); } if (p.onGround && this.aired) { this.aired = false; this.keysT = Math.min(this.keysT, 0.4); }
     if (pad !== this._pad) { this._pad = pad; g.hud.label(pad); }

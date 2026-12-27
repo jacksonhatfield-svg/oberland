@@ -1,5 +1,6 @@
 // The map: the whole sheet, moved and zoomed by mouse, touch, keys or stick, with every place on it a button.
 import { PLACES } from '../places.js';
+import { LINE, LIP } from '../run/course.js';
 import { SPORTS } from '../sports/index.js';
 import { Sheet } from './sheet/view.js';
 import { arm, el, metres, namePlate } from './dom.js';
@@ -62,13 +63,16 @@ export class MapScreen {
   warm() { if (!this.sheet.visible) this.sheet.warm(); }
   show() {
     const g = this.ui.game, { run } = this.ui, now = run.summary(), ride = now.distance > 60 ? now : run.last, p = g.player.pos, inPlay = this.ui.from !== 'title'; this.opened = true; this._more(); this._riders(); this.sheet.marks = this.pins.filter((b) => b.kind !== 'station' && b.kind !== 'rider').map((b) => b.place); for (const b of this.pins) if (b.kind === 'stamp') b.classList.toggle('got', !!b.place.got);
-    this.sheet.route = ride ? { points: ride.line, width: 4 } : null; this.sheet.me = inPlay ? { x: p.x, z: p.z, yaw: g.player.yaw } : null; this._next(); this.sheet.lettering = null; this._lines(ride); this._drop(); this.sheet.show(true); this._poll();
+    this.sheet.route = ride ? { points: ride.line, width: 4 } : null; this.sheet.me = inPlay ? { x: p.x, z: p.z, yaw: g.player.yaw } : null; this._next(); this.sheet.lettering = null; this._race(g.run?.on); this._lines(ride); this._drop(); this.sheet.show(true); this._poll();
     return this.back;
   }
+  /** While the run is on its line is drawn, so its name goes along it and all others keep off it. */
+  _race(on) { const s = this.sheet; s.only = on ? null : (n) => n.id !== 'run'; s.avoid = on ? LINE.filter((_, i) => i % 6 === 0).map(([x, z]) => [x - 45, z - 45, x + 45, z + 45]) : []; }
   hide() { this.sheet.show(false); cancelAnimationFrame(this.pad); }
   _lines(ride) {
     const g = this.ui.game, lines = g.lines || []; if (ride) this.run.note.textContent = metres(ride.drop);
-    this.lines.replaceChildren(...(lines.length ? [el('h3', '', 'Lines'), ...lines.map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: l.best ? minutes(l.best) : metres(l.drop), cls: l.medal || '' }))] : []), ...(ride && this.ui.from !== 'title' ? [this.run] : [])); const x = g.explore; if (x) this.book.note.textContent = `${x.stamps.filter((s) => s.got).length} of ${x.stamps.length}`;
+    const best = Number(g.run?.best) || 0;
+    this.lines.replaceChildren(...(g.run && !g.together?.on ? [el('h3', '', 'The run'), arm('To Lauterbrunnen', () => { g.run.start(); g.play(); }, { size: 's', note: best ? minutes(best) : `${(LIP / 1000).toFixed(1)} km` })] : []), ...(lines.length ? [el('h3', '', 'Lines'), ...lines.map((l) => arm(l.name, () => g.startLine(l.id), { size: 's', note: l.best ? minutes(l.best) : metres(l.drop), cls: l.medal || '' }))] : []), ...(ride && this.ui.from !== 'title' ? [this.run] : [])); const x = g.explore; if (x) this.book.note.textContent = `${x.stamps.filter((s) => s.got).length} of ${x.stamps.length}`;
   }
   _choose(place, spot, kind = 'place') {
     const t = this.ui.game.terrain, at = place || spot; this.target = { place, spot }; this.name.set(place ? place.name : spotName(at.x, at.z), place?.alt || t.height(at.x, at.z)); this.target.kind = kind;

@@ -30,7 +30,7 @@ One three-minute descent made extraordinary, as the opening of the game: from th
 
 A first playable version of all of this is built. It leaves the wall at Winteregg, 1.2 km north of Mürren: from the village cliff a wingsuit does not reach Staubbach. The owner still has to agree to that. On the way down the suit glides to Staubbach by itself, so that steering is enough to reach the meadow; a fall down the wall is not a finish, and R goes back to the edge. `node tools/run.mjs` rides it.
 
-The run now follows the real pistes from the lift on the Bietenhorn (piste 6): Kanonenrohr (9) to its first hairpin, piste 25, Dreistern (19) and the forest road of 33 to the lip. About 800 m in the middle are not a real piste: there the real way is a road that climbs 34 m, so the run falls across the hillside above it. `game/run/course.js` holds the line with its heights and widths, `game/earth/run.js` the ground, `_race` in `game/pistes.js` the poles, nets and boards; the blue lines are painted by the ground shader from `groom.race`.
+The run follows the real pistes from the lift on the Bietenhorn (piste 6): Kanonenrohr (9) to its first hairpin, piste 25, Dreistern (19) and the forest road of 33. 2,136 m of its 3,380 m lie on them. Two parts do not: 720 m in the middle, where the real way (4) is a road that climbs 34 m, so the run falls across the hillside above it, and the last 180 m to the lip. `game/run/course.js` holds the line with its heights and widths, `game/earth/run.js` the ground, `_race` in `game/pistes.js` the poles, nets and boards; the blue lines are painted by the ground shader from `groom.race`.
 
 ### Owner's notes for step 10
 

@@ -39,6 +39,8 @@ export class Tracker {
   }
   /** Seconds of fall ahead before the wingsuit is offered, or nothing for what is usual: before the railway only a real cliff counts. */
   suitAt(p) { return this.on && !this.flown && !this.lost && p.pos.x < RIM.x + 14 ? SUIT : undefined; }
+  /** What the ride itself goes by while the run is on (game/sports). */
+  tell(world, p) { world.suitAt = this.suitAt(p); world.glideAt = this.glideAt(p); world.onRun = this.on; world.flow.again = this.on ? 45 : 100; }
   /** The path a suit left alone takes, as an angle, or nothing for its usual one: towards Staubbach, so that who only steers comes past low and fast. It is a little steeper than usual at most, and comes in slowly: more feels like being pulled down. One touch of S and the height is the player's own (wingsuit.js). */
   glideAt(p) { if (!this.on || !this.flown || p.pos.z < GLIDE.z + 60 || !(p.flyTime > 3)) return undefined; const most = -0.3 - 0.075 * Math.min(1, (p.flyTime - 3) / 5); return Math.max(most, Math.atan2(GLIDE.y - p.pos.y, Math.hypot(GLIDE.x - p.pos.x, GLIDE.z - p.pos.z))); }
   /** What lies ahead: { name, left, part }: the edge while on the snow, then the meadow; metres still to go, and how much of that part is done. */

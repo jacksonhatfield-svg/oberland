@@ -1,16 +1,25 @@
 // Other people on the snow: linked turns down the runs from the lifts, giving way to you and to each other.
+import { Course } from '../run/course.js';
+import { JUMPS } from '../earth/run.js';
 import { ink, dress, dice, blocked, clearWay, clamp, ease, wrap, TAU } from './stage.js';
 
-const SKIS = 256, BOARD = 512, PACK = 128, RANGE = 1100;
+const SKIS = 256, BOARD = 512, PACK = 128, RANGE = 1100, FROM = 180, TO = 2690, STEP = 9;
 export const SKIER_LIMIT = { low: 12, medium: 18, high: 25 };
 const JACKETS = [0xb5402a, 0x2a5f8a, 0xd0a030, 0x2f6a4f, 0x6a3a6a, 0xc8c4b8, 0x30343c, 0x1f7a80, 0xc0602c, 0x7f8f3a].map(ink), TROUSERS = [0x1b1d22, 0x2b3648, 0x4a4a48, 0x6a5a40, 0x8a8a84].map(ink), HELMET = [0x1c1d20, 0xd8d6d0, 0x3a4a5a, 0x7a2a24].map(ink), SKI = [0x1f5f9a, 0xc0392b, 0xe0b030, 0x2c2f33, 0x2f8a6a, 0xd8d4c8].map(ink), SKIN = ink(0xd2a084);
+
+/** The run as other people ride it: from below the first jump to the big wedge, round the jumps on the right, and off beside the poles at the end. */
+function race() {
+  const c = new Course(), n = Math.floor((TO - FROM) / STEP), out = { x: new Float32Array(n), z: new Float32Array(n), ax: new Float32Array(n), az: new Float32Array(n), w: new Float32Array(n), n }, near = (d, flat, end) => 1 - Math.max(0, Math.min(1, (d - flat) / (end - flat)));
+  for (let i = 0; i < n; i++) { const s = FROM + i * STEP, q = c.point(s), by = Math.max(0, ...JUMPS.map((j) => near(Math.abs(s - j.s), 30, 80))), off = by * (q.half - 3), end = near(TO - s, 0, 70), r = off + (q.half + 5 - off) * end; out.x[i] = q.x - Math.cos(q.yaw) * r; out.z[i] = q.z + Math.sin(q.yaw) * r; out.w[i] = q.half - 3 - (q.half - 5) * Math.max(by, end); }
+  for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(out.x[b] - out.x[a], out.z[b] - out.z[a]) || 1; out.ax[i] = (out.x[b] - out.x[a]) / l; out.az[i] = (out.z[b] - out.z[a]) / l; } return out;
+}
 
 export class Skiers {
   constructor(stage, world, far) { this.stage = stage; this.world = world; this.cast = stage.cast('skier', SKIER_LIMIT.high); this.far = far; this.near = []; this.all = []; this.count = SKIER_LIMIT.medium; this.tick = 0; this.fresh = true; }
   open(head) {
     this.runs = head.runs.map((r) => { let first = 0, last = r.w.length; const at = (i) => blocked(this.world, r.p[i * 2] / 10, r.p[i * 2 + 1] / 10, 5); while (at(first)) first++; while (at(last - 1)) last--; // on the snow, not in the lift hall
       const n = last - first, x = new Float32Array(n), z = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = r.p[(first + i) * 2] / 10; z[i] = r.p[(first + i) * 2 + 1] / 10; } clearWay(this.world, x, z, 5, 24); const ax = new Float32Array(n), az = new Float32Array(n); for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(x[b] - x[a], z[b] - z[a]) || 1; ax[i] = (x[b] - x[a]) / l; az[i] = (z[b] - z[a]) / l; } return { x, z, ax, az, n, w: Float32Array.from(r.w.slice(first, last)) }; });
-    this.all = Array.from({ length: SKIER_LIMIT.high }, (_, i) => {
+    this.race = race(); this.all = Array.from({ length: SKIER_LIMIT.high }, (_, i) => {
       const r = dice(i * 6007 + 91); r(); const board = r() < 0.3, one = (l) => l[Math.floor(r() * l.length)];
       return { ...dress(), r, board, clip: board ? 'board' : 'ski', flags: (board ? BOARD : SKIS) | (r() < 0.3 ? PACK : 0), tint: [one(JACKETS), one(TROUSERS), one(HELMET), SKIN], accent: one(SKI), run: null, s: 0, v: 0, cruise: 8 + r() * 7, wave: 26 + r() * 18, swing: 3.5 + r() * 4.5, phase: r() * TAU, off: 0, dodge: 0, give: 0, x: 0, y: 0, z: 0, yaw: 0, lean: 0, pitch: 0, slow: 0, still: 0, size: 0.94 + r() * 0.09 };
     });
@@ -19,7 +28,7 @@ export class Skiers {
   place(k, you, near) {
     const T = this.world.terrain, S = this.stage; k.run = null;
     for (let t = 0; t < 6; t++) {
-      const run = this.runs[Math.floor(k.r() * this.runs.length)], i = Math.floor(k.r() * (run.n - 12)), x = run.x[i], z = run.z[i], d = Math.hypot(x - you.pos.x, z - you.pos.z), y = T.height(x, z);
+      const run = this.onRun && k.r() < 0.6 ? this.race : this.runs[Math.floor(k.r() * this.runs.length)], i = Math.floor(k.r() * (run.n - 12)), x = run.x[i], z = run.z[i], d = Math.hypot(x - you.pos.x, z - you.pos.z), y = T.height(x, z);
       if (d > RANGE * 0.8 || d < 45 || T.snowAt(x, z, y) < 0.55 || (!near && d < 420 && S.sees(x, y + 1, z, 3))) continue;
       k.run = run; k.s = i; k.v = k.cruise * 0.8; k.off = k.dodge = k.give = 0; k.still = 0; k.set = false; return;
     }

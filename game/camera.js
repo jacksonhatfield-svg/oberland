@@ -76,7 +76,7 @@ export class ChaseCamera {
     this.clear += (goal - this.clear) * k(goal < this.clear ? 11 : 2.2); if (this.cut) this.clear = here; this.clear = Math.min(this.clear, here);
     const c = this.camera, reach = Math.max(0.6, this.dist.x * this.clear), pos = c.position.copy(focus).addScaledVector(dir, reach);
     const floor = Math.max(this.terrain.height(pos.x, pos.z), this.terrain.height(pos.x + this.vel.x * 0.12, pos.z + this.vel.z * 0.12)) + 0.65, need = Math.max(0, floor - pos.y); if (need > this.lift.x || this.cut) { this.lift.x += (need - this.lift.x) * (this.cut ? 1 : k(16)); this.lift.v = 0; } else spring(this.lift, need, 5, dt);
-    pos.y += this.lift.x; { const T = this.terrain, w = 0.9; pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.38, Math.max(T.height(pos.x + w, pos.z), T.height(pos.x - w, pos.z), T.height(pos.x, pos.z + w), T.height(pos.x, pos.z - w)) + 0.2); } // beside a steep bank as well pos.y += this.dip.x * 0.4;
+    pos.y += this.lift.x; { const T = this.terrain, w = 0.9; pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.38, Math.max(T.height(pos.x + w, pos.z), T.height(pos.x - w, pos.z), T.height(pos.x, pos.z + w), T.height(pos.x, pos.z - w)) + 0.2); } pos.y += this.dip.x * 0.4; // clear of a steep bank beside it as well
 
     // --- look a little ahead along the velocity, so turns open up before the rider reaches them
     const side = -(this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw)), lead = this.sinceLook > 1 ? 1 : 0, m = clamp(speed * ahead, 0, 5) / Math.max(speed, 1) * lead;

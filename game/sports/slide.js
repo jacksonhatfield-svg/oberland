@@ -169,7 +169,7 @@ function makeSlide(cfg) {
     p.landT -= dt; if (p.landT <= 0) { p.landT = 0.15; p.landIn = fallTime(world, x0, p.sy, z0, vel, vel.y, 12, G, 0.02); }
     if (inp.pressed.has('jump') || inp.pressed.has('action')) p.meant = true; if (p.grabbing || inp.pressed.has('action')) p.flipReady = p.spinReady = p.flipReady || p.spinReady || p.air > 0.12; // who grabs, or presses Space off a natural lip, wants tricks, and with E a key held since the snow counts too
     airTricks(p, inp, dt, cfg.spin * k.spin, k.flip, !p.popped && !p.meant);
-    if (Math.abs(inp.moveX) > 0.5 && !p.spinOn && !p.spinTo) { const hs = Math.hypot(vel.x, vel.z), a = (inp.moveX * AIR_STEER * dt) / Math.max(hs, 8), c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c - vel.z * s; vel.z = vel.z * c + vx * s; } // a key that is no trick still bends the flight a little: nobody has to watch himself sail off the piste
+    if (world.onRun && Math.abs(inp.moveX) > 0.5 && !p.spinOn && !p.spinTo) { const hs = Math.hypot(vel.x, vel.z), a = (inp.moveX * AIR_STEER * dt) / Math.max(hs, 8), c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c - vel.z * s; vel.z = vel.z * c + vx * s; } // on the run a key that is no trick still bends the flight a little: nobody has to watch himself sail off the piste
     if (p.landIn < 1.6 && pos.y - g.d < 14) { // lean the flight away from trunks as well, more gently than on snow
       const hs = Math.hypot(vel.x, vel.z), rate = AIR_DODGE / Math.max(hs, 5), a = -assist(p, world, 0, Math.atan2(vel.x, vel.z), hs, rate, dt) * rate * dt, c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c + vel.z * s; vel.z = vel.z * c - vx * s;
     }
@@ -200,7 +200,7 @@ function makeSlide(cfg) {
     p.yaw = travel; p.landYaw = spinErr; p.landFlip = flipErr; p.squat = clamp(impact / 8, 0.1, 1.15); p.force = clamp(impact / 9, 0.3, 1.5); p.wobble = clean ? 0 : 1;
     if (p.air > 0.25) {
       world.events.emit('land', { impact, air: p.air, clean }); if (impact > 3) world.events.emit('buffet', { power: Math.min(0.35, impact * 0.026) });
-      const t = scoreAir(p, clean, p.wasSwitch); if (t) { const again = world.flow.chain.filter((m) => m.label === t.name).length; t.points = Math.round(t.points / (1 + 0.6 * again)); /* the same trick over and over is worth less each time */ world.flow.add('trick', t.name, t.points, Math.min(30, t.points / 20)); world.events.emit('trick', t); }
+      const t = scoreAir(p, clean, p.wasSwitch); if (t) { const again = world.flow.chain.filter((m) => m.label === t.name).length; t.points = Math.round(t.points / (1 + 0.6 * again)); /* the same trick over and over is worth less each time */ world.flow.add('trick', t.name, t.points, t.flow); world.events.emit('trick', t); }
     }
     startAir(p);
   }

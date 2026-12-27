@@ -45,6 +45,6 @@ export function scoreAir(p, clean, wasSwitch) {
   if (p.air < 0.9 && !spin && !flips && !grab) return null;
   const bits = []; if (wasSwitch && (spin || flips)) bits.push('Switch');
   if (spin) bits.push(spin); if (flips) bits.push((flips > 1 ? ['', '', 'Double ', 'Triple '][flips] || flips + 'x ' : '') + (p.flips > 0 ? 'Frontflip' : 'Backflip')); if (grab) bits.push('Grab');
-  const points = Math.round((p.air * 60 + 260 * Math.max(0, p.air - 0.7) + (spin / 180) * 120 + flips * 300 + grab * 150) * (clean ? 1 : 0.5));
-  return { air: p.air, spin, flips, grab, clean, switch: wasSwitch, name: bits.join(' ') || 'Big air', points };
+  const fair = clean ? 1 : 0.5, plain = p.air * 60 + (spin / 180) * 120 + flips * 300 + grab * 150, points = Math.round((plain + 260 * Math.max(0, p.air - 0.7)) * fair); // a long flight is worth more points, but no more Flow
+  return { air: p.air, spin, flips, grab, clean, switch: wasSwitch, name: bits.join(' ') || 'Big air', points, flow: Math.min(30, (plain * fair) / 20) };
 }

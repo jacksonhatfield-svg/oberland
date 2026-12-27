@@ -556,7 +556,7 @@ const TERRAIN_FRAG = /* glsl */ `
     vec3 sN = unit(mix(tN, nW, 0.55 + 0.45 * smoothstep(0.0, 0.6, snow)) - vec3(sg.x + lean.x, 0.0, sg.y + lean.y));
     // ripples are also shaded by the brighter half of the sky, so they still show where the sun does not reach; in the sun their far sides turn towards blue
     float relief = dot(sg, uSunDir.xz * inversesqrt(max(dot(uSunDir.xz, uSunDir.xz), 1e-4))) * (1.0 - (0.7 - 0.2 * day) * lmSun), cool = 1.0 - smoothstep(-0.30, 0.05, relief);
-    col = mix(col, vec3(0.86, 0.885, 0.915) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15) * mix(vec3(1.0), vec3(0.90, 0.965, 1.04), cool * lmSun * day), snow);
+    col = mix(col, vec3(0.842, 0.885, 0.93) * (0.76 + 0.42 * sc) * (0.95 + 0.1 * nA.b) * clamp(1.0 + 0.8 * relief, 0.7, 1.15) * mix(vec3(1.0), vec3(0.90, 0.965, 1.04), cool * lmSun * day), snow);
 #ifndef FAR_TERRAIN
     col *= mix(vec3(1.0), vec3(0.89, 0.925, 0.96), onRun) * mix(vec3(1.0), vec3(0.58, 0.66, 0.78), step_ * snow); // pressed snow is a shade darker
 #endif
