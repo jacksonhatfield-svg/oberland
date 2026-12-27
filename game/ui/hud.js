@@ -66,8 +66,8 @@ export class Hud {
   /** Name something just done, with what it is worth. It goes again in under two seconds. */
   did(name, worth) {
     const flow = this.game.world.flow, times = flow?.multiplier || 1; put(this.trickName, name); put(this.trickPoints, worth ? `+${points(Math.round(worth))}` : '');
-    flag(this.trickMult, 'none', times < 2); if (times > 1) { put(this.trickTimes, `×${times}`); put(this.trickTotal, times > (this.times || 1) ? flow.why : ''); } this.times = times; // why everything counts so many times from here on is said once, as it begins
-    this.trickT = 1.5; this._replay(this.trick);
+    flag(this.trickMult, 'none', times < 2); if (times > 1) { put(this.trickTimes, `×${times}`); put(this.trickTotal, times > (this.times || 1) ? flow.why : ''); } const more = times > (this.times || 1); this.times = times; // why everything counts so many times from here on is said once, as it begins
+    this.trickT = more ? 1.6 : 1.2; this._replay(this.trick); // gone as soon as it has been read: a name and a number take a second, the reason for a new multiplier a little longer
   }
   /** Flip a plate over again when its text changes while it is already up. */
   _replay(node) { flag(node, 'on', true); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) node.animate([{ transform: 'perspective(700px) rotateX(-62deg)' }, { transform: 'perspective(700px) rotateX(9deg)', offset: 0.7 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
@@ -95,7 +95,7 @@ export class Hud {
     if (p.prompt === 'wingsuit') return ['F', 'Open the wingsuit'];
     if (mode === 'chute' && world.agl < 12) return ['S', 'Slow down to land'];
     if (!p.onGround && p.stale > 0.2 && p.landIn > 0.9 && this.stales > 0) return [p.stuck, AGAIN, p.stuck === 'A' || p.stuck === 'D' ? 'to spin' : 'to flip'];
-    const { transit, village, explore, run } = this.game, lost = run?.on && run.track.offer, near = transit?.prompt || village?.prompt || (explore?.lesson?.over && !lost && this.ofRun.on !== 'done' ? explore.lesson : null) || run?.prompt || explore?.prompt; if (near) return near; // riding tail first comes before where to go
+    const { transit, village, explore, run } = this.game, lost = run?.on && run.track.offer, way = run?.prompt, near = transit?.prompt || village?.prompt || (explore?.lesson?.over && !lost && !(way?.to?.far >= 0) && this.ofRun.on !== 'done' ? explore.lesson : null) || way || explore?.prompt; if (near) return near; // riding tail first comes before where to go, except on the last metres to the cliff: what comes there stays on the screen
     if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go to jump', 'or hold it to the lip']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
     if (p.parked && p.onGround && p.restT > 1.2) return ['W', 'Push off'];
@@ -137,7 +137,7 @@ export class Hud {
   _way(run, p) {
     const on = !!run?.on; flag(this.wayCell, 'gone', !on); flag(this.totalCell, 'gone', !on); if (!on) { flag(this.root, 'under', false); if (this._times > 1) { this._times = 1; put(this.totalNote, 'Points'); } return; } const { name, left, part } = run.track.ahead(p), to = Math.round(left / 10) * 10, f = Math.round(part * 200) / 200; put(this.wayName, name); if (to !== this._to) { this._to = to; put(this.wayLeft, length(to)); } if (f !== this._part) { this._part = f; this.wayBar.style.transform = `scaleX(${f})`; }
     this.total.set(Math.min(99999, run.points)); const times = this.game.world.flow.multiplier; if (times !== this._times) { const was = this._times; this._times = times; put(this.totalNote, times > 1 ? `Points ×${times}` : 'Points'); if (times < 2) this.times = 1; if (was > 1 && times < 2) this.toast(`×${was} is over: ${this.crashT > 4 ? 'lost in the fall' : 'no new move in time'}`, 2.4); } // it never goes without a word
-    flag(this.root, 'under', !run.track.flown && BANNERS.some(([at]) => at - run.track.s < 10 && at - run.track.s > -6)); // for the moment a banner fills the top of the picture, what is said there is said below it
+    flag(this.root, 'under', !run.track.flown && BANNERS.some(([at]) => at - run.track.s < 12 && at - run.track.s > -1)); // for the moment a banner fills the top of the picture, what is said there is said below it; once the rider is under it, it is out of the picture and the plates are back at the top
   }
   /** The clock of a timed line, or how far The Descent has come. */
   _line(x, dt) {

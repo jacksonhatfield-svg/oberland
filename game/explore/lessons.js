@@ -10,8 +10,8 @@ const LONGEST = 9, GAP = 6, TRIES = 3, PATIENCE = 45, CLOSER = 20; // seconds a 
 const SLIDE = new Set(['ski', 'board']), FLIES = new Set(['wingsuit', 'superman', 'supersonic']);
 const bar = (g) => g.village?.spots.find((s) => s.id === 'bar'), far = (p, at) => (at ? Math.hypot(at.x - p.pos.x, at.z - p.pos.z) : 1e9), slow = (p, v) => p.onGround && p.vel.length() < v;
 const LESSONS = [
-  // tail first after a spin: the skier turns round by himself 2.5 s after the hands come off A, D and Space (BACKWARDS in game/sports/slide.js); steering makes that 5 s, and a held Space puts it off for good
-  { id: 'switch', key: 'A', key2: 'D', text: 'Let go to turn round', note: 'and Space: you are riding backwards', when: (p, g, l) => SLIDE.has(p.sport) && l.back > BACK, done: () => false, hold: 0, first: true, over: true },
+  // tail first after a spin: the skier turns round by himself under a second after the hands come off A, D and Space (HANDS_OFF in game/sports/slide.js); steering puts it off for 5 s, and a held Space for good
+  { id: 'switch', key: 'A', key2: 'D', text: 'Let go of both', note: 'and of Space, to turn round: you are riding backwards', when: (p, g, l) => SLIDE.has(p.sport) && l.back > BACK, done: () => false, hold: 0, first: true, over: true },
   { id: 'carve', key: 'A', key2: 'D', text: 'Carve', note: 'keeps your speed', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 7, done: (p, inp) => Math.abs(inp.moveX) > 0.5, hold: 0.7 },
   { id: 'jump', key: 'Space', text: 'Hold, then let go', note: 'to jump', when: (p) => SLIDE.has(p.sport) && p.onGround && !(p.charge > 0) && p.vel.length() > 11, done: (p) => SLIDE.has(p.sport) && p.popped, hold: 0, any: true },
   { id: 'tuck', key: 'Shift', text: 'Boost', note: 'uses up Flow, which turns and tricks fill', when: (p, g) => SLIDE.has(p.sport) && p.onGround && g.world.flow.value > 30, done: (p, inp, g) => g.world.flow.boosting, hold: 0.4 },
