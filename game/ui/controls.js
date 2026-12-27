@@ -10,11 +10,11 @@ const ALWAYS = { Esc: 'Pause', R: 'Rewind', M: 'Map', J: 'Stamps', H: 'Keys', O:
 const STEER = { A: 'Left', D: 'Right' }, ROLL = { Q: 'Roll left', E: 'Roll right' };
 /** The sheets. `keys`: key → label; `pad`: the same by button; `tips`: [keys, what is worth knowing], in the order they are needed. */
 const VIEWS = [
-  { id: 'ski', name: 'Ski', keys: { A: 'Carve left', D: 'Carve right', W: 'Push', S: 'Brake', Space: 'Jump', Shift: 'Tuck', E: 'Use', F: 'Open suit' },
-    pad: { LS: 'Carve · up to push, down to brake', A: 'Jump', RT: 'Tuck', LT: 'Brake', X: 'Use', B: 'Open suit' },
-    tips: [[['A', 'D'], 'Carve: long turns keep your speed and fill Flow'], [['Space'], 'Hold to crouch, let go to jump. A longer hold jumps higher'], [['Shift'], 'Tuck spends Flow on speed'], [['R'], 'After a fall, winds back a few seconds. Hold it to start again']] },
-  { id: 'board', name: 'Snowboard', keys: { A: 'Carve left', D: 'Carve right', W: 'Push', S: 'Brake', Q: 'Drift', Space: 'Ollie', Shift: 'Tuck', E: 'Use', F: 'Open suit' },
-    pad: { LS: 'Carve · up to push, down to brake', A: 'Ollie', RT: 'Tuck', LT: 'Drift', X: 'Use', B: 'Open suit' },
+  { id: 'ski', name: 'Ski', keys: { A: 'Carve left', D: 'Carve right', W: 'Push', S: 'Brake', Space: 'Jump', Shift: 'Boost', E: 'Use', F: 'Open suit' },
+    pad: { LS: 'Carve · up to push, down to brake', A: 'Jump', RT: 'Boost', LT: 'Brake', X: 'Use', B: 'Open suit' },
+    tips: [[['A', 'D'], 'Carve: long turns keep your speed and fill Flow'], [['Space'], 'Hold to crouch, let go to jump. A longer hold jumps higher'], [['Shift'], 'Boost uses up Flow, which turns and tricks fill'], [['R'], 'After a fall, winds back a few seconds. Hold it to start again']] },
+  { id: 'board', name: 'Snowboard', keys: { A: 'Carve left', D: 'Carve right', W: 'Push', S: 'Brake', Q: 'Drift', Space: 'Ollie', Shift: 'Boost', E: 'Use', F: 'Open suit' },
+    pad: { LS: 'Carve · up to push, down to brake', A: 'Ollie', RT: 'Boost', LT: 'Drift', X: 'Use', B: 'Open suit' },
     tips: [[['A', 'D'], 'Carve: long turns keep your speed and fill Flow'], [['Space'], 'Hold to crouch, let go to ollie. A longer hold goes higher'], [['Q'], 'Drift: throws the board across the slope'], [['R'], 'After a fall, winds back a few seconds. Hold it to start again']] },
   { id: 'air', name: 'In the air', keys: { W: 'Front flip', S: 'Back flip', A: 'Spin left', D: 'Spin right', E: 'Grab', F: 'Open suit', Space: 'Parachute' },
     pad: { LS: 'Flip and spin', X: 'Grab', B: 'Open suit', A: 'Parachute' },
