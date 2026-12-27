@@ -6,7 +6,7 @@ const SURVEY = 2048;
 export class SheetStore {
   constructor() {
     this.size = 8192; // metres across, until the survey says otherwise
-    this.squares = new Map(); this.views = new Set(); this.queues = new Map(); this.busy = 0; this.asked = new Set(); this.ready = false; this.snow = 1560; this.stats = { squares: 0, ms: 0, prepare: 0 };
+    this.squares = new Map(); this.views = new Set(); this.queues = new Map(); this.busy = 0; this.asked = new Set(); this.ready = false; this.snow = 1560; this.race = false; this.stats = { squares: 0, ms: 0, prepare: 0 };
   }
 
   /** Hand the survey data to the worker. Heights go over at 4 m, which is all the sheet can show. */
@@ -21,19 +21,21 @@ export class SheetStore {
   }
   /** The sheet follows the snow line. Old squares stay up until their new versions arrive. */
   setSnow(m) { if (m !== this.snow) { this.snow = m; this.changed(); } }
+  /** Whether the run is on, and so drawn across the sheet. */
+  setRace(on) { if (on !== this.race) { this.race = on; this.changed(); } }
   changed() { for (const v of this.views) v.invalidate(); }
 
   /** The square if it is drawn, else null; `want` collects what is missing or out of date. */
   get(scale, px, minor, tx, ty, want) {
     const key = `${scale.toFixed(5)}/${px}/${minor}/${tx}/${ty}`, found = this.squares.get(key);
     if (found) { this.squares.delete(key); this.squares.set(key, found); }
-    if (want && (!found || found.snow !== this.snow)) want.push({ type: 'square', key, S: scale, px, minor, snow: this.snow, tx, ty });
+    if (want && (!found || found.snow !== this.snow || found.race !== this.race)) want.push({ type: 'square', key, S: scale, px, minor, snow: this.snow, race: this.race, tx, ty });
     return found?.bitmap || null;
   }
   /** Say what a view needs, most important first. This replaces what it asked for before; the view on screen goes first. */
   request(view, list) { this.queues.delete(view); if (list.length) this.queues.set(view, list); this._next(); }
   /** One square of ground cut anywhere, for the minimap: `from` is what drawPart() takes. It goes straight to `done(bitmap, from)` and is not kept. */
-  part(from, done) { if (!this.ready) return false; this.taker = done; this.worker.postMessage({ type: 'part', snow: this.snow, ...from }); return true; }
+  part(from, done) { if (!this.ready) return false; this.taker = done; this.worker.postMessage({ type: 'part', snow: this.snow, race: this.race, ...from }); return true; }
   _next() {
     while (this.ready && this.busy < 2) {
       let from = null; for (const [view, list] of this.queues) if (list.length && (!from || view.visible)) from = list;
@@ -46,7 +48,7 @@ export class SheetStore {
     if (m.type === 'ready') { this.ready = true; this.stats.prepare = m.ms; this.changed(); return; }
     if (m.type === 'part') return this.taker(m.bitmap, m);
     this.busy--; this.asked.delete(m.key); this.stats.squares++; this.stats.ms += m.ms;
-    this.squares.get(m.key)?.bitmap.close(); this.squares.delete(m.key); this.squares.set(m.key, { bitmap: m.bitmap, snow: m.snow });
+    this.squares.get(m.key)?.bitmap.close(); this.squares.delete(m.key); this.squares.set(m.key, { bitmap: m.bitmap, snow: m.snow, race: m.race });
     for (const [key, old] of this.squares) { if (this.squares.size <= KEEP) break; old.bitmap.close(); this.squares.delete(key); }
     this.changed(); this._next();
   }

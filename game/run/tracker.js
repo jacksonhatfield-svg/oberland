@@ -1,14 +1,14 @@
 // Follows a rider down the run and says what has happened. No drawing and no sound, so tools/run.mjs can play it in Node.
 import { BEATS, Course, EDGE, GLIDE, LAND, PULL, RIM, START, SUIT } from './course.js';
 
-const WIDE = [[2200, 120], [Infinity, 60]]; // how far beside the line still counts as on it, by metres along it
-const LOST = 4, OFFER = 15, GIVE_UP = 55, REST = 12, LEAVE = 90, LONGEST = 1200, SHAKEN = 5, FLYING = 3; // seconds: off the line until an arrow shows the way, until R offers it, until the run ends by itself; standing still until R offers it, until it ends; how long after a crash coming to the ground is still that fall; in the air again for so long, it is forgotten
+const BESIDE = 25, GONE = 400; // metres outside the edge of the piste that still count as being on it, and from the line where somebody is taken to be on a way of their own
+const LOST = 1, GIVE_UP = 55, LONGEST = 1200, SHAKEN = 5, FLYING = 3, MOVING = 1.2; // seconds: off the piste until the way back is shown, far away and moving until the run ends by itself, moving on the snow until it ends; how long after a crash coming to the ground is still that fall; in the air again for so long, it is forgotten; m/s below which somebody is standing: nothing ends because they stopped to look
 const BY_WAY = new Set(['ski', 'board', 'wingsuit', 'walk']);
 
 export class Tracker {
   /** `say(what, detail)`: 'start', 'beat', 'finish' or 'abort'. */
   constructor(say) { this.say = say; this.course = new Course(); this.on = false; this.reset(); }
-  reset() { this.time = this.out = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = this.fell = false; this.hurt = 99; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; }
+  reset() { this.time = this.out = this.busy = this.away = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = this.fell = false; this.hurt = 99; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; }
   start(p) { this.reset(); this.on = true; this.y0 = p.pos.y; this.say('start', { height: Math.round(p.pos.y), length: Math.round(this.course.length) }); this._beat(0); }
   stop(why) { if (!this.on) return; this.on = this.offer = this.lost = false; this.say('abort', { why, time: this.time }); }
   _beat(i) { this.beat = i + 1; const { id, title } = BEATS[i]; this.say('beat', { id, title, n: i, time: this.time }); }
@@ -16,13 +16,12 @@ export class Tracker {
   /** One physics step. */
   step(p, dt, sport) {
     if (!this.on) return; this.time += dt; const { x, y, z } = p.pos, v = p.vel.length(), c = this.course;
-    if (!BY_WAY.has(sport)) return this.stop('sport'); if (this.time > LONGEST) return this.stop('time');
+    if (!BY_WAY.has(sport)) return this.stop('sport'); if (v > MOVING) this.busy += dt; if (this.busy > LONGEST) return this.stop('time');
     if (!this.flown) {
-      c.find(x, z); const wide = WIDE.find(([s]) => c.s < s)[1], near = c.far < wide; if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && c.far < 25) this.good = c.s; }
+      c.find(x, z, this.out > LOST); const beside = c.far - c.point(c.s).half, near = beside < BESIDE; if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && beside < 0) this.good = c.s; }
       if (!p.onGround && (sport === 'wingsuit' || x > RIM.x + 46)) this.flown = true;
-      this.out = near ? 0 : this.out + dt; this.idle = v < 1.2 && p.stun <= 0 ? this.idle + dt : 0;
-      this.lost = this.out > LOST; this.offer = this.time > 6 && (this.out > OFFER || this.idle > REST);
-      if (this.out > GIVE_UP) return this.stop('elsewhere'); if (this.idle > LEAVE) return this.stop('rest');
+      this.out = near ? 0 : this.out + dt; this.lost = this.offer = this.out > LOST; if (this.lost) this._aim(p.pos); else this.to = null;
+      this.away = c.far < GONE ? 0 : v > MOVING ? this.away + dt : this.away; if (this.away > GIVE_UP) return this.stop('elsewhere');
     } else {
       // falling down the wall is not a way to finish: whoever comes to the ground out of a crash goes back to the edge. A knock under the canopy is forgiven
       const hurt = p.stun > 0; this.hurt = hurt && p.mode !== 'chute' ? 0 : this.hurt + dt; if (p.onGround && this.hurt < SHAKEN) this.fell = true; else if (!p.onGround && this.hurt > FLYING) this.fell = false;
@@ -35,7 +34,7 @@ export class Tracker {
   /** Where R puts back a rider who has left the line or come to rest: the last place on it, with some way on. */
   back() {
     if (this.fell) { this.flown = this.fell = this.offer = this.lost = false; this.hurt = 99; this.out = this.idle = this.down = 0; this.course.s = this.good = EDGE.s; const q = this.course.point(EDGE.s); return { x: q.x, z: q.z, yaw: q.yaw, sport: START.sport, speed: EDGE.speed }; }
-    const q = this.course.point(Math.max(0, this.good - 15)); this.course.s = this.good; this.out = this.idle = 0; this.offer = this.lost = false; return { x: q.x, z: q.z, yaw: q.yaw, sport: START.sport, speed: Math.min(14, q.v * 0.5) };
+    const q = this.course.point(Math.max(0, this.good - 15)); this.course.s = this.good; this.out = this.idle = this.away = 0; this.to = null; this.offer = this.lost = false; return { x: q.x, z: q.z, yaw: q.yaw, sport: START.sport, speed: Math.min(14, q.v * 0.5) };
   }
   /** Seconds of fall ahead before the wingsuit is offered, or nothing for what is usual: before the railway only a real cliff counts. */
   suitAt(p) { return this.on && !this.flown && !this.lost && p.pos.x < RIM.x + 14 ? SUIT : undefined; }
@@ -43,6 +42,9 @@ export class Tracker {
   glideAt(p) { if (!this.on || !this.flown || p.pos.z < GLIDE.z + 60 || !(p.flyTime > 3)) return undefined; const most = -0.3 - 0.075 * Math.min(1, (p.flyTime - 3) / 5); return Math.max(most, Math.atan2(GLIDE.y - p.pos.y, Math.hypot(GLIDE.x - p.pos.x, GLIDE.z - p.pos.z))); }
   /** Time for the canopy: from the fall on. */
   pull(p) { return this.on && this.flown && p.mode === 'fly' && !(p.stun > 0) && p.pos.z < PULL && p.pos.y < 1300; }
-  /** The nearest place on the line further down, to point at. */
-  ahead() { return this.course.point(Math.max(this.s, this.course.s) + 60); }
+  /** A place on the piste to make for: ahead of the nearest one, and downhill from here, so that it can be reached without climbing. It stays put until it has been passed or has become a bad one. */
+  _aim({ x, y, z }) {
+    const c = this.course, fits = (q) => q.y < y - 0.06 * Math.hypot(q.x - x, q.z - z); if (this.to && this.to.s > c.s + 20 && this.to.s < c.s + 420 && fits(this.to)) return;
+    let s = Math.min(c.s + 60, EDGE.s), q = c.point(s); while (s < Math.min(c.s + 360, EDGE.s) && !fits(q)) q = c.point((s += 20)); if (!fits(q)) q = c.point((s = Math.min(c.s + 60, EDGE.s))); this.to = { ...q, s };
+  }
 }

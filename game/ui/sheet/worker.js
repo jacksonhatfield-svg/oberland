@@ -2,6 +2,7 @@
 import { drawPart, drawSquare, SQUARE } from './ink.js';
 import { centreLines } from './trace.js';
 import { pisteRuns } from '../../earth/pistes.js';
+import { LINE } from '../../run/course.js';
 
 let world = null;
 
@@ -40,6 +41,7 @@ function prepare({ heights, n, cell, size, cover, lines, features }) {
     streams: open.filter((w) => !isRiver(w)).map((w) => shape(flat(w.p))), rivers: open.filter(isRiver).map((w) => shape(flat(w.p))), lakes: water.filter((w) => w.poly).map((w) => shape(flat(w.p))),
     roads: paths.filter((l) => l.wide > 0.5).map((l) => shape(l.pts, m)), tracks: paths.filter((l) => l.wide <= 0.5).map((l) => shape(l.pts, m)),
     pistes: [0, 1, 2].map((grade) => pisteRuns().filter((r) => r.grade === grade).map((r) => shape(flat(r.line)))),
+    race: [shape(flat(LINE.slice(0, -9).filter((_, i, all) => i % 3 === 0 || i === all.length - 1).map(([x, z]) => [x, z])))],
     rails: features.rail.map((p) => shape(flat(p))), lifts: features.aerial.map((a) => shape(flat(a.p.length > 8 ? [a.p[0], a.p[a.p.length - 1]] : a.p))),
   };
 }

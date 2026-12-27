@@ -4,14 +4,14 @@
 // and it listens for { what: 'again' }. The valley stays open: who rides somewhere else is shown the way back, and after a while left in peace.
 // In a room (together.js) the run is the same ride in the room's light, weather and snow: it changes none of them, for the rider or for anybody else.
 import * as THREE from 'three';
-import { START, SNOW, LAND, RIM, DAY, HOUR } from './run/course.js';
+import { START, SNOW, LAND, RIM, LIP, DAY, HOUR } from './run/course.js';
 import { Tracker } from './run/tracker.js';
 import { Marks } from './run/marks.js';
 import { shared } from './lighting.js';
 import { load, save, number } from './settings.js';
 
 const { clamp, smoothstep } = THREE.MathUtils, ease = (rate, dt) => 1 - Math.exp(-rate * dt), still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)');
-const STILL = 2.2, NAME = 'Bietenhorn', LINE = 'To Lauterbrunnen, by way of the cliff'; // how long the rider stands at the start before skiing off unasked
+const STILL = 2.2, NAME = 'Bietenhorn', LINE = 'Follow the blue lines to the edge'; // how long the rider stands at the start before skiing off unasked
 
 export class Run {
   constructor(game, { scene, world, fx, data }) {
@@ -27,8 +27,7 @@ export class Run {
   get shared() { return !!this.game.together?.shares; }
   get prompt() {
     const { track: t } = this, { player: p } = this.game; if (!t.on || (p.stun > 0 && !t.fell)) return null;
-    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : (this._offer ||= { key: 'R', text: 'Back to the line', note: '' });
-    if (t.lost) { const q = t.ahead(); return { text: 'The line', to: { x: q.x, z: q.z } }; }
+    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : { key: 'R', text: 'Back to the piste', to: t.to };
     if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' }); if (t.flown && p.mode === 'chute' && this.world.agl > 25) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
     if (t.flown && p.mode !== 'chute' && this.turn) return (this._land ||= { text: 'Lauterbrunnen', to: { x: LAND.x, z: LAND.z } });
     return null;
@@ -62,21 +61,21 @@ export class Run {
       this.hold = inp && (Math.abs(inp.moveX) + Math.abs(inp.moveY) > 0.2 || inp.boost || inp.jump || inp.brake) ? 0 : this.hold - dt; const go = this.hold > 0 ? 0 : START.speed;
       p.pos.x = START.x; p.pos.z = START.z; p.pos.y = this.world.terrain.height(START.x, START.z); p.onGround = true; p.vel.set(Math.sin(START.yaw) * go, 0, Math.cos(START.yaw) * go); p.yaw = START.yaw; return;
     }
-    if (t.on) t.step(p, dt, this.game.sport.id); this.world.suitAt = t.suitAt(p); this.world.glideAt = t.glideAt(p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > 2870 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
+    if (t.on) t.step(p, dt, this.game.sport.id); this.world.suitAt = t.suitAt(p); this.world.glideAt = t.glideAt(p); if (!t.on) return; this.left += dt; if (!this.gone && t.s > LIP - 40 && !p.onGround && p.air > 0.2) { this.gone = true; this.left = 0; }
     if (t.flown) { const to = Math.atan2(LAND.x - p.pos.x, LAND.z - p.pos.z), way = Math.atan2(p.vel.x, p.vel.z), off = Math.abs(Math.atan2(Math.sin(to - way), Math.cos(to - way))); this.turn = p.flyTime > 1.5 && (this.turn ? off > 0.35 : off > 0.9); }
     if (this.bells > 0 && (this.bells -= dt) <= 0) this.game.events.emit('bells', {});
   }
   /** Per frame while riding. The clock stands still on the run, see HOUR. */
   update(dt, p) {
-    const t = this.track, { world } = this; this.marks.update(p, t.on);
+    const t = this.track, { world } = this; this.game.hud?.store?.setRace(t.on); this.marks.update(p, t.on && !t.flown && t.lost ? t.to : null, dt);
     // the air goes quiet at the top of a long jump, for a moment off the wall, and under the canopy
     const flying = t.on && !p.onGround, top = flying && !t.flown && (p.air ?? 0) > 0.45 ? 0.75 * (1 - smoothstep(Math.abs(p.vel.y), 2, 11)) : 0, out = flying && this.left < 1.6 ? 0.85 * (1 - smoothstep(this.left, 0.7, 1.6)) : 0;
     this.hush += (Math.max(top, out, flying && p.mode === 'chute' ? 0.45 : 0) - this.hush) * ease(6, dt); world.hush = this.hush;
   }
-  /** A little on top of the chase camera: further back at the start, lower through the notch, wide and tipped over the edge as the wall falls away. */
+  /** A little on top of the chase camera: further back at the start, lower through the gun barrel, wide and tipped over the edge as the wall falls away. */
   camera(dt, view, cam) {
     const t = this.track, { game } = this, much = still?.matches ? 0 : clamp(game.settings.get('shake') / 100, 0.4, 1); if (game.scripted && !t.on) return;
-    if (!(this.hold > 0)) this.wide = Math.max(0, this.wide - dt / 2.6); const notch = t.on && !t.flown ? smoothstep(t.s, 2380, 2450) * (1 - smoothstep(t.s, 2640, 2720)) : 0, out = t.on && this.left < 4 ? smoothstep(this.left, 0, 0.7) * (1 - smoothstep(this.left, 1.6, 4)) : 0; this.low += (notch - this.low) * ease(3, dt); this.high += (out - this.high) * ease(5, dt);
+    if (!(this.hold > 0)) this.wide = Math.max(0, this.wide - dt / 2.6); const notch = t.on && !t.flown ? smoothstep(t.s, 940, 1020) * (1 - smoothstep(t.s, 1340, 1420)) : 0, out = t.on && this.left < 4 ? smoothstep(this.left, 0, 0.7) * (1 - smoothstep(this.left, 1.6, 4)) : 0; this.low += (notch - this.low) * ease(3, dt); this.high += (out - this.high) * ease(5, dt);
     const w = this.wide * this.wide * (3 - 2 * this.wide); if (much === 0 || w + this.low + this.high < 0.004) return; const T = this.world.terrain, pos = cam.position;
     if (w > 0.002) { _d.subVectors(pos, view.pos).setY(0).normalize(); pos.addScaledVector(_d, 7 * w * much); pos.y += 2.2 * w * much; } pos.y -= 0.4 * this.low * much;
     pos.y = Math.max(pos.y, T.height(pos.x, pos.z) + 0.6 + 2.4 * w * much); cam.rotateX(-0.2 * this.high * much); cam.fov += (10 * this.high - 4 * this.low) * much; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
