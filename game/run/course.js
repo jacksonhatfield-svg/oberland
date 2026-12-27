@@ -52,8 +52,11 @@ export const LIGHTS = [[4284, 3700], [4348, 3370], [4300, 3010], [4330, 2660]], 
 /** The gates of the race, two flags GATE metres apart, on the long even slopes where little else happens: [metres along the line, metres right of its middle]. They stand on the inside of the bends, some 60 m from one to the next, and none
     just behind a jump or on the way to one, so that nobody has to choose between the two. */
 export const GATE = 13, GATES = [[1500, 7], [1560, -2], [1622, -7], [1690, 6], [1862, -7], [1925, 7], [1988, -7], [2236, -5], [2296, 7], [2354, -6]];
-/** Banners over the piste: metres along the line, and what they say. */
-export const BANNERS = [[62, 'Cliff jump  3.2 km'], [LIP - 2000, 'Cliff jump  2 km'], [LIP - 1000, 'Cliff jump  1 km'], [LIP - 500, 'Cliff jump  500 m'], [LIP - 200, 'Cliff jump  200 m']];
+/** Banners over the piste: metres along the line, and what they say. Each hangs where the piste has run straight for a while, so that it is seen ahead over the snow that leads to it: one in a bend is seen
+    over the net on the outside of that bend, and reads as a way through it (tools/run.mjs holds them to that). The last is 150 m before the lip for that reason: 200 m before it is the end of a bend. */
+export const BANNERS = [[62, 'Cliff jump  3.2 km'], [LIP - 2000, 'Cliff jump  2 km'], [LIP - 1000, 'Cliff jump  1 km'], [LIP - 500, 'Cliff jump  500 m'], [LIP - 150, 'Cliff jump  150 m']];
+/** From here to the lip no arrow boards stand in the bends: the lane, the last banner and the two flags of the edge are in sight, and a board that says `turn` beside them says something else. */
+export const LANE = LIP - 200;
 
 /** The way through the air after the rim: [x, z, height]. Past Buechenbach's fall, along the wall and out in front of Staubbach. */
 export const FLIGHT = [[4290, 3720, 1480], [4338, 3400, 1285], [4330, 3080, 1160], [4375, 2760, 1040], [4395, 2540, 950], [4380, 2380, 900], [4380, 2000, 800]];

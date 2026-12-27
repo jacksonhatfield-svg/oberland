@@ -22,5 +22,11 @@ const run = (l, p, s, inp = hands()) => { let last = null; const seen = []; for 
 { store.clear(); const l = new Lessons(game()), p = rider(2, 'walk'); for (const id of ['carve', 'jump', 'tuck', 'push', 'walk', 'run', 'edge', 'to-village', 'to-bar', 'to-lift']) l.learn(id); l.played = 50;
   check('after a while, standing about: where the controls are', run(l, p, 8).includes('keys')); l.learn('keys'); check('opening them ends that', l.known.has('keys') && !l.now); }
 { store.clear(); store.set('oberland.lessons', 'carve jump tuck'); const l = new Lessons(game()); check('somebody who was here before is not sent to the village again', l.known.has('to-village') && l.basics); }
+{ store.clear(); const l = new Lessons(game()), p = rider(13); p.switch = true; const early = run(l, p, 1.2), seen = run(l, p, 1);
+  check('riding backwards: nothing for the first second, then how to turn round, before anything else', !early.length && seen.join() === 'switch', `${early.join()} then ${seen.join()}`);
+  p.switch = false; run(l, p, 1); check('it goes when he has turned round, and is offered again the next time', !l.now && !l.known.has('switch')); l.learn('switch'); p.switch = true; check('once known, it is not said again', !run(l, p, 20).includes('switch')); }
+{ store.clear(); const l = new Lessons(game()), p = rider(13); p.switch = true; run(l, p, 2.4); l.covered = true; run(l, p, 30); check('a lesson that the plates could not show has not been offered', l.now?.id === 'switch' && !l.tries.switch, JSON.stringify(l.tries)); }
+{ store.clear(); const g = game(), l = new Lessons(g), p = rider(13); run(l, p, 5); g.world.flow.dry = true; const seen = run(l, p, 1);
+  check('Shift held with nothing in the meter: what fills it is said at once', seen.includes('empty') && l.now?.id === 'empty', seen.join()); }
 
 console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

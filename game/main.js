@@ -290,7 +290,7 @@ async function run(host, params, game, data, need) {
 
   // --- the window around the game
   const offs = [], listen = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };
-  const music = (game.music = new Music(game)); offs.push(() => music.dispose()); events.on('music', (t) => hud.toast(`${t.title} · ${t.by}`, 4200)); // the piece is named as it begins
+  const music = (game.music = new Music(game)); offs.push(() => music.dispose()); events.on('music', (t) => hud.toast(`Music: ${t.title} · ${t.by}`, 4200)); // the piece is named as it begins, and as what it is: a bare title and a name among the plates of the game say nothing
   let resized = true, hadLock = false, rescue;
   listen(window, 'resize', () => { resized = true; });
   listen(document, 'pointerlockchange', () => { const has = document.pointerLockElement === canvas; if (hadLock && !has && game.state === 'playing') game.pause(); hadLock = has; });
