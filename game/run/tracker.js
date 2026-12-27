@@ -7,13 +7,14 @@ const LOST = 1, GIVE_UP = 55, LONGEST = 1200, SHAKEN = 5, FLYING = 3, MOVING = 1
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), BY_WAY = new Set(['ski', 'board', 'wingsuit', 'walk']);
 
 const WIDE = 5, FIRM = 9; // metres inside the edge of the piste where a jump should come down, and how hard a flight is bent to get there, in m/s2
+const SEEN = 1.5, AHEAD = 0.45, REACH_BY = 0.3; // a gate has been seen once it lay ahead for so many seconds, within so many radians of the way the rider was going, and near enough to the side to be steered into: so many metres across for every metre still to go
 const HELP = 7, NEARLY = 7, SOON = 1.5; // how hard, in m/s2, a line that all but goes through the next gate is bent into it; by how many metres it may be out for that; and from how many seconds before
 const ahead = new Course();
 
 export class Tracker {
   /** `say(what, detail)`: 'start', 'beat', 'gate' or 'light' with how many in a row, 'miss' for a gate that somebody was going for, 'finish' or 'abort'. */
   constructor(say) { this.say = say; this.course = new Course(); this.on = false; this.reset(); }
-  reset() { this.time = this.out = this.busy = this.away = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = this.fell = false; this.hurt = 99; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; this.gate = this.light = this.row = 0; this.beside = 0; }
+  reset() { this.time = this.out = this.busy = this.away = this.idle = this.down = this.beat = this.s = this.good = this.way = 0; this.flown = this.fell = false; this.hurt = 99; this.y0 = 0; this.course.s = 0; this.offer = false; this.lost = false; this.gate = this.light = this.row = 0; this.beside = 0; this.sight = GATES.map(() => 0); this.taken = 0; }
   start(p) { this.reset(); this.on = true; this.y0 = p.pos.y; this.say('start', { height: Math.round(p.pos.y), length: Math.round(this.course.length) }); this._beat(0); }
   stop(why) { if (!this.on) return; this.on = this.offer = this.lost = false; this.say('abort', { why, time: this.time }); }
   _beat(i) { this.beat = i + 1; const { id, title } = BEATS[i]; this.say('beat', { id, title, n: i, time: this.time }); }
@@ -23,7 +24,7 @@ export class Tracker {
     if (!this.on) return; this.time += dt; const { x, y, z } = p.pos, v = p.vel.length(), c = this.course;
     if (!BY_WAY.has(sport)) return this.stop('sport'); if (v > MOVING) this.busy += dt; if (this.busy > LONGEST) return this.stop('time');
     if (!this.flown) {
-      const was = c.s, off = c.off; c.find(x, z, this.out > LOST); this._gates(was, off, c); const beside = c.far - c.point(c.s).half, near = beside < (p.onGround ? BESIDE : FLUNG); this.beside = beside; if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && beside < 0) this.good = c.s; }
+      const was = c.s, off = c.off; c.find(x, z, this.out > LOST); this._gates(was, off, c); this._see(p, dt, v); const beside = c.far - c.point(c.s).half, near = beside < (p.onGround ? BESIDE : FLUNG); this.beside = beside; if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && beside < 0) this.good = c.s; }
       if (!p.onGround && (sport === 'wingsuit' || x > RIM.x + 46)) this.flown = true;
       this.out = near ? 0 : this.out + dt; this.lost = this.offer = this.out > LOST; if (this.lost) { this._aim(p.pos); if (this.to) this.to.far = beside; } else this.to = null;
       this.away = c.far < GONE ? 0 : v > MOVING ? this.away + dt : this.away; if (this.away > GIVE_UP) return this.stop('elsewhere');
@@ -38,7 +39,14 @@ export class Tracker {
   }
   /** Between two flags, or past them on the wrong side. In the air it counts as well. */
   _gates(was, off, { s, off: now }) {
-    while (this.gate < GATES.length && GATES[this.gate][0] <= s) { const [at, mid] = GATES[this.gate++]; if (was > at || s - was > 20) continue; const o = off + (now - off) * ((at - was) / Math.max(1e-6, s - was)), by = Math.abs(o - mid) - GATE / 2 - 0.4, had = this.row; this.row = by < 0 ? had + 1 : 0; if (by < 0) this.say('gate', { row: this.row, n: this.gate }); else if (had || by < NEARLY) this.say('miss', { row: had, n: this.gate }); }
+    while (this.gate < GATES.length && GATES[this.gate][0] <= s) { const [at, mid] = GATES[this.gate++]; if (was > at || s - was > 20) continue; const o = off + (now - off) * ((at - was) / Math.max(1e-6, s - was)), by = Math.abs(o - mid) - GATE / 2 - 0.4, had = this.row; this.row = by < 0 ? had + 1 : 0; if (by < 0) { this.taken++; this.say('gate', { row: this.row, n: this.gate }); } else if ((had || by < NEARLY) && this.taken && this.sight[this.gate - 1] >= SEEN) this.say('miss', { row: had, n: this.gate }); }
+  }
+  /** How long each of the next two gates (they stand 60 m apart, so the one after is in sight too) has lain plainly ahead of a rider who could still have steered into it. Only such a gate can be missed out loud: one that came up behind a fall, from the side or out of reach is passed in silence, and so is every gate until the first has been taken, because whoever has not found out what they are learns nothing from being told off. */
+  _see(p, dt, v) {
+    if (this.lost || p.stun > 0 || v < 6) return; const c = this.course, way = Math.atan2(p.vel.x, p.vel.z);
+    for (let k = this.gate; k < Math.min(GATES.length, this.gate + 2); k++) { const g = GATES[k], left = g[0] - c.s; if (left < 4 || left > 150) continue;
+      const q = ahead.point(g[0]), gx = q.x - Math.cos(q.yaw) * g[1], gz = q.z + Math.sin(q.yaw) * g[1], to = Math.atan2(gx - p.pos.x, gz - p.pos.z), turn = Math.abs(Math.atan2(Math.sin(to - way), Math.cos(to - way)));
+      if (turn < AHEAD && Math.abs(c.off - g[1]) < GATE / 2 + REACH_BY * left) this.sight[k] += dt; }
   }
   _lights(x, z) { while (this.light < LIGHTS.length) { const [lx, lz] = LIGHTS[this.light], hit = Math.hypot(lx - x, lz - z) < LIT; if (!hit && z > lz - 20) return; this.light++; if (hit) this.say('light', { n: this.light }); } }
   /** What to make for in the air: the next light along the wall, then the meadow. */

@@ -1,12 +1,12 @@
 // How a piste is marked, the Swiss way: pairs of poles in its colour, facing each other across the snow and standing exactly where the grooming ends, those on the right of the
 // rider with an orange head, and between them the low heap of snow that the blade pushes out; its number on round discs, a pair of large ones where it begins or parts from another and a smaller one now and then; arrow boards where runs begin; and nets with crossed poles only where the ground drops away beside the snow. The run (game/run/course.js) is marked as for a race:
-// pairs of tall blue poles, boards with arrows round the outside of every bend, and nets behind them. All of it is six draws, filled with what is near.
+// pairs of tall blue poles, boards with arrows round the outside of every bend, and nets behind them. All of it is six draws, filled with what is near, and one more for the arches of its gates.
 import * as THREE from 'three';
 import { Kit, kitMaterial, PAINT, STEEL } from './kit.js';
 import { patchLit } from './lighting.js';
 import { pisteRuns } from './earth/pistes.js';
 import { trace } from './earth/trace.js';
-import { BANNERS, Course, GATE, GATES, LIP } from './run/course.js';
+import { BANNERS, Course, GATE, GATES, LANE, LIP } from './run/course.js';
 import { BEND, netting } from './run/nets.js';
 import { JUMPS } from './earth/run.js';
 
@@ -16,7 +16,8 @@ const RANGE = 460, SPACING = 15, DISC = 180, MOVED = 12, SHEET = 2048, ROW = 80;
 const HEAP = 250; // metres as far as the heaps beside a piste are drawn
 const PAIRS = 24, TURN = 3; // metres from one pair of poles of the run to the next; the number of rows an arrow board of a bend takes on the sheet
 const APART = 20, SEEN = 165, AFTER = 45; // metres kept clear of other pistes' poles; how far off a board of a bend is put up, and how far before the end of an opposite bend at the earliest: two bends' arrows are never in sight together
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _q2 = new THREE.Quaternion(), FLAG = new THREE.Color(ORANGE), GATE_RED = new THREE.Color('#d8101c'), GATE_BLUE = new THREE.Color('#0d3fc4');
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _q2 = new THREE.Quaternion(), FLAG = new THREE.Color(ORANGE), GATE_PINK = new THREE.Color('#e6007e'), GATE_WHITE = new THREE.Color('#f4f4f0');
+const ARCH = { leg: 1.2, clear: 4.3, band: 1.8, cells: 12 }, LEAD = [16, 32, 50]; // a gate of the race: how wide its legs are, how much room there is under its chequered band and how tall that is; and how far before the foot of a kicker the arrows on the snow lie
 
 function pole(right) {
   const paint = [0xffffff, { rough: 0.5, snow: false, paint: true }], white = [0xf4f5f2, { rough: 0.4, snow: false }], k = new Kit().mat(PAINT, ...paint).tube([0, -0.4, 0], [0, 1.85, 0], 0.075, 0.069, 7, false).mat(PAINT, ...white).tube([0, 1.85, 0], [0, 2.07, 0], 0.076, 0.075, 7, false); // the white band is what shows a blue or black pole against dark trees
@@ -90,7 +91,7 @@ export class Pistes {
       if (!at) continue; const [x, z] = at, vx = x - x0, vz = z - z0, yaw = Math.atan2(-vx, -vz), rows = m.slice(0, 6).sort((a, b) => a.run.number - b.run.number).map((s, i) => { const way = vz * s.dx - vx * s.dz > 0 ? -1 : 1; boards.push({ run: s.run, way }); return { board: boards.length - 1, w: 2.18, h: 0.34, y: 2.72 - i * 0.37 }; }); // from the front, right is where the board's own +x points
       this._sign(x, H(x, z), z, yaw, 2.95, rows, 0.75);
     }
-    this._race(earth, H); this._paint(H);
+    this._race(earth, H); this._paint(H); this._arches(H);
     this.print = new Print(discs, boards); this.warm = true; this._meshes(); this.at = new THREE.Vector3(1e9, 0, 0); terrain.followers.push((camera) => this._fill(camera.position));
   }
 
@@ -100,23 +101,40 @@ export class Pistes {
     for (let s = 4; s < LIP - 4; s += PAIRS) for (const side of [1, -1]) { const [x, z] = on(s, side, 0.5); this.poles.push({ x, y: H(x, z), z, tint: RACE, right: side > 0, lean: 0, big: 1.15 }); }
     const nets = netting(H), ends = new Set(nets.map((n) => `${n.s + 6} ${n.side}`)), goes = new Set(nets.map((n) => `${n.s} ${n.side}`)), post = (p) => this.poles.push({ x: p[0], y: p[1], z: p[2], tint: DARK, right: false, lean: 0, tall: 0.64 }); this.nets.push(...nets);
     for (const n of nets) { const k = `${n.s} ${n.side}`; if (!ends.has(k) || n.s % 12 === 6) post(n.a); if (!goes.has(`${n.s + 6} ${n.side}`)) post(n.b); }
-    for (const [s, text] of BANNERS) { const q = c.point(s), y = H(q.x, q.z), g = this.gates.length, apart = q.half + 5.4, faces = [{ gate: g, w: 27, h: 27 / 12.8, y: 8.7 }]; this.gates.push({ x: q.x, z: q.z, yaw: q.yaw, apart, text }); this._sign(q.x, y, q.z, q.yaw + Math.PI, 10.4, faces, apart, 5); } // its posts stand behind the nets, out of anybody's way
+    for (const [s, text] of BANNERS) { const q = c.point(s), y = H(q.x, q.z), g = this.gates.length, apart = q.half + 5.4, wide = Math.min(27, 2 * q.half - 5), faces = [{ gate: g, w: wide, h: wide / 12.8, y: 8.7 }]; this.gates.push({ x: q.x, z: q.z, yaw: q.yaw, apart, text }); this._sign(q.x, y, q.z, q.yaw + Math.PI, 10.4, faces, apart, 5); } // its posts stand behind the nets, out of anybody's way, and its cloth ends well inside the blue lines: none of it hangs over a net
     for (const { s, width = 13 } of JUMPS) for (const side of [1, -1]) { const q = c.point(s), w = side * Math.min(width / 2 + 2.6, q.half + 1.6), x = q.x - Math.cos(q.yaw) * w, z = q.z + Math.sin(q.yaw) * w; this.flags.push({ x, y: H(x, z), z, yaw: q.yaw, tall: 1, tint: FLAG }); }
-    GATES.forEach(([s, mid], i) => { for (const e of [-1, 1]) { const q = c.point(s), w = mid + e * GATE / 2, x = q.x - Math.cos(q.yaw) * w, z = q.z + Math.sin(q.yaw) * w; this.flags.push({ x, y: H(x, z), z, yaw: q.yaw, tall: 0.85, tint: i % 2 ? GATE_BLUE : GATE_RED, flip: e > 0, race: true }); } }); // the gates of the race, red and blue in turn
     for (const side of [1, -1]) { const q = c.point(LIP - 2), w = side * (q.half + 1.5), x = q.x - Math.cos(q.yaw) * w, z = q.z + Math.sin(q.yaw) * w; this.flags.push({ x, y: H(x, z), z, yaw: q.yaw, tall: 2.3, tint: FLAG }); } // the edge itself: seen from the last banner, between them there is nothing but air
     for (let s = 40, last = -1e9, was = null, put = {}; s < LIP - 80; s += 4) { // boards where a bend sets in, three to a bend
       const k = bend(s + 20), way = Math.sign(k); if (Math.abs(k) < 1 / BEND || s < last) continue; let to = s; while (to < LIP - 80 && bend(to + 20) * way > 1 / BEND) to += 4; last = to + 20; if (to - s < 16) continue; const free = was && was.way !== way ? was.to - AFTER : -1e9; was = { way, to };
       let next = to + 40; while (next < to + 170 && bend(next) * way > -1 / BEND) next += 10; // where the next bend turns the other way soon, this one keeps its last board to itself: two boards that contradict each other help nobody
-      for (const at of next < to + 170 ? [s, (s + to) / 2 + 6] : [s, (s + to) / 2 + 12, to + 24]) { if (Math.abs(at - (put[way] ?? -99)) < 26) continue; put[way] = at; const [x, z] = on(at, way, 5.6), from = c.point(Math.max(0, at - 85)); this._sign(x, H(x, z), z, Math.atan2(from.x - x, from.z - z), 3.5, [{ bend: -way, w: 3.4, h: 1.6, y: 2.75 }], 1.3); this.signs.at(-1).seen = Math.max(70, Math.min(SEEN, at - free)); }
+      for (const at of next < to + 170 ? [s, (s + to) / 2 + 6] : [s, (s + to) / 2 + 12, to + 24]) { if (Math.abs(at - (put[way] ?? -99)) < 26 || at > LANE) continue; put[way] = at; const [x, z] = on(at, way, 5.6), from = c.point(Math.max(0, at - 85)); this._sign(x, H(x, z), z, Math.atan2(from.x - x, from.z - z), 3.5, [{ bend: -way, w: 3.4, h: 1.6, y: 2.75 }], 1.3); this.signs.at(-1).seen = Math.max(70, Math.min(SEEN, at - free)); }
     }
   }
 
   /** Bars sprayed across every jump, the last of them on its lip, and one across the edge: a wedge of white snow on white snow would not be seen until it throws. */
   _paint(H) {
-    const c = new Course(), at = [], idx = []; const bar = (s, half, deep) => { const n = Math.ceil(half), o = at.length / 3; for (let i = -n; i <= n; i++) for (const d of [0, deep / 2, deep]) { const q = c.point(s - d), w = (i / n) * half, x = q.x - Math.cos(q.yaw) * w, z = q.z + Math.sin(q.yaw) * w; at.push(x, H(x, z) + 0.06, z); } for (let i = 0; i < 2 * n; i++) for (const k of [0, 1]) { const a = o + i * 3 + k; idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); } };
-    for (const { s, width = 13, length } of JUMPS) for (const [d, deep] of [[0.6, 1.5], [length * 0.36, 0.9], [length * 0.68, 0.7]]) bar(s - d, width / 2, deep); bar(LIP - 2, c.point(LIP).half - 2, 2.2);
+    const c = new Course(), at = [], idx = []; const bar = (s, half, deep, swept = 0) => { const n = Math.ceil(half), o = at.length / 3; for (let i = -n; i <= n; i++) for (const d of [0, deep / 2, deep]) { const q = c.point(s - d - swept * Math.abs(i / n)), w = (i / n) * half, x = q.x - Math.cos(q.yaw) * w, z = q.z + Math.sin(q.yaw) * w; at.push(x, H(x, z) + 0.06, z); } for (let i = 0; i < 2 * n; i++) for (const k of [0, 1]) { const a = o + i * 3 + k; idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); } };
+    for (const { s, width = 13, length } of JUMPS) { for (const [d, deep] of [[0.6, 1.5], [length * 0.36, 0.9], [length * 0.68, 0.7]]) bar(s - d, width / 2, deep);
+      if (width / 2 < c.point(s).half - 3) for (const d of LEAD) bar(s - length - d, width / 2, 1.3, 5); } // and before a wedge that can be missed, three arrows as wide as the wedge on the snow that leads onto it: whoever rides beside them rides past the jump
+    bar(LIP - 2, c.point(LIP).half - 2, 2.2);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, patchLit(new THREE.MeshStandardMaterial({ color: 0x0b2fae, roughness: 0.9, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), { key: 'piste-paint', fragmentColor: 'diffuseColor.a = 0.72 + 0.28 * vnoise( vWPos.xz * 1.7 );' })); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1; this.group.add(m);
+  }
+
+  /** The gates of the race: an arch to ride through, pink with a chequered band across the top and a pink line on the snow between its legs. Nothing else on the mountain has that colour or that shape:
+      the poles at the edge are thin and blue, the flags of a jump orange, the banners blue and far overhead. One mesh, because there are ten of them. */
+  _arches(H) {
+    const c = new Course(), at = [], nrm = [], col = [], idx = [], P = GATE_PINK.toArray(), W = GATE_WHITE.toArray();
+    for (const [s, mid] of GATES) {
+      const q = c.point(s), rx = -Math.cos(q.yaw), rz = Math.sin(q.yaw), n = [-Math.sin(q.yaw), 0.35, -Math.cos(q.yaw)], on = (w) => [q.x + rx * w, q.z + rz * w], out = GATE / 2 + ARCH.leg;
+      const quad = (w0, w1, y0, y1, tint, lift = 0) => { const o = at.length / 3, [ax, az] = on(w0), [bx, bz] = on(w1); for (const [x, z, y] of [[ax, az, y0 ?? H(ax, az) - 0.5], [bx, bz, y0 ?? H(bx, bz) - 0.5], [bx, bz, y1], [ax, az, y1]]) { at.push(x - n[0] * lift, y, z - n[2] * lift); nrm.push(...n); col.push(...tint); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+      const foot = Math.max(...[-out, 0, out].map((w) => H(...on(mid + w)))), low = foot + ARCH.clear, top = low + ARCH.band, cell = (2 * out) / ARCH.cells;
+      for (const e of [-1, 1]) quad(mid + e * GATE / 2, mid + e * out, null, top, P); // the legs, down into the snow
+      for (let i = 0; i < ARCH.cells; i++) for (const row of [0, 1]) quad(mid - out + i * cell, mid - out + (i + 1) * cell, low + row * ARCH.band / 2, low + (row + 1) * ARCH.band / 2, (i + row) % 2 ? W : P, 0.02);
+      for (let w = -GATE / 2; w < GATE / 2 - 0.01; w += 1) { const o = at.length / 3; for (const d of [0, 1.6]) for (const k of [w, w + 1]) { const p = c.point(s + d), x = p.x - Math.cos(p.yaw) * (mid + k), z = p.z + Math.sin(p.yaw) * (mid + k); at.push(x, H(x, z) + 0.07, z); nrm.push(0, 1, 0); col.push(...P); } idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); } // the line across it
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, patchLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), { key: 'piste-arch' })); m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 1; this.arch = m; this.group.add(m);
   }
 
   /** A tall flag on a rod, square to whoever comes; its colour is the instance's own. */
