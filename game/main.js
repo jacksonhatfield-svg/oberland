@@ -108,7 +108,7 @@ async function run(host, params, game, data, need) {
   await built(0.05, 'Raising the houses');
   const buildings = new Buildings(data, terrain); scene.add(buildings.group); for (const _ of buildings.raise(data)) await nextTask();
   await built(0.18, 'Stringing the cables');
-  const lifts = new Lifts(data, terrain); scene.add(lifts.group, new Pistes(data, terrain).group);
+  const lifts = new Lifts(data, terrain); const pistes = new Pistes(data, terrain); scene.add(lifts.group, pistes.group);
   const town = (game.town = new Town(scene, terrain, buildings, lifts));
   await built(0.04, 'Filling the rivers');
   const water = (game.water = new Water(data, terrain)); scene.add(water.group);
@@ -133,7 +133,7 @@ async function run(host, params, game, data, need) {
   await built(0.03, 'Opening the village');
 
   const world = (game.world = { terrain, buildings, lifts, particles, events, groundNormal: new THREE.Vector3(0, 1, 0), camYaw: 0, camPitch: 0, agl: 0, glide: 0, carve: 0 });
-  initWorld(world, data); addCrossings(world.collision, water.crossings);
+  initWorld(world, data); world.collision.nets.add(pistes.nets.filter((n) => n.s == null)); addCrossings(world.collision, water.crossings);
   const fx = new Fx(scene, world, data);
   await built(0.04);
   const player = (game.player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, onGround: true, stun: 0, vis: {} });

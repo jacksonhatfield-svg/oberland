@@ -7,10 +7,10 @@ import { stampArt } from './stamps.js';
 
 const MPH = 0.621371, SOUND = 343,  PLACE_FOR = 4, FLOW = new Set(['ski', 'board', 'pogo']), FLYING = new Set(['wingsuit', 'superman', 'supersonic']), ROLL = ['Q|LB', 'E|RB'];
 const RIDE_KEYS = {
-  walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Tuck']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
+  walk: [[['Shift'], 'Run'], [['Space'], 'Jump']], ski: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Shift'], 'Boost'], [['S'], 'Brake']], board: [[['A', 'D'], 'Carve'], [['Space'], 'Hold to jump'], [['Q'], 'Drift']],
   wingsuit: [[['W'], 'Dive'], [['S'], 'Lift'], [['A', 'D'], 'Turn'], [['C'], 'Backflip']], superman: [[['W'], 'Go'], [['Space'], 'Climb'], [['Shift'], 'Faster'], [ROLL, 'Barrel roll']], supersonic: [[['Space'], 'Hold, let go to take off'], [['W'], 'Fly'], [['Shift'], 'Faster than sound'], [ROLL, 'Barrel roll']], pogo: [[['Space'], 'Tap as you land'], [['W', 'S'], 'Flip'], [['Shift'], 'Big bounce']],
 };
-const AIR_KEYS = [[['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
+const AIR_KEYS = [[[], 'Press in the air:'], [['W', 'S'], 'Flip'], [['A', 'D'], 'Spin'], [['E'], 'Grab']];
 const PLATES = 3, STAMP_FOR = 3.4; // plates at once, and seconds a new stamp stays
 const TIMES = 2; // how often each set of keys is shown before it is taken as known
 
@@ -25,7 +25,8 @@ export class Hud {
     this.machText = el('b'); this.machNote = el('span'); this.machBar = el('i', 'fill'); this.soundCell = el('div', 'cell sound gone', el('div', '', this.machText, this.machNote), el('div', 'bar', this.machBar, el('i', 'barrier')));
     this.aglCell = el('div', 'cell agl', el('div', '', this.agl.el, el('span', 'unit', 'm')), el('span', '', 'above ground'));
     this.down = new Digits(4); this.downBar = el('i', 'fill'); this.downCell = el('div', 'cell flow down gone', el('div', '', el('span', '', 'Descent'), this.down.el, el('span', 'unit', 'm')), el('div', 'bar', this.downBar));
-    this.main = el('div', 'plate main', (this.speedCell = el('div', 'cell speed', this.speed.el, this.unit)), this.flowCell, this.soundCell, this.aglCell, this.downCell);
+    this.wayName = el('span'); this.wayLeft = el('b'); this.wayBar = el('i', 'fill'); this.wayCell = el('div', 'cell flow way gone', el('div', '', this.wayName, this.wayLeft), el('div', 'bar', this.wayBar)); this.total = new Digits(5); this.totalCell = el('div', 'cell total gone', this.total.el, el('span', '', 'Points'));
+    this.main = el('div', 'plate main', (this.speedCell = el('div', 'cell speed', this.speed.el, this.unit)), this.flowCell, this.soundCell, this.aglCell, this.downCell, this.wayCell, this.totalCell);
     this.rideName = el('b'); this.rideTo = el('span'); this.rideEta = el('b'); this.rideBar = el('i', 'fill'); this.seat = el('div', 'plate main seated gone', el('div', 'cell', this.rideName, this.rideTo), (this.trip = el('div', 'cell flow', el('div', '', this.rideEta), el('div', 'bar', this.rideBar))));
     this.min = new Digits(2); this.sec = new Digits(2, true); this.tenth = new Digits(1); this.gate = el('span'); this.gap = el('b', 'gap'); this.clock = el('div', 'plate clock', el('div', 'digital', this.min.el, ':', this.sec.el, '.', this.tenth.el), (this.aim = el('i', 'aim')), this.gate, this.gap);
     this.stampArt = el('div', 'art'); this.stampNote = el('span'); this.stampBook = el('p', '', cap('J'), ' Stamp book'); this.stamp = el('div', 'plate stamped paper', this.stampArt, this.stampNote, this.stampBook);
@@ -38,14 +39,14 @@ export class Hud {
     this.rock = new RockLine(this.root, game); this.ofRun = new RunPlates(game); this.root.append(this.ofRun.card, this.ofRun.done); host.append(this.root);
     this.placeT = this.toastT = this.trickT = this.keysT = this.crashT = this.switchT = this.lipT = this.freeT = this.promptT = this.stampT = this.gapT = 0; this.lips = 3; this.wants = null; this.nearId = null; this.frames = this.framesT = 0; this.slow = 0;
     const on = (type, fn) => game.events.on(type, fn);
-    on('spawn', () => { this.nearId = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
+    on('spawn', () => { this.nearId = this.nearAt = null; this.crashT = 0; }); on('crash', () => { this.crashT = 5; this.trickT = 0; }); on('rewind', () => { this.crashT = 0; });
     on('trick', (t) => { if (t.name) this.did(t.name, t.points); });
     on('land', (l) => { if (l.chute) this.toast(l.impact > 7 ? 'Hard landing' : l.clean === false ? 'Landed' : 'Down safely'); });
     on('link', () => this.did('Sport linked', this._newest()));
     on('low', () => this.toast('Too low to flip'));
     on('exit', () => this._teach('wingsuit', RIDE_KEYS.wingsuit, 5.5));
     on('near', (n) => { if (n.kind !== 'rock' && this.trickT < 0.8) this.did('Near miss', this._newest()); });
-    on('bank', (b) => { if (b.points > 0) this.did('Kept', b.points, true); });
+    on('bank', (b) => { if (b.points > 0) this.did(b.multiplier > 1 ? `Combo ×${b.multiplier}` : 'Combo', b.points, true); });
     on('gate', (g) => { if (g.missed) this._gap('Missed, 3 seconds', true); else if (g.delta != null) this._gap(`${g.delta < 0 ? '−' : '+'}${Math.abs(g.delta).toFixed(1)}`, g.delta > 0); });
     on('stamp', ({ stamp }) => this._found(stamp));
     on('boost', (b) => flag(this.flowCell, 'spending', b.on)); on('setting', () => this.settings()); this.settings();
@@ -62,7 +63,7 @@ export class Hud {
 
   /** Name something just done, with what it is worth. It goes again in under two seconds. */
   did(name, worth, final = false) {
-    const flow = this.game.world.flow, times = final ? 1 : flow?.multiplier || 1; put(this.trickName, name); put(this.trickPoints, worth ? points(worth) : '');
+    const flow = this.game.world.flow, times = final ? 1 : flow?.multiplier || 1; put(this.trickName, name); put(this.trickPoints, worth ? (final ? `+${points(worth)} points` : points(worth)) : '');
     flag(this.trickMult, 'none', times < 2); if (times > 1) { put(this.trickTimes, `×${times}`); put(this.trickTotal, points((flow.points || worth) * times)); }
     this.trickT = 1.9; this._replay(this.trick);
   }
@@ -90,9 +91,10 @@ export class Hud {
     if (this.crashT > 0) return ['R', 'Rewind', 'hold to start again'];
     if (p.prompt === 'canopy') return ['Space', 'Open the parachute'];
     if (p.prompt === 'wingsuit') return ['F', 'Open the wingsuit'];
-    if (mode === 'chute' && world.agl < 25) return ['S', 'Slow down to land'];
+    if (mode === 'chute' && world.agl < 12) return ['S', 'Slow down to land'];
+    if (!p.onGround && p.stale > 0.2) return [p.stuck, 'Let go, press again', p.stuck === 'A' || p.stuck === 'D' ? 'to spin' : 'to flip'];
     const { transit, village, explore, run } = this.game, near = transit?.prompt || village?.prompt || run?.prompt || explore?.prompt; if (near) return near;
-    if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go at the lip']; }
+    if (p.onGround && (p.charge || 0) > 0.5 && this.lips > 0) { this.lipT = 0.2; return ['Space', 'Let go to jump']; }
     if (this.lipT > 0 && (this.lipT -= dt) <= 0) this.lips--;
     if (p.parked && p.onGround && p.restT > 1.2) return ['W', 'Push off'];
     if (this.id === 'wingsuit' && mode === 'ground' && this.edgeT > 0 && this.ofRun.on !== 'done') return ['Space', 'Jump off an edge'];
@@ -127,6 +129,11 @@ export class Hud {
     flag(this.seat, 'gone', !r); flag(this.main, 'gone', !!r); if (!r) return; put(this.rideName, r.name || ''); put(this.rideTo, r.to ? `to ${r.to}` : ''); flag(this.trip, 'gone', !r.to); if (!r.to) return; this.rideBar.style.transform = `scaleX(${Math.max(0, Math.min(1, r.progress || 0)).toFixed(3)})`;
     const s = Math.max(0, Math.ceil(r.eta || 0)); if (s !== this._eta) { this._eta = s; put(this.rideEta, s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`); }
   }
+  /** How far it still is to the edge or the meadow while the run is on, and what it has brought so far. */
+  _way(run, p) {
+    const on = !!run?.on; flag(this.wayCell, 'gone', !on); flag(this.totalCell, 'gone', !on); if (!on) return; const { name, left, part } = run.track.ahead(p), to = Math.round(left / 10) * 10, f = Math.round(part * 200) / 200; put(this.wayName, name); if (to !== this._to) { this._to = to; put(this.wayLeft, length(to)); } if (f !== this._part) { this._part = f; this.wayBar.style.transform = `scaleX(${f})`; }
+    this.total.set(Math.min(99999, run.points));
+  }
   /** The clock of a timed line, or how far The Descent has come. */
   _line(x, dt) {
     const run = x?.run; this.timing = !!run; const fall = !run && !this.game.run?.on && x?.descent; flag(this.downCell, 'gone', !fall); if (fall) { this.down.set(fall.drop); const f = Math.round(fall.progress * 200) / 200; if (f !== this._down) { this._down = f; this.downBar.style.transform = `scaleX(${f})`; } }
@@ -141,16 +148,16 @@ export class Hud {
     if (FLYING.has(this.id)) this.agl.set(p.onGround ? 0 : g.world.agl || 0);
     this.rock.update(dt); this.ofRun.update(dt);
 
-    this._riding(g.world.riding); this._line(g.explore, dt);
+    this._riding(g.world.riding); this._line(g.explore, dt); this._way(g.run, p);
     this.crashT -= dt; this.edgeT = this.id === 'wingsuit' && p.mode === 'ground' ? (this.edgeT ?? 0.4) - dt : 0.4; this.freeT = g.input.locked || pad || g.scripted ? 0 : this.freeT + dt;
-    if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 2.2); } if (p.onGround) this.aired = false;
+    if (!p.onGround && (p.air || 0) > 0.45 && (p.landIn || 0) > 0.9 && (this.id === 'ski' || this.id === 'board') && !this.aired) { this.aired = true; this._teach('air', AIR_KEYS, 3); } if (p.onGround && this.aired) { this.aired = false; this.keysT = Math.min(this.keysT, 0.4); }
     if (pad !== this._pad) { this._pad = pad; g.hud.label(pad); }
     this._say(this._wanted(p, dt), dt);
     this.keysT -= dt; this.toastT -= dt; this.trickT -= dt; this.stampT -= dt; if (this.ofRun.on !== 'done') this.switchT -= dt; this.placeT -= dt; const keys = this.keysT > 0 && !this.saying && !g.world.riding; flag(this.keys, 'on', keys); flag(this.switch, 'on', this.switchT > 0 && this.stampT <= 0 && this.ofRun.on !== 'done');
     this.room = PLATES - 1 - (this.saying || keys ? 1 : 0); this._show(this.clock, this.timing); this._show(this.stamp, this.stampT > 0); this._show(this.toastEl, this.toastT > 0); this._show(this.trick, this.trickT > 0 && this.stampT <= 0); this._show(this.place, this.placeT > 0 && !this.timing && !this.ofRun.on);
     if (this.showFps) { this.frames++; if ((this.framesT += dt) >= 0.5) { put(this.fps, `${Math.round(this.frames / this.framesT)} frames a second`); this.frames = this.framesT = 0; } }
     if ((this.slow -= dt) > 0) return; this.slow = 0.25; const near = g.nearest;
-    if (near && near.id !== this.nearId) { this.nearId = near.id; put(this.place.firstChild, near.name); this.placeT = PLACE_FOR; }
+    if (near && near.id !== this.nearId && (!this.nearAt || Math.hypot(this.nearAt.x - p.pos.x, this.nearAt.z - p.pos.z) > Math.hypot(near.x - p.pos.x, near.z - p.pos.z) + 80)) { this.nearId = near.id; this.nearAt = near; /* not back and forth between two that are equally far */ put(this.place.firstChild, near.name); this.placeT = PLACE_FOR; }
     if (this.placeT > 0) put(this.place.lastChild, metres(p.pos.y));
   }
 }

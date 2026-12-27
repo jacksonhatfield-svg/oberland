@@ -6,7 +6,7 @@
 import { trace } from '../earth/trace.js';
 
 export const START = { x: 1213, z: 4442, yaw: 1.55, sport: 'ski', speed: 5 }, SNOW = 1350; // the snow lies lower than elsewhere, so that the wall is white to its rim
-export const LAND = { x: 4430, z: 2425, r: 90 }, RIM = { x: 4006, z: 3967 };
+export const LAND = { x: 4430, z: 2425, y: 800, r: 90 }, RIM = { x: 4006, z: 3967 };
 /** The middle of the piste, every 18 m down to the lip: [x, z, height of the snow]. The middle of the real piste wherever there is one, eased until no bend is tighter than about 90 m, and graded so that it never falls by less than 1 in 7.5. */
 const WAY = [
   [1186, 4446, 2437.7], [1203.5, 4442.5, 2434.5], [1221.5, 4442.5, 2431.3], [1239.5, 4444.5, 2427.9], [1257.5, 4448, 2424.6], [1275, 4451.5, 2421.4], [1292.5, 4455, 2418.1], [1310, 4458.5, 2414.8], [1327.5, 4462.5, 2411.4], [1345, 4467.5, 2407.6], [1362, 4473, 2402.6], [1379, 4479, 2397.3],
@@ -29,7 +29,7 @@ const WAY = [
 const HALF = [[0, 16], [300, 17], [800, 16], [960, 14], [1450, 14], [1560, 15], [2300, 16], [2480, 18], [2760, 16], [3050, 14.5], [3200, 14], [3320, 14]]; // half its width, by metres along it
 const WAVES = [[1590, 2330, 1.3, 118, 90], [1998, 2078, 1.15, 40, 12]]; // rollers: from, to, height either way, length, and over how much of it they begin and end. Long ones on the traverse, so that an even slope is not a dull one, and in the middle of it two short ones that throw whoever is quick
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const TOP = (s) => (s > 260 ? 1e9 : 2434.4 - 0.23 * s - 0.16 * clamp(s - 104, 0, 46) + 0.07 * Math.max(0, s - 150)); // it falls away from the lift at once, so that the piste lies in sight from the start, and steeper behind the first jump
+const TOP = (s) => (s > 260 ? 1e9 : 2434.4 - 0.245 * s - 0.18 * clamp(s - 104, 0, 46) + 0.113 * Math.max(0, s - 150)); // it falls away from the lift at once, so that the piste lies in sight from the start, and steeper behind the first jump
 const OVER = [[4012, 3961.5, 1600], [4036, 3956, 1580], [4060, 3951, 1540]]; // and out over the railway
 
 /** The same line every six metres: [x, z, speed of a good rider, height, half width]. */
@@ -43,8 +43,8 @@ export const LINE = []; {
 /** On the line, seconds of fall ahead before the wingsuit is offered: its jumps have 2 to 5, the wall has 9. Elsewhere 2.2 are enough. */
 export const SUIT = 6;
 
-/** Where the suit glides by itself on the run: in front of Staubbach, some 140 m above the grass, from where the canopy reaches the meadow. Pulled from PULL on. */
-export const GLIDE = { x: 4385, y: 975, z: 2640 }, PULL = 2690;
+/** Where the suit glides by itself on the run: in front of Staubbach, some 130 m above the grass, from where the canopy reaches the meadow. Pulled from PULL on. */
+export const GLIDE = { x: 4390, y: 925, z: 2600 }, PULL = 2640;
 /** The lip, and where a rider who has fallen on the way through the air stands again: metres along the line, with enough way on for the railway. */
 export const LIP = 3303, EDGE = { s: LIP - 150, speed: 25 };
 

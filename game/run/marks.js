@@ -8,14 +8,17 @@ import { JUMPS } from '../earth/run.js';
 const TRACKS = [[14, 1500], [2300, LIP - 90]], NEAR = 900, TALL = 110; // from and to in metres along the line; how far beside it all this is drawn; height of the light
 const FLOCKS = [{ x: 2190, z: 4600 }, { x: 4030, z: 3975 }];
 
+const BLUE = [[0.03, 0.22, 0.95], [0.25, 0.55, 1.0]], GOLD = [[1.0, 0.42, 0.02], [1.0, 0.8, 0.25]]; // the way back, and the meadow
+
 export class Marks {
   constructor(scene, terrain, fx) { this.scene = scene; this.terrain = terrain; this.fx = fx; this.course = new Course(); this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this._tracks(); this._beacon(); }
-  /** A shaft of blue light with a ring on the snow, to be seen over a rise and through trees. */
+  /** A shaft of light. What stands in front of it, a rise or trees, only dims it. */
   _beacon() {
-    const shaft = new THREE.CylinderGeometry(2.2, 2.2, TALL, 20, 1, true).translate(0, TALL / 2 - 2, 0), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending, uniforms: { uT: { value: 0 } },
+    const shaft = new THREE.CylinderGeometry(2.2, 2.2, TALL, 20, 1, true).translate(0, TALL / 2 - 2, 0), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending, uniforms: { uT: { value: 0 }, uFoot: { value: new THREE.Vector3() }, uHead: { value: new THREE.Vector3() }, uK: { value: 1 } },
       vertexShader: 'varying float vUp, vFace; void main(){ vUp = uv.y; vec4 p = modelViewMatrix * vec4( position, 1.0 ); vFace = abs( dot( normalize( normalMatrix * normal ), normalize( p.xyz ) ) ); gl_Position = projectionMatrix * p; }',
-      fragmentShader: `uniform float uT; varying float vUp, vFace; void main(){ float wave = 0.75 + 0.25 * sin( vUp * 60.0 - uT * 5.0 ), a = pow( max( 1.0 - vUp, 0.0 ), 0.8 ) * ( 0.75 + 0.5 * vFace ) * wave; gl_FragColor = vec4( mix( vec3( 0.03, 0.22, 0.95 ), vec3( 0.25, 0.55, 1.0 ), vFace * 0.5 ), clamp( a, 0.0, 0.9 ) ); }` });
+      fragmentShader: `uniform float uT, uK; uniform vec3 uFoot, uHead; varying float vUp, vFace; void main(){ float wave = 0.75 + 0.25 * sin( vUp * 60.0 - uT * 5.0 ), a = pow( max( 1.0 - vUp, 0.0 ), 0.8 ) * ( 0.75 + 0.5 * vFace ) * wave; gl_FragColor = vec4( mix( uFoot, uHead, vFace * 0.5 ), clamp( a, 0.0, 0.9 ) * uK ); }` });
     this.beacon = new THREE.Mesh(shaft, m); this.beacon.visible = false; this.beacon.renderOrder = 5; this.scene.add(this.beacon);
+    const behind = m.clone(); behind.depthFunc = THREE.GreaterDepth; behind.uniforms = { ...m.uniforms, uK: { value: 0.45 } }; const b = new THREE.Mesh(shaft, behind); b.renderOrder = 4; this.beacon.add(b);
   }
   _tracks() {
     const t = new Track(this.fx.light, 4200); let n = 0;
@@ -27,10 +30,10 @@ export class Marks {
   }
   /** The flock is told of two more places to live. */
   gather(birds) { if (!birds?.homes.length || this.told) return; this.told = true; for (const f of FLOCKS) { const y = this.terrain.height(f.x, f.z), at = Array.from({ length: 9 }, (_, i) => { const x = f.x + Math.sin(i * 2.4) * (2 + i), z = f.z + Math.cos(i * 2.4) * (2 + i); return { x, z, y: this.terrain.height(x, z) }; }); birds.homes.push({ x: f.x, y: y + 6, z: f.z, at }); } }
-  /** `to`: the place on the piste to make for, for somebody who has lost it. */
-  update(p, to, dt = 0) {
+  /** `to`: the place on the piste to make for, for somebody who has lost it, or the meadow for somebody in the air (`gold`). */
+  update(p, to, dt = 0, gold = false) {
     this.group.visible = p.pos.x > 1186 - NEAR && p.pos.x < 4000 + NEAR && p.pos.z > 3969 - NEAR && p.pos.z < 4826 + NEAR && p.pos.y > 1300;
-    const b = this.beacon; b.visible = !!to; if (!to) return; b.position.set(to.x, this.terrain.height(to.x, to.z), to.z); b.material.uniforms.uT.value += dt; const far = Math.hypot(to.x - p.pos.x, to.z - p.pos.z); b.scale.set(Math.max(1, far / 110), 1, Math.max(1, far / 110));
+    const b = this.beacon; b.visible = !!to; if (!to) return; b.position.set(to.x, this.terrain.height(to.x, to.z), to.z); const u = b.material.uniforms, [foot, head] = gold ? GOLD : BLUE; u.uT.value += dt; u.uFoot.value.fromArray(foot); u.uHead.value.fromArray(head); const far = Math.hypot(to.x - p.pos.x, to.z - p.pos.z), w = Math.max(1, far / 110); b.scale.set(w, gold ? 1.6 : 1, w);
   }
 }
 /** Where they were in the air. */

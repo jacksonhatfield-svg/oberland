@@ -11,7 +11,7 @@ import { shared } from './lighting.js';
 import { load, save, number } from './settings.js';
 
 const { clamp, smoothstep } = THREE.MathUtils, ease = (rate, dt) => 1 - Math.exp(-rate * dt), still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)');
-const STILL = 2.2, NAME = 'Bietenhorn', LINE = 'Follow the blue lines to the edge'; // how long the rider stands at the start before skiing off unasked
+const STILL = 2.2, NAME = 'Bietenhorn', LINE = 'Follow the blue lines 3.2 km to the edge, then fly down to the meadow'; // how long the rider stands at the start before skiing off unasked
 
 export class Run {
   constructor(game, { scene, world, fx, data }) {
@@ -27,11 +27,15 @@ export class Run {
   get shared() { return !!this.game.together?.shares; }
   get prompt() {
     const { track: t } = this, { player: p } = this.game; if (!t.on || (p.stun > 0 && !t.fell)) return null;
-    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : { key: 'R', text: 'Back to the piste', to: t.to };
-    if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' }); if (t.flown && p.mode === 'chute' && this.world.agl > 25) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
-    if (t.flown && p.mode !== 'chute' && this.turn) return (this._land ||= { text: 'Lauterbrunnen', to: { x: LAND.x, z: LAND.z } });
+    if (t.offer) return t.fell ? (this._edge ||= { key: 'R', text: 'Back to the edge', note: 'hold to start again' }) : t.to ? { key: 'R', text: 'Back to the piste', to: t.to } : (this._up ||= { key: 'R', text: 'Back to the piste', note: 'no way down from here' });
+    if (t.pull(p)) return (this._pull ||= { key: 'Space', text: 'Open the parachute', note: '' }); if (t.flown && p.mode === 'chute' && this.world.agl > 12) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } });
+    if (t.flown && p.mode === 'fly' && t.low(p)) return (this._lift ||= { key: 'S', text: 'Lift', note: 'to reach the meadow' });
+    if (t.flown && p.mode !== 'chute' && (this.turn || !(this.game.hud.hud.keysT > 0))) return (this._meadow ||= { text: 'The meadow', to: { x: LAND.x, z: LAND.z } }); // the keys may be read first
     return null;
   }
+
+  /** What this run has brought so far: what is banked, and the chain that is still open. */
+  get points() { const f = this.world.flow; return Math.round(f.total - this.had + f.points * f.multiplier); }
 
   /** Behind the loading sheet: the light of the run, ready to be put up in one frame. */
   prepare() { const { sky } = this.game, now = sky.keep(); sky.setHour(HOUR, true); this.light = sky.keep(); sky.recall(now); sky.forget(now); }
@@ -40,7 +44,7 @@ export class Run {
   _spawned() {
     const { game, track } = this, p = game.player; if (this.moving) return; this.hold = 0; const here = this.starting || (track.on || this.done) && Math.hypot(p.pos.x - START.x, p.pos.z - START.z) < 2; this.starting = false; track.stop('left'); this.done = false;
     if (!here) { this._ground(null); if (this.shared) { /* the room has its own time */ } else if (this.wake) game.setHour(DAY.from); else if (this.fresh && game.state !== 'loading') game.setHour(DAY.play); else return; this.wake = this.fresh = false; return; }
-    if (!this.shared) { this._ground(SNOW); this._sun(); } this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.world.flow.value = 0; track.start(p); this.hold = STILL; game.chase.pitch = 0.62; game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
+    if (!this.shared) { this._ground(SNOW); this._sun(); } this.wake = this.fresh = false; this.left = 9; this.low = this.high = this.hush = 0; this.wide = 1; this.turn = this.gone = false; this.world.flow.value = 0; this.had = this.world.flow.total; track.start(p); this.hold = STILL; game.chase.pitch = 0.62; game.transit.keepClear(RIM.x, RIM.z, 80, 80, 170); this.marks.gather(game.life?.birds);
   }
   _sun() { const { sky } = this.game; if (this.light && sky.grey < 0.02) sky.recall(this.light); else this.game.setHour(HOUR); }
   /** The snow lies lower for the run. What the player has set comes back with the next start somewhere else, never while they look. */
@@ -48,7 +52,8 @@ export class Run {
 
   _say(what, more) {
     const out = { type: 'run', what, name: NAME, line: LINE, ...more };
-    if (what === 'finish') { const was = number(load('run.best'), 1, 1e5, null), first = was == null, faster = !first && more.time < was; if (first || faster) save('run.best', more.time.toFixed(2)); out.fastest = first || faster ? more.time : was; this.done = true; }
+    if (what === 'finish') { const was = number(load('run.best'), 1, 1e5, null), first = was == null, faster = !first && more.time < was; if (first || faster) save('run.best', more.time.toFixed(2)); out.fastest = first || faster ? more.time : was; this.done = true;
+      out.points = this.points; const most = number(load('run.points'), 0, 1e9, 0); if (out.points > most) save('run.points', String(out.points)); out.most = most; out.was = was; }
     if (what === 'abort') this.done = more.why !== 'left';
     this.game.events.emit('run', out);
   }
@@ -67,7 +72,7 @@ export class Run {
   }
   /** Per frame while riding. The clock stands still on the run, see HOUR. */
   update(dt, p) {
-    const t = this.track, { world } = this; this.game.hud?.store?.setRace(t.on); this.marks.update(p, t.on && !t.flown && t.lost ? t.to : null, dt);
+    const t = this.track, { world } = this; this.game.hud?.store?.setRace(t.on); this.marks.update(p, !t.on ? null : t.flown ? (p.onGround || p.pos.y < 1150 && Math.hypot(p.pos.x - LAND.x, p.pos.z - LAND.z) < 60 ? null : LAND) : t.lost ? t.to : null, dt, t.flown);
     // the air goes quiet at the top of a long jump, for a moment off the wall, and under the canopy
     const flying = t.on && !p.onGround, top = flying && !t.flown && (p.air ?? 0) > 0.45 ? 0.75 * (1 - smoothstep(Math.abs(p.vel.y), 2, 11)) : 0, out = flying && this.left < 1.6 ? 0.85 * (1 - smoothstep(this.left, 0.7, 1.6)) : 0;
     this.hush += (Math.max(top, out, flying && p.mode === 'chute' ? 0.45 : 0) - this.hush) * ease(6, dt); world.hush = this.hush;

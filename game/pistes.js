@@ -7,12 +7,15 @@ import { patchLit } from './lighting.js';
 import { pisteRuns } from './earth/pistes.js';
 import { trace } from './earth/trace.js';
 import { Course, LIP } from './run/course.js';
+import { BEND, netting } from './run/nets.js';
+import { JUMPS } from './earth/run.js';
 
 export const COLOURS = ['#1f5fae', '#cf1f26', '#17181a']; // blue, red, black
-const TINT = ['#1a6fe0', '#dc1f28', '#121214'].map((c) => new THREE.Color(c)), ORANGE = '#f26a1b', NET = new THREE.Color(0xe8481c), WARN = new THREE.Color(0xf6c400), RACE = new THREE.Color('#0d3fc4');
+const TINT = ['#1a6fe0', '#dc1f28', '#121214'].map((c) => new THREE.Color(c)), ORANGE = '#f26a1b', NET = new THREE.Color(0xe8481c), WARN = new THREE.Color(0xf6c400), RACE = new THREE.Color('#0d3fc4'), DARK = new THREE.Color('#23262b');
 const RANGE = 460, SPACING = 15, DISC = 180, MOVED = 12, SHEET = 2048, ROW = 80; // metres seen, between pairs of poles and between discs, and before the lists are filled again; pixels
 const HEAP = 250; // metres as far as the heaps beside a piste are drawn
-const PAIRS = 24, BEND = 210, TURN = 3; // metres from one pair of poles of the run to the next; a bend tighter than this has boards and nets on its outside; the number of rows an arrow board of a bend takes on the sheet
+const PAIRS = 24, TURN = 3; // metres from one pair of poles of the run to the next; the number of rows an arrow board of a bend takes on the sheet
+const GATES = [[62, 'The edge  3.2 km'], [LIP - 2000, 'The edge  2 km'], [LIP - 1000, 'The edge  1 km'], [LIP - 500, 'The edge  500 m'], [LIP - 200, 'The edge  200 m']], APART = 20; // the banners over the run: where, and what they say; metres kept clear of other pistes' poles
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 function pole(right) {
@@ -24,7 +27,7 @@ const post = () => new Kit().mat(STEEL, 0x8e9396, { snow: false }).tube([0, -0.5
 /** The printed sheet: a disc for every number in its colour, and an arrow board for every run that begins at a sign. */
 class Print {
   constructor(discs, boards) {
-    this.discs = discs; this.boards = boards; this.top = Math.ceil(discs.length / 16) * 128; this.bends = this.top + Math.ceil(boards.length / 4) * ROW; const h = this.bends + ROW * TURN; this.h = 2 ** Math.ceil(Math.log2(Math.max(h, 256)));
+    this.discs = discs; this.boards = boards; this.top = Math.ceil(discs.length / 16) * 128; this.bends = this.top + Math.ceil(boards.length / 4) * ROW; const h = this.bends + ROW * (TURN + 2); this.h = 2 ** Math.ceil(Math.log2(Math.max(h, 256)));
     this.canvas = document.createElement('canvas'); this.canvas.width = SHEET; this.canvas.height = this.h; const t = (this.texture = new THREE.CanvasTexture(this.canvas)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     this.draw(); document.fonts?.load('700 48px "Oberland Plate"').then(() => { this.draw(); t.needsUpdate = true; });
   }
@@ -32,6 +35,8 @@ class Print {
   disc(i) { return [(i % 16) * 128 / SHEET, 1 - ((i >> 4) * 128 + 128) / this.h, 128 / SHEET, 128 / this.h]; }
   board(i) { return [(i % 4) / 4, 1 - (this.top + (i >> 2) * ROW + ROW) / this.h, 1 / 4, ROW / this.h]; }
   bend(way) { return [way < 0 ? 0.25 : 0, 1 - (this.bends + ROW * TURN) / this.h, 1 / 4, ROW * TURN / this.h]; }
+  gate(i) { const [x, y] = this._gate(i); return [x / SHEET, 1 - (y + ROW) / this.h, 1 / 2, ROW / this.h]; }
+  _gate(i) { return i < TURN ? [1024, this.bends + i * ROW] : [(i - TURN) % 2 * 1024, this.bends + (TURN + (i - TURN >> 1)) * ROW]; }
   draw() {
     const g = this.canvas.getContext('2d'), face = (px) => `700 ${px}px "Oberland Plate", "Helvetica Neue", Arial, sans-serif`; g.clearRect(0, 0, SHEET, this.h); g.textBaseline = 'middle';
     this.discs.forEach(({ number, grade }, i) => { const x = (i % 16) * 128 + 64, y = (i >> 4) * 128 + 64; for (const [r, c] of [[62, '#f7f7f4'], [55, COLOURS[grade]]]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = face(80); g.fillText(number, x, y + 5); });
@@ -39,6 +44,7 @@ class Print {
       g.save(); g.translate(way < 0 ? 1024 : 0, this.bends); g.scale(way, 1); const H = ROW * TURN; g.fillStyle = '#f7f7f4'; g.fillRect(2, 2, 508, H - 4); g.fillStyle = '#0d3fc4'; g.fillRect(14, 14, 484, H - 28); g.fillStyle = '#ffffff';
       for (let i = 0; i < 3; i++) { const x = 46 + i * 146; g.beginPath(); g.moveTo(x, 34); g.lineTo(x + 62, 34); g.lineTo(x + 128, H / 2); g.lineTo(x + 62, H - 34); g.lineTo(x, H - 34); g.lineTo(x + 66, H / 2); g.fill(); } g.restore();
     }
+    GATES.forEach(([, text], i) => { const [x, y] = this._gate(i); g.fillStyle = '#f7f7f4'; g.fillRect(x + 1, y + 1, 1022, ROW - 2); g.fillStyle = '#0d3fc4'; g.fillRect(x + 6, y + 6, 1012, ROW - 12); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = face(56); g.fillText(text, x + 512, y + ROW / 2 + 3); for (const e of [-1, 1]) for (let k = 0; k < 3; k++) { const cx = x + 512 + e * (330 + k * 52), cy = y + ROW / 2; g.beginPath(); g.moveTo(cx - 20, cy - 16); g.lineTo(cx, cy + 4); g.lineTo(cx + 20, cy - 16); g.lineTo(cx + 20, cy); g.lineTo(cx, cy + 20); g.lineTo(cx - 20, cy); g.fill(); } });
     this.boards.forEach(({ run: { number, grade, name }, way }, i) => {
       g.save(); g.translate((i % 4) * 512 + (way < 0 ? 512 : 0), this.top + (i >> 2) * ROW); if (way < 0) g.scale(-1, 1);
       for (const [d, c] of [[2, '#f7f7f4'], [7, COLOURS[grade]]]) { g.fillStyle = c; g.beginPath(); g.moveTo(d, d); g.lineTo(474 - d * 0.4, d); g.lineTo(510 - d * 1.3, ROW / 2); g.lineTo(474 - d * 0.4, ROW - d); g.lineTo(d, ROW - d); g.fill(); }
@@ -51,7 +57,7 @@ class Print {
 
 export class Pistes {
   constructor(data, terrain) {
-    this.terrain = terrain; this.group = new THREE.Group(); this.poles = []; this.signs = []; this.nets = []; this.heaps = []; const T = terrain, earth = data.earth, H = (x, z) => T.height(x, z), runs = pisteRuns(), discs = [], boards = [], starts = [];
+    this.terrain = terrain; this.group = new THREE.Group(); this.poles = []; this.signs = []; this.nets = []; this.heaps = []; this.gates = []; this.flags = []; const T = terrain, earth = data.earth, H = (x, z) => T.height(x, z), runs = pisteRuns(), discs = [], boards = [], starts = [];
     const near = new Map(), key = (x, z) => (x >> 5) * 4096 + (z >> 5); runs.forEach((run) => { const t = trace(run.line, 4, 12); for (let k = 0; k < t.n; k++) { const c = key(t.x[k], t.z[k]), q = [run, t.x[k], t.z[k], run.half[t.own[k] | 0] + 5]; if (near.has(c)) near.get(c).push(q); else near.set(c, [q]); } });
     const shared = (run, x, z) => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) for (const q of near.get(key(x + i * 32, z + j * 32)) || []) if (q[0] !== run && (q[1] - x) ** 2 + (q[2] - z) ** 2 < q[3] ** 2) return true; return false; }; // on the snow of another piste as well
     runs.forEach((run) => {
@@ -62,7 +68,7 @@ export class Pistes {
       const edge = (k, side) => { const w = wide(k); let was = earth.groomed(...on(k, side * (w - 5))); if (was < 0.5) return null; for (let o = w - 3; o <= w + 7; o += 2) { const e = earth.groomed(...on(k, side * o)); if (e <= 0) return o - (2 * e) / (e - was); was = e; } return null; };
       const rims = [1, -1].map((side) => Array.from({ length: t.n }, (_, k) => edge(k, side))), rim = (k, side) => rims[side > 0 ? 0 : 1][k];
       const mark = (k, side, size) => { const o = rim(k, side); if (o == null) return false; const [x, z] = on(k, side * (o + 1.3)); if (!T.inside(x, z, 40) || !free(x, z) || earth.groomed(x, z) > 0) return false; this._sign(x, H(x, z), z, Math.atan2(-t.tx[k], -t.tz[k]), 2.4 + size / 2, [{ disc, w: size, h: size, y: 2.5 }]); return true; };
-      for (let s = 6; s < t.length - 4; s += SPACING) for (const side of [1, -1]) { const k = Math.min(t.n - 1, Math.round(s / t.gap)), o = rim(k, side); if (o == null) continue; const [x, z] = on(k, side * (o + 0.7)); if (!T.inside(x, z, 40) || !free(x, z)) continue;
+      for (let s = 6; s < t.length - 4; s += SPACING) for (const side of [1, -1]) { const k = Math.min(t.n - 1, Math.round(s / t.gap)), o = rim(k, side); if (o == null) continue; const [x, z] = on(k, side * (o + 0.7)); if (!T.inside(x, z, 40) || !free(x, z, APART)) continue;
         this.poles.push({ x, y: H(x, z), z, tint: TINT[run.grade], right: side > 0, lean: Math.sin(x * 12.9 + z * 78.2) * 0.03 }); }
       if (disc >= 0) { let next = 0, want = [1, -1], since = 0; for (let k = 2; k < t.n - 6; k++) { const s = k * t.gap; // a pair at the start and past every fork, as soon as either edge is its own again
         if (shared(run, t.x[k], t.z[k])) { want = [1, -1]; since = s; continue; } if (want.length && s - since < 90) { const left = want.filter((side) => !mark(k, side, 1.15)); if (left.length < want.length) next = s + DISC; want = left; } else if (s > next && mark(k, 1, 0.8)) next = s + DISC; } }
@@ -71,8 +77,8 @@ export class Pistes {
         for (let k = 0; k < t.n - 1; k++) if (goes(k)) { const a = here[k], b = here[k + 1], p = tall(k), q = tall(k + 1); this.heaps.push({ x: a[0], y: a[2], z: a[1], d: [a[0], a[1], b[0], b[1], a[2], a[3], b[2], b[3], a[4] * p, a[5] * p, b[4] * q, b[5] * q] }); }
       }
       for (const side of [1, -1]) { // a net wherever a fall would not stop beside the run
-        let from = null; for (let k = 0; k < t.n; k += 2) { const w = wide(k), a = on(k, side * (w + 1)), b = on(k, side * (w + 16)), c = on(k, side * (w + 35)), y = H(...a), bad = T.inside(...c, 40) && free(...a, 7.5) && y - H(...b) > 13 && y - H(...c) > 24 && earth.groomed(...on(k, side * (w + 6))) < 0 && earth.groomed(...on(k, side * (w - 3))) > 0.5, at = on(k, side * (w + 1.6));
-          if (bad && from) { this.nets.push({ a: from, b: [at[0], H(...at), at[1]] }); if (this.nets.length % 4 === 1) for (const q of [-1, 1]) this.poles.push({ x: a[0], y, z: a[1], tint: WARN, cross: q * 0.55, yaw: Math.atan2(t.tx[k], t.tz[k]) }); } from = bad ? [at[0], H(...at), at[1]] : null; }
+        let from = null; for (let k = 0; k < t.n; k += 2) { const w = wide(k), a = on(k, side * (w + 1)), b = on(k, side * (w + 16)), c = on(k, side * (w + 35)), y = H(...a), bad = T.inside(...c, 40) && free(...a, APART) && y - H(...b) > 13 && y - H(...c) > 24 && earth.groomed(...on(k, side * (w + 6))) < 0 && earth.groomed(...on(k, side * (w - 3))) > 0.5, at = on(k, side * (w + 1.6));
+          if (bad && from) { this.nets.push({ a: from, b: [at[0], H(...at), at[1]], side }); if (this.nets.length % 4 === 1) for (const q of [-1, 1]) this.poles.push({ x: a[0], y, z: a[1], tint: WARN, cross: q * 0.55, yaw: Math.atan2(t.tx[k], t.tz[k]) }); } from = bad ? [at[0], H(...at), at[1]] : null; }
       }
       const far = Math.min(t.n - 1, Math.round(28 / t.gap)); if (run.number || run.name) starts.push({ run, x: t.x[0], z: t.z[0], dx: t.x[far] - t.x[0], dz: t.z[far] - t.z[0] });
     });
@@ -84,36 +90,54 @@ export class Pistes {
       if (!at) continue; const [x, z] = at, vx = x - x0, vz = z - z0, yaw = Math.atan2(-vx, -vz), rows = m.slice(0, 6).sort((a, b) => a.run.number - b.run.number).map((s, i) => { const way = vz * s.dx - vx * s.dz > 0 ? -1 : 1; boards.push({ run: s.run, way }); return { board: boards.length - 1, w: 2.18, h: 0.34, y: 2.72 - i * 0.37 }; }); // from the front, right is where the board's own +x points
       this._sign(x, H(x, z), z, yaw, 2.95, rows, 0.75);
     }
-    this._race(earth, H);
+    this._race(earth, H); this._paint(H);
     this.print = new Print(discs, boards); this.warm = true; this._meshes(); this.at = new THREE.Vector3(1e9, 0, 0); terrain.followers.push((camera) => this._fill(camera.position));
   }
 
   /** The run: both its edges, and on the outside of its bends what stops you and what tells you in time. */
   _race(earth, H) {
-    const c = new Course(), on = (s, side, out) => { const q = c.point(s), w = side * (q.half + out); return [q.x - Math.cos(q.yaw) * w, q.z + Math.sin(q.yaw) * w, q]; }, bend = (s) => { const d = c.point(s + 14).yaw - c.point(s - 14).yaw; return Math.atan2(Math.sin(d), Math.cos(d)) / 28; };
+    const c = new Course(), on = (s, side, out) => { const q = c.point(s), w = side * (q.half + out); return [q.x - Math.cos(q.yaw) * w, q.z + Math.sin(q.yaw) * w, q]; }, turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), bend = (s) => turn(c.point(s - 14).yaw, c.point(s + 14).yaw) / 28;
     for (let s = 4; s < LIP - 4; s += PAIRS) for (const side of [1, -1]) { const [x, z] = on(s, side, 0.5); this.poles.push({ x, y: H(x, z), z, tint: RACE, right: side > 0, lean: 0, big: 1.15 }); }
-    const net = (s, side, out) => { const [x, z] = on(s, side, out); return [x, H(x, z), z]; }, stop = new Map();
-    for (let s = 30; s < LIP - 60; s += 6) for (const side of [1, -1]) { // round the outside of a bend, and wherever a fall would not stop beside the run
-      const k = Math.max(...[-24, 0, 24].map((d) => bend(s + d) * side)), [a, b, d] = [2, 16, 35].map((o) => on(s, side, o)), y = H(a[0], a[1]), drop = y - H(b[0], b[1]) > 7 && y - H(d[0], d[1]) > 14; if (k > 1 / BEND || drop) stop.set(`${s} ${side}`, [s, side]);
-    }
-    for (const [s, side] of stop.values()) this.nets.push({ a: net(s, side, 4.5), b: net(s + 6, side, 4.5) });
+    const nets = netting(H), ends = new Set(nets.map((n) => `${n.s + 6} ${n.side}`)), goes = new Set(nets.map((n) => `${n.s} ${n.side}`)), post = (p) => this.poles.push({ x: p[0], y: p[1], z: p[2], tint: DARK, right: false, lean: 0, tall: 0.64 }); this.nets.push(...nets);
+    for (const n of nets) { const k = `${n.s} ${n.side}`; if (!ends.has(k) || n.s % 12 === 6) post(n.a); if (!goes.has(`${n.s + 6} ${n.side}`)) post(n.b); }
+    for (const [s, text] of GATES) { const q = c.point(s), y = H(q.x, q.z), g = this.gates.length, apart = q.half + 1.6, faces = [{ gate: g, w: 21, h: 21 / 12.8, y: 7.4 }]; this.gates.push({ x: q.x, z: q.z, yaw: q.yaw, apart, text }); this._sign(q.x, y, q.z, q.yaw + Math.PI, 9, faces, apart, 5); }
+    for (const { s, width = 13 } of JUMPS) for (const side of [1, -1]) { const q = c.point(s), w = side * Math.min(width / 2 + 2.6, q.half + 1.6), x = q.x - Math.cos(q.yaw) * w, z = q.z + Math.sin(q.yaw) * w; this.flags.push({ x, y: H(x, z), z, yaw: q.yaw, tall: 1 }); }
+    for (const side of [1, -1]) { const q = c.point(LIP - 2), w = side * (q.half + 1.5), x = q.x - Math.cos(q.yaw) * w, z = q.z + Math.sin(q.yaw) * w; this.flags.push({ x, y: H(x, z), z, yaw: q.yaw, tall: 2.3 }); } // the edge itself: seen from the last banner, between them there is nothing but air
     for (let s = 40, last = -1e9; s < LIP - 80; s += 4) { // boards where a bend sets in, three to a bend
       const k = bend(s + 20), way = Math.sign(k); if (Math.abs(k) < 1 / BEND || s < last) continue; let to = s; while (to < LIP - 80 && bend(to + 20) * way > 1 / BEND) to += 4; last = to + 20; if (to - s < 16) continue;
-      for (const at of [s, (s + to) / 2 + 12, to + 24]) { const [x, z] = on(at, way, 5.6), from = c.point(Math.max(0, at - 85)); this._sign(x, H(x, z), z, Math.atan2(from.x - x, from.z - z), 2.6, [{ bend: -way, w: 3.4, h: 1.6, y: 1.9 }], 1.3); }
+      let next = to + 40; while (next < to + 170 && bend(next) * way > -1 / BEND) next += 10; // where the next bend turns the other way soon, this one keeps its last board to itself: two boards that contradict each other help nobody
+      for (const at of next < to + 170 ? [s, (s + to) / 2 + 6] : [s, (s + to) / 2 + 12, to + 24]) { const [x, z] = on(at, way, 5.6), from = c.point(Math.max(0, at - 85)); this._sign(x, H(x, z), z, Math.atan2(from.x - x, from.z - z), 2.6, [{ bend: -way, w: 3.4, h: 1.6, y: 1.9 }], 1.3); }
     }
   }
 
-  _sign(x, y, z, yaw, tall, faces, apart = 0) { this.signs.push({ x, y, z, yaw, tall, faces, apart }); }
+  /** Bars sprayed across every jump, the last of them on its lip, and one across the edge: a wedge of white snow on white snow would not be seen until it throws. */
+  _paint(H) {
+    const c = new Course(), at = [], idx = []; const bar = (s, half, deep) => { const n = Math.ceil(half), o = at.length / 3; for (let i = -n; i <= n; i++) for (const d of [0, deep / 2, deep]) { const q = c.point(s - d), w = (i / n) * half, x = q.x - Math.cos(q.yaw) * w, z = q.z + Math.sin(q.yaw) * w; at.push(x, H(x, z) + 0.06, z); } for (let i = 0; i < 2 * n; i++) for (const k of [0, 1]) { const a = o + i * 3 + k; idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); } };
+    for (const { s, width = 13, length } of JUMPS) for (const [d, deep] of [[0.6, 1.5], [length * 0.36, 0.9], [length * 0.68, 0.7]]) bar(s - d, width / 2, deep); bar(LIP - 2, c.point(LIP).half - 2, 2.2);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, patchLit(new THREE.MeshStandardMaterial({ color: 0x0b2fae, roughness: 0.9, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), { key: 'piste-paint', fragmentColor: 'diffuseColor.a = 0.72 + 0.28 * vnoise( vWPos.xz * 1.7 );' })); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1; this.group.add(m);
+  }
+
+  /** A tall flag on a rod, orange with a white head, square to whoever comes. */
+  _flag() {
+    const g = new THREE.BufferGeometry(), at = [], nrm = [], col = [], quad = (x0, x1, y0, y1, c, z = 0) => { for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]) { at.push(x, y, z); nrm.push(0, 0.3, 1); col.push(...c); } }, o = new THREE.Color(ORANGE).toArray();
+    quad(-0.04, 0.04, -0.6, 3.9, [0.02, 0.022, 0.025]); for (let i = 0; i < 6; i++) quad(0.04, 0.95, 1.0 + i * 0.47, 1.47 + i * 0.47, i === 4 ? [0.9, 0.9, 0.88] : o);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+  }
+
+  _sign(x, y, z, yaw, tall, faces, apart = 0, thick = 1) { this.signs.push({ x, y, z, yaw, tall, faces, apart, thick }); }
 
   _meshes() {
     const tinted = kitMaterial({ tint: true }), make = (geo, mat, n, cast) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m); return m; };
     const some = 900, tint = (m) => { m.geometry.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3).setUsage(THREE.DynamicDrawUsage)); return m; };
     this.left = tint(make(pole(false), tinted, some, true)); this.right = tint(make(pole(true), tinted, some, true)); this.posts = make(post(), kitMaterial(), 240, false);
-    const face = new THREE.PlaneGeometry(1, 1); this.faces = make(face, patchLit(new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, alphaTest: 0.5 }), { key: 'piste-sign', uniforms: { tPrint: { value: this.print.texture } }, vertexPars: 'attribute vec4 aSheet; varying vec2 vSheet;', vertex: 'vSheet = aSheet.xy + uv * aSheet.zw;',
+    const face = new THREE.PlaneGeometry(1, 1); this.faces = make(face, patchLit(new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, alphaTest: 0.5 }), { key: 'piste-sign', uniforms: { tPrint: { value: this.print.texture } }, vertexPars: 'attribute vec4 aSheet; varying vec2 vSheet;', vertex: 'vSheet = aSheet.xy + uv * aSheet.zw; transformed *= step( 3.6, distance( instanceMatrix[3].xyz, cameraPosition ) );', // never across the lens
+     
       fragmentPars: 'uniform sampler2D tPrint; varying vec2 vSheet;', fragmentColor: 'vec4 t_ = texture2D( tPrint, vSheet ); diffuseColor = vec4( gl_FrontFacing ? t_.rgb : vec3( 0.32, 0.34, 0.36 ), t_.a );' }), 260, false); face.setAttribute('aSheet', new THREE.InstancedBufferAttribute(new Float32Array(260 * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    const net = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0); this.mesh = make(net, patchLit(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), { key: 'piste-net', vertexPars: 'varying vec2 vNet;', vertex: 'vNet = uv * vec2( length( instanceMatrix[0].xyz ), 1.7 );', fragmentPars: 'varying vec2 vNet;',
+    const net = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0); this.mesh = make(net, patchLit(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), { key: 'piste-net', vertexPars: 'varying vec2 vNet;', vertex: 'vNet = uv * vec2( length( instanceMatrix[0].xyz ), 1.7 );', fragmentPars: 'varying vec2 vNet;', // and it gives way to the lens
       fragmentColor: `vec2 g_ = vec2( vNet.x + vNet.y, vNet.x - vNet.y ) / 0.11, w_ = max( fwidth( g_ ), vec2( 0.01 ) ), l_ = 1.0 - smoothstep( vec2( 0.05 ), vec2( 0.05 ) + w_, abs( fract( g_ ) - 0.5 ) ); float far_ = clamp( max( w_.x, w_.y ) * 1.4 - 0.2, 0.0, 1.0 ), rope_ = step( 1.62, vNet.y ) + step( vNet.y, 0.05 );
-        diffuseColor = vec4( ${NET.toArray().map((v) => v.toFixed(3)).join(', ')}, max( mix( max( l_.x, l_.y ), 0.42, far_ ), min( rope_, 1.0 ) ) );` }), 260, false); this.heap = this._heap();
+        diffuseColor = vec4( ${NET.toArray().map((v) => v.toFixed(3)).join(', ')}, max( mix( max( l_.x, l_.y ), 0.42, far_ ), min( rope_, 1.0 ) ) * smoothstep( 0.8, 3.5, distance( vWPos, cameraPosition ) ) );` }), 260, false); this.heap = this._heap();
+    this.flag = make(this._flag(), patchLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), { key: 'piste-flag', vertex: 'transformed.z += position.x * ( 0.30 * sin( uTime * 5.0 + position.y * 1.7 + instanceMatrix[3].x ) + 0.12 * sin( uTime * 9.3 + position.y * 3.1 ) );' }), this.flags.length, true);
   }
 
   /** The heaps: every piece runs from one sample of the edge to the next, and its shape across is that of snow pushed aside: steep towards the piste, lumpy on top, running out behind. */
@@ -136,12 +160,13 @@ export class Pistes {
     const line = this.terrain.snowLine; if (this.at.distanceToSquared(eye) < MOVED * MOVED && line === this.line) return; this.at.copy(eye); this.line = line; let a = 0, b = 0, c = 0, d = 0, e = 0;
     const off = (p) => { const x = p.x - eye.x, y = p.y - eye.y, z = p.z - eye.z, r = x * x + y * y + z * z; return r > RANGE * RANGE || p.y + 160 < line ? 0 : Math.sqrt(r) || 1; }, put = (mesh, i, x, y, z, w, h) => mesh.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(w, h, w)));
     for (const p of this.poles) { const r = off(p); if (!r) continue; const mesh = p.right ? this.right : this.left, i = p.right ? a : b; if (i >= mesh.instanceMatrix.count) continue; if (p.right) a++; else b++;
-      if (p.cross) _q.setFromEuler(_e.set(0, p.yaw, p.cross, 'YXZ')); else _q.setFromEuler(_e.set(p.lean, 0, p.lean * 0.7)); const grow = Math.min(1, (RANGE - r) / 60); put(mesh, i, p.x - (p.cross ? Math.cos(p.yaw) * -p.cross * 1.1 : 0), p.y, p.z + (p.cross ? Math.sin(p.yaw) * -p.cross * 1.1 : 0), Math.max(p.big ? 1.25 : 1, r / (p.big ? 46 : 60)), grow * (p.big || 1)); p.tint.toArray(mesh.geometry.attributes.aTint.array, i * 3); }
+      if (p.cross) _q.setFromEuler(_e.set(0, p.yaw, p.cross, 'YXZ')); else _q.setFromEuler(_e.set(p.lean, 0, p.lean * 0.7)); const grow = Math.min(1, (RANGE - r) / 60); put(mesh, i, p.x - (p.cross ? Math.cos(p.yaw) * -p.cross * 1.1 : 0), p.y, p.z + (p.cross ? Math.sin(p.yaw) * -p.cross * 1.1 : 0), Math.max(p.big ? 1.25 : 1, r / (p.big ? 46 : 60)), grow * (p.tall || p.big || 1)); p.tint.toArray(mesh.geometry.attributes.aTint.array, i * 3); }
     for (const s of this.signs) { const r = off(s); if (!r) continue; _q.setFromAxisAngle(_s.set(0, 1, 0), s.yaw); const cos = Math.cos(s.yaw), sin = Math.sin(s.yaw);
-      for (const q of s.apart ? [-1, 1] : [0]) if (c < 240) put(this.posts, c++, s.x + cos * s.apart * q - sin * 0.05, s.y, s.z - sin * s.apart * q - cos * 0.05, Math.max(1, r / 110), s.tall);
-      for (const f of s.faces) if (d < 260) { this.faces.setMatrixAt(d, _m.compose(_p.set(s.x, s.y + f.y, s.z), _q, _s.set(f.w, f.h, 1))); this.faces.geometry.attributes.aSheet.array.set(f.disc != null ? this.print.disc(f.disc) : f.bend ? this.print.bend(f.bend) : this.print.board(f.board), d++ * 4); } }
-    for (const { a: [x, y, z], b: [u, v, w] } of this.nets) { if (e >= 260 || !off({ x, y, z })) continue; const l = Math.hypot(u - x, w - z) || 1; this.mesh.setMatrixAt(e++, _m.set(u - x, 0, -(w - z) / l, x, v - y, 1.7, 0, y - 0.05, w - z, 0, (u - x) / l, z, 0, 0, 0, 1)); }
+      for (const q of s.apart ? [-1, 1] : [0]) if (c < 240) put(this.posts, c++, s.x + cos * s.apart * q - sin * 0.05, s.y, s.z - sin * s.apart * q - cos * 0.05, Math.max(s.thick, r / 110), s.tall);
+      for (const f of s.faces) if (d < 260) { this.faces.setMatrixAt(d, _m.compose(_p.set(s.x, s.y + f.y, s.z), _q, _s.set(f.w, f.h, 1))); this.faces.geometry.attributes.aSheet.array.set(f.disc != null ? this.print.disc(f.disc) : f.bend ? this.print.bend(f.bend) : f.gate != null ? this.print.gate(f.gate) : this.print.board(f.board), d++ * 4); } }
+    for (const { a: [x, y, z], b: [u, v, w] } of this.nets) { const r = off({ x, y, z }); if (e >= 260 || !r) continue; const l = Math.hypot(u - x, w - z) || 1; this.mesh.setMatrixAt(e++, _m.set(u - x, 0, -(w - z) / l, x, v - y, 1.7 * Math.min(1, (RANGE - r) / 60), 0, y - 0.05, w - z, 0, (u - x) / l, z, 0, 0, 0, 1)); }
+    let f = 0; for (const { x, y, z, yaw, tall } of this.flags) { const r = off({ x, y, z }); if (r) this.flag.setMatrixAt(f++, _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(_s.set(0, 1, 0), yaw + Math.PI), _s.set(Math.max(tall, r / 90), Math.max(tall, r / 150), 1))); }
     { const to = this.heapData.array, R = (HEAP + MOVED) ** 2, max = to.length / 12; let n = 0; for (const h of this.heaps) if (n < max && h.y + 130 > line && (h.x - eye.x) ** 2 + (h.z - eye.z) ** 2 < R && Math.abs(h.y - eye.y) < HEAP) to.set(h.d, n++ * 12); this.heap.geometry.instanceCount = n; this.heap.visible = n > 0; this.heapData.clearUpdateRanges(); this.heapData.addUpdateRange(0, n * 12); this.heapData.needsUpdate = true; }
-    for (const [m, n, extra] of [[this.right, a, 'aTint'], [this.left, b, 'aTint'], [this.posts, c], [this.faces, d, 'aSheet'], [this.mesh, e]]) { m.count = n; m.visible = n > 0; if (!n) continue; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; if (extra) m.geometry.attributes[extra].needsUpdate = true; }
+    for (const [m, n, extra] of [[this.right, a, 'aTint'], [this.left, b, 'aTint'], [this.posts, c], [this.faces, d, 'aSheet'], [this.mesh, e], [this.flag, f]]) { m.count = n; m.visible = n > 0; if (!n) continue; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; if (extra) m.geometry.attributes[extra].needsUpdate = true; }
   }
 }

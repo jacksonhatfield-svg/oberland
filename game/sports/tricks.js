@@ -7,7 +7,7 @@ const SURE = 0.3, REAL = 0.9; // seconds: flying off a bump, a key counts as ask
 
 export function startAir(p) {
   p.air = 0; p.flipReady = p.spinReady = p.flipOn = p.spinOn = p.grabbing = false;
-  p.flipT = 1; p.flipDir = 1; p.flipA = 0; p.flips = 0; p.spinA = p.spinTo = p.spinV = p.flipAsk = p.spinAsk = 0; p.grabT = 0; p.grab ||= 0;
+  p.stale = 0; p.flipT = 1; p.flipDir = 1; p.flipA = 0; p.flips = 0; p.spinA = p.spinTo = p.spinV = p.flipAsk = p.spinAsk = 0; p.grabT = 0; p.grab ||= 0;
 }
 
 /** Advance flips (W/S), spins (A/D) and grabs (E). p.landIn is the time left before touch-down; `rate` is the spin in radians a second, `flip` how much quicker than usual it goes over.
@@ -17,6 +17,8 @@ export function airTricks(p, inp, dt, rate, flip = 1, bump = false) {
   p.flipAsk = Math.abs(my) > 0.5 && p.flipReady ? p.flipAsk + dt : 0; p.spinAsk = Math.abs(mx) > 0.5 && p.spinReady ? p.spinAsk + dt : 0; const flips = !bump || real && p.flipAsk > SURE, spins = !bump || real && p.spinAsk > SURE;
   if (Math.abs(my) < 0.3) { p.flipReady = true; p.flipOn = false; }
   if (Math.abs(mx) < 0.3) { p.spinReady = true; p.spinOn = false; }
+
+  p.stale = !bump && left > MIN_SPIN && (Math.abs(mx) > 0.5 && !p.spinReady && !p.spinOn || Math.abs(my) > 0.5 && !p.flipReady && !p.flipOn) ? p.stale + dt : 0; if (p.stale) p.stuck = Math.abs(mx) > 0.5 && !p.spinReady && !p.spinOn ? (mx > 0 ? 'D' : 'A') : my > 0 ? 'W' : 'S'; // held since the snow, and he may well be waiting for something to happen
 
   if (p.flipT >= 1 && Math.abs(my) > 0.5 && (p.flipReady && flips || p.flipOn) && left >= MIN_FLIP / flip) {
     p.flipT = 0; p.flipDir = Math.sign(my); p.flipDur = clamp(left - 0.12, 0.6 / flip, 0.9 / flip); p.flipOn = true; p.flipReady = false;
@@ -43,6 +45,6 @@ export function scoreAir(p, clean, wasSwitch) {
   if (p.air < 0.9 && !spin && !flips && !grab) return null;
   const bits = []; if (wasSwitch && (spin || flips)) bits.push('Switch');
   if (spin) bits.push(spin); if (flips) bits.push((flips > 1 ? ['', '', 'Double ', 'Triple '][flips] || flips + 'x ' : '') + (p.flips > 0 ? 'Frontflip' : 'Backflip')); if (grab) bits.push('Grab');
-  const points = Math.round((p.air * 60 + (spin / 180) * 120 + flips * 300 + grab * 150) * (clean ? 1 : 0.5));
+  const points = Math.round((p.air * 60 + 260 * Math.max(0, p.air - 0.7) + (spin / 180) * 120 + flips * 300 + grab * 150) * (clean ? 1 : 0.5));
   return { air: p.air, spin, flips, grab, clean, switch: wasSwitch, name: bits.join(' ') || 'Big air', points };
 }

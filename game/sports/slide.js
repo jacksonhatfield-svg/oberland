@@ -8,7 +8,7 @@ import { startAir, airTricks, scoreAir } from './tricks.js';
 const PI = Math.PI, DEG = PI / 180, STEP_BACK = 1.5;
 const g = { h: 0, d: 0, sx: 0, sz: 0, roof: false }, hit = { nx: 0, nz: 0, kind: null }, up = new THREE.Vector3();
 const LEAN = 0.62, LEAN_RATE = 6.5; // the most the body tips into a turn (36 degrees), and how briskly it gets there: a tap is a shift of weight, not a full carve
-const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, HARD = 24, BACKWARDS = 2.5, STEEP = 1.3, ACROSS = 1.5, SWING = 6, HALT = 4.5; // seconds skied tail first before the rider turns round again; the grade on which edges still hold somebody standing; how far from the fall line they stand; how fast the body swings across for a stop, in radians a second; the speed below which a stop, once begun, finishes itself
+const HORIZON = 2, LEGS = 6, AIR_DODGE = 7, AIR_STEER = 4.5, HARD = 24, BACKWARDS = 2.5, STEEP = 1.3, ACROSS = 1.5, SWING = 6, HALT = 4.5; // seconds skied tail first before the rider turns round again; the grade on which edges still hold somebody standing; how far from the fall line they stand; how fast the body swings across for a stop, in radians a second; the speed below which a stop, once begun, finishes itself
 
 // What sets one pair apart from another, as factors on the handling below. Two figures are for hard snow and for deep snow. Grat and Plangge are 1 throughout.
 // turn: rate at low speed. lat: hold at high speed. edge: how briskly it goes over. grip: how soon the travel follows the tips. mu, drag: glide. push: skating and climbing.
@@ -135,6 +135,7 @@ function makeSlide(cfg) {
       const along = Math.hypot(vel.x, vel.z); if (along > 0.3 && Math.sin(p.yaw) * hit.nx + Math.cos(p.yaw) * hit.nz < 0) p.yaw = lerpAngle(p.yaw, Math.atan2(vel.x, vel.z), damp(20, dt));
       if (along < 2 && !brake) { vel.x += hit.nx * 0.4 + Math.sin(p.yaw) * 3 * dt; vel.z += hit.nz * 0.4 + Math.cos(p.yaw) * 3 * dt; }
     }
+    if (caught(p, world, x0, z0)) p.yaw = lerpAngle(p.yaw, Math.atan2(vel.x, vel.z), 0.5);
     const y0 = pos.y, wasRoof = g.roof; groundUnder(world, pos.x, pos.z, y0 + 0.6, g);
     if (wasRoof && !g.roof && g.d < y0 - 0.5) { launch(p, inp, world); return; }
     pos.y = p.drawY = g.d; p.sy = g.h; normalOf(g, p.normal);
@@ -148,11 +149,14 @@ function makeSlide(cfg) {
     world.carve = clamp(p.slip * 0.8 + Math.abs(p.lean / LEAN) * 0.7, 0, 1) * Math.min(1, v / 10);
   }
 
+  /** The nets beside the run give, and turn him back along the piste. */
+  function caught(p, world, x0, z0) { const into = world.collision.nets?.hold(x0, z0, p.pos, p.vel); if (!into) return false; if (into > 1.5 && !(p.touch > 0)) world.events.emit('buffet', { power: Math.min(0.5, into * 0.04) }); p.touch = 0.3; const v = Math.hypot(p.vel.x, p.vel.z) || 1; p.wallX = -p.vel.z / v; p.wallZ = p.vel.x / v; return true; }
+
   /** Pop: from 4 m/s for a tap to the full height after a 0.6 s charge. */
   function hop(p, world) { p.vel.y += (cfg.pop[0] + (cfg.pop[1] - cfg.pop[0]) * p.charge) * feel(world).pop; p.popped = true; p.charge = 0; world.events.emit('jump', {}); }
 
   function launch(p, inp, world) {
-    p.onGround = false; p.parked = p.halt = false; p.sy = g.h; p.wasSwitch = p.switch; p.landT = 0.15; p.charge = 0; startAir(p);
+    p.onGround = false; p.parked = p.halt = false; p.sy = g.h; p.wasSwitch = p.switch; p.landT = 0.15; p.charge = 0; p.meant = inp.jump; startAir(p);
     p.flipReady = Math.abs(inp.moveY) < 0.3; p.spinReady = Math.abs(inp.moveX) < 0.3; p.edgeT = p.edgeSkid = 0; p.stop = 0;
     p.landIn = fallTime(world, p.pos.x, p.sy, p.pos.z, p.vel, p.vel.y, 12, G, 0.02);
   }
@@ -163,13 +167,15 @@ function makeSlide(cfg) {
     world.flow.boost(inp.boost, 0, dt);
     if (inp.released.has('jump') && !p.popped && p.air < 0.2) { hop(p, world); p.landT = 0; } // late off the lip still counts
     p.landT -= dt; if (p.landT <= 0) { p.landT = 0.15; p.landIn = fallTime(world, x0, p.sy, z0, vel, vel.y, 12, G, 0.02); }
-    airTricks(p, inp, dt, cfg.spin * k.spin, k.flip, !p.popped);
+    if (inp.pressed.has('jump') || inp.pressed.has('action')) p.meant = true; if (p.grabbing || inp.pressed.has('action')) p.flipReady = p.spinReady = p.flipReady || p.spinReady || p.air > 0.12; // who grabs, or presses Space off a natural lip, wants tricks, and with E a key held since the snow counts too
+    airTricks(p, inp, dt, cfg.spin * k.spin, k.flip, !p.popped && !p.meant);
+    if (Math.abs(inp.moveX) > 0.5 && !p.spinOn && !p.spinTo) { const hs = Math.hypot(vel.x, vel.z), a = (inp.moveX * AIR_STEER * dt) / Math.max(hs, 8), c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c - vel.z * s; vel.z = vel.z * c + vx * s; } // a key that is no trick still bends the flight a little: nobody has to watch himself sail off the piste
     if (p.landIn < 1.6 && pos.y - g.d < 14) { // lean the flight away from trunks as well, more gently than on snow
       const hs = Math.hypot(vel.x, vel.z), rate = AIR_DODGE / Math.max(hs, 5), a = -assist(p, world, 0, Math.atan2(vel.x, vel.z), hs, rate, dt) * rate * dt, c = Math.cos(a), s = Math.sin(a), vx = vel.x; vel.x = vx * c + vel.z * s; vel.z = vel.z * c - vx * s;
     }
     pos.x += vel.x * dt; pos.z += vel.z * dt; p.sy += vel.y * dt - 0.5 * G * dt * dt; vel.y -= G * dt;
     const v = vel.length(); if (v > 60) vel.multiplyScalar(1 - (v - 60) * 0.02 * dt);
-    if (world.collision.move(x0, z0, pos, 0.35, hit) && strike(p, world, hit, v)) return;
+    if (world.collision.move(x0, z0, pos, 0.35, hit) && strike(p, world, hit, v)) return; caught(p, world, x0, z0);
     groundUnder(world, pos.x, pos.z, y0 + 0.6, g);
     if (g.roof) { pos.y = p.sy; if (p.sy <= g.h) { land(p, world); return; } } else {
       if (p.air < 0.15 && p.sy < g.h) p.sy = g.h; else if (p.sy <= g.h) { land(p, world); return; }
@@ -194,7 +200,7 @@ function makeSlide(cfg) {
     p.yaw = travel; p.landYaw = spinErr; p.landFlip = flipErr; p.squat = clamp(impact / 8, 0.1, 1.15); p.force = clamp(impact / 9, 0.3, 1.5); p.wobble = clean ? 0 : 1;
     if (p.air > 0.25) {
       world.events.emit('land', { impact, air: p.air, clean }); if (impact > 3) world.events.emit('buffet', { power: Math.min(0.35, impact * 0.026) });
-      const t = scoreAir(p, clean, p.wasSwitch); if (t) { world.flow.add('trick', t.name, t.points, Math.min(30, t.points / 20)); world.events.emit('trick', t); }
+      const t = scoreAir(p, clean, p.wasSwitch); if (t) { const again = world.flow.chain.filter((m) => m.label === t.name).length; t.points = Math.round(t.points / (1 + 0.6 * again)); /* the same trick over and over is worth less each time */ world.flow.add('trick', t.name, t.points, Math.min(30, t.points / 20)); world.events.emit('trick', t); }
     }
     startAir(p);
   }

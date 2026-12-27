@@ -1,7 +1,8 @@
 // Follows a rider down the run and says what has happened. No drawing and no sound, so tools/run.mjs can play it in Node.
-import { BEATS, Course, EDGE, GLIDE, LAND, PULL, RIM, START, SUIT } from './course.js';
+import { BEATS, Course, EDGE, GLIDE, LAND, LIP, PULL, RIM, START, SUIT } from './course.js';
 
-const BESIDE = 25, GONE = 400; // metres outside the edge of the piste that still count as being on it, and from the line where somebody is taken to be on a way of their own
+const BESIDE = 6, FLUNG = 25, GONE = 400; // metres outside the edge of the piste that still count as being on it, on the snow and in the air, and from the line where somebody is taken to be on a way of their own
+const REACH = 170; // how far the way back may be; nobody is sent further than that, nor uphill: R is quicker
 const LOST = 1, GIVE_UP = 55, LONGEST = 1200, SHAKEN = 5, FLYING = 3, MOVING = 1.2; // seconds: off the piste until the way back is shown, far away and moving until the run ends by itself, moving on the snow until it ends; how long after a crash coming to the ground is still that fall; in the air again for so long, it is forgotten; m/s below which somebody is standing: nothing ends because they stopped to look
 const BY_WAY = new Set(['ski', 'board', 'wingsuit', 'walk']);
 
@@ -18,7 +19,7 @@ export class Tracker {
     if (!this.on) return; this.time += dt; const { x, y, z } = p.pos, v = p.vel.length(), c = this.course;
     if (!BY_WAY.has(sport)) return this.stop('sport'); if (v > MOVING) this.busy += dt; if (this.busy > LONGEST) return this.stop('time');
     if (!this.flown) {
-      c.find(x, z, this.out > LOST); const beside = c.far - c.point(c.s).half, near = beside < BESIDE; if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && beside < 0) this.good = c.s; }
+      c.find(x, z, this.out > LOST); const beside = c.far - c.point(c.s).half, near = beside < (p.onGround ? BESIDE : FLUNG); if (near) { this.s = Math.max(this.s, Math.min(c.s, this.s + 60)); this.way = this.s; if (p.onGround && beside < 0) this.good = c.s; }
       if (!p.onGround && (sport === 'wingsuit' || x > RIM.x + 46)) this.flown = true;
       this.out = near ? 0 : this.out + dt; this.lost = this.offer = this.out > LOST; if (this.lost) this._aim(p.pos); else this.to = null;
       this.away = c.far < GONE ? 0 : v > MOVING ? this.away + dt : this.away; if (this.away > GIVE_UP) return this.stop('elsewhere');
@@ -40,11 +41,15 @@ export class Tracker {
   suitAt(p) { return this.on && !this.flown && !this.lost && p.pos.x < RIM.x + 14 ? SUIT : undefined; }
   /** The path a suit left alone takes, as an angle, or nothing for its usual one: towards Staubbach, so that who only steers comes past low and fast. It is a little steeper than usual at most, and comes in slowly: more feels like being pulled down. One touch of S and the height is the player's own (wingsuit.js). */
   glideAt(p) { if (!this.on || !this.flown || p.pos.z < GLIDE.z + 60 || !(p.flyTime > 3)) return undefined; const most = -0.3 - 0.075 * Math.min(1, (p.flyTime - 3) / 5); return Math.max(most, Math.atan2(GLIDE.y - p.pos.y, Math.hypot(GLIDE.x - p.pos.x, GLIDE.z - p.pos.z))); }
+  /** What lies ahead: { name, left, part }: the edge while on the snow, then the meadow; metres still to go, and how much of that part is done. */
+  ahead(p) { const a = (this._ahead ||= { name: '', left: 0, part: 0 }); if (!this.flown) { a.name = 'Edge'; a.left = Math.max(0, LIP - this.s); a.part = this.s / LIP; } else { a.name = 'Meadow'; a.left = Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z); a.part = 1 - Math.min(1, a.left / Math.hypot(LAND.x - RIM.x, LAND.z - RIM.z)); } return a; }
+  /** Too low to glide as far as the meadow: only S helps. */
+  low(p) { const d = Math.hypot(LAND.x - p.pos.x, LAND.z - p.pos.z); return p.mode === 'fly' && p.flyTime > 6 && d > 250 && p.pos.y - LAND.y < 0.2 * d; }
   /** Time for the canopy: from the fall on. */
   pull(p) { return this.on && this.flown && p.mode === 'fly' && !(p.stun > 0) && p.pos.z < PULL && p.pos.y < 1300; }
-  /** A place on the piste to make for: ahead of the nearest one, and downhill from here, so that it can be reached without climbing. It stays put until it has been passed or has become a bad one. */
+  /** A place on the piste to make for: ahead of the nearest one, not far, and downhill from here, so that it can be reached without climbing. It stays put until it has been passed or has become a bad one. Nothing where there is no such place. */
   _aim({ x, y, z }) {
-    const c = this.course, fits = (q) => q.y < y - 0.06 * Math.hypot(q.x - x, q.z - z); if (this.to && this.to.s > c.s + 20 && this.to.s < c.s + 420 && fits(this.to)) return;
-    let s = Math.min(c.s + 60, EDGE.s), q = c.point(s); while (s < Math.min(c.s + 360, EDGE.s) && !fits(q)) q = c.point((s += 20)); if (!fits(q)) q = c.point((s = Math.min(c.s + 60, EDGE.s))); this.to = { ...q, s };
+    const c = this.course, fits = (q) => { const d = Math.hypot(q.x - x, q.z - z); return d < REACH && q.y < y - 0.06 * d; }; if (this.to && this.to.s > c.s + 20 && fits(this.to)) return;
+    let s = Math.min(c.s + 50, EDGE.s), q = c.point(s); while (s < Math.min(c.s + 200, EDGE.s) && !fits(q)) q = c.point((s += 10)); this.to = fits(q) ? { ...q, s } : null;
   }
 }

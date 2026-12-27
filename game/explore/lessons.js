@@ -8,7 +8,9 @@ const bar = (g) => g.village?.spots.find((s) => s.id === 'bar'), far = (p, at) =
 const LESSONS = [
   { id: 'carve', key: 'A', key2: 'D', text: 'Carve', note: 'keeps your speed', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 7, done: (p, inp) => Math.abs(inp.moveX) > 0.5, hold: 0.7 },
   { id: 'jump', key: 'Space', text: 'Hold, then let go', note: 'to jump', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 11, done: (p, inp) => inp.released.has('jump'), hold: 0 },
-  { id: 'tuck', key: 'Shift', text: 'Tuck', note: 'spends Flow on speed', when: (p, g) => SLIDE.has(p.sport) && p.onGround && g.world.flow.value > 30, done: (p, inp) => inp.boost, hold: 0.4 },
+  { id: 'tuck', key: 'Shift', text: 'Boost', note: 'uses up Flow, which turns and tricks fill', when: (p, g) => SLIDE.has(p.sport) && p.onGround && g.world.flow.value > 30, done: (p, inp) => inp.boost, hold: 0.4 },
+  { id: 'wide', key: 'Shift', text: 'Let go of Shift', note: 'to turn tighter', when: (p, g) => SLIDE.has(p.sport) && p.onGround && p.tuck > 0.6 && Math.abs(p.steer) > 0.8 && p.vel.length() > 24, done: (p, inp) => !inp.boost && Math.abs(inp.moveX) > 0.5 && p.vel.length() > 24, hold: 0.5 },
+  { id: 'brake', key: 'S', text: 'Brake', note: 'before a tight bend', when: (p) => SLIDE.has(p.sport) && p.onGround && p.vel.length() > 34, done: (p, inp) => inp.moveY < -0.5 || inp.brake, hold: 0.4 },
   { id: 'push', key: 'W', text: 'Push', note: 'on the flat', when: (p, g) => SLIDE.has(p.sport) && slow(p, 3) && far(p, bar(g)) > 130, done: (p, inp) => inp.moveY > 0.5, hold: 0.6 },
   { id: 'walk', key: '1|LB', text: 'Skis off', note: 'go on foot', when: (p, g) => SLIDE.has(p.sport) && slow(p, 9) && far(p, bar(g)) < 130, done: (p) => p.sport === 'walk', hold: 0 },
   { id: 'run', key: 'Shift', text: 'Run', note: '', when: (p) => p.sport === 'walk' && p.onGround && p.vel.length() > 2.5, done: (p, inp) => inp.boost, hold: 0.4 },

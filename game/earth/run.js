@@ -12,7 +12,7 @@ const barrel = part(935, 1330, 2), lane = part(3133, LIP - 4, 2), wall = part(20
 
 /** Jumps stand where the way runs straight on for two seconds behind them. Most are a wedge in the middle of the piste, narrow enough that the blue lines and the snow behind it show on either side from far off, and that whoever does not want it rides past; the first is as wide as the piste, so that everybody has flown before he has steered, and at 2752 the whole road drops away.
     A line is sprayed across each lip and a pair of flags stands beside it (game/pistes.js). */
-export const JUMPS = [{ s: 104, height: 4.6, length: 21, width: 36, curve: 2, drop: 12 }, { s: 1112, height: 2.4, length: 20 }, { s: 1768, height: 2.7, length: 22 }, { s: 2402, height: 3.4, length: 26 }, { s: 2566, height: 2.6, length: 22 }, { s: 2752, height: 2.3, length: 34, width: 34, curve: 1.2, drop: 9 }, { s: 3050, height: 2.7, length: 22 }];
+export const JUMPS = [{ s: 104, height: 4.6, length: 20, width: 36, side: 9, curve: 2, drop: 12 }, { s: 1112, height: 2.4, length: 20 }, { s: 1768, height: 2.7, length: 22 }, { s: 2402, height: 3.4, length: 26 }, { s: 2566, height: 2.6, length: 22 }, { s: 2752, height: 2.3, length: 34, width: 34, curve: 1.2, drop: 9 }, { s: 3050, height: 2.7, length: 22 }];
 
 export default function shapes() {
   const line = part(0, LIP + 0.5);
@@ -35,7 +35,7 @@ export function rim() {
     { kind: 'drift', line: wall.map(([x, z]) => [x, z]), foot: 13, height: 5, face: 11, crest: 3, back: 0.7, most: 7, ends: 45 },
     { kind: 'open', line: [[3984, 3969], [4066, 3950]], half: 21 }, { kind: 'open', line: [[4012, 3950], [4040, 3930], [4076, 3898]], half: 18 }, // no trees on the rim, nor a little to the left, where many turn as soon as they are in the air
     { kind: 'strip', fine: true, line: [[4030, 3960], [4042, 3957], [4054, 3954], [4062, 3952]], y: [1584, 1569, 1552, 1540], half: 15, bank: 0, level: 0, cut: 20, fill: 0, shoulder: 38, round: 0, clear: false }, // and its rounded shoulder has broken off, so that the ground ends just behind the rails
-    ...JUMPS.map(({ s, height, length, width = 13, curve = 1.5, drop = 5 }) => ({ kind: 'kicker', ...spot(s), length, width, height, curve, drop, side: 5, clear: false })),
+    ...JUMPS.map(({ s, height, length, width = 13, curve = 1.5, drop = 5, side = 5 }) => ({ kind: 'kicker', ...spot(s), length, width, height, curve, drop, side, clear: false })),
     { kind: 'kicker', at: [3985, 3969], yaw: 1.8, length: 34, width: 24, height: 5.5, curve: 2, drop: 14, side: 12 },
   ];
 }

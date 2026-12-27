@@ -1,6 +1,6 @@
 // Flow and combos. Flow (0-100) is the energy you earn by riding well and spend on boost. The chain is everything
 // done since you last came to rest: its points are multiplied by how many different sports it links and banked when it ends.
-const BOOST_MIN = 25, IDLE = 4, CHAIN_MAX = 24, POWERED = new Set(['superman', 'supersonic']); // POWERED: free flight, which earns nothing
+const BOOST_MIN = 25, AGAIN = 45, IDLE = 4, CHAIN_MAX = 24, POWERED = new Set(['superman', 'supersonic']); // POWERED: free flight, which earns nothing
 
 export class Flow {
   constructor(events) { this.events = events; this.value = 0; this.total = 0; this.boosting = false; this.chain = []; this.sports = new Set(); this.names = new Set(); this.sport = null; this.settle = 0; this.reset(); }
@@ -36,10 +36,10 @@ export class Flow {
   }
   _multiply() { const v = this.names.size - this.links; this.multiplier = Math.min(9, 1 + this.links + (v >= 3 ? 1 : 0) + (v >= 6 ? 1 : 0)); }
 
-  /** Boost: needs a fresh press with Flow above 25 (or a full meter), then runs while held until the meter is empty. */
+  /** Boost: needs a fresh press with Flow above 25, or one still held as it comes back to 45, then runs while held until the meter is empty. */
   boost(held, cost, dt) {
     const fresh = held && !this._held; this._held = held;
-    const on = held && (this.boosting ? this.value > 0 : fresh ? this.value > BOOST_MIN : this.value >= 100);
+    const on = held && (this.boosting ? this.value > 0 : fresh ? this.value > BOOST_MIN : this.value >= AGAIN);
     if (on) this.fill(-cost * dt);
     if (on !== this.boosting) { this.boosting = on; this.events.emit('boost', { on }); }
     return on;

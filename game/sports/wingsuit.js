@@ -136,8 +136,8 @@ function canopy(p, inp, dt, world) {
   const { pos, vel } = p, x0 = pos.x, z0 = pos.z, y0 = pos.y;
   p.flyTime += dt; p.yaw -= inp.moveX * 0.95 * dt; p.roll += (inp.moveX * 0.5 - p.roll) * damp(3, dt); p.stick += (inp.moveY - p.stick) * damp(4, dt);
   // the flare is a one-off: it cuts the sink for a second or two, then has to be let up to recover
-  const hands = Math.max(0, -p.stick), dive = Math.max(0, p.stick); p.flareLeft = clamp(p.flareLeft + (hands > 0.5 ? -0.45 : 0.3) * dt, 0, 1); const flare = hands * Math.min(1, p.flareLeft * 3);
-  const fs = 11 - 5 * hands + 7 * dive, sink = -4.8 + 3.8 * flare - 1.4 * (hands - flare) - 3.5 * dive - 2 * Math.abs(p.roll), k = damp(1.8, dt), hs = Math.hypot(vel.x, vel.z);
+  const hands = Math.max(0, -p.stick), dive = Math.max(0, p.stick); p.flareLeft = clamp(p.flareLeft + (hands > 0.5 ? -0.45 : 0.3) * dt, 0, 1); const flare = hands * Math.min(1, p.flareLeft * 3), hs0 = Math.hypot(vel.x, vel.z); // high up it flies fast and sinks fast, so that nobody hangs there waiting
+  const high = clamp(((world.agl || 0) - 18) / 45, 0, 1), fs = 11 + 6 * high - 5 * hands + 7 * dive, sink = -4.8 - 2.4 * high + 3.8 * flare - 1.4 * (hands - flare) - 3.5 * dive - 2 * Math.abs(p.roll), k = damp(hs0 > fs + 4 ? 0.75 : 1.8, dt), hs = Math.hypot(vel.x, vel.z);
   vel.x += (Math.sin(p.yaw) * fs - vel.x) * k; vel.z += (Math.cos(p.yaw) * fs - vel.z) * k; vel.y += (sink - vel.y) * damp(2.4, dt); pos.addScaledVector(vel, dt);
   if (world.collision.move(x0, z0, pos, 0.4, hit)) { if (strike(p, world, hit, vel.length())) return; const out = Math.atan2(vel.x, vel.z); if (hs > 1) p.yaw += Math.atan2(Math.sin(out - p.yaw), Math.cos(out - p.yaw)) * damp(6, dt); }
   groundUnder(world, pos.x, pos.z, y0 + 0.6, g); normalOf(g, p.normal);
