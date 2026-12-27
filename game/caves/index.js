@@ -55,10 +55,7 @@ export class Caves {
   /** Once per physics step in the valley, after everything else that listens for E: the prompt at a mouth, and going in. */
   step(player, inp) {
     const g = this.game; if (this.busy || this.session) return;
-    if (this.start === undefined) { // ?cave=<id> starts at that mouth, for trying one out
-      const id = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('cave'), to = (this.start = this.sites.find((s) => s.id === id) || null);
-      if (to) { g.setSport('walk'); g.travelTo(to.x, to.z, undefined, to.yaw); return; }
-    }
+    if (this._begin()) return;
     if ((this.lookT -= 1) < 0) { this.lookT = 120; this._dress(player); }
     if (g.sport?.id !== 'walk' || !player.onGround || g.run?.on) return; // on foot, and not in the middle of the run
     let near = null, door = null; // a cave may have more mouths than one: the others are found from inside first
@@ -80,7 +77,16 @@ export class Caves {
   }
 
   /** Once per rendered frame. True while a cave has the picture, and the valley's own frame is to be skipped. */
+  /**
+   * `?cave=<id>` starts at that mouth, for trying one out. On the title the way there is Continue, named for the cave: Start is the run
+   * from the top of the mountain. True on the one call that moves the walker.
+   */
+  _begin() {
+    if (this.start !== undefined) return false; const g = this.game, id = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('cave'), to = (this.start = this.sites.find((s) => s.id === id) || null);
+    if (!to) return false; g.setSport('walk'); g.travelTo(to.x, to.z, undefined, to.yaw); if (g.state === 'title') g.hud.setContinue(to.name); return true;
+  }
   frame(dt, raw, look, running) {
+    if (this.start === undefined && this.game.state === 'title') this._begin();
     const s = this.session; if (!s?.inside) return false;
     if (this.game.state === 'title' || this.game.state === 'photo' || this.game.state === 'intro') { this.abort(); return false; }
     s.frame(dt, raw, look, running && !this.busy); return true;
